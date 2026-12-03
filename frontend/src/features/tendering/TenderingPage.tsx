@@ -20,6 +20,7 @@ import {
   Minus,
   Download,
   FileText,
+  PenLine,
   AlertTriangle,
   ArrowRight,
   Users,
@@ -35,9 +36,14 @@ import {
   Gavel,
   ShoppingCart,
   Upload,
+  Scale,
+  Timer,
+  Link2,
+  Ban,
 } from 'lucide-react';
 import { Button, Card, Badge, EmptyState, RecoveryCard, DismissibleInfo, IntroRichText, SkeletonTable, Breadcrumb, ConfirmDialog, ModuleGuideButton, CollapsibleSection } from '@/shared/ui';
 import { RequiresProject } from '@/shared/auth/RequiresProject';
+import { useModuleStore } from '@/stores/useModuleStore';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { TruncationNotice } from '@/shared/ui/TruncationNotice';
 import {
@@ -51,18 +57,21 @@ import { fetchProjectList } from '@/shared/lib/projectList';
 import { useToastStore } from '@/stores/useToastStore';
 import { useProjectContextStore } from '@/stores/useProjectContextStore';
 import { BidComparisonChart } from './BidComparisonChart';
+import { BidderRadiusBar, BidderRowMeta, applyBidderSearch, useBidderFilter } from './BidderRadiusBar';
 import { getBidCarbon } from '@/features/carbon/lifecycleApi';
 import { kgToTonnes } from '@/features/carbon/lifecycle';
 import { AddendumList } from './AddendumList';
 import { ClarificationsPanel } from './ClarificationsPanel';
 import { bidComplianceChips } from './bidCompliance';
 import { AwardRecordPanel } from './AwardRecordPanel';
+import { AwardTermsPanel } from './AwardTermsPanel';
 import { BidLinkCell, InvitationSummary, bidInvitationsQueryKey } from './BidLinkCell';
 import { BidPortalMarks } from './BidPortalMarks';
 import { RecipientImportDialog } from './RecipientImportDialog';
 import { BidIntegrityButton, SealedBidMark, SealedEmptyState, SealedTenderPanel, isSealedNotOpened } from './SealedTenderPanel';
 import type { SealedInfo, SubmissionMode } from './api';
 import { X84ImportDialog } from './X84ImportDialog';
+import { LetterEditDialog } from '@/features/letter-templates';
 import { LevelingMatrix } from './LevelingMatrix';
 import { cellRate, classifyCell, pricedRates, recommend, unpricedLineCount } from './analysis';
 import { localizedUnitCode } from '@/shared/lib/unitLabels';
@@ -74,9 +83,18 @@ import {
   removeRecipient,
   distributePackage,
   getPackageScope,
+  deletePackage,
+  cancelPackage,
+  sealedErrorCode,
   type Recipient,
   type DistributeResponse,
 } from './api';
+import { PackageContentsPanel } from './PackageContentsPanel';
+import { ExchangePanel } from './ExchangePanel';
+import { PackageHeaderCard } from './PackageHeaderCard';
+import { AwardFollowUpPanel } from './AwardFollowUpPanel';
+import { BuyerPricesDialog } from './BuyerPricesDialog';
+import { createBidLinkForBid } from './bidInvitations';
 import { fmtList, fmtPercent, formatDateValue } from '@/shared/lib/formatters';
 import {
   listSubcontractors,
@@ -92,6 +110,8 @@ import { useAwardOutcome } from '@/shared/hooks/useAwardOutcome';
 import { contractDeepLink } from '@/shared/lib/changeChainLinks';
 import { bidPackageDeepLink, boqDeepLink, PROCUREMENT_LINK, RFQ_LINK } from '@/shared/lib/awardChainLinks';
 import { listPackages as listBidPackages } from '@/features/bid-management/api';
+import { VideoHint } from '@/features/videos/VideoHint';
+import { designRecordName } from '@/shared/lib/designRecordName';
 
 // English fallbacks for the computed `tendering.prequal_*` keys. The default used to be
 // the raw value, so until the key lands in a locale the screen shows the bare
@@ -193,6 +213,9 @@ interface BidComparison {
   bid_count: number;
   bid_companies: string[];
   budget_total: number;
+  /** Sum of the package's lines; ``budget_total`` is the override when one is set. */
+  budget_computed?: number | string;
+  budget_override?: number | string | null;
   rows: BidComparisonRow[];
   bid_totals: {
     bid_id: string;
@@ -359,12 +382,16 @@ async function resolveSubcontractorEmail(subId: string): Promise<string> {
 function SubcontractorPickerModal({
   onPick,
   onClose,
+  projectId,
 }: {
   onPick: (sub: Subcontractor, email: string) => void;
   onClose: () => void;
+  /** Enables the trade, radius and favourites filter around this project's site. */
+  projectId?: string;
 }) {
   const { t } = useTranslation();
   const [search, setSearch] = useState('');
+  const bidder = useBidderFilter(projectId);
   const [resolvingId, setResolvingId] = useState<string | null>(null);
 
   const subsQ = useQuery({
@@ -376,14 +403,20 @@ function SubcontractorPickerModal({
   const rows = useMemo(() => {
     const items = subsQ.data?.items ?? [];
     const s = search.trim().toLowerCase();
-    if (!s) return items;
-    return items.filter(
+    const narrowed = applyBidderSearch(items, bidder.state, bidder.search);
+    if (!s) return narrowed;
+    return narrowed.filter(
       (it) =>
         it.legal_name.toLowerCase().includes(s) ||
         (it.trade_name || '').toLowerCase().includes(s) ||
         it.trade_categories.some((c) => c.toLowerCase().includes(s)),
     );
-  }, [subsQ.data, search]);
+  }, [subsQ.data, search, bidder.state, bidder.search]);
+
+  const trades = useMemo(
+    () => [...new Set((subsQ.data?.items ?? []).flatMap((it) => it.trade_categories))].sort(),
+    [subsQ.data],
+  );
 
   const pick = async (sub: Subcontractor) => {
     setResolvingId(sub.id);
@@ -431,6 +464,9 @@ function SubcontractorPickerModal({
             autoFocus
           />
         </div>
+        {projectId && (
+          <BidderRadiusBar state={bidder.state} setState={bidder.setState} search={bidder.search} trades={trades} />
+        )}
         {subsQ.isLoading ? (
           <SkeletonTable rows={5} columns={3} />
         ) : rows.length === 0 ? (
@@ -468,6 +504,7 @@ function SubcontractorPickerModal({
                     defaultValue: TENDERING_PREQUAL_LABELS[sub.prequalification_status] ?? sub.prequalification_status,
                   })}
                 </Badge>
+                {projectId && <BidderRowMeta row={bidder.byId.get(sub.id)} trade={bidder.state.trade} />}
                 {resolvingId === sub.id ? (
                   <Loader2 size={14} className="shrink-0 animate-spin text-content-tertiary" />
                 ) : (
@@ -549,7 +586,7 @@ function CreatePackageDialog({
 
   const createMutation = useMutation({
     mutationFn: () =>
-      apiPost<TenderPackage>('/v1/tendering/packages/', {
+      apiPost<TenderPackage>('/v1/bid-management/tenders/main-contract/packages/', {
         project_id: projectId,
         boq_id: boqId,
         name,
@@ -630,7 +667,7 @@ function CreatePackageDialog({
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             rows={3}
-            className="w-full rounded-lg border border-border bg-surface-primary px-3 py-2 text-sm text-content-primary placeholder:text-content-tertiary transition-all focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue resize-none"
+            className="oe-textarea resize-none"
             placeholder={t('tendering.description_placeholder', 'Brief description of the package scope...')}
           />
         </WideModalField>
@@ -646,9 +683,11 @@ function AddBidDialog({
   currency,
   onClose,
   onCreated,
+  projectId,
 }: {
   packageId: string;
   currency: string;
+  projectId?: string;
   onClose: () => void;
   onCreated: () => void;
 }) {
@@ -672,7 +711,7 @@ function AddBidDialog({
 
   const createMutation = useMutation({
     mutationFn: () =>
-      apiPost<BidData>(`/v1/tendering/packages/${packageId}/bids/`, {
+      apiPost<BidData>(`/v1/bid-management/tenders/main-contract/packages/${packageId}/bids/`, {
         company_name: companyName,
         contact_email: contactEmail,
         total_amount: totalAmount || '0',
@@ -771,13 +810,14 @@ function AddBidDialog({
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             rows={2}
-            className="w-full rounded-lg border border-border bg-surface-primary px-3 py-2 text-sm text-content-primary placeholder:text-content-tertiary transition-all focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue resize-none"
+            className="oe-textarea resize-none"
             placeholder={t('tendering.notes_placeholder', 'Optional notes...')}
           />
         </WideModalField>
       </WideModalSection>
       {pickerOpen && (
         <SubcontractorPickerModal
+          projectId={projectId}
           onPick={(sub, resolvedEmail) => {
             setCompanyName(sub.legal_name);
             if (resolvedEmail) setContactEmail(resolvedEmail);
@@ -821,11 +861,11 @@ function PackageCard({
     >
       <div className="flex items-center gap-3 px-5 py-4">
         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-oe-blue-subtle text-oe-blue-text">
-          <Package size={18} />
+          <Package size={20} />
         </div>
         <div className="min-w-0 flex-1">
-          <h3 className="text-sm font-semibold text-content-primary truncate">
-            {pkg.name}
+          <h3 className="oe-card-title truncate">
+            {designRecordName(t, pkg.name)}
           </h3>
           <div className="mt-0.5 flex items-center gap-3 text-xs text-content-secondary">
             <span className="flex items-center gap-1">
@@ -957,7 +997,7 @@ export function BidComparisonTable({
             value={varianceThreshold}
             onChange={(e) => setVarianceThreshold(Number(e.target.value))}
             disabled={!hideLowVariance}
-            className="h-7 rounded border border-border bg-surface-primary px-1.5 text-xs text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue/30 disabled:cursor-not-allowed"
+            className="oe-select oe-input-sm"
           >
             <option value={5}>5%</option>
             <option value={10}>10%</option>
@@ -973,20 +1013,20 @@ export function BidComparisonTable({
         )}
       </div>
       <div className="overflow-x-auto relative">
-        <table className="w-full text-sm">
-          <thead className="sticky top-0 z-10 bg-surface-primary">
-            <tr className="border-b border-border-light">
+        <table className="oe-table oe-table-compact">
+          <thead className="sticky top-0 z-10">
+            <tr>
               <th
-                className={`whitespace-nowrap px-3 py-2.5 text-left font-semibold text-content-primary ${stickyColClass} z-20`}
+                className={`whitespace-nowrap text-left font-semibold text-content-primary ${stickyColClass} z-20`}
               >
                 {t('tendering.position', 'Position')}
               </th>
-              <th className="whitespace-nowrap px-3 py-2.5 text-right font-semibold text-content-primary">
+              <th className="text-right">
                 {t('tendering.budget', 'Budget')}
               </th>
               {showCarbon && (
                 <th
-                  className="whitespace-nowrap px-3 py-2.5 text-right font-semibold text-content-primary"
+                  className="text-right"
                   title={t('tendering.compare.carbonHint', {
                     defaultValue: 'Embodied carbon A1-A3 of the budget quantity, from the carbon factor of the BOQ position',
                   })}
@@ -997,7 +1037,7 @@ export function BidComparisonTable({
               {comparison.bid_totals.map((bt) => (
                 <th
                   key={bt.bid_id}
-                  className="whitespace-nowrap px-3 py-2.5 text-right font-semibold text-content-primary"
+                  className="text-right"
                 >
                   <span className="flex items-center justify-end gap-1.5">
                     <Building2 size={12} className="text-content-tertiary" />
@@ -1011,19 +1051,24 @@ export function BidComparisonTable({
             {visibleRows.map((row, idx) => (
               <tr
                 key={`${row.description}-${row.unit}-${idx}`}
-                className="group border-b border-border-light/50 transition-colors hover:bg-surface-secondary/30"
+                className="group"
               >
-                <td className={`px-3 py-2.5 ${stickyColClass} z-20 group-hover:bg-surface-secondary/30`}>
-                  <span className="text-content-primary">{row.description || '-'}</span>
-                  <span className="ml-2 text-xs text-content-tertiary">
-                    {localizedUnitCode(row.unit, i18n.language)}
-                  </span>
+                <td className={`${stickyColClass} z-20 group-hover:bg-surface-secondary/30`}>
+                  {/* GAEB long texts run to paragraphs: one line here, full text on hover. */}
+                  <div className="flex min-w-0 max-w-md items-baseline gap-2">
+                    <span className="truncate text-content-primary" title={row.description || undefined}>
+                      {row.description || '-'}
+                    </span>
+                    <span className="shrink-0 text-xs text-content-tertiary">
+                      {localizedUnitCode(row.unit, i18n.language)}
+                    </span>
+                  </div>
                 </td>
-                <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums text-content-secondary">
+                <td className="whitespace-nowrap text-right tabular-nums text-content-secondary">
                   {formatNumber(row.budget_rate)}
                 </td>
                 {showCarbon && (
-                  <td className="whitespace-nowrap px-3 py-2.5 text-right tabular-nums text-content-secondary" data-testid="bid-carbon-cell">
+                  <td className="whitespace-nowrap text-right tabular-nums text-content-secondary" data-testid="bid-carbon-cell">
                     {(() => {
                       const kg = carbonByRef.get(row.position_id ?? `row-${idx}`);
                       return kg == null ? '-' : kgToTonnes(kg, getNumberLocale());
@@ -1050,7 +1095,7 @@ export function BidComparisonTable({
                   return (
                     <td
                       key={`bid-${bid.bid_id}`}
-                      className={`whitespace-nowrap px-3 py-2.5 text-right tabular-nums ${flagCls}`}
+                      className={`whitespace-nowrap text-right tabular-nums ${flagCls}`}
                       title={
                         rate === null
                           ? t('tendering.not_priced_hint', {
@@ -1085,26 +1130,26 @@ export function BidComparisonTable({
             ))}
           </tbody>
           <tfoot>
-            <tr className="border-t-2 border-border bg-surface-secondary/30">
+            <tr className="border-t-2 bg-surface-secondary/30">
               <td
-                className={`px-3 py-3 font-bold text-content-primary sticky left-0 z-20 bg-surface-secondary shadow-[2px_0_3px_-2px_rgba(0,0,0,0.1)]`}
+                className={`font-semibold text-content-primary sticky left-0 z-20 bg-surface-secondary shadow-[2px_0_3px_-2px_rgba(0,0,0,0.1)]`}
               >
                 {t('tendering.total', 'TOTAL')}
               </td>
-              <td className="whitespace-nowrap px-3 py-3 text-right font-bold tabular-nums text-content-primary">
+              <td className="whitespace-nowrap text-right tabular-nums">
                 {formatCurrency(comparison.budget_total, currency)}
               </td>
               {showCarbon && (
-                <td className="whitespace-nowrap px-3 py-3 text-right font-bold tabular-nums text-content-primary">
+                <td className="whitespace-nowrap text-right tabular-nums">
                   {carbon ? kgToTonnes(carbon.total_kg, getNumberLocale()) : '-'}
                 </td>
               )}
               {comparison.bid_totals.map((bt) => (
                 <td
                   key={`total-${bt.bid_id}`}
-                  className="whitespace-nowrap px-3 py-3 text-right tabular-nums"
+                  className="whitespace-nowrap text-right tabular-nums"
                 >
-                  <span className="font-bold text-content-primary">
+                  <span className="font-semibold text-content-primary">
                     {formatCurrency(bt.total, bt.currency)}
                   </span>
                   <span className="ml-1.5">
@@ -1160,7 +1205,7 @@ function RecipientStatusBadge({ status }: { status: string }) {
   );
 }
 
-function DistributionPanel({ packageId }: { packageId: string }) {
+function DistributionPanel({ packageId, projectId }: { packageId: string; projectId?: string }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const addToast = useToastStore((s) => s.addToast);
@@ -1300,7 +1345,7 @@ function DistributionPanel({ packageId }: { packageId: string }) {
           </Button>
           <Button
             variant="ghost"
-            icon={<Upload size={14} />}
+            icon={<Download size={14} />}
             onClick={() => setImportOpen(true)}
             type="button"
           >
@@ -1366,7 +1411,7 @@ function DistributionPanel({ packageId }: { packageId: string }) {
                       if (ok) removeMutation.mutate(r.id);
                     }}
                   >
-                    <Trash2 size={15} />
+                    <Trash2 size={16} />
                   </button>
                 </div>
               ))}
@@ -1385,7 +1430,7 @@ function DistributionPanel({ packageId }: { packageId: string }) {
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
                 rows={2}
-                className="w-full rounded-lg border border-border bg-surface-primary px-3 py-2 text-sm text-content-primary placeholder:text-content-tertiary transition-all focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue resize-none"
+                className="oe-textarea resize-none"
                 placeholder={t('tendering.cover_message_placeholder', {
                   defaultValue: 'Add a short note to include in the invitation email…',
                 })}
@@ -1421,18 +1466,18 @@ function DistributionPanel({ packageId }: { packageId: string }) {
           <div className="mt-4 rounded-lg border border-border-light bg-surface-secondary/40 p-3 text-xs text-content-secondary">
             <div className="flex flex-wrap items-center gap-3">
               <span className="inline-flex items-center gap-1 text-semantic-success">
-                <CheckCircle2 size={13} /> {lastResult.sent_count}{' '}
+                <CheckCircle2 size={14} /> {lastResult.sent_count}{' '}
                 {t('tendering.recipient_sent', { defaultValue: 'Sent' })}
               </span>
               {lastResult.failed_count > 0 && (
                 <span className="inline-flex items-center gap-1 text-semantic-error">
-                  <XCircle size={13} /> {lastResult.failed_count}{' '}
+                  <XCircle size={14} /> {lastResult.failed_count}{' '}
                   {t('tendering.recipient_failed', { defaultValue: 'Failed' })}
                 </span>
               )}
               {lastResult.skipped_count > 0 && (
                 <span className="inline-flex items-center gap-1">
-                  <Minus size={13} /> {lastResult.skipped_count}{' '}
+                  <Minus size={14} /> {lastResult.skipped_count}{' '}
                   {t('tendering.recipient_skipped', { defaultValue: 'Skipped' })}
                 </span>
               )}
@@ -1474,6 +1519,7 @@ function DistributionPanel({ packageId }: { packageId: string }) {
 
       {pickerOpen && (
         <SubcontractorPickerModal
+          projectId={projectId}
           onPick={(sub, resolvedEmail) => {
             if (!resolvedEmail) {
               addToast({
@@ -1504,12 +1550,17 @@ function DistributionPanel({ packageId }: { packageId: string }) {
 function PackageDetail({
   packageId,
   currency,
+  onDeleted,
 }: {
   packageId: string;
   currency: string;
+  /** The package is gone (deleted); the page drops the selection. */
+  onDeleted?: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
+  const bidDayEnabled = useModuleStore((st) => st.isModuleEnabled('bid_day'));
+  const bidNoBidEnabled = useModuleStore((st) => st.isModuleEnabled('bid_no_bid'));
   const queryClient = useQueryClient();
   const addToast = useToastStore((s) => s.addToast);
   const { confirm, ...confirmProps } = useConfirm();
@@ -1521,13 +1572,15 @@ function PackageDetail({
   // only loads when its tab is opened, so a package nobody keeps a record for
   // costs no request and stores nothing.
   const [activeTab, setActiveTab] = useState<
-    'bids' | 'distribution' | 'addenda' | 'clarifications' | 'leveling' | 'award-record'
+    'contents' | 'bids' | 'distribution' | 'addenda' | 'clarifications' | 'leveling' | 'award' | 'award-record'
   >('bids');
+  // A bid entered by hand, being priced line by line by the buyer.
+  const [pricingBid, setPricingBid] = useState<BidData | null>(null);
 
   // Fetch package with bids
   const { data: pkg, isLoading: pkgLoading, isError: pkgError } = useQuery({
     queryKey: ['tendering-package', packageId],
-    queryFn: () => apiGet<PackageWithBids>(`/v1/tendering/packages/${packageId}`),
+    queryFn: () => apiGet<PackageWithBids>(`/v1/bid-management/tenders/main-contract/packages/${packageId}`),
   });
 
   // Which part of the bill this package was raised over. Levelling already
@@ -1581,7 +1634,7 @@ function PackageDetail({
     error: comparisonErr,
   } = useQuery({
     queryKey: ['tendering-comparison', packageId],
-    queryFn: () => apiGet<BidComparison>(`/v1/tendering/packages/${packageId}/comparison/`),
+    queryFn: () => apiGet<BidComparison>(`/v1/bid-management/tenders/main-contract/packages/${packageId}/comparison/`),
   });
 
   // Award mutation — routes through the dedicated apply-winner endpoint so
@@ -1592,12 +1645,13 @@ function PackageDetail({
   const awardMutation = useMutation({
     mutationFn: (bidId: string) =>
       apiPost<AwardResult>(
-        `/v1/tendering/packages/${packageId}/apply-winner/?bid_id=${bidId}`,
+        `/v1/bid-management/tenders/main-contract/packages/${packageId}/apply-winner/?bid_id=${bidId}`,
         {},
       ),
     onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: ['tendering-package', packageId] });
       queryClient.invalidateQueries({ queryKey: ['tendering-comparison', packageId] });
+      queryClient.invalidateQueries({ queryKey: ['tendering-award-terms', packageId] });
       queryClient.invalidateQueries({ queryKey: ['tendering-packages'] });
       // The award writes the winning line rates into the BOQ where it can,
       // and the procurement module auto-creates a draft PO from the winning
@@ -1627,7 +1681,7 @@ function PackageDetail({
   // package opts in, since a bidder's price is commercial information.
   const discloseMutation = useMutation({
     mutationFn: (disclose: boolean) =>
-      apiPatch<TenderPackage>(`/v1/tendering/packages/${packageId}`, {
+      apiPatch<TenderPackage>(`/v1/bid-management/tenders/main-contract/packages/${packageId}`, {
         metadata: { disclose_award_sum: disclose },
       }),
     onSuccess: () => {
@@ -1641,7 +1695,7 @@ function PackageDetail({
   // Update package status
   const updateStatusMutation = useMutation({
     mutationFn: (newStatus: string) =>
-      apiPatch<TenderPackage>(`/v1/tendering/packages/${packageId}`, {
+      apiPatch<TenderPackage>(`/v1/bid-management/tenders/main-contract/packages/${packageId}`, {
         status: newStatus,
       }),
     onSuccess: () => {
@@ -1651,6 +1705,102 @@ function PackageDetail({
     },
     onError: (error: Error) => {
       addToast({ type: 'error', title: t('toasts.error', { defaultValue: 'Error' }), message: error.message });
+    },
+  });
+
+  // Delete a draft nobody has seen; a tender that reached a firm is cancelled
+  // instead (closed with its reason and kept), which the server insists on.
+  const cancelMutation = useMutation({
+    mutationFn: (reason: string) => cancelPackage(packageId, reason),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['tendering-package', packageId] });
+      queryClient.invalidateQueries({ queryKey: ['tendering-packages'] });
+      addToast({ type: 'success', title: t('tendering.cancelled', { defaultValue: 'Tender cancelled' }) });
+    },
+    onError: (error: Error) => {
+      addToast({ type: 'error', title: t('toasts.error', { defaultValue: 'Error' }), message: error.message });
+    },
+  });
+
+  const askCancel = useCallback(async () => {
+    const ok = await confirm({
+      title: t('tendering.cancel_title', { defaultValue: 'Cancel this tender?' }),
+      message: t('tendering.cancel_message', {
+        defaultValue:
+          'The package has gone out to bidders, so it is kept for the record: it is closed, its bidder links stop taking prices, and its bids stay readable.',
+      }),
+      confirmLabel: t('tendering.cancel_confirm', { defaultValue: 'Cancel tender' }),
+      variant: 'danger',
+    });
+    if (ok) cancelMutation.mutate('');
+  }, [confirm, cancelMutation, t]);
+
+  const deleteMutation = useMutation({
+    mutationFn: () => deletePackage(packageId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['tendering-packages'] });
+      addToast({ type: 'success', title: t('tendering.deleted', { defaultValue: 'Tender package deleted' }) });
+      onDeleted?.();
+    },
+    onError: (error: Error) => {
+      if (sealedErrorCode(error) === 'package_in_use') {
+        void askCancel();
+        return;
+      }
+      addToast({ type: 'error', title: t('toasts.error', { defaultValue: 'Error' }), message: error.message });
+    },
+  });
+
+  const askDelete = useCallback(async () => {
+    const ok = await confirm({
+      title: t('tendering.delete_title', { defaultValue: 'Delete this package?' }),
+      message: t('tendering.delete_message', {
+        defaultValue: 'The draft package and its distribution list are deleted. The BOQ is not touched.',
+      }),
+      confirmLabel: t('common.delete', { defaultValue: 'Delete' }),
+      variant: 'danger',
+    });
+    if (ok) deleteMutation.mutate();
+  }, [confirm, deleteMutation, t]);
+
+  // A link for a bid the buyer entered by hand: the firm fills in its own
+  // prices and its submission updates this bid.
+  const bidLinkMutation = useMutation({
+    mutationFn: (bidId: string) => createBidLinkForBid(bidId),
+    onSuccess: async (created) => {
+      queryClient.invalidateQueries({ queryKey: bidInvitationsQueryKey(packageId) });
+      queryClient.invalidateQueries({ queryKey: ['tendering-recipients', packageId] });
+      const url = created.url.startsWith('/') ? `${window.location.origin}${created.url}` : created.url;
+      try {
+        await navigator.clipboard.writeText(url);
+        addToast({
+          type: 'success',
+          title: t('tendering.bid_link.copied', { defaultValue: 'Bidder link copied' }),
+          message: t('tendering.bid_link.copied_hint', {
+            defaultValue: 'Paste it into your email to the firm. It opens the bill without an account.',
+          }),
+        });
+      } catch {
+        addToast(
+          {
+            type: 'info',
+            title: t('tendering.bid_link.manual_copy', { defaultValue: 'Bidder link, copy it by hand' }),
+            message: url,
+          },
+          { duration: 15000 },
+        );
+      }
+    },
+    onError: (error: Error) => {
+      const code = sealedErrorCode(error);
+      addToast({
+        type: 'error',
+        title: t('tendering.bid_link.failed', { defaultValue: 'Could not make the bidder link' }),
+        message:
+          code === 'bid_without_email'
+            ? t('tendering.bid_link.needs_email', { defaultValue: 'Add the contact email of the firm first.' })
+            : error.message,
+      });
     },
   });
 
@@ -1720,7 +1870,7 @@ function PackageDetail({
     try {
       const token = getAuthToken();
       const r = await fetch(
-        `/api/v1/tendering/packages/${packageId}/export/pdf/`,
+        `/api/v1/bid-management/tenders/main-contract/packages/${packageId}/export/pdf/`,
         { headers: token ? { Authorization: `Bearer ${token}` } : {} },
       );
       if (!r.ok) {
@@ -1735,6 +1885,13 @@ function PackageDetail({
     }
   }, [packageId, pkg?.name, addToast, t]);
 
+  // One-off wording for a single award or rejection letter before download.
+  const [letterEdit, setLetterEdit] = useState<{
+    bidId: string;
+    kind: 'award-letter' | 'rejection-letter';
+    company: string;
+  } | null>(null);
+
   // Award / rejection decision documents — generated server-side as PDFs
   // (reportlab), fetched with the Bearer token like the tender summary PDF.
   const handleDownloadDecisionDoc = useCallback(
@@ -1742,7 +1899,7 @@ function PackageDetail({
       try {
         const token = getAuthToken();
         const r = await fetch(
-          `/api/v1/tendering/packages/${packageId}/bids/${bidId}/${kind}/pdf/`,
+          `/api/v1/bid-management/tenders/main-contract/packages/${packageId}/bids/${bidId}/${kind}/pdf/`,
           { headers: token ? { Authorization: `Bearer ${token}` } : {} },
         );
         if (!r.ok) {
@@ -1765,7 +1922,7 @@ function PackageDetail({
     try {
       const token = getAuthToken();
       // The package's own lines, not the whole source bill.
-      const r = await fetch(`/api/v1/tendering/packages/${packageId}/export/gaeb-x83/`, {
+      const r = await fetch(`/api/v1/bid-management/tenders/main-contract/packages/${packageId}/export/gaeb-x83/`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       if (!r.ok) {
@@ -1790,7 +1947,7 @@ function PackageDetail({
       try {
         const token = getAuthToken();
         const r = await fetch(
-          `/api/v1/tendering/packages/${packageId}/${path}?locale=${encodeURIComponent(i18n.language || 'en')}`,
+          `/api/v1/bid-management/tenders/main-contract/packages/${packageId}/${path}?locale=${encodeURIComponent(i18n.language || 'en')}`,
           { headers: token ? { Authorization: `Bearer ${token}` } : {} },
         );
         if (!r.ok) {
@@ -1834,12 +1991,12 @@ function PackageDetail({
   const awardablePackage = pkg.status === 'collecting' || pkg.status === 'evaluating';
 
   return (
-    <div className="mt-4 space-y-4 animate-fade-in">
+    <div className="mt-4 space-y-4 animate-fade-in" data-check-ref={packageId}>
       {/* Package info + actions */}
       <Card>
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h3 className="text-lg font-semibold text-content-primary">{pkg.name}</h3>
+            <h3 className="oe-section-title">{designRecordName(t, pkg.name)}</h3>
             {pkg.description && (
               <p className="mt-0.5 text-sm text-content-secondary">{pkg.description}</p>
             )}
@@ -1941,6 +2098,34 @@ function PackageDetail({
             </RelatedRecordStrip>
           </div>
           <div className="flex items-center gap-2">
+            {bidNoBidEnabled && pkg.status !== 'awarded' && pkg.status !== 'closed' && (
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<Scale size={14} />}
+                onClick={() => navigate(`/tendering/${pkg.id}/bid-no-bid`)}
+                data-testid="bid-no-bid-open"
+                title={t('bid_no_bid.open_hint', {
+                  defaultValue: 'Score client, capacity, risk, margin and competition, then decide whether to bid',
+                })}
+              >
+                {t('bid_no_bid.open', { defaultValue: 'Bid / no-bid' })}
+              </Button>
+            )}
+            {bidDayEnabled && pkg.status !== 'awarded' && pkg.status !== 'closed' && (
+              <Button
+                variant="primary"
+                size="sm"
+                icon={<Timer size={14} />}
+                onClick={() => navigate(`/tendering/${pkg.id}/bid-day`)}
+                data-testid="bid-day-open"
+                title={t('bid_day.open_hint', {
+                  defaultValue: 'Live board for the last hours before submission: quotes, choices, markups and the bid total',
+                })}
+              >
+                {t('bid_day.open', { defaultValue: 'Bid day' })}
+              </Button>
+            )}
             {/* An awarded or closed tender is decided: the server refuses a
                 new bid there, so the button is not offered. */}
             {pkg.status !== 'awarded' && pkg.status !== 'closed' && (
@@ -1957,7 +2142,7 @@ function PackageDetail({
               <Button
                 variant="secondary"
                 size="sm"
-                icon={<Upload size={14} />}
+                icon={<Download size={14} />}
                 onClick={() => setShowX84(true)}
                 data-testid="x84-import-open"
               >
@@ -1979,7 +2164,7 @@ function PackageDetail({
                 <Button
                   variant="ghost"
                   size="sm"
-                  icon={<Download size={14} />}
+                  icon={<Upload size={14} />}
                   onClick={() => handleDownloadWorkbook('bidder')}
                   title={t('tendering.export_bidder_xlsx_title', {
                     defaultValue:
@@ -1991,7 +2176,7 @@ function PackageDetail({
                 <Button
                   variant="ghost"
                   size="sm"
-                  icon={<Download size={14} />}
+                  icon={<Upload size={14} />}
                   onClick={handleDownloadGaeb}
                   title={t('tendering.export_gaeb_unpriced_title', {
                     defaultValue:
@@ -2085,6 +2270,33 @@ function PackageDetail({
                 {t('tendering.close_package', 'Close')}
               </Button>
             )}
+            {pkg.status === 'draft' && (
+              <Button
+                variant="ghost"
+                size="sm"
+                icon={<Trash2 size={14} />}
+                loading={deleteMutation.isPending}
+                onClick={() => void askDelete()}
+                data-testid="package-delete"
+                title={t('tendering.delete_hint', {
+                  defaultValue: 'Delete a draft that has not gone out. A sent tender is cancelled instead.',
+                })}
+              >
+                {t('common.delete', { defaultValue: 'Delete' })}
+              </Button>
+            )}
+            {pkg.status !== 'draft' && pkg.status !== 'awarded' && pkg.status !== 'closed' && (
+              <Button
+                variant="ghost"
+                size="sm"
+                icon={<Ban size={14} />}
+                loading={cancelMutation.isPending}
+                onClick={() => void askCancel()}
+                data-testid="package-cancel"
+              >
+                {t('tendering.cancel_confirm', { defaultValue: 'Cancel tender' })}
+              </Button>
+            )}
           </div>
         </div>
       </Card>
@@ -2096,11 +2308,13 @@ function PackageDetail({
           always shown. */}
       <div className="flex items-center gap-1 border-b border-border-light">
         {([
+          { id: 'contents' as const, label: t('tendering.tab_contents', { defaultValue: 'Package contents' }) },
           { id: 'bids' as const, label: t('tendering.tab_bids', 'Bids & Comparison') },
           { id: 'distribution' as const, label: t('tendering.tab_distribution', { defaultValue: 'Distribution' }) },
           { id: 'addenda' as const, label: t('tendering.tab_addenda', 'Addenda') },
           { id: 'clarifications' as const, label: t('tendering.tab_clarifications', { defaultValue: 'Questions' }) },
           { id: 'leveling' as const, label: t('tendering.tab_leveling', 'Leveling') },
+          { id: 'award' as const, label: t('tendering.tab_award', { defaultValue: 'Award' }) },
           {
             id: 'award-record' as const,
             label: t('tendering.tab_award_record', { defaultValue: 'Award record' }),
@@ -2121,8 +2335,30 @@ function PackageDetail({
         ))}
       </div>
 
+      {/* Package contents: what goes out, before it does */}
+      {activeTab === 'contents' && (
+        <>
+          <PackageHeaderCard
+            packageId={packageId}
+            projectId={pkg.project_id}
+            deadline={pkg.deadline}
+            locked={pkg.status === 'awarded' || pkg.status === 'closed'}
+          />
+          <PackageContentsPanel
+            packageId={packageId}
+            editable={pkg.status !== 'awarded' && pkg.status !== 'closed'}
+          />
+        </>
+      )}
+
       {/* Bids list */}
       {activeTab === 'bids' && <SealedTenderPanel packageId={packageId} pkg={pkg} />}
+
+      {/* Bill file, award file, documents out and files back */}
+      {activeTab === 'bids' && <ExchangePanel pkg={pkg} />}
+      {activeTab === 'bids' && (pkg.status === 'awarded' || pkg.status === 'closed') && (
+        <AwardFollowUpPanel packageId={packageId} />
+      )}
 
       {activeTab === 'bids' && pkg.bids.length > 0 && (
         <div className="space-y-2">
@@ -2179,6 +2415,39 @@ function PackageDetail({
                 <Badge variant={STATUS_COLORS[bid.status] || 'neutral'} size="sm">
                   {translateStatus(bid.status, t)}
                 </Badge>
+                {/* A bid entered by hand: the buyer prices it line by line, or
+                    sends the firm a link to fill in its own prices. */}
+                {!bid.sealed && bid.metadata?.source !== 'bid_portal' && pkg.status !== 'awarded' && pkg.status !== 'closed' && (
+                  <>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      icon={<PenLine size={14} />}
+                      onClick={() => setPricingBid(bid)}
+                      data-testid={`bid-enter-prices-${bid.id}`}
+                      title={t('tendering.buyer_prices.open_hint', {
+                        defaultValue: 'Enter the unit prices of this bid line by line',
+                      })}
+                    >
+                      {t('tendering.buyer_prices.open', { defaultValue: 'Enter prices' })}
+                    </Button>
+                    {bid.contact_email && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        icon={<Link2 size={14} />}
+                        loading={bidLinkMutation.isPending}
+                        onClick={() => bidLinkMutation.mutate(bid.id)}
+                        data-testid={`bid-link-${bid.id}`}
+                        title={t('tendering.bid_link.copy_hint', {
+                          defaultValue: 'A personal link where this firm enters its unit prices online',
+                        })}
+                      >
+                        {t('tendering.bid_link.copy', { defaultValue: 'Copy bidder link' })}
+                      </Button>
+                    )}
+                  </>
+                )}
                 {bid.status !== 'accepted' && bid.status !== 'rejected' && awardablePackage && (
                   <Button
                     variant="ghost"
@@ -2224,6 +2493,16 @@ function PackageDetail({
                     {t('tendering.award_letter', { defaultValue: 'Award letter' })}
                   </Button>
                 )}
+                {bid.status === 'accepted' && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    icon={<PenLine size={14} />}
+                    aria-label={t('letter_templates.edit_text', { defaultValue: 'Edit text' })}
+                    title={t('letter_templates.edit_text', { defaultValue: 'Edit text' })}
+                    onClick={() => setLetterEdit({ bidId: bid.id, kind: 'award-letter', company: bid.company_name })}
+                  />
+                )}
                 {bid.status === 'rejected' && (
                   <Button
                     variant="ghost"
@@ -2236,6 +2515,16 @@ function PackageDetail({
                   >
                     {t('tendering.rejection_letter', { defaultValue: 'Rejection notice' })}
                   </Button>
+                )}
+                {bid.status === 'rejected' && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    icon={<PenLine size={14} />}
+                    aria-label={t('letter_templates.edit_text', { defaultValue: 'Edit text' })}
+                    title={t('letter_templates.edit_text', { defaultValue: 'Edit text' })}
+                    onClick={() => setLetterEdit({ bidId: bid.id, kind: 'rejection-letter', company: bid.company_name })}
+                  />
                 )}
               </div>
             </Card>
@@ -2250,12 +2539,13 @@ function PackageDetail({
           <h4 className="text-sm font-semibold text-content-primary flex items-center gap-2">
             <BarChart3 size={16} className="text-oe-blue" />
             {t('tendering.bid_comparison', 'Bid Comparison')}
+            <VideoHint topic="bid-leveling" />
           </h4>
           <div className="flex items-center gap-1">
             <Button
               variant="secondary"
               size="sm"
-              icon={<Download size={14} />}
+              icon={<Upload size={14} />}
               onClick={() => handleDownloadWorkbook('comparison')}
               disabled={!comparison || comparison.bid_count === 0}
               title={t('tendering.export_comparison_xlsx_title', {
@@ -2268,7 +2558,7 @@ function PackageDetail({
             <Button
               variant="ghost"
               size="sm"
-              icon={<Download size={14} />}
+              icon={<Upload size={14} />}
               onClick={handleExport}
               title={t('tendering.export_comparison_csv_title', {
                 defaultValue: 'Plain CSV of the unit prices, for other tools',
@@ -2292,6 +2582,15 @@ function PackageDetail({
           />
         ) : comparison ? (
           <>
+            {comparison.budget_override != null && (
+              <p className="mb-2 text-xs text-content-tertiary" data-testid="comparison-budget-override">
+                {t('tendering.contents.budget_override_note', {
+                  defaultValue: 'Budget entered by hand: {{entered}} (computed from the lines: {{computed}})',
+                  entered: formatCurrency(comparison.budget_override, currency),
+                  computed: formatCurrency(comparison.budget_computed ?? 0, currency),
+                })}
+              </p>
+            )}
             <BidComparisonChart
               bidTotals={comparison.bid_totals}
               budgetTotal={comparison.budget_total}
@@ -2304,7 +2603,7 @@ function PackageDetail({
       )}
 
       {/* Distribution sub-tab */}
-      {activeTab === 'distribution' && <DistributionPanel packageId={packageId} />}
+      {activeTab === 'distribution' && <DistributionPanel packageId={packageId} projectId={pkg?.project_id} />}
 
       {/* Addenda sub-tab */}
       {activeTab === 'addenda' && <AddendumList packageId={packageId} />}
@@ -2320,6 +2619,15 @@ function PackageDetail({
       {/* Award record sub-tab — the written record of how this award was
           reached, assembled from the procedure. Mounted (and therefore
           fetched) only when the tab is opened. */}
+      {activeTab === 'award' && (
+        <AwardTermsPanel
+          packageId={packageId}
+          packageStatus={pkg.status}
+          bids={pkg.bids}
+          onAward={(bidId) => awardMutation.mutate(bidId)}
+          awarding={awardMutation.isPending}
+        />
+      )}
       {activeTab === 'award-record' && <AwardRecordPanel packageId={packageId} />}
 
       {/* Award recommendation — see analysis.ts for the confidence rules */}
@@ -2395,10 +2703,14 @@ function PackageDetail({
       {showAddBid && (
         <AddBidDialog
           packageId={packageId}
+          projectId={pkg?.project_id}
           currency={currency}
           onClose={() => setShowAddBid(false)}
           onCreated={handleBidCreated}
         />
+      )}
+      {pricingBid && (
+        <BuyerPricesDialog packageId={packageId} bid={pricingBid} onClose={() => setPricingBid(null)} />
       )}
       <X84ImportDialog
         open={showX84}
@@ -2406,6 +2718,17 @@ function PackageDetail({
         packageId={packageId}
         onImported={handleBidCreated}
       />
+      {letterEdit && pkg?.project_id && (
+        <LetterEditDialog
+          open
+          onClose={() => setLetterEdit(null)}
+          packageId={packageId}
+          projectId={pkg.project_id}
+          bidId={letterEdit.bidId}
+          kind={letterEdit.kind}
+          company={letterEdit.company}
+        />
+      )}
       <ConfirmDialog {...confirmProps} />
     </div>
   );
@@ -2472,7 +2795,7 @@ function HowTenderingWorks() {
   return (
     <CollapsibleSection
       storageKey="tendering.how"
-      icon={<Network size={15} className="text-oe-blue" />}
+      icon={<Network size={16} className="text-oe-blue" />}
       title={t('tendering.how_title', { defaultValue: 'How tendering fits together' })}
       subtitle={t('tendering.how_subtitle', {
         defaultValue: 'From a priced BOQ to an awarded contract, in five steps',
@@ -2485,7 +2808,7 @@ function HowTenderingWorks() {
         })}
       </p>
 
-      <ol className="mt-3 flex flex-col gap-2 lg:flex-row lg:items-stretch">
+      <ol className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 2xl:flex 2xl:flex-row 2xl:items-stretch">
         {steps.map((s, i) => (
           <Fragment key={s.title}>
             <li className="flex-1 rounded-lg border border-border-light bg-surface-primary p-3">
@@ -2500,7 +2823,7 @@ function HowTenderingWorks() {
             {i < steps.length - 1 && (
               <li
                 aria-hidden="true"
-                className="hidden shrink-0 items-center self-center text-content-quaternary lg:flex"
+                className="hidden shrink-0 items-center self-center text-content-quaternary 2xl:flex"
               >
                 <ArrowRight size={16} />
               </li>
@@ -2574,7 +2897,7 @@ export function TenderingPage() {
     queryKey: ['tendering-packages', selectedProjectId],
     queryFn: () =>
       apiGet<TenderPackage[]>(
-        `/v1/tendering/packages/?project_id=${selectedProjectId}`,
+        `/v1/bid-management/tenders/main-contract/packages/?project_id=${selectedProjectId}`,
       ),
     enabled: !!selectedProjectId,
   });
@@ -2611,7 +2934,7 @@ export function TenderingPage() {
   // project has none the panel draws nothing rather than inventing rows to fill
   // it. Open state and any user-built charts persist per module via
   // useModuleInsights.
-  const insights = useModuleInsights('tendering', { defaultOpen: true });
+  const insights = useModuleInsights('tendering');
   const { datasets: insightDatasets, builtins: insightBuiltins } = useMemo(
     () => buildTenderingInsights(packages ?? [], currency, t),
     [packages, currency, t],
@@ -2766,7 +3089,7 @@ export function TenderingPage() {
       {/* Packages list */}
       {packages && packages.length > 0 && (
         <div data-guide="tendering-packages">
-          <h2 className="mb-3 text-sm font-semibold text-content-primary">
+          <h2 className="oe-card-title mb-3">
             {t('tendering.packages', 'Packages')}
           </h2>
           <div className="space-y-2">
@@ -2789,6 +3112,7 @@ export function TenderingPage() {
             <PackageDetail
               packageId={selectedPackageId}
               currency={currency}
+              onDeleted={() => setSelectedPackageId('')}
             />
           )}
         </div>

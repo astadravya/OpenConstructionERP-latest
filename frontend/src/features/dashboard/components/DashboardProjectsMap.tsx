@@ -19,6 +19,7 @@ import {
 // page until the browser commits the style sheet, which is the second
 // half of the "no-pins" bug the user reported.
 import 'maplibre-gl/dist/maplibre-gl.css';
+import { useMapLibreLocale } from '@/shared/lib/mapLibreLocale';
 
 const CACHE_PREFIX = 'oe.geocode.';
 const CACHE_TTL_MS = 1000 * 60 * 60 * 24 * 30;
@@ -193,6 +194,7 @@ export function resolveProjectCoords(p: ProjectPin): { lat: number; lng: number 
 
 export function DashboardProjectsMap({ projects, className, heightClass: heightClassProp }: DashboardProjectsMapProps) {
   const { t } = useTranslation();
+  const mapLocale = useMapLibreLocale();
   const navigate = useNavigate();
   const [resolved, setResolved] = useState<ResolvedMarker[]>([]);
   const [mapLib, setMapLib] = useState<MapLibreModule | null>(null);
@@ -358,6 +360,7 @@ export function DashboardProjectsMap({ projects, className, heightClass: heightC
     >
       {Map && Marker && Attribution ? (
         <Map
+          locale={mapLocale}
           ref={(instance: MapRef | null) => {
             mapRef.current = instance;
           }}
@@ -396,7 +399,7 @@ export function DashboardProjectsMap({ projects, className, heightClass: heightC
               >
                 <span className="absolute inset-0 rounded-full bg-oe-blue/25 opacity-0 group-hover:opacity-100 transition-opacity animate-ping" />
                 <span className="relative flex h-5 w-5 items-center justify-center rounded-full bg-oe-blue text-white shadow-md shadow-oe-blue/40 ring-2 ring-white">
-                  <MapPin size={11} fill="currentColor" strokeWidth={0} />
+                  <MapPin size={12} fill="currentColor" strokeWidth={0} />
                 </span>
               </div>
             </Marker>
@@ -410,11 +413,11 @@ export function DashboardProjectsMap({ projects, className, heightClass: heightC
 
       {/* Legend chip */}
       <div className="pointer-events-none absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-md bg-surface-elevated/90 backdrop-blur-sm px-2 py-1 shadow-sm">
-        <MapIcon size={11} className="text-oe-blue" strokeWidth={2} />
-        <span className="text-[11px] font-medium text-content-primary">
+        <MapIcon size={12} className="text-oe-blue" strokeWidth={2} />
+        <span className="text-2xs font-medium text-content-primary">
           {t('dashboard.map_title', { defaultValue: 'Project locations' })}
         </span>
-        <span className="text-[10px] text-content-tertiary tabular-nums">
+        <span className="text-2xs text-content-tertiary tabular-nums">
           {resolved.length}/{projects.length}
         </span>
       </div>

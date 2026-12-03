@@ -6,6 +6,9 @@ import { useNavigate } from 'react-router-dom';
 import type { ICellRendererParams, Column, GridApi } from 'ag-grid-community';
 import type { Position } from '../api';
 import { LinkedFormulaPanel } from './LinkedFormulaPanel';
+import { InheritQuantityPopover, SectionBimChip, SectionElementsPopover, WarningTriangle, warningText } from './OuvragePanels';
+import { elementIdsOf, findBimAncestor, type LinkWarning } from './formula/ouvrage';
+import type { QuantityLink } from '../api';
 import {
   ChevronDown,
   ChevronRight,
@@ -32,6 +35,7 @@ import {
   Check,
   AlertTriangle,
   Link2,
+  ArrowLeftRight,
 } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { useQuery, useQueries } from '@tanstack/react-query';
@@ -42,12 +46,17 @@ import {
   fmtWithCurrency,
   getUnitsForLocale,
   hasContributingResources,
+  resourceQuantityEdit,
   saveCustomUnit,
+  type ResourceQuantityBasis,
+  type UnitsSystem,
 } from '../boqHelpers';
+import { getGaebLongText } from './longText';
 import { RESOURCE_TYPES, getResourceTypeLabel, getResourceTypeShortCode } from '../boqResourceTypes';
 import { countComments } from '../CommentDrawer';
 import { BIMQuantityPicker } from './BIMQuantityPicker';
 import { resolveRowModelId } from './resolveRowModelId';
+import { bimHighlightUrl } from '@/features/bim/bimModelPath';
 import { MiniGeometryPreview } from '@/shared/ui/MiniGeometryPreview';
 import { fetchBIMElementsByIds, fetchBIMElementProperties } from '@/features/bim/api';
 import type { BIMElementData } from '@/shared/ui/BIMViewer/ElementManager';
@@ -55,12 +64,16 @@ import { fmtList, fmtFixed } from '@/shared/lib/formatters';
 import { reuseNumberFormat } from '@/shared/lib/money';
 import { parseDecimalInput } from '@/shared/lib/parseDecimal';
 import { getNumberLocale } from '@/stores/usePreferencesStore';
+import { quantityFractionDigits } from './quantityFormat';
+import { bimLinkState, bimLinkTooltip, readBimLinkRecord } from './bimLinkProvenance';
+import { RestoreModelQuantityButton } from './RestoreModelQuantityButton';
 import { localizedUnitCode } from '@/shared/lib/unitLabels';
 import type { DisplayQuantityApi } from '@/shared/hooks/useDisplayQuantity';
 import { useFxRatesStore, getFxRate } from '@/stores/useFxRatesStore';
 import { isFormula, evaluateFormula } from './cellEditors';
 import { VariantPicker } from '@/features/costs/VariantPicker';
 import type { CostVariant, VariantStats } from '@/features/costs/api';
+import { designRecordText } from '@/shared/lib/designRecordName';
 
 /* ── Variant suffix stripper ──────────────────────────────────────────
  *  Legacy CWICR position-mode applies appended "(Variant: <label>)" /
@@ -107,10 +120,10 @@ function stripVariantSuffix(s: string | null | undefined): string {
 /* ── Validation Status Dot ────────────────────────────────────────── */
 
 const VALIDATION_DOT_STYLES: Record<string, string> = {
-  passed: 'bg-emerald-500',
-  warnings: 'bg-amber-500',
-  errors: 'bg-red-500',
-  pending: 'bg-gray-300 dark:bg-gray-600',
+  passed: 'bg-semantic-success',
+  warnings: 'bg-semantic-warning',
+  errors: 'bg-semantic-error',
+  pending: 'bg-border',
 };
 
 /**
@@ -204,6 +217,20 @@ export function SectionFullWidthRenderer(params: ICellRendererParams) {
     }
   }, [nameDraft, description, ctx, data]);
 
+  // Full-width rows have no checkbox column, so a section carries its own,
+  // kept in step with the grid's selection (select-all included).
+  const node = params.node;
+  const [selected, setSelected] = useState<boolean>(() => Boolean(node?.isSelected?.()));
+  // Issue #592: anchor of the section's model-elements panel.
+  const [bimAnchor, setBimAnchor] = useState<DOMRect | null>(null);
+  useEffect(() => {
+    if (!node?.addEventListener) return undefined;
+    setSelected(Boolean(node.isSelected()));
+    const onSel = () => setSelected(Boolean(node.isSelected()));
+    node.addEventListener('rowSelected', onSel);
+    return () => node.removeEventListener('rowSelected', onSel);
+  }, [node]);
+
   if (!data?._isSection || !ctx) return null;
   const readOnly = Boolean(ctx.readOnly);
 
@@ -229,9 +256,20 @@ export function SectionFullWidthRenderer(params: ICellRendererParams) {
   const t = ctx.t ?? ((key: string, opts?: Record<string, string | number>) =>
     (opts?.defaultValue as string) ?? key);
 
+  // Section Langtext (Vorbemerkung / Hinweistext): under the header, by the
+  // same mode as the positions; the chip unfolds or folds it for this section.
+  const longText = getGaebLongText(data.metadata);
+  const textMode = ctx.descDensity ?? 'comfortable';
+  const textUnfolded = ctx.expandedSectionTexts?.has(data.id) ?? false;
+  const textShown = !!longText && (textMode !== 'compact' || textUnfolded);
+  const textFull = textMode === 'tall' || textUnfolded;
+  const openTexts = ctx.onOpenTextEditor ? () => ctx.onOpenTextEditor!(data.id, 'long') : undefined;
+  const textIndent = (depth > 0 ? 8 + depth * 22 : 8) + (readOnly ? 52 : 90);
+
   return (
+    <div className="flex flex-col w-full h-full">
     <div
-      className={`flex items-center w-full h-full px-2 gap-2 select-none group/section transition-colors ${
+      className={`flex items-center w-full h-[38px] shrink-0 px-2 gap-2 select-none group/section transition-colors ${
         depth > 0 ? 'border-l-[3px] border-oe-blue' : ''
       } ${
         dragOver ? 'bg-oe-blue-subtle border-t-2 border-oe-blue' : ''
@@ -265,6 +303,17 @@ export function SectionFullWidthRenderer(params: ICellRendererParams) {
           contrast the token was chosen for, so the class would have read as
           fixed while the grip stayed invisible. The step on hover is colour
           now, not opacity. */}
+      {!readOnly && node?.setSelected && (
+        <input
+          type="checkbox"
+          data-testid="section-select"
+          className="shrink-0 h-3.5 w-3.5 cursor-pointer accent-oe-blue"
+          checked={selected}
+          aria-label={t('boq.select_section', { defaultValue: 'Select section' })}
+          onClick={(e) => e.stopPropagation()}
+          onChange={(e) => node.setSelected(e.target.checked)}
+        />
+      )}
       {!readOnly && (
         <span
           data-testid="section-drag-grip"
@@ -288,14 +337,14 @@ export function SectionFullWidthRenderer(params: ICellRendererParams) {
         }
       >
         {isCollapsed ? (
-          <Folder size={15} className="text-content-tertiary" />
+          <Folder size={16} className="text-content-tertiary" />
         ) : (
-          <FolderOpen size={15} className="text-oe-blue" />
+          <FolderOpen size={16} className="text-oe-blue" />
         )}
       </button>
 
       <span className="shrink-0 text-content-tertiary">
-        {isCollapsed ? <ChevronRight size={13} /> : <ChevronDown size={13} />}
+        {isCollapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
       </span>
 
       {ordinal && (
@@ -346,6 +395,31 @@ export function SectionFullWidthRenderer(params: ICellRendererParams) {
         </button>
       )}
 
+      {longText && textMode !== 'tall' && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            ctx.onToggleSectionText?.(data.id);
+          }}
+          aria-expanded={textFull}
+          data-testid="section-langtext-toggle"
+          className={`shrink-0 inline-flex items-center gap-0.5 h-5 px-1.5 rounded text-[10px] font-semibold
+                     normal-case tracking-normal transition-colors ${
+                       textShown
+                         ? 'bg-oe-blue-subtle text-oe-blue-text hover:bg-oe-blue hover:text-white'
+                         : 'bg-surface-tertiary text-content-secondary hover:bg-oe-blue-subtle hover:text-oe-blue-text'
+                     }`}
+          title={textFull
+            ? t('boq.langtext_hide', { defaultValue: 'Hide full Langtext' })
+            : t('boq.langtext_show', { defaultValue: 'Show full Langtext' })}
+        >
+          <FileText size={11} />
+          {t('boq.text_editor_long', { defaultValue: 'Langtext' })}
+          {textFull ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
+        </button>
+      )}
+
       <span className="shrink-0 inline-flex items-center h-4 px-1.5 rounded-full
                        bg-surface-tertiary text-[10px] font-medium text-content-tertiary
                        tabular-nums">
@@ -356,7 +430,55 @@ export function SectionFullWidthRenderer(params: ICellRendererParams) {
         })}
       </span>
 
+      {(() => {
+        const sectionElementIds = elementIdsOf(data);
+        const sectionModelId = resolveRowModelId(data.cad_model_id as string | null | undefined, ctx.bimModelId);
+        if (sectionElementIds.length === 0 || !sectionModelId) return null;
+        return (
+          <>
+            <SectionBimChip
+              count={sectionElementIds.length}
+              warnings={ctx.quantityLinkWarnings?.sections.get(data.id) ?? 0}
+              onOpen={setBimAnchor}
+            />
+            {bimAnchor && (
+              <SectionElementsPopover
+                anchorRect={bimAnchor}
+                boqId={ctx.boqId}
+                sectionId={data.id}
+                modelId={sectionModelId}
+                elementIds={sectionElementIds}
+                readOnly={readOnly}
+                onAddFromModel={ctx.onLinkFromModel ? () => ctx.onLinkFromModel!(data.id) : undefined}
+                onClose={() => setBimAnchor(null)}
+              />
+            )}
+          </>
+        );
+      })()}
+
       <div className="flex-1" />
+
+      {!renaming && openTexts && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            openTexts();
+          }}
+          className="shrink-0 h-5 flex items-center gap-0.5 px-1.5 rounded
+                     text-[10px] font-medium
+                     text-content-tertiary hover:text-oe-blue
+                     bg-transparent hover:bg-oe-blue-subtle
+                     opacity-0 group-hover/section:opacity-100 focus-visible:opacity-100
+                     transition-all"
+          title={t('boq.edit_section_texts', { defaultValue: 'Edit title and Langtext' })}
+          aria-label={t('boq.edit_section_texts', { defaultValue: 'Edit title and Langtext' })}
+          data-testid="section-edit-texts"
+        >
+          <FileText size={10} />
+        </button>
+      )}
 
       {!renaming && !readOnly && (
         <button
@@ -391,7 +513,7 @@ export function SectionFullWidthRenderer(params: ICellRendererParams) {
           title={t('boq.add_sub_section', { defaultValue: 'Add sub-section nested under this section' })}
           aria-label={t('boq.add_sub_section', { defaultValue: 'Add sub-section' })}
         >
-          <FolderPlus size={11} />
+          <FolderPlus size={12} />
           {t('boq.sub_section_short', { defaultValue: 'Sub' })}
         </button>
       )}
@@ -416,7 +538,7 @@ export function SectionFullWidthRenderer(params: ICellRendererParams) {
         title={t('boq.add_position_to_section', { defaultValue: 'Add position to this section' })}
         aria-label={t('boq.add_position_to_section', { defaultValue: 'Add position to this section' })}
       >
-        <Plus size={11} />
+        <Plus size={12} />
         {t('boq.add_position', { defaultValue: 'Add Position' })}
       </button>
       )}
@@ -434,10 +556,10 @@ export function SectionFullWidthRenderer(params: ICellRendererParams) {
           // does not exist on a touch screen, and a section once added could
           // not be removed there. Full strength on hover and keyboard focus.
           className="shrink-0 h-6 w-6 flex items-center justify-center rounded
-                     text-content-tertiary hover:text-red-600
-                     bg-transparent hover:bg-red-50 dark:hover:bg-red-950/30
+                     text-content-tertiary hover:text-semantic-error
+                     bg-transparent hover:bg-semantic-error-bg
                      opacity-50 group-hover/section:opacity-100 focus-visible:opacity-100
-                     focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/60
+                     focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-semantic-error/60
                      transition-all"
           title={t('boq.delete_section', { defaultValue: 'Delete section with all positions' })}
           aria-label={t('boq.delete_section', { defaultValue: 'Delete section with all positions' })}
@@ -513,9 +635,9 @@ export function SectionFullWidthRenderer(params: ICellRendererParams) {
             }}
             className="shrink-0 inline-flex items-center gap-1 h-5 px-2 rounded
                        text-[10px] font-semibold
-                       bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-200
-                       hover:bg-amber-200 dark:hover:bg-amber-800/70
-                       ring-1 ring-amber-300 dark:ring-amber-700/60
+                       bg-semantic-warning-bg text-semantic-warning
+                       hover:bg-semantic-warning-bg
+                       ring-1 ring-semantic-warning
                        transition-colors"
             title={t('boq.section_fx_missing_tooltip', {
               defaultValue:
@@ -528,7 +650,7 @@ export function SectionFullWidthRenderer(params: ICellRendererParams) {
               codes: fmtList((data as { _fxWarnings: string[] })._fxWarnings),
             })}
           >
-            <AlertTriangle size={11} strokeWidth={2.2} />
+            <AlertTriangle size={12} strokeWidth={2.2} />
             <span>
               {t('boq.section_fx_missing_short', {
                 defaultValue: 'set FX: {{codes}}',
@@ -558,9 +680,21 @@ export function SectionFullWidthRenderer(params: ICellRendererParams) {
           </span>
         )}
 
-      <span className="shrink-0 text-xs font-bold text-content-primary tabular-nums pl-2">
+      <span className="shrink-0 text-xs font-semibold text-content-primary tabular-nums pl-2">
         {formattedSubtotal}
       </span>
+    </div>
+    {textShown && longText && (
+      <div className="pr-6 pb-2" style={{ paddingLeft: textIndent }}>
+        <LangtextBlock
+          text={longText}
+          clamp={!textFull}
+          onOpen={openTexts}
+          title={openTexts ? t('boq.langtext_dblclick_hint', { defaultValue: 'Double-click to edit the Langtext' }) : undefined}
+          testId="section-long-text-body"
+        />
+      </div>
+    )}
     </div>
   );
 }
@@ -593,6 +727,8 @@ export interface ResourceGridContext {
    *  Without this, two sequential `onUpdateResource` calls race on the React Query
    *  cache and the second silently overwrites the first. */
   onUpdateResourceFields?: (positionId: string, resourceIndex: number, fields: Record<string, number | string>) => void;
+  /** Switch how a position's resource quantities are entered (issue #555). */
+  onSetResourceBasis?: (positionId: string, basis: ResourceQuantityBasis) => void;
   onSaveResourceToCatalog: (positionId: string, resourceIndex: number) => void;
   /** Save a variant-header synthetic row to the user's catalog under the
    *  user-edited custom name. Reads the chosen variant off the position
@@ -673,6 +809,10 @@ export interface VariationLineTraceBadge {
 export type FullGridContext = ActionsContext & ResourceGridContext & SectionGroupContext & {
   /** The bill is locked: renderers show values and offer no write. */
   readOnly?: boolean;
+  /** Project of the bill; the unit picker remembers its "More units" picks per project. */
+  projectId?: string | null;
+  /** Units system of the project's market (falls back to the tenant default). */
+  unitsSystem?: UnitsSystem;
   /**
    * Issue #435 - present only when the bill belongs to a variation request.
    * Keyed by position id; a line missing from the map is untraced and paints
@@ -681,10 +821,14 @@ export type FullGridContext = ActionsContext & ResourceGridContext & SectionGrou
    */
   variationTraces?: Record<string, VariationLineTraceBadge>;
   variationUntracedBadge?: VariationLineTraceBadge;
-  /** Description-density preference: how tall a position description renders
-   *  at rest (compact = one truncated line, comfortable/tall = multi-line
-   *  Langtext with newlines honoured). Driven by the BOQ toolbar toggle. */
+  /** Langtext mode from the toolbar: compact = off (Kurztext only),
+   *  comfortable = first two lines of the Langtext, tall = full Langtext. */
   descDensity?: 'compact' | 'comfortable' | 'tall';
+  /** Open the Kurztext / Langtext editor panel on a position or section. */
+  onOpenTextEditor?: (rowId: string, focus?: 'short' | 'long') => void;
+  /** Sections whose Langtext is unfolded in full regardless of the mode. */
+  expandedSectionTexts?: Set<string>;
+  onToggleSectionText?: (sectionId: string) => void;
   /** When the dedicated Material/Labor/Equipment % columns are shown, the
    *  description cell hides its inline cost-driver split pill to avoid
    *  showing the same figures twice. */
@@ -708,6 +852,12 @@ export type FullGridContext = ActionsContext & ResourceGridContext & SectionGrou
   /** Open the project's BIM model to pick elements for a position that has
    *  no model links yet. Absent on a locked bill. */
   onLinkFromModel?: (positionId: string) => void;
+  /** Issue #592: id of the bill, for the quantity-link writes of the ouvrage panels. */
+  boqId?: string;
+  /** Issue #592: quantity links of the bill by position id. */
+  quantityLinksByPosition?: Map<string, QuantityLink[]>;
+  /** Issue #592: line warnings by position id; per section the count of warning lines below. */
+  quantityLinkWarnings?: { lines: Map<string, LinkWarning>; sections: Map<string, number> };
   /** Delete a section with all its child positions. */
   onDeleteSection?: (sectionId: string) => void;
   /** Set instead of ``onDeleteSection`` when the caller's role may edit the
@@ -776,8 +926,8 @@ export function ActionsCellRenderer(params: ICellRendererParams) {
         <span
           className={`flex h-4 items-center px-1 rounded shrink-0 ${
             anomaly.severity === 'error'
-              ? 'bg-red-100 text-red-600 dark:bg-red-900/30 dark:text-red-400'
-              : 'bg-amber-100 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400'
+              ? 'bg-semantic-error-bg text-semantic-error'
+              : 'bg-semantic-warning-bg text-semantic-warning'
           }`}
           title={anomaly.message}
         >
@@ -794,13 +944,13 @@ export function ActionsCellRenderer(params: ICellRendererParams) {
             e.stopPropagation();
             ctx?.onAddComment?.(data.id as string);
           }}
-          className="flex h-4 items-center gap-0.5 px-1 rounded bg-amber-100 text-amber-600
+          className="flex h-4 items-center gap-0.5 px-1 rounded bg-semantic-warning-bg text-semantic-warning
                      dark:bg-amber-900/30 dark:text-amber-400
-                     hover:bg-amber-200 dark:hover:bg-amber-900/50 transition-colors shrink-0"
+                     hover:bg-semantic-warning-bg transition-colors shrink-0"
           title={t('boq.comment_count', { defaultValue: '{{count}} comment(s)', count: commentCount })}
           aria-label={t('boq.comment_count', { defaultValue: '{{count}} comment(s)', count: commentCount })}
         >
-          <span className="text-[9px] font-bold tabular-nums">{commentCount}</span>
+          <span className="text-2xs font-semibold tabular-nums">{commentCount}</span>
         </button>
       )}
       {/* More actions button — triggers context menu */}
@@ -831,13 +981,18 @@ export function ExpandCellRenderer(params: ICellRendererParams) {
 
   const t = ctx?.t ?? ((key: string, opts?: Record<string, string>) => (opts?.defaultValue as string) ?? key);
   const hasResources = Array.isArray(data.metadata?.resources) && data.metadata.resources.length > 0;
-  if (!hasResources) return null;
+  const hasLongText = getGaebLongText(data.metadata) !== null;
+  if (!hasResources && !hasLongText) return null;
 
   const resCount = Array.isArray(data.metadata?.resources)
     ? data.metadata.resources.length
     : 0;
   const isExpanded = ctx?.expandedPositions?.has(data.id) ?? false;
-  const expandTitle = isExpanded
+  const expandTitle = !hasResources
+    ? isExpanded
+      ? t('boq.langtext_hide', { defaultValue: 'Hide full Langtext' })
+      : t('boq.langtext_show', { defaultValue: 'Show full Langtext' })
+    : isExpanded
     ? t('boq.collapse_resources', { defaultValue: 'Collapse {{count}} resources', count: resCount })
     : t('boq.expand_resources', { defaultValue: 'Show {{count}} resources', count: resCount });
 
@@ -897,9 +1052,12 @@ export function ExpandCellRenderer(params: ICellRendererParams) {
  *  ``Info`` icon, ``createPortal``, and lucide ``X``. ───────────── */
 function ScopeOfWorkHint({
   steps,
+  longText,
   t,
 }: {
   steps: string[];
+  /** GAEB Langtext: when set the popover shows this text instead of the steps. */
+  longText?: string;
   t: (key: string, opts?: Record<string, string | number>) => string;
 }) {
   const [open, setOpen] = useState(false);
@@ -944,9 +1102,11 @@ function ScopeOfWorkHint({
     setOpen(true);
   };
 
-  const label = t('boq.scope_of_work_label', {
-    defaultValue: 'What work is included in this rate',
-  });
+  const label = longText
+    ? t('boq.gaeb_long_text', { defaultValue: 'Langtext' })
+    : t('boq.scope_of_work_label', {
+        defaultValue: 'What work is included in this rate',
+      });
 
   return (
     <>
@@ -963,7 +1123,7 @@ function ScopeOfWorkHint({
         title={label}
         aria-label={label}
         aria-expanded={open}
-        data-testid="boq-scope-of-work-hint"
+        data-testid={longText ? 'boq-long-text-hint' : 'boq-scope-of-work-hint'}
       >
         <Info size={12} strokeWidth={2} />
       </button>
@@ -971,26 +1131,128 @@ function ScopeOfWorkHint({
         <div
           ref={popRef}
           role="tooltip"
-          className="fixed z-[2000] w-[320px] max-w-[90vw]
+          className="fixed z-tooltip w-[320px] max-w-[90vw]
                      rounded-lg border border-border-light bg-surface-primary
                      shadow-lg p-3 text-xs text-content-secondary"
           style={{ top: pos.top, left: pos.left }}
           onMouseDown={(e) => e.stopPropagation()}
         >
-          <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-content-tertiary">
+          <div className="oe-overline mb-1.5">
             {label}
           </div>
-          <ul className="list-disc pl-4 space-y-1 leading-relaxed max-h-[280px] overflow-auto">
-            {steps.map((step, i) => (
-              <li key={i} className="text-content-primary">
-                {step}
-              </li>
-            ))}
-          </ul>
+          {longText ? (
+            <div className="whitespace-pre-wrap break-words leading-relaxed max-h-[280px] overflow-auto text-content-primary">
+              {longText}
+            </div>
+          ) : (
+            <ul className="list-disc pl-4 space-y-1 leading-relaxed max-h-[280px] overflow-auto">
+              {steps.map((step, i) => (
+                <li key={i} className="text-content-primary">
+                  {step}
+                </li>
+              ))}
+            </ul>
+          )}
         </div>,
         document.body,
       )}
     </>
+  );
+}
+
+/* ── Langtext block + text-edit pencil ──────────────────────────────
+ *  Both sit inside AG Grid cells of a singleClickEdit grid, so they listen
+ *  natively: a click on the Langtext must not open the Kurztext editor, and a
+ *  double-click (or the pencil) opens the text panel instead. */
+export function LangtextBlock({
+  text,
+  clamp,
+  onOpen,
+  title,
+  className = '',
+  testId = 'boq-long-text-body',
+}: {
+  text: string;
+  clamp: boolean;
+  onOpen?: () => void;
+  title?: string;
+  className?: string;
+  testId?: string;
+}) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  const openRef = useRef(onOpen);
+  openRef.current = onOpen;
+  useEffect(() => {
+    const node = ref.current;
+    if (!node) return undefined;
+    const stop = (e: Event) => e.stopPropagation();
+    const open = (e: Event) => {
+      e.stopPropagation();
+      e.preventDefault();
+      openRef.current?.();
+    };
+    node.addEventListener('click', stop);
+    node.addEventListener('dblclick', open);
+    return () => {
+      node.removeEventListener('click', stop);
+      node.removeEventListener('dblclick', open);
+    };
+  }, []);
+  return (
+    <div
+      ref={ref}
+      data-testid={testId}
+      title={title}
+      className={`border-l-2 border-border pl-2 text-xs font-normal normal-case tracking-normal leading-[18px] text-content-secondary whitespace-pre-wrap break-words ${
+        clamp ? 'line-clamp-2' : ''
+      } ${onOpen ? 'cursor-text' : ''} ${className}`}
+    >
+      {text}
+    </div>
+  );
+}
+
+function TextEditButton({ onOpen, label }: { onOpen: () => void; label: string }) {
+  const ref = useRef<HTMLButtonElement | null>(null);
+  const openRef = useRef(onOpen);
+  openRef.current = onOpen;
+  useEffect(() => {
+    const node = ref.current;
+    if (!node) return undefined;
+    const open = (e: Event) => {
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      openRef.current();
+    };
+    const stop = (e: Event) => {
+      e.stopPropagation();
+      e.stopImmediatePropagation();
+    };
+    node.addEventListener('pointerdown', open, true);
+    node.addEventListener('mousedown', stop, true);
+    node.addEventListener('click', stop, true);
+    return () => {
+      node.removeEventListener('pointerdown', open, true);
+      node.removeEventListener('mousedown', stop, true);
+      node.removeEventListener('click', stop, true);
+    };
+  }, []);
+  return (
+    <button
+      ref={ref}
+      type="button"
+      tabIndex={-1}
+      title={`${label} (Alt+L)`}
+      aria-label={label}
+      data-testid="boq-edit-texts"
+      style={{ position: 'relative', zIndex: 10 }}
+      className="shrink-0 inline-flex h-[18px] w-[18px] items-center justify-center rounded
+                 text-content-tertiary hover:text-oe-blue hover:bg-oe-blue-subtle
+                 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
+    >
+      <Pencil size={12} />
+    </button>
   );
 }
 
@@ -1076,17 +1338,21 @@ export function DescriptionCellRenderer(params: ICellRendererParams) {
   // Strip legacy "(Variant: …)" trailing parenthetical — variant choice
   // is already displayed via the blue Variant pill on this row, so the
   // duplicated text is just noise on legacy applies.
-  const displayValue = stripVariantSuffix(value as string | null | undefined);
+  const displayValue = designRecordText(t as never, stripVariantSuffix(value as string | null | undefined));
 
-  // Description density: compact keeps the historical single truncated line;
-  // comfortable / tall let the full multi-line Langtext show, honouring the
-  // newlines stored in the description and scrolling within the (taller) row
-  // when the text overflows.
-  const descMultiline = (ctx?.descDensity ?? 'compact') !== 'compact';
-  const descTextCls = descMultiline
-    ? 'whitespace-pre-wrap break-words leading-snug min-w-0 w-full overflow-y-auto max-h-full'
-    : 'truncate min-w-0';
-  const descAlignCls = descMultiline ? 'items-start py-0.5' : 'items-center';
+  // Langtext mode: off keeps the single truncated Kurztext line; "first
+  // lines" clamps Kurztext and Langtext to two lines each; full (or a row
+  // unfolded by its chevron) shows both whole. getRowHeight sizes the row to
+  // match, so nothing scrolls inside a cell.
+  const textMode = ctx?.descDensity ?? 'comfortable';
+  const rowUnfolded = ctx?.expandedPositions?.has(positionId) ?? false;
+  const descMultiline = textMode !== 'compact' || rowUnfolded;
+  const textFull = textMode === 'tall' || rowUnfolded;
+  const descTextCls = !descMultiline
+    ? // flex-1 + min-w-24: the position text keeps the room, the chips beside it shrink first.
+      'truncate min-w-24 flex-1'
+    : `whitespace-pre-wrap break-words min-w-0 flex-1 ${textFull ? '' : 'line-clamp-2'}`;
+  const descAlignCls = descMultiline ? 'items-start leading-[18px]' : 'items-center';
 
   const meta = (data.metadata ?? {}) as Record<string, unknown>;
   const variant = (meta as { variant?: { label?: string; price?: number; index?: number } }).variant;
@@ -1103,9 +1369,43 @@ export function DescriptionCellRenderer(params: ICellRendererParams) {
   const scopeSteps: string[] = Array.isArray(scopeRaw)
     ? scopeRaw.filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
     : [];
-  const scopeHint = scopeSteps.length > 0 ? (
-    <ScopeOfWorkHint steps={scopeSteps} t={t} />
+  const gaebLongText = getGaebLongText(meta);
+  // With the Langtext hidden, the (i) popover still lets it be read in place.
+  const longTextHidden = !!gaebLongText && !descMultiline;
+  const scopeHint = scopeSteps.length > 0 || longTextHidden ? (
+    <>
+      {longTextHidden ? <ScopeOfWorkHint steps={[]} longText={gaebLongText!} t={t} /> : null}
+      {scopeSteps.length > 0 ? <ScopeOfWorkHint steps={scopeSteps} t={t} /> : null}
+    </>
   ) : null;
+  const descBody = <span className={descTextCls}>{displayValue}</span>;
+  const openTexts = ctx?.onOpenTextEditor && positionId
+    ? () => ctx.onOpenTextEditor!(positionId, 'long')
+    : undefined;
+  const editLabel = t('boq.edit_texts', { defaultValue: 'Edit Kurztext and Langtext' });
+  const longBlock = gaebLongText && descMultiline ? (
+    <LangtextBlock
+      text={gaebLongText}
+      clamp={!textFull}
+      onOpen={openTexts}
+      title={openTexts ? t('boq.langtext_dblclick_hint', { defaultValue: 'Double-click to edit the Langtext' }) : undefined}
+      className="mt-1"
+    />
+  ) : null;
+  const editBtn = openTexts ? <TextEditButton onOpen={openTexts} label={editLabel} /> : null;
+  // Kurztext line(s) on top, Langtext under it, the edit pencil at the right.
+  const withTexts = (head: JSX.Element): JSX.Element => {
+    if (!longBlock && !editBtn) return head;
+    return (
+      <div className={`flex w-full min-w-0 gap-1 ${descMultiline ? 'items-start py-[5px]' : 'items-center h-full'}`}>
+        <div className="flex min-w-0 flex-1 flex-col">
+          {head}
+          {longBlock}
+        </div>
+        {editBtn}
+      </div>
+    );
+  };
 
   /* ── "V" icon — surfaces when EITHER:
    *     (a) at least one resource on this position carries cached
@@ -1222,7 +1522,7 @@ export function DescriptionCellRenderer(params: ICellRendererParams) {
   const breakdownPill =
     breakdownEntries.length > 0 && ctx?.showResourceSplitPill ? (
       <span
-        className="shrink-0 inline-flex items-center gap-0.5 rounded text-[10px] font-medium px-1 py-0.5 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 cursor-help"
+        className="min-w-0 truncate rounded text-2xs font-medium px-1 py-0.5 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 cursor-help"
         title={t('boq.resource_breakdown_tip', {
           defaultValue: 'Cost driver split - sourced from the linked assembly',
         })}
@@ -1288,24 +1588,49 @@ export function DescriptionCellRenderer(params: ICellRendererParams) {
     </span>
   ) : null;
 
+  // GAEB Bedarfsposition: labelled so nobody reads its amount as part of the total.
+  const provis = typeof meta.gaeb_provis === 'string' ? meta.gaeb_provis.trim().toLowerCase() : '';
+  const provisChip =
+    provis === 'withouttotal' || provis === 'withtotal' ? (
+      <span
+        className="shrink-0 inline-flex items-center rounded text-[10px] font-medium px-1 py-0.5
+                   bg-semantic-warning-bg text-semantic-warning cursor-help"
+        title={
+          provis === 'withouttotal'
+            ? t('boq.provis_without_total_tip', {
+                defaultValue: 'Bedarfsposition without total: priced, but not counted in any total.',
+              })
+            : t('boq.provis_with_total_tip', {
+                defaultValue: 'Bedarfsposition with total: counted in the totals.',
+              })
+        }
+        data-testid="boq-provis-chip"
+      >
+        {t('boq.provis_badge', { defaultValue: 'Optional' })}
+      </span>
+    ) : null;
+
   if (!hasVariant && !hasDefault) {
-    if (!variantIconButton && !scopeHint && !breakdownPill && !provenanceChip) {
-      return descMultiline ? (
-        <span className="block w-full whitespace-pre-wrap break-words leading-snug overflow-y-auto max-h-full">
-          {displayValue}
-        </span>
-      ) : (
-        <span className="truncate">{displayValue}</span>
+    if (!variantIconButton && !scopeHint && !breakdownPill && !provenanceChip && !provisChip) {
+      return withTexts(
+        descMultiline ? (
+          <span className={`block w-full leading-[18px] whitespace-pre-wrap break-words ${textFull ? '' : 'line-clamp-2'}`}>
+            {displayValue}
+          </span>
+        ) : (
+          <span className="truncate">{displayValue}</span>
+        ),
       );
     }
-    return (
+    return withTexts(
       <span className={`inline-flex ${descAlignCls} gap-1.5 min-w-0 max-w-full`}>
         {variantIconButton}
-        <span className={descTextCls}>{displayValue}</span>
+        {descBody}
         {scopeHint}
         {breakdownPill}
+        {provisChip}
         {provenanceChip}
-      </span>
+      </span>,
     );
   }
 
@@ -1325,14 +1650,15 @@ export function DescriptionCellRenderer(params: ICellRendererParams) {
     // Variant choice is surfaced through the V button + the synthetic
     // VARIANT row inside the expanded resource panel \u2014 the blue
     // "Variant: <label>" pill that used to render here was redundant.
-    return (
+    return withTexts(
       <span className={`inline-flex ${descAlignCls} gap-1.5 min-w-0 max-w-full`}>
         {variantIconButton}
-        <span className={descTextCls}>{displayValue}</span>
+        {descBody}
         {scopeHint}
         {breakdownPill}
+        {provisChip}
         {provenanceChip}
-      </span>
+      </span>,
     );
   }
 
@@ -1355,17 +1681,18 @@ export function DescriptionCellRenderer(params: ICellRendererParams) {
         : t('costs.variant_median_word', { defaultValue: 'median' }),
   });
 
-  return (
+  return withTexts(
     <span className="inline-flex items-center gap-1.5 min-w-0 max-w-full">
       {variantIconButton}
       <span className="truncate min-w-0">{displayValue}</span>
       {scopeHint}
       {breakdownPill}
+      {provisChip}
       {provenanceChip}
       <span
         className="shrink-0 inline-flex items-center gap-1 rounded
-                   bg-amber-100 dark:bg-amber-900/40
-                   text-amber-700 dark:text-amber-300
+                   bg-semantic-warning-bg
+                   text-semantic-warning
                    px-1.5 py-0.5 text-2xs font-medium cursor-help"
         title={tooltip}
         data-testid="boq-variant-default-pill"
@@ -1383,7 +1710,7 @@ export function DescriptionCellRenderer(params: ICellRendererParams) {
           </span>
         )}
       </span>
-    </span>
+    </span>,
   );
 }
 
@@ -1403,14 +1730,20 @@ export function OrdinalCellRenderer(params: ICellRendererParams) {
   // "instance" follows the master's definition but keeps its own ordinal &
   // quantity. Distinct styling + a tooltip showing the shared code and how
   // many positions share it.
-  const linkRole = data.link_role as 'master' | 'instance' | null | undefined;
+  const linkRole = data.link_role as 'master' | 'instance' | 'peer' | null | undefined;
   const refCode = (data.reference_code as string | null | undefined) ?? '';
   const linkedCount =
     typeof data.linked_instance_count === 'number'
       ? data.linked_instance_count
       : 0;
   const linkTooltip =
-    linkRole === 'master'
+    linkRole === 'peer'
+      ? t('boq.link_badge_peer', {
+          defaultValue:
+            'Linked occurrence - shares its rate and resources with {{count}} other line(s); an edit here reaches them',
+          count: linkedCount,
+        })
+      : linkRole === 'master'
       ? t('boq.link_badge_master', {
           defaultValue: 'Master of code {{code}} - {{count}} linked',
           code: refCode || (value as string),
@@ -1439,10 +1772,10 @@ export function OrdinalCellRenderer(params: ICellRendererParams) {
   const confidencePct = confidence !== null ? Math.round(confidence * 100) : 0;
   const confidenceTone =
     confidencePct >= 80
-      ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+      ? 'bg-semantic-success/15 text-semantic-success'
       : confidencePct >= 50
-        ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
-        : 'bg-red-500/15 text-red-600 dark:text-red-400';
+        ? 'bg-semantic-warning/15 text-semantic-warning'
+        : 'bg-semantic-error/15 text-semantic-error';
   const confidenceTooltip = t('boq.ai_confidence_tooltip', {
     defaultValue:
       'AI suggested this line with {{pct}}% confidence. Review the quantity and rate, then confirm.',
@@ -1451,24 +1784,27 @@ export function OrdinalCellRenderer(params: ICellRendererParams) {
 
   return (
     <div className="flex items-center justify-end gap-1 overflow-hidden w-full">
-      {(linkRole === 'master' || linkRole === 'instance') && (
+      {(linkRole === 'master' || linkRole === 'instance' || linkRole === 'peer') && (
         <span
-          className={`inline-flex h-4 shrink-0 items-center gap-0.5 rounded px-1 text-[9px] font-semibold ${
+          className={`inline-flex h-4 shrink-0 items-center gap-0.5 rounded px-1 text-2xs font-semibold ${
             linkRole === 'master'
-              ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
-              : 'bg-oe-blue/10 text-oe-blue'
+              ? 'bg-semantic-warning/15 text-semantic-warning'
+              : linkRole === 'peer'
+                ? 'bg-oe-blue/15 text-oe-blue'
+                : 'bg-oe-blue/10 text-oe-blue'
           } cursor-help`}
           title={linkTooltip}
           aria-label={linkTooltip}
+          data-testid={linkRole === 'peer' ? 'boq-peer-link-badge' : undefined}
         >
           <Link2 size={9} />
-          {linkRole === 'master' && linkedCount > 0 ? linkedCount : null}
+          {(linkRole === 'master' || linkRole === 'peer') && linkedCount > 0 ? linkedCount : null}
         </span>
       )}
       <span className="text-xs font-mono truncate min-w-0">{value}</span>
       {showConfidence && (
         <span
-          className={`inline-flex h-4 shrink-0 items-center rounded px-1 text-[9px] font-semibold tabular-nums ${confidenceTone} cursor-help`}
+          className={`inline-flex h-4 shrink-0 items-center rounded px-1 text-2xs font-semibold tabular-nums ${confidenceTone} cursor-help`}
           title={confidenceTooltip}
           aria-label={confidenceTooltip}
           data-testid="boq-ai-confidence-badge"
@@ -1485,13 +1821,13 @@ export function OrdinalCellRenderer(params: ICellRendererParams) {
         const tone = !badge.traced
           ? 'border border-dashed border-border text-content-tertiary'
           : badge.kind === 'removed'
-            ? 'bg-red-500/15 text-red-600 dark:text-red-400'
+            ? 'bg-semantic-error/15 text-semantic-error'
             : badge.kind === 'modified'
-              ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
-              : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400';
+              ? 'bg-semantic-warning/15 text-semantic-warning'
+              : 'bg-semantic-success/15 text-semantic-success';
         return (
           <span
-            className={`inline-flex h-4 shrink-0 items-center rounded px-1 text-[9px] font-semibold ${tone} cursor-help`}
+            className={`inline-flex h-4 shrink-0 items-center rounded px-1 text-2xs font-semibold ${tone} cursor-help`}
             title={badge.title}
             aria-label={badge.title}
             data-testid="boq-variation-trace-badge"
@@ -1634,7 +1970,7 @@ export function BimLinkCellRenderer(params: ICellRendererParams) {
           title={t('boq.bim_link_tooltip', { defaultValue: '{{count}} BIM element(s) linked - click to preview', count: bimLinkCount })}
           aria-label={t('boq.bim_link_tooltip', { defaultValue: '{{count}} BIM element(s) linked - click to preview', count: bimLinkCount })}
         >
-          <Cuboid size={11} />
+          <Cuboid size={12} />
           {bimLinkCount}
         </button>
       )}
@@ -1644,8 +1980,8 @@ export function BimLinkCellRenderer(params: ICellRendererParams) {
           onClick={handleOpenPdf}
           onMouseDown={(e) => e.stopPropagation()}
           className="h-6 w-6 inline-flex items-center justify-center rounded
-                     bg-rose-500/10 text-rose-600 dark:text-rose-400
-                     hover:bg-rose-500/25 transition-colors cursor-pointer"
+                     bg-semantic-error/10 text-semantic-error
+                     hover:bg-semantic-error/25 transition-colors cursor-pointer"
           title={pdfSource
             ? `${t('boq.pdf_link_tooltip_v2', { defaultValue: 'PDF takeoff - click for details & navigation' })} - ${pdfSource}`
             : t('boq.pdf_link_tooltip_v2', { defaultValue: 'PDF takeoff - click for details & navigation' })}
@@ -1660,8 +1996,8 @@ export function BimLinkCellRenderer(params: ICellRendererParams) {
           onClick={handleOpenDwg}
           onMouseDown={(e) => e.stopPropagation()}
           className="h-6 w-6 inline-flex items-center justify-center rounded
-                     bg-amber-500/10 text-amber-600 dark:text-amber-400
-                     hover:bg-amber-500/25 transition-colors cursor-pointer"
+                     bg-semantic-warning/10 text-semantic-warning
+                     hover:bg-semantic-warning/25 transition-colors cursor-pointer"
           title={dwgSource
             ? `${t('boq.dwg_link_tooltip_v2', { defaultValue: 'DWG drawing - click for details & navigation' })} - ${dwgSource}`
             : t('boq.dwg_link_tooltip_v2', { defaultValue: 'DWG drawing - click for details & navigation' })}
@@ -1676,7 +2012,7 @@ export function BimLinkCellRenderer(params: ICellRendererParams) {
         createPortal(
           <>
             <div
-              className="fixed inset-0 bg-black/20 backdrop-blur-[2px] z-[9998] animate-fade-in"
+              className="fixed inset-0 bg-black/20 backdrop-blur-[2px] z-modal animate-fade-in"
               onClick={() => setShowPdfPopover(false)}
             />
             <PdfDwgSourcePopover
@@ -1704,7 +2040,7 @@ export function BimLinkCellRenderer(params: ICellRendererParams) {
         createPortal(
           <>
             <div
-              className="fixed inset-0 bg-black/20 backdrop-blur-[2px] z-[9998] animate-fade-in"
+              className="fixed inset-0 bg-black/20 backdrop-blur-[2px] z-modal animate-fade-in"
               onClick={() => setShowDwgPopover(false)}
             />
             <PdfDwgSourcePopover
@@ -1731,7 +2067,7 @@ export function BimLinkCellRenderer(params: ICellRendererParams) {
           <>
             {/* Backdrop blur overlay */}
             <div
-              className="fixed inset-0 bg-black/30 backdrop-blur-sm z-[9998] animate-fade-in"
+              className="fixed inset-0 bg-black/30 backdrop-blur-sm z-modal animate-fade-in"
               onClick={() => setShowPreview(false)}
             />
             <BimLinkPopover
@@ -2070,7 +2406,7 @@ const BimLinkPopover = forwardRef<
           <span className="text-xs font-semibold text-content-primary">
             {t('boq.linked_geometry', { defaultValue: 'Linked Geometry' })}
           </span>
-          <span className="text-[10px] text-content-tertiary tabular-nums">
+          <span className="text-2xs text-content-tertiary tabular-nums">
             ({t('boq.element_count', { defaultValue: '{{count}} element(s)', count: elementIds.length })})
           </span>
         </div>
@@ -2079,17 +2415,14 @@ const BimLinkPopover = forwardRef<
             type="button"
             onClick={(e) => {
               e.stopPropagation();
-              const params = new URLSearchParams();
-              if (elementIds[0]) params.set('focus', elementIds[0]);
-              if (elementIds.length > 1) params.set('select', elementIds.join(','));
-              popoverNavigate(`/bim/${modelId}?${params.toString()}`);
+              popoverNavigate(bimHighlightUrl(modelId, elementIds));
               onClose();
             }}
             className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold
                        text-oe-blue hover:bg-oe-blue/10 transition-colors"
             title={t('boq.open_in_bim_title', { defaultValue: 'Open in 3D viewer with the linked element pre-selected' })}
           >
-            <ExternalLink size={11} />
+            <ExternalLink size={12} />
             {t('boq.open_in_bim', { defaultValue: 'Open in BIM' })}
           </button>
           <button
@@ -2112,14 +2445,14 @@ const BimLinkPopover = forwardRef<
         {canApply && (
           <div className="w-[260px] shrink-0 flex flex-col border-r border-border-light dark:border-border-dark">
             <div className="flex items-center gap-1.5 px-3 py-1.5 w-full bg-blue-50/50 dark:bg-blue-950/20 border-b border-border-light/50 dark:border-border-dark/50 shrink-0">
-              <Info size={11} className="text-blue-600 shrink-0" />
-              <span className="text-[10px] font-bold uppercase tracking-wider text-blue-700 dark:text-blue-400 flex-1 text-left">
+              <Info size={12} className="text-blue-600 shrink-0" />
+              <span className="oe-overline text-blue-700 dark:text-blue-400 flex-1 text-left">
                 {t('boq.bim_properties', { defaultValue: 'Properties' })}
               </span>
               <button
                 type="button"
                 onClick={() => setShowAllProps((v) => !v)}
-                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold transition-colors ${
+                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-2xs font-semibold transition-colors ${
                   showAllProps
                     ? 'bg-oe-blue text-white hover:bg-oe-blue-hover'
                     : 'bg-white dark:bg-blue-900/40 text-blue-700 dark:text-blue-300 border border-blue-300 dark:border-blue-700 hover:bg-blue-100 dark:hover:bg-blue-900/60'
@@ -2148,7 +2481,7 @@ const BimLinkPopover = forwardRef<
                 return (
                   <div key={el.id} className="px-3 py-1.5 border-b border-border-light/30 dark:border-border-dark/30 last:border-b-0">
                     {elements.length > 1 && (
-                      <div className="text-[9px] font-medium text-content-tertiary mb-0.5 truncate">{el.name || el.element_type}</div>
+                      <div className="text-2xs font-medium text-content-tertiary mb-0.5 truncate">{el.name || el.element_type}</div>
                     )}
                     {numericEntries.map(({ key, value, source }) => {
                       const isCurrent = canApply && Math.abs(value - currentQuantity) < 0.001;
@@ -2159,11 +2492,11 @@ const BimLinkPopover = forwardRef<
                           className="group/prow flex items-center justify-between gap-1.5 py-0.5 rounded-sm hover:bg-blue-50/40 dark:hover:bg-blue-950/20 transition-colors"
                         >
                           <span
-                            className={`text-[10px] truncate ${
+                            className={`text-2xs truncate ${
                               source === 'qty'
                                 ? 'text-content-secondary'
                                 : source === 'parquet'
-                                  ? 'text-emerald-700 dark:text-emerald-400'
+                                  ? 'text-semantic-success'
                                   : 'text-content-tertiary italic'
                             }`}
                             title={source === 'parquet' ? 'From Parquet row (DDC export)' : source === 'prop' ? 'From element properties' : 'From element quantities'}
@@ -2171,13 +2504,13 @@ const BimLinkPopover = forwardRef<
                             {paramLabel}
                           </span>
                           <div className="flex items-center gap-1 shrink-0">
-                            <span className="text-[10px] font-mono text-content-primary tabular-nums font-medium">
+                            <span className="text-2xs font-mono text-content-primary tabular-nums font-medium">
                               {value.toLocaleString(getNumberLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 4 })}
                             </span>
                             {canApply && (
                               isCurrent ? (
                                 <span
-                                  className="text-[8px] font-semibold uppercase text-emerald-600 bg-emerald-100 dark:bg-emerald-900/40 px-1 py-0.5 rounded"
+                                  className="text-2xs font-semibold uppercase text-semantic-success bg-semantic-success-bg px-1 py-0.5 rounded"
                                   title={t('boq.bim_qty_current_title', { defaultValue: 'Already the position quantity' })}
                                 >
                                   {t('boq.bim_qty_current', { defaultValue: 'current' })}
@@ -2190,9 +2523,9 @@ const BimLinkPopover = forwardRef<
                                     handleUseQuantity(value, `BIM: ${paramLabel}`);
                                   }}
                                   className="inline-flex items-center gap-0.5 px-1.5 h-4 rounded-sm text-[9px] font-semibold
-                                             text-emerald-700 dark:text-emerald-300
-                                             bg-emerald-100/70 dark:bg-emerald-900/30
-                                             hover:bg-emerald-500 hover:text-white dark:hover:bg-emerald-500
+                                             text-semantic-success
+                                             bg-semantic-success-bg
+                                             hover:bg-semantic-success hover:text-white
                                              opacity-0 group-hover/prow:opacity-100 transition-all"
                                   title={t('boq.set_as_quantity_title', { defaultValue: 'Push this value into the BOQ quantity field' })}
                                 >
@@ -2209,14 +2542,14 @@ const BimLinkPopover = forwardRef<
                 );
               })}
               {!isLoading && !isEnriching && elements.every((el) => extractNumerics(el, showAllProps).length === 0) && (
-                <div className="py-3 text-center text-[10px] text-content-tertiary">
+                <div className="py-3 text-center text-2xs text-content-tertiary">
                   {!showAllProps
                     ? t('boq.no_quantities_hint_button', { defaultValue: 'No quantities - press "Show all" above to surface every BIM property' })
                     : t('boq.no_numeric_found', { defaultValue: 'No numeric values in this element' })}
                 </div>
               )}
               {isEnriching && !isLoading && (
-                <div className="flex items-center justify-center gap-2 py-2 text-[10px] text-content-tertiary">
+                <div className="flex items-center justify-center gap-2 py-2 text-2xs text-content-tertiary">
                   <Loader2 size={10} className="animate-spin" />
                   {t('boq.loading_full_properties', { defaultValue: 'Loading full properties…' })}
                 </div>
@@ -2241,23 +2574,23 @@ const BimLinkPopover = forwardRef<
               elementIds={elementIds}
               width={380}
               height={220}
-              className="bg-gray-50 dark:bg-gray-900 border-b border-border-light dark:border-border-dark"
+              className="bg-surface-secondary border-b border-border-light dark:border-border-dark"
               onError={() => setGlbOk(false)}
             />
           ) : (
             <div
               className="flex flex-col items-center justify-center gap-2 px-6 text-center
-                         bg-gray-50 dark:bg-gray-900 border-b border-border-light dark:border-border-dark"
+                         bg-surface-secondary border-b border-border-light dark:border-border-dark"
               style={{ width: canApply ? 380 : '100%', height: 220 }}
               data-testid="bim-link-no-geometry"
             >
-              <AlertTriangle size={22} className="text-amber-500" />
+              <AlertTriangle size={22} className="text-semantic-warning" />
               <p className="text-xs font-medium text-content-secondary">
                 {t('boq.linked_geometry_unavailable', {
                   defaultValue: 'No 3D geometry to preview',
                 })}
               </p>
-              <p className="text-[10px] leading-snug text-content-tertiary max-w-[300px]">
+              <p className="text-2xs leading-snug text-content-tertiary max-w-[300px]">
                 {t('boq.linked_geometry_unavailable_hint', {
                   defaultValue:
                     'The linked element belongs to a model that has no displayable mesh yet (for example a data-only drawing still waiting on the CAD converter). The link and its quantities are intact.',
@@ -2267,16 +2600,13 @@ const BimLinkPopover = forwardRef<
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
-                  const params = new URLSearchParams();
-                  if (elementIds[0]) params.set('focus', elementIds[0]);
-                  if (elementIds.length > 1) params.set('select', elementIds.join(','));
-                  popoverNavigate(`/bim/${modelId}?${params.toString()}`);
+                  popoverNavigate(bimHighlightUrl(modelId, elementIds));
                   onClose();
                 }}
                 className="mt-1 inline-flex items-center gap-1 px-2.5 py-1 rounded text-[10px] font-semibold
                            text-oe-blue bg-oe-blue/10 hover:bg-oe-blue/20 transition-colors"
               >
-                <ExternalLink size={11} />
+                <ExternalLink size={12} />
                 {t('boq.open_in_bim', { defaultValue: 'Open in BIM' })}
               </button>
             </div>
@@ -2292,12 +2622,12 @@ const BimLinkPopover = forwardRef<
             {!isLoading && elements.map((el) => (
               <div key={el.id} className="px-3 py-2 border-b border-border-light/50 dark:border-border-dark/50 last:border-b-0">
                 <div className="flex items-center gap-2">
-                  <Cuboid size={11} className="text-oe-blue/60 shrink-0" />
+                  <Cuboid size={12} className="text-oe-blue/60 shrink-0" />
                   <div className="min-w-0 flex-1">
-                    <div className="text-[11px] font-medium text-content-primary truncate">
+                    <div className="text-2xs font-medium text-content-primary truncate">
                       {el.name || el.element_type}
                     </div>
-                    <div className="text-[9px] text-content-tertiary font-mono">{el.element_type}</div>
+                    <div className="text-2xs text-content-tertiary font-mono">{el.element_type}</div>
                   </div>
                 </div>
               </div>
@@ -2313,21 +2643,21 @@ const BimLinkPopover = forwardRef<
             numeric is summed (vs only the headline area/volume/length). */}
         {canApply && (
           <div className="w-[260px] shrink-0 flex flex-col">
-            <div className="flex items-center gap-1.5 px-3 py-1.5 w-full bg-emerald-50/50 dark:bg-emerald-950/20 border-b border-border-light/50 dark:border-border-dark/50 shrink-0">
-              <Ruler size={11} className="text-emerald-600 shrink-0" />
-              <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 flex-1 text-left">
+            <div className="flex items-center gap-1.5 px-3 py-1.5 w-full bg-semantic-success/10 border-b border-border-light/50 dark:border-border-dark/50 shrink-0">
+              <Ruler size={12} className="text-semantic-success shrink-0" />
+              <span className="text-2xs font-semibold uppercase tracking-wider text-semantic-success flex-1 text-left">
                 {t('boq.apply_to_boq', { defaultValue: 'Apply to BOQ' })}
               </span>
               {isEnriching && (
-                <Loader2 size={10} className="animate-spin text-emerald-600/60 shrink-0" />
+                <Loader2 size={10} className="animate-spin text-semantic-success shrink-0" />
               )}
               <button
                 type="button"
                 onClick={() => setShowAllSums((v) => !v)}
-                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold transition-colors ${
+                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-2xs font-semibold transition-colors ${
                   showAllSums
-                    ? 'bg-emerald-600 text-white hover:bg-emerald-700'
-                    : 'bg-white dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 hover:bg-emerald-100 dark:hover:bg-emerald-900/60'
+                    ? 'bg-semantic-success text-white hover:bg-semantic-success'
+                    : 'bg-white text-semantic-success border border-semantic-success/30 hover:bg-semantic-success-bg'
                 }`}
                 title={
                   showAllSums
@@ -2341,13 +2671,13 @@ const BimLinkPopover = forwardRef<
                 <ChevronDown size={10} className={`transition-transform ${showAllSums ? 'rotate-180' : ''}`} />
               </button>
             </div>
-            <div className="flex shrink-0 border-b border-border-light/50 text-[10px] font-semibold">
+            <div className="flex shrink-0 border-b border-border-light/50 text-2xs font-semibold">
               {(['sums', 'formula'] as const).map((tab) => (
                 <button
                   key={tab}
                   type="button"
                   onClick={() => setApplyTab(tab)}
-                  className={`flex-1 px-2 py-1 ${applyTab === tab ? 'border-b-2 border-emerald-600 text-emerald-700' : 'text-content-tertiary'}`}
+                  className={`flex-1 px-2 py-1 ${applyTab === tab ? 'border-b-2 border-semantic-success/60 text-semantic-success' : 'text-content-tertiary'}`}
                   data-testid={`apply-tab-${tab}`}
                 >
                   {tab === 'sums'
@@ -2379,7 +2709,7 @@ const BimLinkPopover = forwardRef<
                 </div>
               )}
               {!isLoading && quantitySums.length === 0 && (
-                <div className="py-3 text-center text-[10px] text-content-tertiary">
+                <div className="py-3 text-center text-2xs text-content-tertiary">
                   {t('boq.no_numeric_quantities', { defaultValue: 'No numeric quantities' })}
                 </div>
               )}
@@ -2395,30 +2725,30 @@ const BimLinkPopover = forwardRef<
                       key={s.key}
                       className={`flex items-center gap-1 px-3 py-1.5 group/qrow transition-colors ${
                         isCurrent
-                          ? 'bg-emerald-50/60 dark:bg-emerald-950/20'
-                          : 'hover:bg-emerald-50/80 dark:hover:bg-emerald-950/30'
+                          ? 'bg-semantic-success/10'
+                          : 'hover:bg-semantic-success/10'
                       }`}
                     >
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-1">
-                          <span className="text-[11px] text-content-secondary truncate">{s.label}</span>
+                          <span className="text-2xs text-content-secondary truncate">{s.label}</span>
                           <span
-                            className="text-[8px] font-bold uppercase text-emerald-600/80 tracking-wider shrink-0"
+                            className="oe-overline text-semantic-success shrink-0"
                             title={t('boq.bim_agg_sum_title', { defaultValue: 'Summed across all linked elements' })}
                           >
                             Σ
                           </span>
                         </div>
                         <div className="flex items-baseline gap-1">
-                          <span className="text-[12px] tabular-nums text-content-primary font-semibold">{fmt}</span>
-                          {s.unit && <span className="text-[9px] text-content-quaternary font-mono">{s.unit}</span>}
+                          <span className="text-xs tabular-nums text-content-primary font-semibold">{fmt}</span>
+                          {s.unit && <span className="text-2xs text-content-quaternary font-mono">{s.unit}</span>}
                           {elements.length > 1 && s.count > 1 && (
-                            <span className="text-[8px] text-content-quaternary">({s.count} el.)</span>
+                            <span className="text-2xs text-content-quaternary">({s.count} el.)</span>
                           )}
                         </div>
                       </div>
                       {isCurrent ? (
-                        <span className="text-[9px] text-emerald-600 font-semibold shrink-0 bg-emerald-100 dark:bg-emerald-900/40 px-1.5 py-0.5 rounded inline-flex items-center gap-0.5">
+                        <span className="text-2xs text-semantic-success font-semibold shrink-0 bg-semantic-success-bg px-1.5 py-0.5 rounded inline-flex items-center gap-0.5">
                           <CheckCircle2 size={9} />
                           {t('boq.bim_qty_current', { defaultValue: 'current' })}
                         </span>
@@ -2431,7 +2761,7 @@ const BimLinkPopover = forwardRef<
                           className="shrink-0 h-6 flex items-center gap-1 px-2.5 rounded-md text-[10px] font-semibold
                                      text-white bg-gradient-to-r from-emerald-500 to-emerald-600
                                      hover:from-emerald-600 hover:to-emerald-700
-                                     shadow-sm hover:shadow-md ring-1 ring-emerald-500/20 hover:ring-emerald-500/40
+                                     shadow-sm hover:shadow-md ring-1 ring-semantic-success/20 hover:ring-semantic-success/40
                                      active:scale-[0.97] transition-all"
                           title={t('boq.bim_qty_use_as_quantity', { defaultValue: 'Set as quantity' })}
                         >
@@ -2453,11 +2783,11 @@ const BimLinkPopover = forwardRef<
                     ? n.toLocaleString(getNumberLocale())
                     : n.toLocaleString(getNumberLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 4 });
                 return (
-                  <div key={s.key} className="px-3 py-1.5 border-b border-border-light/30 dark:border-border-dark/30 last:border-b-0 hover:bg-sky-50/40 dark:hover:bg-sky-950/20 transition-colors">
+                  <div key={s.key} className="px-3 py-1.5 border-b border-border-light/30 dark:border-border-dark/30 last:border-b-0 hover:bg-semantic-info/10 transition-colors">
                     <div className="flex items-center gap-1 mb-0.5">
-                      <span className="text-[11px] text-content-secondary truncate">{s.label}</span>
+                      <span className="text-2xs text-content-secondary truncate">{s.label}</span>
                       <span
-                        className="text-[8px] font-bold uppercase text-sky-600/80 tracking-wider shrink-0"
+                        className="oe-overline text-semantic-info shrink-0"
                         title={t('boq.bim_agg_distinct_title', {
                           defaultValue:
                             'Per-element value - summing is meaningless, so each unique value is listed. Click one to apply it.',
@@ -2482,10 +2812,10 @@ const BimLinkPopover = forwardRef<
                               if (!isCurrent) handleUseQuantity(v, `BIM: ${s.label} = ${fmtVal(v)}`);
                             }}
                             disabled={isCurrent}
-                            className={`group/chip inline-flex items-center gap-0.5 px-2 py-1 rounded-md border text-[10px] tabular-nums font-mono transition-all ${
+                            className={`group/chip inline-flex items-center gap-0.5 px-2 py-1 rounded-md border text-2xs tabular-nums font-mono transition-all ${
                               isCurrent
-                                ? 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-400 border-emerald-300 cursor-default'
-                                : 'bg-surface-primary text-content-primary border-border-light hover:bg-emerald-500 hover:text-white hover:border-emerald-500 hover:shadow-sm active:scale-[0.97]'
+                                ? 'bg-semantic-success-bg text-semantic-success border-semantic-success/30 cursor-default'
+                                : 'bg-surface-primary text-content-primary border-border-light hover:bg-semantic-success hover:text-white hover:border-semantic-success/60 hover:shadow-sm active:scale-[0.97]'
                             }`}
                             title={
                               isCurrent
@@ -2494,7 +2824,7 @@ const BimLinkPopover = forwardRef<
                             }
                           >
                             <span className="font-semibold">{fmtVal(v)}</span>
-                            {s.unit && <span className="text-[8px] opacity-70 group-hover/chip:opacity-100">{s.unit}</span>}
+                            {s.unit && <span className="text-2xs opacity-70 group-hover/chip:opacity-100">{s.unit}</span>}
                             {!isCurrent && (
                               <ArrowRight size={8} className="opacity-0 group-hover/chip:opacity-100 transition-opacity -mr-0.5" />
                             )}
@@ -2513,14 +2843,14 @@ const BimLinkPopover = forwardRef<
       {/* Footer — navigate to BIM viewer */}
       <div className="px-4 py-2 border-t border-border-light dark:border-border-dark bg-surface-secondary/20">
         <a
-          href={`/bim?model=${encodeURIComponent(modelId)}&highlight=${encodeURIComponent(elementIds.join(','))}`}
+          href={bimHighlightUrl(modelId, elementIds)}
           className="flex items-center justify-center gap-2 w-full h-8 rounded-lg
                      bg-oe-blue/10 hover:bg-oe-blue/20 text-oe-blue text-xs font-medium
                      transition-colors"
           onClick={(e) => {
             e.preventDefault();
             onClose();
-            window.location.href = `/bim?model=${encodeURIComponent(modelId)}&highlight=${encodeURIComponent(elementIds.join(','))}`;
+            window.location.href = bimHighlightUrl(modelId, elementIds);
           }}
         >
           <Boxes size={14} />
@@ -2662,11 +2992,11 @@ function PdfDwgSourcePopover(props: PdfDwgSourcePopoverProps) {
   };
 
   const accent = kind === 'pdf'
-    ? 'from-rose-500 to-rose-600 ring-rose-500/20'
-    : 'from-amber-500 to-amber-600 ring-amber-500/20';
+    ? 'from-rose-500 to-rose-600 ring-semantic-error/20'
+    : 'from-amber-500 to-amber-600 ring-semantic-warning/20';
   const accentBg = kind === 'pdf'
-    ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400'
-    : 'bg-amber-500/10 text-amber-600 dark:text-amber-400';
+    ? 'bg-semantic-error/10 text-semantic-error'
+    : 'bg-semantic-warning/10 text-semantic-warning';
 
   return (
     <div
@@ -2685,7 +3015,7 @@ function PdfDwgSourcePopover(props: PdfDwgSourcePopoverProps) {
           <span className={`h-5 w-5 inline-flex items-center justify-center rounded ${accentBg}`}>
             {kind === 'pdf' ? <FileText size={12} /> : <FileBox size={12} />}
           </span>
-          <span className="text-[11px] font-semibold text-content-primary uppercase tracking-wide">
+          <span className="oe-overline">
             {kind === 'pdf'
               ? t('boq.source_pdf', { defaultValue: 'PDF takeoff' })
               : t('boq.source_dwg', { defaultValue: 'DWG drawing' })}
@@ -2703,22 +3033,22 @@ function PdfDwgSourcePopover(props: PdfDwgSourcePopoverProps) {
       </div>
 
       {/* Body */}
-      <div className="px-3.5 py-3 space-y-2.5">
+      <div className="px-3.5 py-3 space-y-2">
         {/* Source document name */}
         <div>
-          <div className="text-[9px] font-semibold uppercase tracking-wider text-content-tertiary mb-0.5">
+          <div className="oe-overline mb-0.5">
             {t('boq.source_doc_label', { defaultValue: 'Source document' })}
           </div>
-          <div className="text-[12px] font-medium text-content-primary truncate" title={sourceName || ''}>
+          <div className="text-xs font-medium text-content-primary truncate" title={sourceName || ''}>
             {sourceName || t('boq.source_doc_unknown', { defaultValue: 'Unknown document' })}
           </div>
           {kind === 'pdf' && page && (
-            <div className="text-[10px] text-content-tertiary mt-0.5">
+            <div className="text-2xs text-content-tertiary mt-0.5">
               {t('boq.source_pdf_page', { defaultValue: 'Page {{page}}', page })}
             </div>
           )}
           {kind === 'dwg' && drawingId && (
-            <div className="text-[10px] text-content-tertiary font-mono mt-0.5 truncate">
+            <div className="text-2xs text-content-tertiary font-mono mt-0.5 truncate">
               {drawingId.slice(0, 8)}…
             </div>
           )}
@@ -2726,7 +3056,7 @@ function PdfDwgSourcePopover(props: PdfDwgSourcePopoverProps) {
 
         {/* Measurement value(s) */}
         <div>
-          <div className="text-[9px] font-semibold uppercase tracking-wider text-content-tertiary mb-1">
+          <div className="oe-overline mb-1">
             {t('boq.source_measurement_label', { defaultValue: 'Measurement' })}
           </div>
           {measurementValue !== null ? (
@@ -2735,16 +3065,16 @@ function PdfDwgSourcePopover(props: PdfDwgSourcePopoverProps) {
                 {(displayMeasurementValue ?? measurementValue).toLocaleString(getNumberLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 4 })}
               </span>
               {displayMeasurementUnit && (
-                <span className="text-[11px] text-content-secondary font-medium">{displayMeasurementUnit}</span>
+                <span className="text-2xs text-content-secondary font-medium">{displayMeasurementUnit}</span>
               )}
               {measurementType && (
-                <span className="ml-auto text-[9px] uppercase tracking-wide text-content-tertiary bg-surface-secondary/60 px-1.5 py-0.5 rounded">
+                <span className="ml-auto text-2xs uppercase tracking-wide text-content-tertiary bg-surface-secondary/60 px-1.5 py-0.5 rounded">
                   {measurementType}
                 </span>
               )}
             </div>
           ) : (
-            <div className="text-[11px] text-content-tertiary italic">
+            <div className="text-2xs text-content-tertiary italic">
               {t('boq.source_no_measurement', { defaultValue: 'Measurement data not stored locally - open the source to view details.' })}
             </div>
           )}
@@ -2753,10 +3083,10 @@ function PdfDwgSourcePopover(props: PdfDwgSourcePopoverProps) {
         {/* Identifier (debug-friendly but readable) */}
         {(measurementId || annotationId) && (
           <div>
-            <div className="text-[9px] font-semibold uppercase tracking-wider text-content-tertiary mb-0.5">
+            <div className="oe-overline mb-0.5">
               {t('boq.source_id_label', { defaultValue: 'Item id' })}
             </div>
-            <div className="text-[10px] font-mono text-content-tertiary truncate">
+            <div className="text-2xs font-mono text-content-tertiary truncate">
               {(measurementId || annotationId || '').slice(0, 12)}…
             </div>
           </div>
@@ -2769,7 +3099,7 @@ function PdfDwgSourcePopover(props: PdfDwgSourcePopoverProps) {
           <button
             type="button"
             onClick={applyQuantity}
-            className={`flex-1 h-8 flex items-center justify-center gap-1.5 rounded-md text-[11px] font-semibold text-white bg-gradient-to-r ${accent} ring-1 shadow-sm hover:shadow-md active:scale-[0.98] transition-all`}
+            className={`flex-1 h-8 flex items-center justify-center gap-1.5 rounded-md text-2xs font-semibold text-white bg-gradient-to-r ${accent} ring-1 shadow-sm hover:shadow-md active:scale-[0.98] transition-all`}
             title={t('boq.source_apply_qty_title', { defaultValue: 'Set this value as the BOQ position quantity' })}
           >
             <ArrowRight size={12} />
@@ -2779,7 +3109,7 @@ function PdfDwgSourcePopover(props: PdfDwgSourcePopoverProps) {
         <button
           type="button"
           onClick={onNavigate}
-          className={`${canApply ? 'h-8 px-3' : 'flex-1 h-8'} flex items-center justify-center gap-1.5 rounded-md text-[11px] font-semibold text-oe-blue bg-oe-blue/10 hover:bg-oe-blue/20 transition-colors`}
+          className={`${canApply ? 'h-8 px-3' : 'flex-1 h-8'} flex items-center justify-center gap-1.5 rounded-md text-2xs font-semibold text-oe-blue bg-oe-blue/10 hover:bg-oe-blue/20 transition-colors`}
           title={t('boq.source_open_title', { defaultValue: 'Open the source document in its viewer, focused on this item' })}
         >
           <ExternalLink size={12} />
@@ -2871,10 +3201,10 @@ function InlineNumberInput({
         />
         {livePreview !== null && (
           <span
-            className={`absolute right-0 top-full mt-0.5 text-[10px] tabular-nums pointer-events-none whitespace-nowrap z-10 px-1 rounded shadow-sm bg-surface-elevated border ${
+            className={`absolute right-0 top-full mt-0.5 text-2xs tabular-nums pointer-events-none whitespace-nowrap z-10 px-1 rounded shadow-sm bg-surface-elevated border ${
               isNaN(livePreview)
-                ? 'border-rose-300 text-rose-600 dark:text-rose-400'
-                : 'border-emerald-300 text-emerald-600 dark:text-emerald-400 font-semibold'
+                ? 'border-semantic-error/30 text-semantic-error'
+                : 'border-semantic-success/30 text-semantic-success font-semibold'
             }`}
           >
             {isNaN(livePreview) ? <AlertTriangle size={10} strokeWidth={2} /> : '= ' + fmt.format(livePreview)}
@@ -3341,7 +3671,7 @@ function ResourceTypePicker({
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
 
-  const baseBadge = RESOURCE_TYPE_BADGE[value] ?? RESOURCE_TYPE_BADGE.other ?? { bg: 'bg-gray-100 text-gray-600', label: '?' };
+  const baseBadge = RESOURCE_TYPE_BADGE[value] ?? RESOURCE_TYPE_BADGE.other ?? { bg: 'bg-surface-secondary text-content-secondary', label: '?' };
   const baseLabel = getResourceTypeLabel(value, t);
   const variantLabel = t('boq.resource_type_variant_chip', { defaultValue: 'Variant' });
   const label = isVariant ? variantLabel : baseLabel;
@@ -3390,7 +3720,7 @@ function ResourceTypePicker({
         type="button"
         onClick={togglePicker}
         className={`shrink-0 inline-flex items-center justify-center h-4 px-1.5 rounded
-                    text-[9px] font-bold uppercase tracking-wider whitespace-nowrap
+                    text-2xs font-semibold uppercase tracking-wider whitespace-nowrap
                     cursor-pointer outline-none border-0 focus:ring-1 focus:ring-oe-blue ${badge.bg}`}
         title={
           isVariant
@@ -3418,13 +3748,13 @@ function ResourceTypePicker({
       {open && pos && createPortal(
         <div
           role="listbox"
-          className="fixed z-[2000] bg-surface-primary border border-border-light rounded-md
+          className="fixed z-popover bg-surface-primary border border-border-light rounded-md
                      shadow-lg py-1 min-w-[160px] max-h-[260px] overflow-auto"
           style={{ top: pos.top, left: pos.left }}
           onMouseDown={(e) => e.stopPropagation()}
         >
           {RESOURCE_TYPES.map((rt) => {
-            const b = RESOURCE_TYPE_BADGE[rt.value] ?? RESOURCE_TYPE_BADGE.other ?? { bg: 'bg-gray-100 text-gray-600', label: '?' };
+            const b = RESOURCE_TYPE_BADGE[rt.value] ?? RESOURCE_TYPE_BADGE.other ?? { bg: 'bg-surface-secondary text-content-secondary', label: '?' };
             const selected = rt.value === value;
             return (
               <button
@@ -3437,18 +3767,18 @@ function ResourceTypePicker({
                   onChange(rt.value);
                   setOpen(false);
                 }}
-                className={`flex items-center gap-2 w-full px-2 py-1.5 text-[11px] text-left
+                className={`flex items-center gap-2 w-full px-2 py-1.5 text-2xs text-left
                             hover:bg-surface-secondary transition-colors
                             ${selected ? 'bg-oe-blue-subtle/30' : ''}`}
               >
                 <span className={`inline-flex items-center justify-center h-4 w-4 rounded
-                                  text-[9px] font-bold ${b.bg}`}>
+                                  text-2xs font-semibold ${b.bg}`}>
                   {b.label}
                 </span>
                 <span className="text-content-primary uppercase tracking-wider font-medium">
                   {getResourceTypeLabel(rt.value, t)}
                 </span>
-                {selected && <Check size={11} strokeWidth={2.5} className="ml-auto text-oe-blue" />}
+                {selected && <Check size={12} strokeWidth={2.5} className="ml-auto text-oe-blue" />}
               </button>
             );
           })}
@@ -3571,11 +3901,11 @@ function ResourceCurrencyCombobox({
         ref={btnRef}
         type="button"
         onClick={togglePopover}
-        className={`shrink-0 h-4 px-1 rounded text-[9px] font-mono uppercase tracking-wide
+        className={`shrink-0 h-4 px-1 rounded text-2xs font-mono uppercase tracking-wide
                     text-center cursor-pointer outline-none focus:ring-1 focus:ring-oe-blue
                     inline-flex items-center justify-center gap-0.5
                     ${isUserDefined
-                      ? 'bg-amber-50 dark:bg-amber-900/20 border border-amber-400 text-amber-800 dark:text-amber-200 font-bold'
+                      ? 'bg-semantic-warning-bg border border-semantic-warning/60 text-semantic-warning font-semibold'
                       : 'bg-surface-primary border border-border-light text-content-secondary'}`}
         style={{ minWidth: '36px' }}
         title={isUserDefined
@@ -3599,7 +3929,7 @@ function ResourceCurrencyCombobox({
         <div
           id="oe-currency-popover"
           role="listbox"
-          className="fixed z-[2000] bg-surface-primary border border-border-light rounded-md
+          className="fixed z-popover bg-surface-primary border border-border-light rounded-md
                      shadow-lg w-[220px] max-h-[320px] flex flex-col"
           style={{ top: pos.top, left: pos.left }}
           onMouseDown={(e) => e.stopPropagation()}
@@ -3629,8 +3959,8 @@ function ResourceCurrencyCombobox({
                 type="button"
                 onClick={() => commit(q)}
                 className="mt-1.5 w-full h-6 rounded text-[10px] font-bold uppercase tracking-wide
-                           bg-amber-100 hover:bg-amber-200 dark:bg-amber-900/30 dark:hover:bg-amber-900/50
-                           text-amber-800 dark:text-amber-200 border border-amber-400
+                           bg-semantic-warning-bg hover:bg-semantic-warning-bg
+                           text-semantic-warning border border-semantic-warning
                            flex items-center justify-center gap-1"
               >
                 <Plus size={10} />
@@ -3644,10 +3974,10 @@ function ResourceCurrencyCombobox({
                 here; the global localStorage rate is editable. */}
             {isForeign && baseCode && onCommitFxRate && (
               <div className="mt-2 pt-2 border-t border-border-light/60">
-                <div className="text-[9px] uppercase tracking-wider text-content-tertiary mb-1">
+                <div className="text-2xs uppercase tracking-wider text-content-tertiary mb-1">
                   {t('boq.fx_rate_label', { defaultValue: 'FX rate' })}
                   {fxSource === 'project' ? (
-                    <span className="ml-1 px-1 rounded bg-oe-blue-subtle text-oe-blue-text text-[8px] font-bold">
+                    <span className="ml-1 px-1 rounded bg-oe-blue-subtle text-oe-blue-text text-2xs font-semibold">
                       {t('boq.fx_rate_project_badge', { defaultValue: 'PROJECT' })}
                     </span>
                   ) : (
@@ -3656,7 +3986,7 @@ function ResourceCurrencyCombobox({
                     // reads project rates. So anything that isn't a project
                     // rate must prompt the estimator to set one, otherwise the
                     // section sum silently stays unconverted.
-                    <span className="ml-1 px-1 rounded bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-200 text-[8px] font-bold">
+                    <span className="ml-1 px-1 rounded bg-semantic-warning-bg text-semantic-warning text-2xs font-semibold">
                       {t('boq.fx_rate_missing_badge', { defaultValue: 'SET RATE' })}
                     </span>
                   )}
@@ -3672,7 +4002,7 @@ function ResourceCurrencyCombobox({
                   autoFocus={fxSource !== 'project'}
                 />
                 {fxSource !== 'project' && (
-                  <p className="mt-1 text-[9px] text-amber-700 dark:text-amber-300 leading-tight">
+                  <p className="mt-1 text-2xs text-semantic-warning leading-tight">
                     {fxSource === 'global'
                       ? t('boq.fx_rate_confirm_hint', {
                           defaultValue:
@@ -3689,7 +4019,7 @@ function ResourceCurrencyCombobox({
           </div>
           <div className="overflow-auto flex-1 py-1">
             {matchProject.length > 0 && (
-              <div className="px-2 py-1 text-[9px] font-bold uppercase tracking-wider text-content-tertiary">
+              <div className="oe-overline px-2 py-1">
                 {t('boq.currency_group_project', { defaultValue: 'Project' })}
               </div>
             )}
@@ -3703,7 +4033,7 @@ function ResourceCurrencyCombobox({
               />
             ))}
             {matchOther.length > 0 && (
-              <div className="px-2 py-1 text-[9px] font-bold uppercase tracking-wider text-content-tertiary border-t border-border-light/60">
+              <div className="oe-overline px-2 py-1 border-t border-border-light/60">
                 {t('boq.currency_group_world', { defaultValue: 'World currencies' })}
               </div>
             )}
@@ -3720,7 +4050,7 @@ function ResourceCurrencyCombobox({
                 the user can confirm it's persisted. */}
             {isUserDefined && (!q || value.includes(q)) && (
               <>
-                <div className="px-2 py-1 text-[9px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300 border-t border-border-light/60">
+                <div className="px-2 py-1 text-2xs font-semibold uppercase tracking-wider text-semantic-warning border-t border-border-light/60">
                   {t('boq.currency_group_custom', { defaultValue: 'Custom (saved)' })}
                 </div>
                 <CurrencyOption
@@ -3732,7 +4062,7 @@ function ResourceCurrencyCombobox({
               </>
             )}
             {matchProject.length === 0 && matchOther.length === 0 && !canAddCustom && (
-              <div className="px-2 py-3 text-[10px] text-center text-content-quaternary">
+              <div className="px-2 py-3 text-2xs text-center text-content-quaternary">
                 {t('boq.resource_currency_no_match', { defaultValue: 'No matches - type at least 2 letters to add a custom code.' })}
               </div>
             )}
@@ -3820,7 +4150,7 @@ function PopoverFxRateRow({
   };
 
   return (
-    <div className="flex items-center gap-1 text-[10px] font-mono">
+    <div className="flex items-center gap-1 text-2xs font-mono">
       <span className="text-content-secondary">1 {foreignCode} =</span>
       <input
         ref={inputRef}
@@ -3845,7 +4175,7 @@ function PopoverFxRateRow({
                     ${readOnly
                       ? 'bg-surface-secondary/40 border border-border-light/60 text-content-tertiary cursor-not-allowed'
                       : rate == null
-                      ? 'bg-amber-50 dark:bg-amber-900/20 border border-amber-400 text-amber-800 dark:text-amber-200 cursor-text'
+                      ? 'bg-semantic-warning-bg border border-semantic-warning/60 text-semantic-warning cursor-text'
                       : 'bg-surface-primary border border-border-light text-content-primary cursor-text'}`}
         aria-label={t('boq.fx_rate_input', { defaultValue: 'FX rate {{from}}→{{to}}', from: foreignCode, to: baseCode })}
       />
@@ -3871,17 +4201,17 @@ function CurrencyOption({
       role="option"
       aria-selected={selected}
       onClick={(e) => { e.stopPropagation(); onPick(); }}
-      className={`flex items-center gap-2 w-full px-2 py-1.5 text-[11px] text-left
+      className={`flex items-center gap-2 w-full px-2 py-1.5 text-2xs text-left
                   hover:bg-surface-secondary transition-colors
-                  ${selected ? (custom ? 'bg-amber-100/40 dark:bg-amber-900/20' : 'bg-oe-blue-subtle/30') : ''}`}
+                  ${selected ? (custom ? 'bg-semantic-warning/10' : 'bg-oe-blue-subtle/30') : ''}`}
     >
-      <span className={`inline-flex items-center justify-center w-7 text-[10px] font-mono ${custom ? 'text-amber-700 dark:text-amber-300 font-bold' : 'text-content-secondary'}`}>
+      <span className={`inline-flex items-center justify-center w-7 text-2xs font-mono ${custom ? 'text-semantic-warning font-semibold' : 'text-content-secondary'}`}>
         {CURRENCY_SYMBOL[code] ?? '·'}
       </span>
-      <span className={`font-mono uppercase tracking-wide ${custom ? 'text-amber-800 dark:text-amber-200 font-bold' : 'text-content-primary'}`}>
+      <span className={`font-mono uppercase tracking-wide ${custom ? 'text-semantic-warning font-semibold' : 'text-content-primary'}`}>
         {code}
       </span>
-      {selected && <Check size={11} strokeWidth={2.5} className="ml-auto text-oe-blue" />}
+      {selected && <Check size={12} strokeWidth={2.5} className="ml-auto text-oe-blue" />}
     </button>
   );
 }
@@ -3891,11 +4221,17 @@ export function EditableResourceRow({ data, ctx, slots, leftPad }: { data: Recor
   const resourceType = (data._resourceType as string) || 'other';
   const qty = (data._resourceQty as number) ?? 0;
   const rate = (data._resourceRate as number) ?? 0;
+  // Issue #555: under the whole-position basis the row shows and edits the
+  // quantity for the whole position; the stored per-unit norm stays in qty.
+  const basis = (data._resourceBasis as ResourceQuantityBasis | undefined) ?? 'per_unit';
+  const positionQty = Number(data._positionQuantity) || 0;
+  const positionUnit = (data._positionUnit as string | undefined) || ctx.t('boq.position_unit_fallback', { defaultValue: 'unit' });
+  const shownQty = basis === 'per_position' ? Number(data._resourceQtyForPosition) || 0 : qty;
   // ``total`` stays computed from the metric-canonical qty * rate so it is
   // invariant across measurement systems (Issue #285). Only the qty / rate
   // INPUTS below are shown converted; the displayed pair still multiplies
   // to this same total because the rate is re-expressed reciprocally.
-  const total = qty * rate;
+  const total = shownQty * rate;
   // Issue #285: resources carry their own unit (``_resourceUnit``). Show qty
   // converted into the user's system and the rate reciprocally so the row
   // reconciles; the inline editors reverse the edit back to metric before
@@ -3903,8 +4239,8 @@ export function EditableResourceRow({ data, ctx, slots, leftPad }: { data: Recor
   // metric / unmapped units, so these are safe to compute unconditionally.
   const resourceUnitForDisplay = (data._resourceUnit as string | undefined) ?? '';
   const displayQty = ctx.displayQuantity
-    ? ctx.displayQuantity.convert(qty, resourceUnitForDisplay).value
-    : qty;
+    ? ctx.displayQuantity.convert(shownQty, resourceUnitForDisplay).value
+    : shownQty;
   const displayRate = ctx.displayQuantity
     ? ctx.displayQuantity.convertRate(rate, resourceUnitForDisplay)
     : rate;
@@ -4201,9 +4537,11 @@ export function EditableResourceRow({ data, ctx, slots, leftPad }: { data: Recor
       const metric = ctx.displayQuantity
         ? ctx.displayQuantity.toMetric(v, resourceUnitForDisplay)
         : v;
-      ctx.onUpdateResource?.(posId, resIdx, 'quantity', metric);
+      const fields = resourceQuantityEdit(basis, metric, positionQty);
+      if (ctx.onUpdateResourceFields) ctx.onUpdateResourceFields(posId, resIdx, fields);
+      else ctx.onUpdateResource?.(posId, resIdx, 'quantity', fields.quantity ?? metric);
     },
-    [ctx, posId, resIdx, resourceUnitForDisplay],
+    [ctx, posId, resIdx, resourceUnitForDisplay, basis, positionQty],
   );
   const handleRateChange = useCallback(
     (v: number) => {
@@ -4301,7 +4639,20 @@ export function EditableResourceRow({ data, ctx, slots, leftPad }: { data: Recor
   }, [baseCurrency, fxRates, resourceCurrency]);
 
   const totalTitle = (() => {
-    if (!isForeign) return formattedTotal;
+    if (!isForeign) {
+      return basis === 'per_position'
+        ? ctx.t('boq.resource_total_for_position', {
+            defaultValue: '{{amount}} for the whole position ({{quantity}} {{unit}})',
+            amount: formattedTotal,
+            quantity: positionQty.toLocaleString(ctx.locale ?? getNumberLocale()),
+            unit: positionUnit,
+          })
+        : ctx.t('boq.resource_total_per_unit', {
+            defaultValue: '{{amount}} per 1 {{unit}} of the position',
+            amount: formattedTotal,
+            unit: positionUnit,
+          });
+    }
     if (hasFxRate && formattedTotalInBase) {
       return ctx.t('boq.resource_total_in_base', {
         defaultValue: '{{foreign}} ≈ {{base}} (1 {{code}} = {{rate}} {{baseCode}})',
@@ -4331,7 +4682,7 @@ export function EditableResourceRow({ data, ctx, slots, leftPad }: { data: Recor
   const renderOrdinalSlot = (width: number) => (
     <span
       key="ordinal"
-      className="shrink-0 inline-flex items-center justify-end self-center pr-2 text-[9px] font-mono whitespace-nowrap overflow-hidden"
+      className="shrink-0 inline-flex items-center justify-end self-center pr-2 text-2xs font-mono whitespace-nowrap overflow-hidden"
       style={{ width: `${width}px` }}
       title={resourceCode
         ? ctx.t('boq.resource_catalog_code', { defaultValue: 'Catalogue code: {{code}}', code: resourceCode })
@@ -4463,12 +4814,12 @@ export function EditableResourceRow({ data, ctx, slots, leftPad }: { data: Recor
               setVariantPickerOpen((open) => !open);
             }}
             onMouseDown={(e) => e.stopPropagation()}
-            className={`shrink-0 inline-flex items-center gap-0.5 h-4 px-1 rounded text-[9px] font-semibold
+            className={`shrink-0 inline-flex items-center gap-0.5 h-4 px-1 rounded text-2xs font-semibold
                         transition-colors cursor-pointer ${
                           resourceVariant
                             ? 'bg-oe-blue/15 text-oe-blue hover:bg-oe-blue/25'
                             : resourceVariantDefault
-                            ? 'bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 hover:bg-amber-200 dark:hover:bg-amber-900/60'
+                            ? 'bg-semantic-warning-bg text-semantic-warning hover:bg-semantic-warning-bg'
                             : 'bg-surface-tertiary/60 text-content-secondary hover:bg-surface-tertiary'
                         }`}
             title={variantPillTooltip}
@@ -4527,10 +4878,10 @@ export function EditableResourceRow({ data, ctx, slots, leftPad }: { data: Recor
             }}
             className="inline-flex items-center justify-center h-3 px-1 rounded
                        text-[8px] font-bold uppercase cursor-pointer
-                       bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300
-                       hover:bg-amber-200 hover:text-amber-900
+                       bg-semantic-warning-bg text-semantic-warning
+                       hover:bg-semantic-warning-bg hover:text-semantic-warning
                        dark:hover:bg-amber-800/60 dark:hover:text-amber-100
-                       focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-amber-500
+                       focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-semantic-warning
                        transition-colors"
             title={ctx.t('boq.resource_no_fx_rate_click', {
               defaultValue: 'No FX rate configured for {{code}} - click to set one in Project Settings',
@@ -4547,7 +4898,7 @@ export function EditableResourceRow({ data, ctx, slots, leftPad }: { data: Recor
           <span
             className="inline-flex items-center justify-center h-3 px-1 rounded
                        text-[8px] font-bold uppercase
-                       bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300"
+                       bg-semantic-warning-bg text-semantic-warning"
             title={ctx.t('boq.resource_no_fx_rate', {
               defaultValue: 'No FX rate configured for {{code}} - total shown in {{code}}',
               code: resourceCurrency,
@@ -4664,7 +5015,7 @@ export function EditableResourceRow({ data, ctx, slots, leftPad }: { data: Recor
             variantBarTone === 'blue'
               ? 'bg-oe-blue/70'
               : variantBarTone === 'amber'
-              ? 'bg-amber-400 dark:bg-amber-500'
+              ? 'bg-semantic-warning'
               : 'bg-gradient-to-b from-violet-500 to-purple-600'
           }`}
         />
@@ -4842,13 +5193,13 @@ function VariantHeaderResourceRow({
   const renderOrdinalSlot = (width: number) => (
     <span
       key="ordinal"
-      className="shrink-0 inline-flex items-center justify-end self-center pr-2 text-[8px] font-mono whitespace-nowrap overflow-hidden"
+      className="shrink-0 inline-flex items-center justify-end self-center pr-2 text-2xs font-mono whitespace-nowrap overflow-hidden"
       style={{ width: `${width}px` }}
       title={ctx.t('boq.variant_header_code_tooltip', {
         defaultValue: 'Abstract variant resource - inherits the position quantity',
       })}
     >
-      <span className="px-1 py-0.5 rounded bg-violet-200/60 dark:bg-violet-800/40 text-violet-800 dark:text-violet-200 font-bold tracking-wider">
+      <span className="px-1 py-0.5 rounded bg-violet-200/60 dark:bg-violet-800/40 text-violet-800 dark:text-violet-200 font-semibold tracking-wider">
         VAR
       </span>
     </span>
@@ -4903,7 +5254,7 @@ function VariantHeaderResourceRow({
   const renderUnitSlot = (width: number) => (
     <span
       key="unit"
-      className="shrink-0 text-center text-content-secondary font-mono uppercase self-center px-2 text-[11px]"
+      className="shrink-0 text-center text-content-secondary font-mono uppercase self-center px-2 text-2xs"
       style={{ width: `${width}px` }}
     >
       {displayUnitLabel || '—'}
@@ -4963,7 +5314,7 @@ function VariantHeaderResourceRow({
       </button>
       {showNumbers && (
         <>
-          <span className="shrink-0 inline-flex items-center justify-center w-7 text-[10px] font-mono text-content-secondary">
+          <span className="shrink-0 inline-flex items-center justify-center w-7 text-2xs font-mono text-content-secondary">
             {currency}
           </span>
           <span className="flex-1 min-w-0 text-right tabular-nums text-content-primary text-xs font-semibold">
@@ -5136,32 +5487,108 @@ export function ResourceFullWidthRenderer(params: ICellRendererParams) {
   if (data?._isAddResource) {
     // Adding a resource is a write, and a locked bill takes none.
     if (ctx.readOnly) return <div className="h-full w-full" aria-hidden="true" />;
-    const renderTotalSlot = (width: number) => {
-      if (typeof data._positionResourceTotal !== 'number' || data._positionResourceTotal <= 0) {
-        return (
-          <span
-            key="total"
-            className="shrink-0 self-center"
-            style={{ width: `${width}px` }}
-            aria-hidden="true"
-          />
-        );
+    const footerPosId = data._parentPositionId as string;
+    const basis = (data._resourceBasis as ResourceQuantityBasis | undefined) ?? 'per_unit';
+    const positionQty = Number(data._positionQuantity) || 0;
+    const positionUnit = (data._positionUnit as string | undefined) || ctx.t('boq.position_unit_fallback', { defaultValue: 'unit' });
+    const positionQtyText = positionQty.toLocaleString(ctx.locale ?? getNumberLocale());
+
+    // One money figure in a footer slot. Issue #88: follow the display
+    // currency like the rest of the BOQ; the stored values are base.
+    const renderMoneySlot = (key: string, width: number, baseValue: unknown, title: string) => {
+      if (typeof baseValue !== 'number' || baseValue <= 0) {
+        return <span key={key} className="shrink-0 self-center" style={{ width: `${width}px` }} aria-hidden="true" />;
       }
-      // Issue #88 — keep this footer in lock-step with the rest of the
-      // BOQ when display currency is active. The base value is stored in
-      // ``_positionResourceTotal``; only the rendering changes.
-      const baseValue = data._positionResourceTotal as number;
       const dc = ctx.displayCurrency;
       const shown = dc && dc.rate > 0 ? baseValue / dc.rate : baseValue;
       const code = dc && dc.rate > 0 ? dc.code : (ctx.currencyCode ?? 'EUR');
       return (
         <span
-          key="total"
-          className="shrink-0 self-center text-right tabular-nums text-[10px] font-medium text-content-tertiary pr-2 pl-2"
+          key={key}
+          className="shrink-0 self-center text-right tabular-nums text-2xs font-medium text-content-tertiary pr-2 pl-2"
           style={{ width: `${width}px` }}
-          title={ctx.t('boq.resources_total', { defaultValue: 'Resources total' })}
+          title={title}
         >
           {fmtWithCurrency(shown, ctx.locale ?? getNumberLocale(), code)}
+        </span>
+      );
+    };
+    // Issue #555: the footer used to show the per-unit sum alone, in the
+    // Total column, where it read as the position's resource total. Now the
+    // per-unit sum sits under Unit Rate and the whole-position sum under Total.
+    const renderUnitRateSlot = (width: number) =>
+      renderMoneySlot(
+        'unit_rate',
+        width,
+        data._positionResourceUnitRate,
+        ctx.t('boq.resources_unit_rate_hint', {
+          defaultValue: 'Resources per 1 {{unit}}: this is the unit rate of the position',
+          unit: positionUnit,
+        }),
+      );
+    const renderTotalSlot = (width: number) =>
+      renderMoneySlot(
+        'total',
+        width,
+        data._positionResourceTotal,
+        ctx.t('boq.resources_total_for_position_hint', {
+          defaultValue: 'Resources for the whole position ({{quantity}} {{unit}}): this is the position total',
+          quantity: positionQtyText,
+          unit: positionUnit,
+        }),
+      );
+
+    // How the resource quantities above were entered, and the switch.
+    const renderBasisSlot = (width: number) => {
+      const next: ResourceQuantityBasis = basis === 'per_unit' ? 'per_position' : 'per_unit';
+      const blocked = next === 'per_position' && !(positionQty > 0);
+      const label = basis === 'per_unit'
+        ? ctx.t('boq.resource_basis_per_unit', { defaultValue: 'Qty per 1 {{unit}}', unit: positionUnit })
+        : ctx.t('boq.resource_basis_per_position', {
+            defaultValue: 'Qty for {{quantity}} {{unit}}',
+            quantity: positionQtyText,
+            unit: positionUnit,
+          });
+      const hint = blocked
+        ? ctx.t('boq.resource_basis_needs_quantity', {
+            defaultValue: 'Enter the position quantity first: resources for the whole position are divided by it.',
+          })
+        : basis === 'per_unit'
+          ? ctx.t('boq.resource_basis_per_unit_hint', {
+              defaultValue:
+                'Resource quantities are per 1 {{unit}} of this position: unit rate = sum of resources, total = quantity x unit rate. Click to enter them for the whole position instead.',
+              unit: positionUnit,
+            })
+          : ctx.t('boq.resource_basis_per_position_hint', {
+              defaultValue:
+                'Resource quantities are for the whole position ({{quantity}} {{unit}}): unit rate = resources total / quantity. Click to enter them per 1 {{unit}} instead.',
+              quantity: positionQtyText,
+              unit: positionUnit,
+            });
+      return (
+        <span
+          key="quantity"
+          className="shrink-0 self-center flex justify-end pr-1 min-w-0"
+          style={{ width: `${width}px` }}
+        >
+          <button
+            type="button"
+            disabled={blocked || !ctx.onSetResourceBasis}
+            onClick={(e) => {
+              e.stopPropagation();
+              ctx.onSetResourceBasis?.(footerPosId, next);
+            }}
+            title={hint}
+            aria-label={hint}
+            data-testid={`resource-basis-toggle-${footerPosId}`}
+            data-basis={basis}
+            className="inline-flex items-center gap-1 h-5 px-1.5 rounded text-[10px] font-medium min-w-0
+                       text-content-tertiary hover:text-oe-blue-text hover:bg-oe-blue-subtle transition-all
+                       disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+          >
+            <ArrowLeftRight size={10} className="shrink-0" />
+            <span className="truncate">{label}</span>
+          </button>
         </span>
       );
     };
@@ -5189,7 +5616,7 @@ export function ResourceFullWidthRenderer(params: ICellRendererParams) {
             ctx.onOpenCostDbForPosition?.(data._parentPositionId);
           }}
           className="flex items-center gap-1.5 h-5 px-2 rounded text-[10px] font-medium
-                     text-content-tertiary hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 transition-all"
+                     text-content-tertiary hover:text-semantic-success hover:bg-semantic-success-bg transition-all"
         >
           <Plus size={10} />
           {ctx.t('boq.add_from_database', { defaultValue: 'From Database' })}
@@ -5222,6 +5649,8 @@ export function ResourceFullWidthRenderer(params: ICellRendererParams) {
         {slots.map((slot) => {
           if (LEFT_PAD_COL_IDS.has(slot.colId)) return null;
           if (slot.colId === 'description') return renderDescriptionSlot(slot.width);
+          if (slot.colId === 'quantity') return renderBasisSlot(slot.width);
+          if (slot.colId === 'unit_rate') return renderUnitRateSlot(slot.width);
           if (slot.colId === 'total') return renderTotalSlot(slot.width);
           // All other columns (ordinal, _bim_link, unit, _bim_qty,
           // quantity, unit_rate, classification, _actions, custom_*)
@@ -5248,6 +5677,7 @@ export function ResourceFullWidthRenderer(params: ICellRendererParams) {
 
 export function QuantityCellRenderer(params: ICellRendererParams) {
   const { data, value, context } = params;
+  const { t } = useTranslation();
   if (!data || data._isSection || data._isFooter) {
     // Footer rows (Direct Cost / Net Total / VAT / Gross Total) must not
     // display a numeric Qty — totals don't have a meaningful quantity (Bug 15).
@@ -5256,7 +5686,7 @@ export function QuantityCellRenderer(params: ICellRendererParams) {
   }
 
   const ctx = context as FullGridContext | undefined;
-  // Smart formatting: >=1 → 2 decimals; <1 → up to 4; <0.01 → show all significant digits
+  // Three fixed decimals, whole counts without; see quantityFractionDigits.
   let formatted = '';
   if (value != null) {
     const rawNum = typeof value === 'number' ? value : parseFloat(String(value));
@@ -5269,19 +5699,11 @@ export function QuantityCellRenderer(params: ICellRendererParams) {
       ? ctx.displayQuantity.convert(rawNum, unit).value
       : rawNum;
     if (!isNaN(num)) {
-      const absVal = Math.abs(num);
-      let maxFrac = 2;
-      if (absVal > 0 && absVal < 0.01) {
-        maxFrac = Math.max(6, Math.ceil(-Math.log10(absVal)) + 2);
-      } else if (absVal > 0 && absVal < 1) {
-        maxFrac = 4;
-      }
-      // Always use a dedicated formatter with the computed maxFrac
-      // (ctx.fmt is fixed at 2 decimals and would hide small values).
+      const { min: minFrac, max: maxFrac } = quantityFractionDigits(num, unit);
       // Shared instance: this runs for every visible quantity cell on every
       // refresh, and building a formatter costs far more than using one.
-      const f = reuseNumberFormat(`cell.quantity|${ctx?.locale ?? getNumberLocale()}|${maxFrac}`, () => new Intl.NumberFormat(ctx?.locale ?? getNumberLocale(), {
-        minimumFractionDigits: 2,
+      const f = reuseNumberFormat(`cell.quantity|${ctx?.locale ?? getNumberLocale()}|${minFrac}|${maxFrac}`, () => new Intl.NumberFormat(ctx?.locale ?? getNumberLocale(), {
+        minimumFractionDigits: minFrac,
         maximumFractionDigits: maxFrac,
       }));
       formatted = f.format(num);
@@ -5289,22 +5711,29 @@ export function QuantityCellRenderer(params: ICellRendererParams) {
   }
 
   const meta = (data.metadata ?? {}) as Record<string, unknown>;
-  const hasBimSource = !!meta.bim_qty_source;
   const hasPdfSource = !!meta.pdf_measurement_source;
   const hasDwgSource = !!meta.dwg_annotation_source;
+  // Quantity taken from linked model elements: provenance from the last link sync.
+  const linkRec = hasPdfSource || hasDwgSource ? null : readBimLinkRecord(meta);
+  const linkState = bimLinkState(linkRec);
+  const hasBimSource = !!meta.bim_qty_source || linkState !== null;
   const formulaSource = typeof meta.formula === 'string' ? meta.formula : null;
 
   let colorClass = '';
   let titleText: string | undefined;
   if (hasPdfSource) {
-    colorClass = 'font-semibold text-rose-700 dark:text-rose-400';
+    colorClass = 'font-semibold text-semantic-error';
     titleText = String(meta.pdf_measurement_source);
   } else if (hasDwgSource) {
-    colorClass = 'font-semibold text-amber-700 dark:text-amber-400';
+    colorClass = 'font-semibold text-semantic-warning';
     titleText = String(meta.dwg_annotation_source);
   } else if (hasBimSource) {
-    colorClass = 'font-semibold text-emerald-700 dark:text-emerald-400';
-    titleText = String(meta.bim_qty_source);
+    colorClass = linkState === 'manual_kept' || linkState === 'no_quantity'
+      ? 'font-semibold text-semantic-warning'
+      : 'font-semibold text-semantic-success';
+    titleText = [meta.bim_qty_source ? String(meta.bim_qty_source) : '', linkRec ? bimLinkTooltip(linkRec, t) : '']
+      .filter(Boolean)
+      .join('\n');
   } else if (formulaSource) {
     // Issue #90: cells with a stored formula get a violet accent + the
     // formula string in the title so a user knows the qty is computed.
@@ -5325,7 +5754,7 @@ export function QuantityCellRenderer(params: ICellRendererParams) {
       >
         <span
           aria-hidden="true"
-          className="inline-flex items-center px-1 h-[16px] rounded text-[9px] font-bold leading-none tracking-tight bg-violet-100 text-violet-700 dark:bg-violet-900/40 dark:text-violet-300 border border-violet-300/60 dark:border-violet-700/50"
+          className="inline-flex items-center px-1 h-[16px] rounded text-2xs font-semibold leading-none tracking-tight bg-violet-100 text-violet-700 dark:bg-violet-900/40 dark:text-violet-300 border border-violet-300/60 dark:border-violet-700/50"
         >
           ƒx
         </span>
@@ -5344,6 +5773,15 @@ export function QuantityCellRenderer(params: ICellRendererParams) {
         className={`flex items-center justify-end gap-1 w-full h-full text-xs tabular-nums leading-[32px] ${colorClass}`}
         title={titleText}
       >
+        {linkState === 'manual_kept' && !ctx?.readOnly && data.id && (
+          <RestoreModelQuantityButton
+            positionId={String(data.id)}
+            boqId={(data.boq_id as string | undefined) ?? null}
+            manualQuantity={formatted}
+            modelQuantity={linkRec?.model_quantity}
+            unit={(data.unit as string | undefined) ?? ''}
+          />
+        )}
         <Icon className="w-3 h-3 opacity-80" aria-hidden="true" />
         <span>{formatted}</span>
       </span>
@@ -5538,7 +5976,7 @@ export function UnitRateCellRenderer(params: ICellRendererParams) {
       >
         <span
           className="shrink-0 inline-flex items-center h-4 px-1 rounded text-[9px] font-semibold
-                     bg-rose-100 dark:bg-rose-900/40 text-rose-700 dark:text-rose-300"
+                     bg-semantic-error-bg text-semantic-error"
         >
           {t('boq.deduction_badge', { defaultValue: 'Deduction' })}
         </span>
@@ -5567,7 +6005,7 @@ export function UnitRateCellRenderer(params: ICellRendererParams) {
         >
           <span
             className="shrink-0 inline-flex items-center gap-0.5 h-4 px-1 rounded text-[9px] font-bold
-                       bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300
+                       bg-semantic-warning-bg text-semantic-warning
                        font-mono uppercase tracking-wide"
             data-testid={`boq-position-currency-${data.id}`}
           >
@@ -5631,11 +6069,11 @@ export function UnitRateCellRenderer(params: ICellRendererParams) {
             setPickerOpen((open) => !open);
           }}
           onMouseDown={(e) => e.stopPropagation()}
-          className={`shrink-0 inline-flex items-center gap-0.5 h-5 px-1.5 rounded text-[10px] font-semibold
+          className={`shrink-0 inline-flex items-center gap-0.5 h-5 px-1.5 rounded text-2xs font-semibold
                       transition-colors cursor-pointer disabled:cursor-default ${
                         variant
                           ? 'bg-oe-blue/15 text-oe-blue hover:bg-oe-blue/25'
-                          : 'bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 hover:bg-amber-200 dark:hover:bg-amber-900/60'
+                          : 'bg-semantic-warning-bg text-semantic-warning hover:bg-semantic-warning-bg'
                       }`}
           title={tooltip}
           aria-label={tooltip}
@@ -5652,7 +6090,7 @@ export function UnitRateCellRenderer(params: ICellRendererParams) {
       {isForeignCurrency && (
         <span
           className="shrink-0 inline-flex items-center gap-0.5 h-4 px-1 rounded text-[9px] font-bold
-                     bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300
+                     bg-semantic-warning-bg text-semantic-warning
                      font-mono uppercase tracking-wide"
           title={t('boq.position_currency_tooltip', {
             defaultValue:
@@ -5726,7 +6164,7 @@ export function UnitCellRenderer(params: ICellRendererParams) {
       <div className="flex flex-col items-center justify-center h-full w-full gap-0">
         <span className="text-xs font-mono leading-tight">{displayUnit}</span>
         <span
-          className="text-[7px] leading-none font-medium text-rose-600 dark:text-rose-400 truncate max-w-full"
+          className="text-[7px] leading-none font-medium text-semantic-error truncate max-w-full"
           title={pdfSource}
         >
           {shortLabel}
@@ -5743,7 +6181,7 @@ export function UnitCellRenderer(params: ICellRendererParams) {
       <div className="flex flex-col items-center justify-center h-full w-full gap-0">
         <span className="text-xs font-mono leading-tight">{displayUnit}</span>
         <span
-          className="text-[7px] leading-none font-medium text-amber-600 dark:text-amber-400 truncate max-w-full"
+          className="text-[7px] leading-none font-medium text-semantic-warning truncate max-w-full"
           title={dwgSource}
         >
           {shortLabel}
@@ -5761,7 +6199,7 @@ export function UnitCellRenderer(params: ICellRendererParams) {
     <div className="flex flex-col items-center justify-center h-full w-full gap-0">
       <span className="text-xs font-mono leading-tight">{displayUnit}</span>
       <span
-        className="text-[7px] leading-none font-medium text-emerald-600 dark:text-emerald-400 truncate max-w-full"
+        className="text-[7px] leading-none font-medium text-semantic-success truncate max-w-full"
         title={bimSource}
       >
         {paramName}
@@ -5795,6 +6233,8 @@ export function BimQtyPickerCellRenderer(params: ICellRendererParams) {
   const [showPicker, setShowPicker] = useState(false);
   const btnRef = useRef<HTMLButtonElement>(null);
   const [anchorRect, setAnchorRect] = useState<DOMRect | null>(null);
+  // Issue #592: the formula panel over the elements of the section above.
+  const [inheritAnchor, setInheritAnchor] = useState<DOMRect | null>(null);
 
   const handleOpen = useCallback(() => {
     if (btnRef.current) {
@@ -5805,6 +6245,75 @@ export function BimQtyPickerCellRenderer(params: ICellRendererParams) {
 
   // A locked bill takes no writes: no picker and no linking.
   if (ctx?.readOnly) return null;
+
+  const ancestor = ctx?.positions ? findBimAncestor(ctx.positions, data.id as string) : null;
+  const ancestorModelId = ancestor
+    ? resolveRowModelId(ancestor.cad_model_id as string | null | undefined, ctx?.bimModelId)
+    : null;
+  const ownLinks = ctx?.quantityLinksByPosition?.get(data.id as string) ?? [];
+  const inheritLink = ownLinks.find((l) => l.element_source === 'inherit') ?? null;
+  const lineWarning = ctx?.quantityLinkWarnings?.lines.get(data.id as string) ?? null;
+  const sectionForPanel =
+    ancestor && ancestorModelId
+      ? {
+          id: ancestor.id,
+          ordinal: ancestor.ordinal,
+          description: ancestor.description,
+          cad_element_ids: elementIdsOf(ancestor),
+          cad_model_id: ancestorModelId,
+        }
+      : null;
+  const inheritPopover = sectionForPanel && inheritAnchor && (
+    <InheritQuantityPopover
+      anchorRect={inheritAnchor}
+      positionId={data.id}
+      boqId={ctx?.boqId}
+      section={sectionForPanel}
+      currentQuantity={typeof data.quantity === 'number' ? data.quantity : 0}
+      existing={inheritLink}
+      replaceOwn={!inheritLink && (hasBimLink || cadElementIds.length > 0 || ownLinks.length > 0)}
+      onClose={() => setInheritAnchor(null)}
+    />
+  );
+
+  // Under a BIM-linked section, a line without elements of its own takes its
+  // quantity from the section: one click opens the formula panel over them.
+  if (sectionForPanel && (inheritLink || (!hasBimLink && cadElementIds.length === 0))) {
+    const label = inheritLink
+      ? t('boq.ouvrage_edit_inherit', {
+          defaultValue: 'Quantity from the elements of {{section}}: edit the formula',
+          section: sectionForPanel.ordinal || sectionForPanel.description || '',
+        })
+      : t('boq.ouvrage_take_from_section_of', {
+          defaultValue: 'Take the quantity from the elements of {{section}}',
+          section: sectionForPanel.ordinal || sectionForPanel.description || '',
+        });
+    const title = lineWarning ? `${label}. ${warningText(t, lineWarning)}` : label;
+    return (
+      <div className="relative flex items-center justify-center h-full w-full">
+        <button
+          type="button"
+          onClick={(e) => setInheritAnchor(e.currentTarget.getBoundingClientRect())}
+          data-testid="boq-take-from-section"
+          className={`h-6 w-6 flex items-center justify-center rounded transition-colors cursor-pointer ${
+            inheritLink
+              ? 'text-semantic-success hover:bg-semantic-success-bg'
+              : 'text-content-quaternary opacity-60 hover:opacity-100 hover:text-oe-blue hover:bg-oe-blue/10'
+          }`}
+          title={title}
+          aria-label={title}
+        >
+          <Boxes size={14} />
+        </button>
+        {lineWarning && (
+          <span className="pointer-events-none absolute right-0 top-0">
+            <WarningTriangle title={warningText(t, lineWarning)} testId="boq-line-quantity-warning" />
+          </span>
+        )}
+        {inheritPopover}
+      </div>
+    );
+  }
 
   // No links yet: offer to pick elements in the project's model for this
   // position, the way in that used to exist only from the BIM side. Faint
@@ -5825,25 +6334,44 @@ export function BimQtyPickerCellRenderer(params: ICellRendererParams) {
           title={label}
           aria-label={label}
         >
-          <Cuboid size={13} />
+          <Cuboid size={14} />
         </button>
       </div>
     );
   }
 
+  const ownUnderSectionTitle = sectionForPanel
+    ? t('boq.ouvrage_own_under_section', {
+        defaultValue: 'This line has model elements of its own, under a section that has elements too',
+      })
+    : null;
   return (
-    <div className="flex items-center justify-center h-full w-full">
+    <div className="relative flex items-center justify-center h-full w-full">
       <button
         ref={btnRef}
         onClick={handleOpen}
         className="h-6 w-6 flex items-center justify-center rounded
-                   text-emerald-600/60 hover:text-emerald-600 hover:bg-emerald-50
+                   text-semantic-success hover:text-semantic-success hover:bg-semantic-success-bg
                    dark:hover:bg-emerald-950/30 transition-colors cursor-pointer"
-        title={t('boq.pick_qty_from_bim', { defaultValue: 'Pick quantity from BIM' })}
+        title={ownUnderSectionTitle
+          ? `${t('boq.pick_qty_from_bim', { defaultValue: 'Pick quantity from BIM' })}. ${ownUnderSectionTitle}`
+          : t('boq.pick_qty_from_bim', { defaultValue: 'Pick quantity from BIM' })}
         aria-label={t('boq.pick_qty_from_bim', { defaultValue: 'Pick quantity from BIM' })}
       >
-        <Ruler size={13} />
+        <Ruler size={14} />
       </button>
+      {ownUnderSectionTitle && (
+        <span
+          className="pointer-events-none absolute right-0.5 top-1 h-1.5 w-1.5 rounded-full bg-oe-blue"
+          data-testid="boq-own-under-section-dot"
+        />
+      )}
+      {lineWarning && (
+        <span className="pointer-events-none absolute right-0 bottom-0">
+          <WarningTriangle title={warningText(t, lineWarning)} testId="boq-line-quantity-warning" />
+        </span>
+      )}
+      {inheritPopover}
       {showPicker && bimModelId && anchorRect && (
         <BIMQuantityPicker
           positionId={data.id}
@@ -5862,6 +6390,16 @@ export function BimQtyPickerCellRenderer(params: ICellRendererParams) {
             setShowPicker(false);
           }}
           onClose={() => setShowPicker(false)}
+          extraAction={sectionForPanel ? {
+            label: t('boq.ouvrage_take_elements_of', {
+              defaultValue: 'Take the elements of {{section}} instead',
+              section: sectionForPanel.ordinal || sectionForPanel.description || '',
+            }),
+            onClick: () => {
+              setShowPicker(false);
+              setInheritAnchor(anchorRect);
+            },
+          } : undefined}
         />
       )}
     </div>

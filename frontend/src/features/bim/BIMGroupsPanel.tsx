@@ -21,12 +21,12 @@ import {
   Pencil,
   Palette,
   Trash2,
-  Download,
   Calculator,
   Plus,
   Box,
   Ruler,
   Layers,
+  Upload,
 } from 'lucide-react';
 import type { BIMElementGroup } from './api';
 import { updateElementGroup } from './api';
@@ -305,17 +305,17 @@ export default function BIMGroupsPanel({
       >
         <div className="flex items-center gap-1.5">
           <Bookmark size={12} className="text-oe-blue" />
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-content-tertiary">
+          <span className="oe-overline">
             {t('bim.saved_groups', { defaultValue: 'Saved groups' })}
           </span>
-          <span className="text-[10px] text-content-quaternary tabular-nums">
+          <span className="text-2xs text-content-quaternary tabular-nums">
             ({savedGroups.length})
           </span>
         </div>
         {panelExpanded ? (
-          <ChevronDown size={11} className="text-content-tertiary" />
+          <ChevronDown size={12} className="text-content-tertiary" />
         ) : (
-          <ChevronRight size={11} className="text-content-tertiary" />
+          <ChevronRight size={12} className="text-content-tertiary" />
         )}
       </button>
 
@@ -367,13 +367,13 @@ export default function BIMGroupsPanel({
                         if (e.key === 'Enter') handleConfirmRename(group.id);
                         if (e.key === 'Escape') setRenamingGroupId(null);
                       }}
-                      className="flex-1 min-w-0 text-[11px] px-1 py-0.5 rounded border border-oe-blue bg-surface-primary focus:outline-none focus:ring-1 focus:ring-oe-blue"
+                      className="oe-input-sm flex-1 min-w-0"
                     />
                   ) : (
                     <button
                       type="button"
                       onClick={() => onIsolateGroup(group)}
-                      className="flex-1 min-w-0 text-left text-[11px] font-medium text-content-primary truncate"
+                      className="flex-1 min-w-0 text-left text-2xs font-medium text-content-primary truncate"
                       title={t('bim.groups_click_isolate', {
                         defaultValue: 'Click to isolate in 3D',
                       })}
@@ -383,7 +383,7 @@ export default function BIMGroupsPanel({
                   )}
 
                   {/* Element count */}
-                  <span className="text-[10px] text-content-quaternary tabular-nums shrink-0">
+                  <span className="text-2xs text-content-quaternary tabular-nums shrink-0">
                     {group.element_count.toLocaleString(getNumberLocale())}
                   </span>
 
@@ -394,7 +394,7 @@ export default function BIMGroupsPanel({
                     className="shrink-0 p-0.5 rounded text-content-quaternary hover:text-content-secondary opacity-0 group-hover:opacity-100 transition-opacity"
                     style={{ opacity: contextMenu?.groupId === group.id ? 1 : undefined }}
                   >
-                    <MoreVertical size={11} />
+                    <MoreVertical size={12} />
                   </button>
                 </div>
 
@@ -403,7 +403,7 @@ export default function BIMGroupsPanel({
                   <div className="px-2 pb-2 pt-0.5 space-y-1.5">
                     {/* Aggregate quantities */}
                     {hasQuantities && (
-                      <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] text-content-tertiary px-1">
+                      <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-2xs text-content-tertiary px-1">
                         {quantities.volume > 0 && (() => {
                           const v = q.convert(quantities.volume, 'm\u00B3');
                           return (
@@ -440,7 +440,7 @@ export default function BIMGroupsPanel({
                         {boqLinks.map((link) => (
                           <div
                             key={link.positionId}
-                            className="flex items-center gap-1 text-[10px]"
+                            className="flex items-center gap-1 text-2xs"
                           >
                             <Link2 size={9} className="text-oe-blue shrink-0" />
                             <span className="text-content-secondary truncate">
@@ -454,7 +454,7 @@ export default function BIMGroupsPanel({
                                 e.stopPropagation();
                                 onNavigateToBOQ(link.positionId);
                               }}
-                              className="shrink-0 ml-auto inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-medium text-oe-blue hover:bg-oe-blue/10 transition-colors"
+                              className="shrink-0 ml-auto inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-2xs font-medium text-oe-blue hover:bg-oe-blue/10 transition-colors"
                             >
                               {t('bim.groups_open', { defaultValue: 'Open' })}
                               <ExternalLink size={8} />
@@ -463,7 +463,7 @@ export default function BIMGroupsPanel({
                         ))}
                       </div>
                     ) : (
-                      <div className="flex items-center gap-1 px-1 text-[10px] text-content-quaternary">
+                      <div className="flex items-center gap-1 px-1 text-2xs text-content-quaternary">
                         <span>
                           {t('bim.groups_not_linked', { defaultValue: 'Not linked to BOQ' })}
                         </span>
@@ -473,7 +473,7 @@ export default function BIMGroupsPanel({
                             e.stopPropagation();
                             onLinkToBOQ(group);
                           }}
-                          className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-medium text-oe-blue hover:bg-oe-blue/10 transition-colors"
+                          className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-2xs font-medium text-oe-blue hover:bg-oe-blue/10 transition-colors"
                         >
                           <Plus size={8} />
                           {t('bim.groups_link_boq', { defaultValue: 'Link BOQ' })}
@@ -511,7 +511,7 @@ export default function BIMGroupsPanel({
             <button
               type="button"
               onClick={onCreateGroup}
-              className="w-full flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-md border border-dashed border-border-light text-[10px] text-content-tertiary hover:text-oe-blue hover:border-oe-blue/40 transition-colors"
+              className="w-full flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-md border border-dashed border-border-light text-2xs text-content-tertiary hover:text-oe-blue hover:border-oe-blue/40 transition-colors"
             >
               <Plus size={10} />
               {t('bim.groups_new_from_selection', {
@@ -526,7 +526,7 @@ export default function BIMGroupsPanel({
       {contextMenu && (
         <div
           ref={contextMenuRef}
-          className="fixed z-50 min-w-[140px] rounded-md border border-border-light bg-surface-primary shadow-lg py-1"
+          className="fixed z-dropdown min-w-[140px] rounded-md border border-border-light bg-surface-primary shadow-lg py-1"
           style={{ left: contextMenu.x, top: contextMenu.y }}
         >
           {(() => {
@@ -537,9 +537,9 @@ export default function BIMGroupsPanel({
                 <button
                   type="button"
                   onClick={() => handleStartRename(group)}
-                  className="w-full flex items-center gap-2 px-3 py-1.5 text-[11px] text-content-primary hover:bg-surface-secondary"
+                  className="w-full flex items-center gap-2 px-3 py-1.5 text-2xs text-content-primary hover:bg-surface-secondary"
                 >
-                  <Pencil size={11} />
+                  <Pencil size={12} />
                   {t('bim.groups_rename', { defaultValue: 'Rename' })}
                 </button>
                 <button
@@ -553,17 +553,17 @@ export default function BIMGroupsPanel({
                     }
                     setContextMenu(null);
                   }}
-                  className="w-full flex items-center gap-2 px-3 py-1.5 text-[11px] text-content-primary hover:bg-surface-secondary"
+                  className="w-full flex items-center gap-2 px-3 py-1.5 text-2xs text-content-primary hover:bg-surface-secondary"
                 >
-                  <Palette size={11} />
+                  <Palette size={12} />
                   {t('bim.groups_change_color', { defaultValue: 'Change color' })}
                 </button>
                 <button
                   type="button"
                   onClick={() => handleExportCSV(group)}
-                  className="w-full flex items-center gap-2 px-3 py-1.5 text-[11px] text-content-primary hover:bg-surface-secondary"
+                  className="w-full flex items-center gap-2 px-3 py-1.5 text-2xs text-content-primary hover:bg-surface-secondary"
                 >
-                  <Download size={11} />
+                  <Upload size={12} />
                   {t('bim.groups_export_csv', { defaultValue: 'Export CSV' })}
                 </button>
                 {onUseAsQuantitySource && (
@@ -574,9 +574,9 @@ export default function BIMGroupsPanel({
                       setContextMenu(null);
                       onUseAsQuantitySource(group);
                     }}
-                    className="w-full flex items-center gap-2 px-3 py-1.5 text-[11px] text-content-primary hover:bg-surface-secondary"
+                    className="w-full flex items-center gap-2 px-3 py-1.5 text-2xs text-content-primary hover:bg-surface-secondary"
                   >
-                    <Calculator size={11} />
+                    <Calculator size={12} />
                     {t('bim.groups_use_as_quantity', { defaultValue: 'Quantity source for a BOQ position' })}
                   </button>
                 )}
@@ -587,9 +587,9 @@ export default function BIMGroupsPanel({
                     setContextMenu(null);
                     onDeleteGroup(group);
                   }}
-                  className="w-full flex items-center gap-2 px-3 py-1.5 text-[11px] text-rose-600 hover:bg-rose-50"
+                  className="w-full flex items-center gap-2 px-3 py-1.5 text-2xs text-semantic-error hover:bg-semantic-error-bg"
                 >
-                  <Trash2 size={11} />
+                  <Trash2 size={12} />
                   {t('bim.groups_delete', { defaultValue: 'Delete' })}
                 </button>
               </>

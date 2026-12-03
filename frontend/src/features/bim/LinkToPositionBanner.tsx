@@ -37,7 +37,7 @@ export function LinkToPositionBanner({
     <div
       role="status"
       data-testid="bim-link-position-banner"
-      className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 flex max-w-[calc(100%-2rem)] flex-wrap items-center gap-2 rounded-xl border border-oe-blue/40 bg-surface-primary/95 px-3 py-2 text-xs shadow-lg backdrop-blur-sm"
+      className="absolute bottom-4 left-1/2 -translate-x-1/2 z-dropdown flex max-w-[calc(100%-2rem)] flex-wrap items-center gap-2 rounded-xl border border-oe-blue/40 bg-surface-primary/95 px-3 py-2 text-xs shadow-lg backdrop-blur-sm"
     >
       <Link2 size={14} className="shrink-0 text-oe-blue" />
       <span className="min-w-0 text-content-secondary">
@@ -60,7 +60,7 @@ export function LinkToPositionBanner({
           onClick={onLink}
           disabled={selectionCount === 0}
           data-testid="bim-link-position-go"
-          className="flex items-center gap-1 rounded-lg bg-oe-blue px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-oe-blue-dark disabled:cursor-not-allowed disabled:opacity-50"
+          className="flex items-center gap-1 rounded-lg bg-oe-blue px-2.5 py-1 text-2xs font-semibold text-white hover:bg-oe-blue-dark disabled:cursor-not-allowed disabled:opacity-50"
         >
           {t('bim.link_mode_link', { defaultValue: 'Link selection ({{n}})', n: selectionCount })}
         </button>
@@ -68,7 +68,7 @@ export function LinkToPositionBanner({
       <button
         type="button"
         onClick={onBack}
-        className="flex items-center gap-1 rounded-lg border border-border-light px-2.5 py-1 text-[11px] font-medium text-content-secondary hover:bg-surface-secondary"
+        className="flex items-center gap-1 rounded-lg border border-border-light px-2.5 py-1 text-2xs font-medium text-content-secondary hover:bg-surface-secondary"
       >
         <ArrowLeft size={12} />
         {t('bim.link_mode_back', { defaultValue: 'Back to BOQ' })}
@@ -80,7 +80,7 @@ export function LinkToPositionBanner({
         title={t('common.cancel', { defaultValue: 'Cancel' })}
         className="rounded p-1 text-content-tertiary hover:bg-surface-secondary"
       >
-        <X size={13} />
+        <X size={14} />
       </button>
     </div>
   );

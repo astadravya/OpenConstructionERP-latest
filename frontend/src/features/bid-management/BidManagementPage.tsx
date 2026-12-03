@@ -77,6 +77,11 @@ import {
   computeLeveling,
   levelingTable,
   levelingMatrix,
+  getPackageComparison,
+  listPlugs,
+  setPlug,
+  levelingCheck,
+  type PackageType,
   createLineItem,
   createSubmission,
   bulkCreateSubmissionLines,
@@ -96,6 +101,7 @@ import {
   type Subcontractor,
   type PrequalStatus,
 } from '@/features/subcontractors/api';
+import { PlugCell, PlugTotalsRows, LevelingCheckBanner, PackageTypeField } from './LevelingPlugs';
 import { bidManagementGuide } from './bidManagementGuide';
 import { bidderPayload, linkStillHolds, type PickedSubcontractor } from './inviteBidder';
 import { AddFromBoqModal } from './AddFromBoqModal';
@@ -340,7 +346,7 @@ function SubcontractorPickerModal({
             placeholder={t('bid_management.pick_sub_search', {
               defaultValue: 'Search subcontractors by name or trade…',
             })}
-            className={clsx(inputCls, 'pl-8')}
+            className={clsx('oe-input w-full', 'pl-8')}
             autoFocus
           />
         </div>
@@ -471,12 +477,12 @@ function HowBidManagementWorks() {
         })}
       </p>
 
-      <ol className="mt-3 flex flex-col gap-2 lg:flex-row lg:items-stretch">
+      <ol className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 2xl:flex 2xl:flex-row 2xl:items-stretch">
         {steps.map((s, i) => (
           <Fragment key={s.title}>
             <li className="flex-1 rounded-lg border border-border-light bg-surface-secondary/40 p-3">
               <div className="flex items-center gap-2">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-oe-blue-subtle text-2xs font-bold text-oe-blue-text">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-oe-blue-subtle text-2xs font-semibold text-oe-blue-text">
                   {i + 1}
                 </span>
                 <span className="flex items-center gap-1 text-xs font-semibold text-content-primary">
@@ -489,7 +495,7 @@ function HowBidManagementWorks() {
             {i < steps.length - 1 && (
               <li
                 aria-hidden="true"
-                className="hidden shrink-0 items-center self-center text-content-quaternary lg:flex"
+                className="hidden shrink-0 items-center self-center text-content-quaternary 2xl:flex"
               >
                 <ArrowRight size={16} />
               </li>
@@ -520,7 +526,7 @@ function HowBidManagementWorks() {
           <span className="font-medium text-content-secondary">
             {t('bid_management.flow_alt', { defaultValue: 'Alternative:' })}
           </span>{' '}
-          <ModLink to="/tendering">
+          <ModLink to="/tenders">
             {t('bid_management.mod_tendering', { defaultValue: 'Tendering' })}
           </ModLink>{' '}
           ·{' '}
@@ -619,7 +625,7 @@ export function BidManagementPage() {
   // it. Open state and any user-built charts persist per module via
   // useModuleInsights. Declared above the no-project early return below so the
   // hook order stays stable.
-  const insights = useModuleInsights('bid-management', { defaultOpen: true });
+  const insights = useModuleInsights('bid-management');
   const { datasets: insightDatasets, builtins: insightBuiltins } = useMemo(
     () => buildBidManagementInsights(packagesQ.data ?? [], currentProject?.currency || '', t),
     [packagesQ.data, currentProject, t],
@@ -729,7 +735,7 @@ export function BidManagementPage() {
           },
           {
             label: t('nav.tendering', { defaultValue: 'Tendering' }),
-            onClick: () => navigate('/tendering'),
+            onClick: () => navigate('/tenders'),
           },
           {
             label: t('nav.rfq_bidding', { defaultValue: 'RFQ Bidding' }),
@@ -820,14 +826,14 @@ export function BidManagementPage() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={t('common.search', { defaultValue: 'Search…' })}
-            className={clsx(inputCls, 'pl-8')}
+            className={clsx('oe-input w-full', 'pl-8')}
           />
         </div>
         {tab === 'packages' && (
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className={clsx(inputCls, 'max-w-[200px]')}
+            className={clsx('oe-select w-full', 'max-w-[200px]')}
           >
             <option value="">{t('common.all_statuses', { defaultValue: 'All statuses' })}</option>
             {PACKAGE_STATUSES.map((s) => (
@@ -1132,7 +1138,7 @@ function SubmissionsLevelingView({
         <select
           value={pkg.id}
           onChange={(e) => setActivePkg(e.target.value)}
-          className={clsx(inputCls, 'max-w-[420px]')}
+          className={clsx('oe-select w-full', 'max-w-[420px]')}
         >
           {packages.map((p) => (
             <option key={p.id} value={p.id}>
@@ -1146,8 +1152,8 @@ function SubmissionsLevelingView({
           className={clsx(
             'rounded-lg border px-3 py-2 text-xs',
             pkg.status === 'awarded'
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900/40 dark:bg-emerald-950/20 dark:text-emerald-200'
-              : 'border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-900/40 dark:bg-rose-950/20 dark:text-rose-200',
+              ? 'border-semantic-success/30 bg-semantic-success-bg text-semantic-success'
+              : 'border-semantic-error/30 bg-semantic-error-bg text-semantic-error',
           )}
         >
           {pkg.status === 'awarded'
@@ -1215,6 +1221,24 @@ function LevelingTable({
     queryFn: () => listBiddersForPackage(packageId),
   });
 
+  const comparisonQ = useQuery({
+    queryKey: ['bid-management', 'comparison', packageId],
+    queryFn: () => getPackageComparison(packageId),
+  });
+  const comparisonId = comparisonQ.data?.id;
+  const plugsQ = useQuery({
+    queryKey: ['bid-management', 'plugs', comparisonId],
+    queryFn: () => listPlugs(comparisonId as string),
+    enabled: !!comparisonId,
+  });
+  const checkQ = useQuery({
+    queryKey: ['bid-management', 'leveling-check', packageId, 'read'],
+    queryFn: () => levelingCheck(packageId, 'read'),
+  });
+  const plugByCell = new Map(
+    (plugsQ.data ?? []).map((p) => [`${p.bidder_id}:${p.line_item_id}`, p] as const),
+  );
+
   const matrix = matrixQ.data;
   const bidders = biddersQ.data ?? [];
 
@@ -1243,10 +1267,32 @@ function LevelingTable({
     onSuccess: (table) => {
       setLeveling(table);
       qc.invalidateQueries({ queryKey: ['bid-management', 'leveling-matrix', packageId] });
+      qc.invalidateQueries({ queryKey: ['bid-management', 'comparison', packageId] });
+      qc.invalidateQueries({ queryKey: ['bid-management', 'plugs'] });
+      qc.invalidateQueries({ queryKey: ['bid-management', 'leveling-check', packageId] });
       addToast({
         type: 'success',
         title: t('bid_management.leveling_done', { defaultValue: 'Leveling computed' }),
       });
+    },
+    onError: (err) => addToast({ type: 'error', title: getErrorMessage(err) }),
+  });
+
+  const plugMut = useMutation({
+    mutationFn: async (vars: { bidderId: string; lineItemId: string; amount: string | null }) => {
+      const cid = comparisonId as string;
+      await setPlug(cid, {
+        bidder_id: vars.bidderId,
+        line_item_id: vars.lineItemId,
+        amount: vars.amount,
+      });
+      return levelingTable(cid);
+    },
+    onSuccess: (table) => {
+      setLeveling(table);
+      qc.invalidateQueries({ queryKey: ['bid-management', 'leveling-matrix', packageId] });
+      qc.invalidateQueries({ queryKey: ['bid-management', 'plugs'] });
+      qc.invalidateQueries({ queryKey: ['bid-management', 'leveling-check', packageId] });
     },
     onError: (err) => addToast({ type: 'error', title: getErrorMessage(err) }),
   });
@@ -1399,7 +1445,7 @@ function LevelingTable({
                           key={row.id}
                           className={clsx(
                             'border-t border-border-light',
-                            isRecommended && 'bg-emerald-50/60 dark:bg-emerald-950/20',
+                            isRecommended && 'bg-semantic-success/10',
                           )}
                         >
                           <td className="px-3 py-1.5 tabular-nums">{row.rank}</td>
@@ -1440,6 +1486,7 @@ function LevelingTable({
             </div>
           )}
 
+          <LevelingCheckBanner check={checkQ.data} />
           <div className="overflow-x-auto">
             <table className="w-full text-sm border-collapse">
               <thead className="bg-surface-secondary text-content-tertiary text-xs uppercase tracking-wide">
@@ -1475,8 +1522,9 @@ function LevelingTable({
                         const competitive =
                           cell != null &&
                           ['included', 'alternative', 'noted'].includes(cell.inclusion_status);
+                        const plug = plugByCell.get(`${col.id}:${row.line_item_id}`);
                         const cls = cell?.is_low
-                          ? 'text-green-700 font-semibold'
+                          ? 'text-semantic-success font-semibold'
                           : 'text-content-primary';
                         return (
                           <td
@@ -1485,6 +1533,20 @@ function LevelingTable({
                           >
                             {competitive && price > 0 ? (
                               <MoneyDisplay amount={price} currency={currency} />
+                            ) : plug ? (
+                              <PlugCell
+                                plug={plug}
+                                currency={currency}
+                                busy={plugMut.isPending}
+                                readOnly={!awardable}
+                                onSave={(amount) =>
+                                  plugMut.mutate({
+                                    bidderId: col.id,
+                                    lineItemId: row.line_item_id,
+                                    amount,
+                                  })
+                                }
+                              />
                             ) : (
                               <span className="text-content-tertiary">—</span>
                             )}
@@ -1502,9 +1564,9 @@ function LevelingTable({
                     const v = columnTotals.get(col.id) ?? 0;
                     const cls =
                       v > 0 && v === totalMin
-                        ? 'text-green-700'
+                        ? 'text-semantic-success'
                         : v > 0 && v === totalMax && totalMin !== totalMax
-                          ? 'text-red-700'
+                          ? 'text-semantic-error'
                           : '';
                     return (
                       <td key={col.id} className={clsx('px-3 py-2 text-right tabular-nums', cls)}>
@@ -1517,6 +1579,9 @@ function LevelingTable({
                     );
                   })}
                 </tr>
+                {leveling && leveling.rows.length > 0 && (
+                  <PlugTotalsRows columns={columns} rows={leveling.rows} currency={currency} />
+                )}
                 <tr className="border-t border-border-light">
                   <td className="px-3 py-2 sticky left-0 bg-surface-primary text-xs text-content-secondary">
                     {t('bid_management.action', { defaultValue: 'Action' })}
@@ -1557,6 +1622,7 @@ function LevelingTable({
       {awardTarget && (
         <AwardConfirmModal
           target={awardTarget}
+          packageId={packageId}
           currency={currency}
           levelingComputed={!!leveling && leveling.rows.length > 0}
           busy={awardMut.isPending}
@@ -1578,6 +1644,7 @@ function LevelingTable({
 
 function AwardConfirmModal({
   target,
+  packageId,
   currency,
   levelingComputed,
   busy,
@@ -1585,6 +1652,7 @@ function AwardConfirmModal({
   onConfirm,
 }: {
   target: { bidderId: string; name: string; amount: number };
+  packageId: string;
   currency?: string;
   levelingComputed: boolean;
   busy: boolean;
@@ -1594,6 +1662,10 @@ function AwardConfirmModal({
   const { t } = useTranslation();
   const [amount, setAmount] = useState(String(target.amount || 0));
   const [summary, setSummary] = useState('');
+  const awardCheckQ = useQuery({
+    queryKey: ['bid-management', 'leveling-check', packageId, 'award'],
+    queryFn: () => levelingCheck(packageId, 'award'),
+  });
 
   return (
     <WideModal
@@ -1623,8 +1695,9 @@ function AwardConfirmModal({
       }
     >
       <div className="space-y-3">
+        <LevelingCheckBanner check={awardCheckQ.data} />
         {!levelingComputed && (
-          <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-200">
+          <div className="flex items-start gap-2 rounded-lg border border-semantic-warning/30 bg-semantic-warning-bg px-3 py-2 text-xs text-semantic-warning">
             <Info size={14} className="mt-0.5 shrink-0" />
             <span>
               {t('bid_management.award_no_leveling', {
@@ -1650,7 +1723,7 @@ function AwardConfirmModal({
             step="any"
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
-            className={clsx(inputCls, 'text-right')}
+            className={clsx('oe-input w-full', 'text-right')}
           />
           <p className="mt-1 text-xs text-content-tertiary">
             {currency || ''} - {t('bid_management.awarded_amount_hint', {
@@ -1669,7 +1742,7 @@ function AwardConfirmModal({
             placeholder={t('bid_management.decision_summary_placeholder', {
               defaultValue: 'Why this bidder was selected (kept on the award record).',
             })}
-            className={clsx(inputCls, 'h-auto py-2 resize-y')}
+            className={clsx('oe-textarea w-full', 'h-auto resize-y')}
           />
         </div>
       </div>
@@ -1707,7 +1780,7 @@ function QAView({ packages }: { packages: BidPackage[] }) {
         <select
           value={pkg.id}
           onChange={(e) => setActivePkg(e.target.value)}
-          className={clsx(inputCls, 'max-w-[420px]')}
+          className={clsx('oe-select w-full', 'max-w-[420px]')}
         >
           {packages.map((p) => (
             <option key={p.id} value={p.id}>
@@ -1767,7 +1840,7 @@ function QAList({ packageId }: { packageId: string }) {
             value={askerEmail}
             onChange={(e) => setAskerEmail(e.target.value)}
             placeholder={t('bid_management.your_email', { defaultValue: 'Your email' })}
-            className={inputCls}
+            className="oe-input w-full"
           />
           <textarea
             value={question}
@@ -1776,7 +1849,7 @@ function QAList({ packageId }: { packageId: string }) {
               defaultValue: 'Type your question…',
             })}
             rows={2}
-            className={clsx(inputCls, 'h-auto py-2')}
+            className={clsx('oe-textarea w-full', 'h-auto')}
           />
           <Button
             variant="primary"
@@ -1861,7 +1934,7 @@ function QAItem({ qa, packageId }: { qa: BidQA; packageId: string }) {
                 placeholder={t('bid_management.answer_placeholder', {
                   defaultValue: 'Write an answer…',
                 })}
-                className={inputCls}
+                className="oe-input w-full"
               />
               <Button
                 variant="secondary"
@@ -2464,7 +2537,7 @@ function AddScopeLineForm({
           value={code}
           onChange={(e) => setCode(e.target.value)}
           placeholder="01.001"
-          className={inputCls}
+          className="oe-input w-full"
         />
       </div>
       <div>
@@ -2477,7 +2550,7 @@ function AddScopeLineForm({
           placeholder={t('bid_management.scope_line_desc_placeholder', {
             defaultValue: 'Reinforced concrete wall',
           })}
-          className={inputCls}
+          className="oe-input w-full"
         />
       </div>
       <div>
@@ -2488,7 +2561,7 @@ function AddScopeLineForm({
           step="any"
           value={quantity}
           onChange={(e) => setQuantity(e.target.value)}
-          className={clsx(inputCls, 'text-right')}
+          className={clsx('oe-input w-full', 'text-right')}
         />
       </div>
       <div>
@@ -2497,7 +2570,7 @@ function AddScopeLineForm({
           value={unit}
           onChange={(e) => setUnit(e.target.value)}
           placeholder="m²"
-          className={inputCls}
+          className="oe-input w-full"
         />
       </div>
       <Button
@@ -2706,7 +2779,7 @@ function RecordBidModal({
                             setPrices((p) => ({ ...p, [li.id]: e.target.value }))
                           }
                           placeholder="0.00"
-                          className={clsx(inputCls, 'h-8 w-28 text-right')}
+                          className={clsx('oe-input', 'w-28 text-right')}
                         />
                       </td>
                       <td className="px-3 py-1.5 text-right tabular-nums">
@@ -2739,7 +2812,7 @@ function RecordBidModal({
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             rows={2}
-            className={clsx(inputCls, 'h-auto py-2 resize-y')}
+            className={clsx('oe-textarea w-full', 'h-auto resize-y')}
           />
         </div>
       </div>
@@ -2811,10 +2884,10 @@ function InlineInviteForm({ packageId }: { packageId: string }) {
           value={company}
           onChange={(e) => setCompany(e.target.value)}
           placeholder={t('bid_management.company', { defaultValue: 'Company' })}
-          className={inputCls}
+          className="oe-input w-full"
         />
         {link && (
-          <p className="text-[11px] text-content-tertiary">
+          <p className="text-2xs text-content-tertiary">
             {t('bid_management.linked_to_directory', {
               defaultValue: 'Linked to {{name}} in the Subcontractor Directory. The contract from an award names this firm.',
               name: link.name,
@@ -2826,7 +2899,7 @@ function InlineInviteForm({ packageId }: { packageId: string }) {
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder={t('bid_management.email', { defaultValue: 'Email' })}
-          className={inputCls}
+          className="oe-input w-full"
         />
         <Button
           variant="primary"
@@ -2893,6 +2966,7 @@ function CreatePackageModal({
     // EUR) so the user must enter an explicit ISO-4217 code.
     currency: currency ?? '',
     total_budget_estimate: '0',
+    package_type: 'subcontract' as PackageType,
   });
   const [busy, setBusy] = useState(false);
 
@@ -2914,6 +2988,7 @@ function CreatePackageModal({
         submission_deadline: form.submission_deadline || null,
         currency: form.currency.trim() || currency,
         total_budget_estimate: Number(form.total_budget_estimate) || 0,
+        package_type: form.package_type,
       });
       qc.invalidateQueries({ queryKey: ['bid-management'] });
       addToast({
@@ -2966,7 +3041,7 @@ function CreatePackageModal({
           <input
             value={form.code}
             onChange={(e) => setForm({ ...form, code: e.target.value })}
-            className={inputCls}
+            className="oe-input w-full"
             placeholder="BP-001"
             autoFocus
           />
@@ -2977,7 +3052,7 @@ function CreatePackageModal({
           <input
             value={form.title}
             onChange={(e) => setForm({ ...form, title: e.target.value })}
-            className={inputCls}
+            className="oe-input w-full"
             placeholder={t('bid_management.title_placeholder', {
               defaultValue: 'Façade cladding works',
             })}
@@ -2994,7 +3069,7 @@ function CreatePackageModal({
             value={form.scope_description}
             onChange={(e) => setForm({ ...form, scope_description: e.target.value })}
             rows={4}
-            className={clsx(inputCls, 'h-auto py-2 resize-y')}
+            className={clsx('oe-textarea w-full', 'h-auto resize-y')}
           />
         </WideModalField>
         <WideModalField
@@ -3004,7 +3079,7 @@ function CreatePackageModal({
             type="date"
             value={form.submission_deadline}
             onChange={(e) => setForm({ ...form, submission_deadline: e.target.value })}
-            className={inputCls}
+            className="oe-input w-full"
           />
         </WideModalField>
         <WideModalField
@@ -3014,10 +3089,17 @@ function CreatePackageModal({
           <input
             value={form.currency}
             onChange={(e) => setForm({ ...form, currency: e.target.value.toUpperCase() })}
-            className={inputCls}
+            className="oe-input w-full"
             maxLength={3}
           />
         </WideModalField>
+        <div className="col-span-2">
+          <PackageTypeField
+            value={form.package_type}
+            onChange={(v) => setForm({ ...form, package_type: v })}
+            className={inputCls}
+          />
+        </div>
         <WideModalField
           label={t('bid_management.budget', { defaultValue: 'Budget estimate' })}
           hint={t('bid_management.budget_hint', {
@@ -3031,7 +3113,7 @@ function CreatePackageModal({
             step="0.01"
             value={form.total_budget_estimate}
             onChange={(e) => setForm({ ...form, total_budget_estimate: e.target.value })}
-            className={inputCls}
+            className="oe-input w-full"
           />
         </WideModalField>
       </WideModalSection>

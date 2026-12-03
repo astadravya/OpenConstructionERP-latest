@@ -99,7 +99,7 @@ export function MarketSoundings({ projectId, soundings, can, packages, labels, o
             {soundings.map((s) => {
               const pkgCodes = s.package_ids.map((id) => codes.get(id)).filter((c): c is string => !!c);
               return (
-                <li key={s.id} className="rounded-lg border border-border bg-surface-elevated shadow-sm p-3" data-testid="sounding-entry">
+                <li key={s.id} className="rounded-xl border border-border-light bg-surface-elevated p-3" data-testid="sounding-entry">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-medium text-content-primary">
                       {s.trade || t('procurement_concept.ui.sounding.untitled', { defaultValue: 'Market sounding' })}
@@ -178,7 +178,7 @@ export function MarketSoundings({ projectId, soundings, can, packages, labels, o
                     </p>
                   )}
                   {removing === s.id && (
-                    <div className="mt-2 flex flex-wrap items-center gap-2 rounded-md bg-surface-secondary p-2">
+                    <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-surface-secondary p-2">
                       <span className="text-xs text-content-primary">
                         {t('procurement_concept.ui.sounding.remove_confirm', { defaultValue: 'Remove this sounding from the record?' })}
                       </span>
@@ -355,7 +355,7 @@ function SoundingDialog({
             <input id="ms-date" type="date" className={FIELD_CLASS} value={draft.held_on} onChange={(e) => set('held_on', e.target.value)} />
           </Field>
           <Field label={t('procurement_concept.ui.sounding.method', { defaultValue: 'How the market was asked' })} htmlFor="ms-method">
-            <select id="ms-method" className={FIELD_CLASS} value={draft.method} onChange={(e) => set('method', e.target.value as SoundingMethod)}>
+            <select id="ms-method" className="oe-select" value={draft.method} onChange={(e) => set('method', e.target.value as SoundingMethod)}>
               {METHODS.map((m) => (
                 <option key={m} value={m}>
                   {vocab(labels.t, METHOD, m)}
@@ -420,7 +420,7 @@ function SoundingDialog({
           <Field label={t('procurement_concept.ui.sounding.capacity', { defaultValue: 'Capacity' })} htmlFor="ms-capacity">
             <select
               id="ms-capacity"
-              className={FIELD_CLASS}
+              className="oe-select"
               value={draft.capacity_signal}
               onChange={(e) => set('capacity_signal', e.target.value as CapacitySignal)}
             >
@@ -432,7 +432,7 @@ function SoundingDialog({
             </select>
           </Field>
           <Field label={t('procurement_concept.ui.sounding.price', { defaultValue: 'Price level' })} htmlFor="ms-price">
-            <select id="ms-price" className={FIELD_CLASS} value={draft.price_signal} onChange={(e) => set('price_signal', e.target.value as PriceSignal)}>
+            <select id="ms-price" className="oe-select" value={draft.price_signal} onChange={(e) => set('price_signal', e.target.value as PriceSignal)}>
               {PRICES.map((p) => (
                 <option key={p} value={p}>
                   {vocab(labels.t, PRICE, p)}
@@ -451,17 +451,17 @@ function SoundingDialog({
           </Field>
         </div>
         <Field label={t('procurement_concept.ui.sounding.findings', { defaultValue: 'What the market said' })} htmlFor="ms-findings">
-          <textarea id="ms-findings" rows={3} className={FIELD_CLASS} value={draft.findings} onChange={(e) => set('findings', e.target.value)} />
+          <textarea id="ms-findings" rows={3} className="oe-textarea" value={draft.findings} onChange={(e) => set('findings', e.target.value)} />
         </Field>
         <Field label={t('procurement_concept.ui.sounding.mitigation', { defaultValue: 'What we do about it' })} htmlFor="ms-mitigation">
-          <textarea id="ms-mitigation" rows={2} className={FIELD_CLASS} value={draft.mitigation} onChange={(e) => set('mitigation', e.target.value)} />
+          <textarea id="ms-mitigation" rows={2} className="oe-textarea" value={draft.mitigation} onChange={(e) => set('mitigation', e.target.value)} />
         </Field>
         <label className="flex items-center gap-2 text-sm text-content-primary">
           <input type="checkbox" checked={draft.resplit} onChange={(e) => set('resplit', e.target.checked)} />
           {t('procurement_concept.ui.sounding.resplit', { defaultValue: 'The packages are split again in answer to this' })}
         </label>
         {soundingUnmitigated(draft) && (
-          <p className="flex items-start gap-1.5 rounded-md border border-semantic-warning/40 bg-semantic-warning-bg px-3 py-2 text-xs text-content-primary" role="note" data-testid="sounding-warning">
+          <p className="flex items-start gap-1.5 rounded-lg border border-semantic-warning/40 bg-semantic-warning-bg px-3 py-2 text-xs text-content-primary" role="note" data-testid="sounding-warning">
             <AlertTriangle size={14} className="mt-px shrink-0" aria-hidden />
             {t('procurement_concept.ui.sounding.unmitigated_hint', {
               defaultValue: 'Capacity is tight. Say what the project does about it, or the concept carries a warning.',

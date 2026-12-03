@@ -172,6 +172,26 @@ export interface RequisitionApprovalStep {
   state: 'approved' | 'next' | 'waiting';
   decided_at: string | null;
   comment: string | null;
+  /** Start of the value band that added this approver; absent for a designated one. */
+  band_from?: string | null;
+  band_currency?: string | null;
+  /** A role step: any project member with this role decides; ``user_id`` is then ``role:<name>``. */
+  role?: string | null;
+  /** On the step that decides now: whether the signed-in user may approve or reject it (the server ranks roles). */
+  can_decide?: boolean | null;
+  decide_reason?: DecideBlock | null;
+}
+
+/** Why the signed-in user may not decide the current step, as the server answers it. */
+export type DecideBlock = 'own_submission' | 'not_designated' | 'requester' | 'decided' | 'role';
+
+/** The step deciding now and why the signed-in user may not decide it, or null when nothing blocks them. */
+export function nextStepBlock(
+  steps: RequisitionApprovalStep[] | undefined,
+): { block: DecideBlock; role: string | null } | null {
+  const next = (steps ?? []).find((s) => s.state === 'next');
+  if (!next || next.can_decide !== false || !next.decide_reason) return null;
+  return { block: next.decide_reason, role: next.role ?? null };
 }
 
 export interface RequisitionOrderRef {
@@ -255,6 +275,8 @@ export interface Requisition {
   approval_step?: number;
   /** With designated approvers, the only person who may approve or reject now. */
   next_approver_id?: string | null;
+  /** With a role step next, the role whose holders may decide now. */
+  next_approver_role?: string | null;
   row_version?: number;
 }
 
@@ -310,15 +332,40 @@ export interface ConvertToPOResult {
   fully_ordered_requisition_ids?: string[];
 }
 
+/** From ``from_amount`` (inclusive) these approvers also sign a requisition, after its own. */
+export interface ApprovalBand {
+  from_amount: string;
+  approvers: RequisitionApprovalStep[];
+  roles?: string[];
+}
+
+export interface ApprovalBands {
+  currency: string;
+  bands: ApprovalBand[];
+}
+
+export interface ApprovalBandDraft {
+  from_amount: string;
+  approvers: string[];
+  /** App roles whose holders may decide the band's step, after its people. */
+  roles?: string[];
+}
+
+/** Roles that may approve requisitions, offered as band approvers (mirrors the backend permission). */
+export const BAND_APPROVER_ROLES = ['manager', 'admin'] as const;
+
 export interface ProcurementSettings {
   project_id: string;
   order_owner: OrderOwner;
   default_approvers: RequisitionApprovalStep[];
+  approval_bands?: ApprovalBands | null;
 }
 
 export interface ProcurementSettingsBody {
   order_owner?: OrderOwner;
   default_approval_chain?: string[];
+  /** An empty ``bands`` list switches value routing off. */
+  approval_bands?: { currency: string; bands: ApprovalBandDraft[] };
 }
 
 export interface ExternalOrderLineIn {
@@ -829,6 +876,33 @@ export function isPositiveDecimal(raw: string | null | undefined): boolean {
   const value = (raw ?? '').trim();
   if (!/^\d+(\.\d+)?$/.test(value)) return false;
   return /[1-9]/.test(value);
+}
+
+/**
+ * Why a band list cannot be saved, or null when it can: a band without a
+ * positive start or without an approver, starts that do not rise, an approver
+ * in two bands, or a currency that is not a three-letter code.
+ */
+export type BandDraftProblem = 'currency' | 'amount' | 'approvers' | 'too_many' | 'order' | 'repeated';
+
+export function bandDraftProblem(currency: string, bands: ApprovalBandDraft[]): BandDraftProblem | null {
+  if (bands.length === 0) return null;
+  if (!/^[A-Za-z]{3}$/.test(currency.trim())) return 'currency';
+  const seen = new Set<string>();
+  let previous: number | null = null;
+  for (const band of bands) {
+    if (!isPositiveDecimal(band.from_amount)) return 'amount';
+    const entries = [...band.approvers, ...(band.roles ?? []).map((r) => `role:${r}`)];
+    if (entries.length === 0) return 'approvers';
+    if (entries.length > 5) return 'too_many';
+    if (entries.some((a) => seen.has(a)) || new Set(entries).size !== entries.length) return 'repeated';
+    entries.forEach((a) => seen.add(a));
+    // Starts are compared as numbers only for order; the exact text is what is sent.
+    const start = Number(band.from_amount.trim());
+    if (previous !== null && start <= previous) return 'order';
+    previous = start;
+  }
+  return null;
 }
 
 /** Days between two ISO dates (b minus a), or null when either is missing or invalid. */

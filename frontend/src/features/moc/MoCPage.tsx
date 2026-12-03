@@ -10,7 +10,7 @@
  * only ever offers the transitions that are legal for the current state.
  */
 
-import React, { useState, useMemo, useCallback, useEffect } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -20,7 +20,6 @@ import clsx from 'clsx';
 import {
   Replace,
   Plus,
-  X,
   Search,
   ChevronDown,
   ChevronRight,
@@ -45,10 +44,10 @@ import {
   ListPlus,
   ShieldCheck,
   Wallet,
-  Download,
   ArrowUpDown,
   RotateCcw,
   FileText,
+  Upload,
 } from 'lucide-react';
 import {
   Button,
@@ -62,6 +61,7 @@ import {
   IntroRichText,
   ModuleGuideButton,
   InfoHint,
+  WideModal,
 } from '@/shared/ui';
 import { RequiresProject } from '@/shared/auth/RequiresProject';
 import { PageHeader } from '@/shared/ui/PageHeader';
@@ -154,18 +154,18 @@ const CATEGORY_CONFIG: Record<
   scope: { icon: Maximize2, color: 'text-indigo-600 bg-indigo-50 border-indigo-200 dark:text-indigo-400 dark:bg-indigo-950/30 dark:border-indigo-800' },
   design: { icon: PenTool, color: 'text-purple-600 bg-purple-50 border-purple-200 dark:text-purple-400 dark:bg-purple-950/30 dark:border-purple-800' },
   process: { icon: Workflow, color: 'text-cyan-600 bg-cyan-50 border-cyan-200 dark:text-cyan-400 dark:bg-cyan-950/30 dark:border-cyan-800' },
-  material: { icon: Package, color: 'text-amber-600 bg-amber-50 border-amber-200 dark:text-amber-400 dark:bg-amber-950/30 dark:border-amber-800' },
-  safety: { icon: ShieldAlert, color: 'text-red-600 bg-red-50 border-red-200 dark:text-red-400 dark:bg-red-950/30 dark:border-red-800' },
+  material: { icon: Package, color: 'text-semantic-warning bg-semantic-warning-bg border-semantic-warning/30' },
+  safety: { icon: ShieldAlert, color: 'text-semantic-error bg-semantic-error-bg border-semantic-error/30' },
   organizational: { icon: Users, color: 'text-teal-600 bg-teal-50 border-teal-200 dark:text-teal-400 dark:bg-teal-950/30 dark:border-teal-800' },
-  regulatory: { icon: Scale, color: 'text-rose-600 bg-rose-50 border-rose-200 dark:text-rose-400 dark:bg-rose-950/30 dark:border-rose-800' },
-  other: { icon: MoreHorizontal, color: 'text-gray-600 bg-gray-50 border-gray-200 dark:text-gray-400 dark:bg-gray-800/50 dark:border-gray-700' },
+  regulatory: { icon: Scale, color: 'text-semantic-error bg-semantic-error-bg border-semantic-error/30' },
+  other: { icon: MoreHorizontal, color: 'text-content-secondary bg-surface-secondary border-border-light' },
 };
 
 const RISK_LEVELS: MoCRiskLevel[] = ['low', 'medium', 'high', 'critical'];
 
 const RISK_CONFIG: Record<MoCRiskLevel, { variant: BadgeVariant; cls: string }> = {
-  low: { variant: 'neutral', cls: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400' },
-  medium: { variant: 'warning', cls: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-300' },
+  low: { variant: 'neutral', cls: 'bg-surface-secondary text-content-secondary' },
+  medium: { variant: 'warning', cls: 'bg-semantic-warning-bg text-semantic-warning' },
   high: { variant: 'warning', cls: 'bg-orange-100 text-orange-800 dark:bg-orange-900/40 dark:text-orange-300' },
   critical: { variant: 'error', cls: '' },
 };
@@ -181,8 +181,8 @@ const STATUS_FLOW: MoCStatus[] = [
 const STATUS_CONFIG: Record<MoCStatus, { variant: BadgeVariant; cls: string }> = {
   proposed: { variant: 'blue', cls: '' },
   reviewed: { variant: 'warning', cls: '' },
-  accepted: { variant: 'success', cls: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300' },
-  declined: { variant: 'neutral', cls: 'bg-gray-200 text-gray-600 line-through dark:bg-gray-700 dark:text-gray-400' },
+  accepted: { variant: 'success', cls: 'bg-semantic-success-bg text-semantic-success' },
+  declined: { variant: 'neutral', cls: 'bg-surface-secondary text-content-secondary line-through' },
   implemented: { variant: 'success', cls: '' },
 };
 
@@ -206,9 +206,9 @@ const TRANSITION_CONFIG: Record<
 };
 
 const inputCls =
-  'h-10 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue';
+  'oe-input oe-input-lg w-full';
 const textareaCls =
-  'w-full rounded-lg border border-border bg-surface-primary px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue resize-none';
+  'oe-textarea w-full resize-none';
 
 function cap(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
@@ -279,14 +279,14 @@ const EXPOSURE_BUCKETS: {
     labelKey: 'moc.exposure_committed',
     labelDefault: 'Committed (accepted)',
     accent:
-      'border-amber-300 bg-amber-50 ring-1 ring-amber-300/40 dark:border-amber-800 dark:bg-amber-950/30 dark:ring-amber-700/40',
+      'border-semantic-warning/30 bg-semantic-warning-bg ring-1 ring-semantic-warning/30',
     emphasized: true,
   },
   {
     key: 'implemented',
     labelKey: 'moc.exposure_realized',
     labelDefault: 'Realized (implemented)',
-    accent: 'border-emerald-200 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950/20',
+    accent: 'border-semantic-success/30 bg-semantic-success-bg',
   },
 ];
 
@@ -313,7 +313,7 @@ function MoCExposureBand({
     <Card padding="none" className="overflow-hidden animate-card-in">
       <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-border-light bg-surface-secondary/30">
         <div className="flex items-center gap-2 min-w-0">
-          <Wallet size={15} className="text-content-tertiary shrink-0" />
+          <Wallet size={16} className="text-content-tertiary shrink-0" />
           <span className="text-sm font-semibold text-content-primary">
             {t('moc.exposure_title', { defaultValue: 'Cost and schedule exposure' })}
           </span>
@@ -343,7 +343,7 @@ function MoCExposureBand({
                 {row.currency || t('moc.currency_unspecified', { defaultValue: 'Unspecified' })}
               </Badge>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               {EXPOSURE_BUCKETS.map((b) => {
                 const cost = row.cost[b.key];
                 const days = row.days[b.key];
@@ -359,7 +359,7 @@ function MoCExposureBand({
                         count === 0
                           ? 'text-content-quaternary'
                           : b.emphasized
-                            ? 'text-amber-700 dark:text-amber-300'
+                            ? 'text-semantic-warning'
                             : 'text-content-primary',
                       )}
                     >
@@ -368,7 +368,7 @@ function MoCExposureBand({
                     <p className="mt-0.5 flex items-center gap-1.5 text-2xs text-content-tertiary tabular-nums">
                       {days !== 0 && (
                         <span className="inline-flex items-center gap-0.5">
-                          <CalendarClock size={11} />
+                          <CalendarClock size={12} />
                           {signed(days)} {t('moc.days', { defaultValue: 'days' })}
                         </span>
                       )}
@@ -482,50 +482,39 @@ function MoCFormModal({
     if (canSubmit) onSubmit(form);
   };
 
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', handler);
-    return () => document.removeEventListener('keydown', handler);
-  }, [onClose]);
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-lg animate-fade-in">
-      <div
-        className="w-full max-w-2xl bg-surface-elevated rounded-xl shadow-xl border border-border animate-card-in mx-4 max-h-[90vh] overflow-y-auto"
-        role="dialog"
-        aria-modal="true"
-        aria-label={t('moc.new_change', { defaultValue: 'New change request' })}
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-border-light">
-          <div>
-            <h2 className="text-lg font-semibold text-content-primary">
-              {mode === 'create'
+    <WideModal
+      open
+      onClose={onClose}
+      size="md"
+      title={mode === 'create'
                 ? t('moc.new_change', { defaultValue: 'New change request' })
                 : t('moc.edit_change', { defaultValue: 'Edit change request' })}
-            </h2>
-            {projectName && (
-              <p className="text-xs text-content-tertiary mt-0.5">
-                {t('common.creating_in_project', { defaultValue: 'In {{project}}', project: projectName })}
-              </p>
+      subtitle={projectName ? (t('common.creating_in_project', { defaultValue: 'In {{project}}', project: projectName })) : undefined}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={isPending}>
+            {t('common.cancel', { defaultValue: 'Cancel' })}
+          </Button>
+          <Button variant="primary" onClick={handleSubmit} disabled={isPending || !canSubmit}>
+            {isPending ? (
+              <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent mr-2 shrink-0" />
+            ) : (
+              <Plus size={16} className="mr-1.5 shrink-0" />
             )}
-          </div>
-          <button
-            onClick={onClose}
-            aria-label={t('common.close', { defaultValue: 'Close' })}
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-content-tertiary hover:bg-surface-secondary hover:text-content-primary transition-colors"
-          >
-            <X size={18} />
-          </button>
-        </div>
-
-        {/* Form */}
-        <div className="px-6 py-4 space-y-5">
+            <span>
+              {mode === 'create'
+                ? t('moc.create_change', { defaultValue: 'Create change request' })
+                : t('common.save', { defaultValue: 'Save' })}
+            </span>
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-5">
           {/* Category */}
           <div>
-            <label className="block text-sm font-medium text-content-primary mb-2">
+            <label className="oe-label">
               {t('moc.field_category', { defaultValue: 'Change category' })}
             </label>
             <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
@@ -545,7 +534,7 @@ function MoCFormModal({
                         : 'border-border bg-surface-primary text-content-tertiary hover:border-border-light hover:bg-surface-secondary',
                     )}
                   >
-                    <Icon size={18} />
+                    <Icon size={20} />
                     <span className="text-2xs font-medium leading-tight">
                       {t(`moc.category_${cat}`, { defaultValue: MOC_CATEGORY_LABELS[cat] ?? cap(cat) })}
                     </span>
@@ -557,7 +546,7 @@ function MoCFormModal({
 
           {/* Risk level */}
           <div>
-            <label className="block text-sm font-medium text-content-primary mb-2">
+            <label className="oe-label">
               {t('moc.field_risk', { defaultValue: 'Risk level' })}
             </label>
             <div className="grid grid-cols-4 gap-2">
@@ -587,7 +576,7 @@ function MoCFormModal({
 
           {/* Title */}
           <div>
-            <label htmlFor="moc-title" className="block text-sm font-medium text-content-primary mb-1.5">
+            <label htmlFor="moc-title" className="oe-label">
               {t('moc.field_title', { defaultValue: 'Title' })} <span className="text-semantic-error">*</span>
             </label>
             <input
@@ -600,7 +589,8 @@ function MoCFormModal({
               placeholder={t('moc.title_placeholder', {
                 defaultValue: 'e.g. Switch facade cladding from brick to rainscreen panels',
               })}
-              className={clsx(inputCls, titleError && 'border-semantic-error focus:ring-red-300 focus:border-semantic-error')}
+              className={inputCls}
+              aria-invalid={titleError ? true : undefined}
               autoFocus
             />
             {titleError && (
@@ -612,7 +602,7 @@ function MoCFormModal({
 
           {/* Description */}
           <div>
-            <label htmlFor="moc-description" className="block text-sm font-medium text-content-primary mb-1.5">
+            <label htmlFor="moc-description" className="oe-label">
               {t('moc.field_description', { defaultValue: 'Description' })}
             </label>
             <textarea
@@ -637,7 +627,7 @@ function MoCFormModal({
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label htmlFor="moc-cost" className="block text-xs font-medium text-content-secondary mb-1.5">
+              <label htmlFor="moc-cost" className="oe-label">
                 {t('moc.field_cost_impact', { defaultValue: 'Cost impact' })}
               </label>
               <input
@@ -650,7 +640,7 @@ function MoCFormModal({
               />
             </div>
             <div>
-              <label htmlFor="moc-currency" className="block text-xs font-medium text-content-secondary mb-1.5">
+              <label htmlFor="moc-currency" className="oe-label">
                 {t('moc.field_currency', { defaultValue: 'Currency' })}
               </label>
               <input
@@ -662,7 +652,7 @@ function MoCFormModal({
               />
             </div>
             <div>
-              <label htmlFor="moc-days" className="block text-xs font-medium text-content-secondary mb-1.5">
+              <label htmlFor="moc-days" className="oe-label">
                 {t('moc.field_schedule_delta', { defaultValue: 'Schedule delta (days)' })}
               </label>
               <input
@@ -676,27 +666,7 @@ function MoCFormModal({
             </div>
           </div>
         </div>
-
-        {/* Footer */}
-        <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-border-light">
-          <Button variant="ghost" onClick={onClose} disabled={isPending}>
-            {t('common.cancel', { defaultValue: 'Cancel' })}
-          </Button>
-          <Button variant="primary" onClick={handleSubmit} disabled={isPending || !canSubmit}>
-            {isPending ? (
-              <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent mr-2 shrink-0" />
-            ) : (
-              <Plus size={16} className="mr-1.5 shrink-0" />
-            )}
-            <span>
-              {mode === 'create'
-                ? t('moc.create_change', { defaultValue: 'Create change request' })
-                : t('common.save', { defaultValue: 'Save' })}
-            </span>
-          </Button>
-        </div>
-      </div>
-    </div>
+    </WideModal>
   );
 }
 
@@ -720,14 +690,6 @@ function TransitionModal({
   const cfg = TRANSITION_CONFIG[action];
   const Icon = cfg.icon;
 
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', handler);
-    return () => document.removeEventListener('keydown', handler);
-  }, [onClose]);
-
   const titleMap: Record<MoCTransition, string> = {
     review: t('moc.confirm_review_title', { defaultValue: 'Mark as reviewed' }),
     accept: t('moc.confirm_accept_title', { defaultValue: 'Approve this change' }),
@@ -750,33 +712,32 @@ function TransitionModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-lg animate-fade-in">
-      <div
-        className="w-full max-w-md bg-surface-elevated rounded-xl shadow-xl border border-border animate-card-in mx-4"
-        role="dialog"
-        aria-modal="true"
-        aria-label={titleMap[action]}
-      >
-        <div className="px-6 py-4 border-b border-border-light flex items-center gap-3">
-          <span
-            className={clsx(
-              'flex h-9 w-9 items-center justify-center rounded-lg shrink-0',
-              action === 'decline'
-                ? 'bg-red-50 text-red-600 dark:bg-red-950/30 dark:text-red-400'
-                : 'bg-blue-50 text-blue-600 dark:bg-blue-950/30 dark:text-blue-400',
+    <WideModal
+      open
+      onClose={onClose}
+      size="sm"
+      title={titleMap[action]}
+      subtitle={entry.code}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={isPending}>
+            {t('common.cancel', { defaultValue: 'Cancel' })}
+          </Button>
+          <Button variant={cfg.variant} onClick={() => onConfirm(notes)} disabled={isPending}>
+            {isPending ? (
+              <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent mr-2 shrink-0" />
+            ) : (
+              <Icon size={16} className="mr-1.5 shrink-0" />
             )}
-          >
-            <Icon size={18} />
-          </span>
-          <div>
-            <h2 className="text-base font-semibold text-content-primary">{titleMap[action]}</h2>
-            <p className="text-xs text-content-tertiary font-mono">{entry.code}</p>
-          </div>
-        </div>
-        <div className="px-6 py-4 space-y-3">
+            <span>{t(`moc.action_${action}`, { defaultValue: MOC_ACTION_LABELS[action] ?? cap(action) })}</span>
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-3">
           <p className="text-sm text-content-secondary">{bodyMap[action]}</p>
           <div>
-            <label htmlFor="moc-trans-notes" className="block text-xs font-medium text-content-secondary mb-1.5">
+            <label htmlFor="moc-trans-notes" className="oe-label">
               {t(`moc.notes_${action}`, { defaultValue: cfg.notesLabel })}
               <span className="text-content-quaternary font-normal">
                 {' '}
@@ -794,21 +755,7 @@ function TransitionModal({
             />
           </div>
         </div>
-        <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-border-light">
-          <Button variant="ghost" onClick={onClose} disabled={isPending}>
-            {t('common.cancel', { defaultValue: 'Cancel' })}
-          </Button>
-          <Button variant={cfg.variant} onClick={() => onConfirm(notes)} disabled={isPending}>
-            {isPending ? (
-              <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent mr-2 shrink-0" />
-            ) : (
-              <Icon size={15} className="mr-1.5 shrink-0" />
-            )}
-            <span>{t(`moc.action_${action}`, { defaultValue: MOC_ACTION_LABELS[action] ?? cap(action) })}</span>
-          </Button>
-        </div>
-      </div>
-    </div>
+    </WideModal>
   );
 }
 
@@ -836,130 +783,15 @@ function AddImpactModal({
   const [cost, setCost] = useState('');
   const [days, setDays] = useState('');
 
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', handler);
-    return () => document.removeEventListener('keydown', handler);
-  }, [onClose]);
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-lg animate-fade-in">
-      <div
-        className="w-full max-w-lg bg-surface-elevated rounded-xl shadow-xl border border-border animate-card-in mx-4 max-h-[90vh] overflow-y-auto"
-        role="dialog"
-        aria-modal="true"
-        aria-label={t('moc.add_impact', { defaultValue: 'Add impact assessment' })}
-      >
-        <div className="px-6 py-4 border-b border-border-light flex items-center justify-between">
-          <div>
-            <h2 className="text-base font-semibold text-content-primary">
-              {t('moc.add_impact', { defaultValue: 'Add impact assessment' })}
-            </h2>
-            <p className="text-xs text-content-tertiary font-mono">{entry.code}</p>
-          </div>
-          <button
-            onClick={onClose}
-            aria-label={t('common.close', { defaultValue: 'Close' })}
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-content-tertiary hover:bg-surface-secondary hover:text-content-primary transition-colors"
-          >
-            <X size={18} />
-          </button>
-        </div>
-        <div className="px-6 py-4 space-y-4">
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="imp-area" className="block text-xs font-medium text-content-secondary mb-1.5">
-                {t('moc.impact_area', { defaultValue: 'Impact area' })}
-              </label>
-              <select
-                id="imp-area"
-                value={area}
-                onChange={(e) => setArea(e.target.value)}
-                className={inputCls + ' capitalize'}
-              >
-                {IMPACT_AREAS.map((a) => (
-                  <option key={a} value={a}>
-                    {t(`moc.area_${a}`, { defaultValue: cap(a) })}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label htmlFor="imp-sev" className="block text-xs font-medium text-content-secondary mb-1.5">
-                {t('moc.impact_severity', { defaultValue: 'Severity' })}
-              </label>
-              <select
-                id="imp-sev"
-                value={severity}
-                onChange={(e) => setSeverity(e.target.value)}
-                className={inputCls + ' capitalize'}
-              >
-                {IMPACT_SEVERITIES.map((s) => (
-                  <option key={s} value={s}>
-                    {t(`moc.risk_${s}`, { defaultValue: cap(s) })}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-          <div>
-            <label htmlFor="imp-desc" className="block text-xs font-medium text-content-secondary mb-1.5">
-              {t('moc.field_description', { defaultValue: 'Description' })}
-            </label>
-            <textarea
-              id="imp-desc"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              rows={2}
-              className={textareaCls}
-              placeholder={t('moc.impact_desc_placeholder', { defaultValue: 'What is affected and how...' })}
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="imp-cost" className="block text-xs font-medium text-content-secondary mb-1.5">
-                {t('moc.field_cost_impact', { defaultValue: 'Cost impact' })}
-              </label>
-              <input
-                id="imp-cost"
-                value={cost}
-                onChange={(e) => setCost(e.target.value)}
-                inputMode="decimal"
-                placeholder="0.00"
-                className={inputCls + ' tabular-nums'}
-              />
-            </div>
-            <div>
-              <label htmlFor="imp-days" className="block text-xs font-medium text-content-secondary mb-1.5">
-                {t('moc.field_schedule_delta', { defaultValue: 'Schedule delta (days)' })}
-              </label>
-              <input
-                id="imp-days"
-                value={days}
-                onChange={(e) => setDays(e.target.value.replace(/[^0-9-]/g, ''))}
-                inputMode="numeric"
-                placeholder="0"
-                className={inputCls + ' tabular-nums'}
-              />
-            </div>
-          </div>
-          <div>
-            <label htmlFor="imp-mit" className="block text-xs font-medium text-content-secondary mb-1.5">
-              {t('moc.impact_mitigation', { defaultValue: 'Mitigation' })}
-            </label>
-            <textarea
-              id="imp-mit"
-              value={mitigation}
-              onChange={(e) => setMitigation(e.target.value)}
-              rows={2}
-              className={textareaCls}
-              placeholder={t('moc.impact_mit_placeholder', { defaultValue: 'How the impact will be contained or offset...' })}
-            />
-          </div>
-        </div>
-        <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-border-light">
+    <WideModal
+      open
+      onClose={onClose}
+      size="sm"
+      title={t('moc.add_impact', { defaultValue: 'Add impact assessment' })}
+      subtitle={entry.code}
+      footer={
+        <>
           <Button variant="ghost" onClick={onClose} disabled={isPending}>
             {t('common.cancel', { defaultValue: 'Cancel' })}
           </Button>
@@ -980,13 +812,106 @@ function AddImpactModal({
             {isPending ? (
               <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent mr-2 shrink-0" />
             ) : (
-              <ListPlus size={15} className="mr-1.5 shrink-0" />
+              <ListPlus size={16} className="mr-1.5 shrink-0" />
             )}
             <span>{t('moc.add_impact', { defaultValue: 'Add impact' })}</span>
           </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="imp-area" className="oe-label">
+                {t('moc.impact_area', { defaultValue: 'Impact area' })}
+              </label>
+              <select
+                id="imp-area"
+                value={area}
+                onChange={(e) => setArea(e.target.value)}
+                className={inputCls + ' capitalize'}
+              >
+                {IMPACT_AREAS.map((a) => (
+                  <option key={a} value={a}>
+                    {t(`moc.area_${a}`, { defaultValue: cap(a) })}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="imp-sev" className="oe-label">
+                {t('moc.impact_severity', { defaultValue: 'Severity' })}
+              </label>
+              <select
+                id="imp-sev"
+                value={severity}
+                onChange={(e) => setSeverity(e.target.value)}
+                className={inputCls + ' capitalize'}
+              >
+                {IMPACT_SEVERITIES.map((s) => (
+                  <option key={s} value={s}>
+                    {t(`moc.risk_${s}`, { defaultValue: cap(s) })}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div>
+            <label htmlFor="imp-desc" className="oe-label">
+              {t('moc.field_description', { defaultValue: 'Description' })}
+            </label>
+            <textarea
+              id="imp-desc"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              rows={2}
+              className={textareaCls}
+              placeholder={t('moc.impact_desc_placeholder', { defaultValue: 'What is affected and how...' })}
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="imp-cost" className="oe-label">
+                {t('moc.field_cost_impact', { defaultValue: 'Cost impact' })}
+              </label>
+              <input
+                id="imp-cost"
+                value={cost}
+                onChange={(e) => setCost(e.target.value)}
+                inputMode="decimal"
+                placeholder="0.00"
+                className={inputCls + ' tabular-nums'}
+              />
+            </div>
+            <div>
+              <label htmlFor="imp-days" className="oe-label">
+                {t('moc.field_schedule_delta', { defaultValue: 'Schedule delta (days)' })}
+              </label>
+              <input
+                id="imp-days"
+                value={days}
+                onChange={(e) => setDays(e.target.value.replace(/[^0-9-]/g, ''))}
+                inputMode="numeric"
+                placeholder="0"
+                className={inputCls + ' tabular-nums'}
+              />
+            </div>
+          </div>
+          <div>
+            <label htmlFor="imp-mit" className="oe-label">
+              {t('moc.impact_mitigation', { defaultValue: 'Mitigation' })}
+            </label>
+            <textarea
+              id="imp-mit"
+              value={mitigation}
+              onChange={(e) => setMitigation(e.target.value)}
+              rows={2}
+              className={textareaCls}
+              placeholder={t('moc.impact_mit_placeholder', { defaultValue: 'How the impact will be contained or offset...' })}
+            />
+          </div>
         </div>
-      </div>
-    </div>
+    </WideModal>
   );
 }
 
@@ -1041,7 +966,7 @@ const MoCRow = React.memo(function MoCRow({
         <span className="text-sm font-mono font-semibold text-content-secondary w-20 shrink-0">{entry.code}</span>
 
         <span className="flex items-center gap-1.5 shrink-0" title={t(`moc.category_${catKey}`, { defaultValue: MOC_CATEGORY_LABELS[catKey] ?? cap(catKey) })}>
-          <CatIcon size={15} className="text-content-tertiary" />
+          <CatIcon size={16} className="text-content-tertiary" />
         </span>
 
         <span className="text-sm text-content-primary truncate flex-1 min-w-0">{entry.title}</span>
@@ -1054,7 +979,7 @@ const MoCRow = React.memo(function MoCRow({
         {/* Cost impact */}
         <span className="text-xs text-content-tertiary w-28 text-right shrink-0 hidden md:block tabular-nums">
           {money ? (
-            <span className="flex items-center justify-end gap-0.5 text-amber-500 font-medium">
+            <span className="flex items-center justify-end gap-0.5 text-semantic-warning font-medium">
               <DollarSign size={12} />
               {money}
             </span>
@@ -1086,20 +1011,20 @@ const MoCRow = React.memo(function MoCRow({
           <div className="flex flex-wrap items-center gap-4 text-xs text-content-tertiary">
             <span className="flex items-center gap-1.5">
               <span
-                className={clsx('inline-flex items-center rounded-md border px-1.5 py-0.5 font-medium', catCfg.color)}
+                className={clsx('inline-flex items-center rounded-lg border px-1.5 py-0.5 font-medium', catCfg.color)}
               >
-                <CatIcon size={11} className="mr-1" />
+                <CatIcon size={12} className="mr-1" />
                 {t(`moc.category_${catKey}`, { defaultValue: MOC_CATEGORY_LABELS[catKey] ?? cap(catKey) })}
               </span>
             </span>
             {money && (
-              <span className="flex items-center gap-1 text-amber-600 dark:text-amber-400 font-medium">
-                <DollarSign size={13} /> {money}
+              <span className="flex items-center gap-1 text-semantic-warning font-medium">
+                <DollarSign size={14} /> {money}
               </span>
             )}
             {entry.schedule_delta_days !== 0 && (
               <span className="flex items-center gap-1">
-                <CalendarClock size={13} />
+                <CalendarClock size={14} />
                 {entry.schedule_delta_days > 0 ? '+' : ''}
                 {entry.schedule_delta_days} {t('moc.days', { defaultValue: 'days' })}
               </span>
@@ -1124,7 +1049,7 @@ const MoCRow = React.memo(function MoCRow({
                     onAddImpact(entry);
                   }}
                 >
-                  <Plus size={11} />
+                  <Plus size={12} />
                   {t('moc.add_impact', { defaultValue: 'Add impact' })}
                 </button>
               )}
@@ -1156,7 +1081,7 @@ const MoCRow = React.memo(function MoCRow({
                         )}
                       </div>
                       <div className="text-right shrink-0 text-2xs tabular-nums text-content-tertiary">
-                        {impMoney && <div className="text-amber-600 dark:text-amber-400 font-medium">{impMoney}</div>}
+                        {impMoney && <div className="text-semantic-warning font-medium">{impMoney}</div>}
                         {imp.schedule_delta_days !== 0 && (
                           <div>
                             {imp.schedule_delta_days > 0 ? '+' : ''}
@@ -1173,7 +1098,7 @@ const MoCRow = React.memo(function MoCRow({
                             onDeleteImpact(entry, imp.id);
                           }}
                         >
-                          <Trash2 size={13} />
+                          <Trash2 size={14} />
                         </button>
                       )}
                     </div>
@@ -1197,14 +1122,14 @@ const MoCRow = React.memo(function MoCRow({
               className={clsx(
                 'rounded-lg border p-3',
                 entry.status === 'declined'
-                  ? 'bg-red-50 dark:bg-red-950/20 border-red-200 dark:border-red-800'
-                  : 'bg-green-50 dark:bg-green-950/20 border-green-200 dark:border-green-800',
+                  ? 'bg-semantic-error-bg border-semantic-error/30'
+                  : 'bg-semantic-success-bg border-semantic-success/30',
               )}
             >
               <p
                 className={clsx(
                   'text-xs mb-1 font-medium uppercase tracking-wide',
-                  entry.status === 'declined' ? 'text-red-700 dark:text-red-400' : 'text-green-700 dark:text-green-400',
+                  entry.status === 'declined' ? 'text-semantic-error' : 'text-semantic-success',
                 )}
               >
                 {t('moc.label_decision_notes', { defaultValue: 'Decision notes' })}
@@ -1408,7 +1333,7 @@ export function MoCPage() {
   // fill it. The page has no early return, so this simply joins the other
   // top-level hooks. Currency comes from the first entry that carries one (the
   // MoC project record does not expose it).
-  const insights = useModuleInsights('moc', { defaultOpen: true });
+  const insights = useModuleInsights('moc');
   const { datasets: insightDatasets, builtins: insightBuiltins } = useMemo(
     () => buildMocInsights(entries, entries.find((e) => e.currency)?.currency || '', t),
     [entries, t],
@@ -1881,7 +1806,7 @@ export function MoCPage() {
               <p className="text-2xs font-medium text-content-tertiary uppercase tracking-wide">
                 {t('moc.stat_accepted', { defaultValue: 'Accepted' })}
               </p>
-              <p className="text-lg font-semibold mt-1 tabular-nums text-emerald-500">{stats.accepted}</p>
+              <p className="text-lg font-semibold mt-1 tabular-nums text-semantic-success">{stats.accepted}</p>
             </div>
             <div className="rounded-xl border border-border-light bg-surface-elevated/90 p-4 shadow-xs transition-shadow duration-normal ease-oe hover:shadow-sm animate-card-in">
               <p className="text-2xs font-medium text-content-tertiary uppercase tracking-wide">
@@ -1893,7 +1818,7 @@ export function MoCPage() {
 
           {/* Toolbar: search, status / category / risk filters, sort, reset,
               and a CSV export of the visible register. */}
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             <div className="relative min-w-[180px] flex-1 sm:max-w-xs">
               <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-content-tertiary" />
               <input
@@ -1991,7 +1916,7 @@ export function MoCPage() {
               size="sm"
               onClick={handleExportCSV}
               disabled={!sorted.length}
-              icon={<Download size={14} />}
+              icon={<Upload size={14} />}
             >
               {t('moc.export_csv', { defaultValue: 'Export CSV' })}
             </Button>

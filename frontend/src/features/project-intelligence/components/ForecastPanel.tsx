@@ -87,10 +87,10 @@ interface ForecastPanelProps {
 }
 
 const SEVERITY_STYLE: Record<string, { chip: string; dot: string; label: string }> = {
-  critical: { chip: 'bg-rose-50 text-rose-700 dark:bg-rose-950/30 dark:text-rose-300', dot: 'bg-rose-500', label: 'Critical' },
-  error: { chip: 'bg-rose-50 text-rose-700 dark:bg-rose-950/30 dark:text-rose-300', dot: 'bg-rose-500', label: 'Error' },
-  warning: { chip: 'bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-300', dot: 'bg-amber-500', label: 'Warning' },
-  info: { chip: 'bg-sky-50 text-sky-700 dark:bg-sky-950/30 dark:text-sky-300', dot: 'bg-sky-500', label: 'Info' },
+  critical: { chip: 'bg-semantic-error-bg text-semantic-error', dot: 'bg-semantic-error', label: 'Critical' },
+  error: { chip: 'bg-semantic-error-bg text-semantic-error', dot: 'bg-semantic-error', label: 'Error' },
+  warning: { chip: 'bg-semantic-warning-bg text-semantic-warning', dot: 'bg-semantic-warning', label: 'Warning' },
+  info: { chip: 'bg-semantic-info-bg text-semantic-info', dot: 'bg-semantic-info', label: 'Info' },
 };
 
 /** Classify a performance index: ≥1.0 healthy, ≥0.95 caution, else red. */
@@ -101,14 +101,14 @@ function indexLevel(value: number): 'green' | 'amber' | 'red' {
 }
 
 const INDEX_COLOR: Record<'green' | 'amber' | 'red', string> = {
-  green: 'text-emerald-500',
-  amber: 'text-amber-500',
-  red: 'text-rose-500',
+  green: 'text-semantic-success',
+  amber: 'text-semantic-warning',
+  red: 'text-semantic-error',
 };
 const INDEX_BAR: Record<'green' | 'amber' | 'red', string> = {
-  green: 'bg-emerald-400',
-  amber: 'bg-amber-400',
-  red: 'bg-rose-400',
+  green: 'bg-semantic-success',
+  amber: 'bg-semantic-warning',
+  red: 'bg-semantic-error',
 };
 
 function num(value: string | number | null | undefined): number {
@@ -240,7 +240,7 @@ export function ForecastPanel({ projectId, onAlertCountChange }: ForecastPanelPr
   if (error) {
     return (
       <div className="py-10 text-center space-y-3">
-        <AlertTriangle size={24} className="mx-auto text-amber-500" />
+        <AlertTriangle size={24} className="mx-auto text-semantic-warning" />
         <p className="text-sm text-content-secondary">{error}</p>
         <button
           onClick={() => {
@@ -249,7 +249,7 @@ export function ForecastPanel({ projectId, onAlertCountChange }: ForecastPanelPr
           }}
           className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs bg-oe-blue text-white rounded-lg hover:bg-oe-blue-dark transition-colors"
         >
-          <RefreshCw size={13} />
+          <RefreshCw size={14} />
           {t('common.retry', { defaultValue: 'Retry' })}
         </button>
       </div>
@@ -303,7 +303,7 @@ export function ForecastPanel({ projectId, onAlertCountChange }: ForecastPanelPr
       {/* Performance index chips + Forecast-to-Completion */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
         {/* SPI chip */}
-        <div className="rounded-xl bg-white dark:bg-gray-800/60 border border-border-light shadow-sm p-4">
+        <div className="rounded-xl bg-surface-primary border border-border-light p-4">
           <div className="flex items-center justify-between">
             <h4 className="text-xs font-medium text-content-secondary">
               {t('project_intelligence.forecast.spi', {
@@ -317,7 +317,7 @@ export function ForecastPanel({ projectId, onAlertCountChange }: ForecastPanelPr
             )}
           </div>
           <div className="flex items-end justify-between mt-2">
-            <span className={`text-2xl font-bold tabular-nums ${INDEX_COLOR[spiLevel]}`}>
+            <span className={`text-2xl font-semibold tabular-nums ${INDEX_COLOR[spiLevel]}`}>
               {fmtFixed(spi, 3)}
             </span>
             <Sparkline values={spiSeries} color={INDEX_BAR[spiLevel]} />
@@ -330,7 +330,7 @@ export function ForecastPanel({ projectId, onAlertCountChange }: ForecastPanelPr
         </div>
 
         {/* CPI chip */}
-        <div className="rounded-xl bg-white dark:bg-gray-800/60 border border-border-light shadow-sm p-4">
+        <div className="rounded-xl bg-surface-primary border border-border-light p-4">
           <div className="flex items-center justify-between">
             <h4 className="text-xs font-medium text-content-secondary">
               {t('project_intelligence.forecast.cpi', {
@@ -345,7 +345,7 @@ export function ForecastPanel({ projectId, onAlertCountChange }: ForecastPanelPr
           </div>
           <div className="flex items-end justify-between mt-2">
             <span
-              className={`text-2xl font-bold tabular-nums ${INDEX_COLOR[cpiLevel]}`}
+              className={`text-2xl font-semibold tabular-nums ${INDEX_COLOR[cpiLevel]}`}
               data-testid="forecast-cpi"
             >
               {fmtFixed(cpi, 3)}
@@ -361,8 +361,8 @@ export function ForecastPanel({ projectId, onAlertCountChange }: ForecastPanelPr
 
         {/* Contingency / overrun gauge */}
         <div
-          className={`rounded-xl bg-white dark:bg-gray-800/60 border shadow-sm p-4 ${
-            overBudget ? 'border-rose-300 dark:border-rose-900/50' : 'border-emerald-300 dark:border-emerald-900/50'
+          className={`rounded-xl bg-surface-primary border  p-4 ${
+            overBudget ? 'border-semantic-error/30' : 'border-semantic-success/30'
           }`}
         >
           <div className="flex items-center justify-between">
@@ -371,14 +371,14 @@ export function ForecastPanel({ projectId, onAlertCountChange }: ForecastPanelPr
                 defaultValue: 'Variance at Completion (VAC)',
               })}
             </h4>
-            <span className={`w-2 h-2 rounded-full ${overBudget ? 'bg-rose-500' : 'bg-emerald-500'}`} />
+            <span className={`w-2 h-2 rounded-full ${overBudget ? 'bg-semantic-error' : 'bg-semantic-success'}`} />
           </div>
           <div className="mt-2">
             <MoneyDisplay
               amount={vac}
               currency={currency}
               colorize
-              className="text-2xl font-bold tabular-nums"
+              className="text-2xl font-semibold tabular-nums"
             />
           </div>
           <p className="text-2xs text-content-tertiary mt-1">
@@ -395,9 +395,9 @@ export function ForecastPanel({ projectId, onAlertCountChange }: ForecastPanelPr
       </div>
 
       {/* Forecast-to-Completion card */}
-      <div className="rounded-xl bg-white dark:bg-gray-800/60 border border-border-light shadow-sm p-4">
-        <h3 className="text-sm font-semibold text-content-primary flex items-center gap-2 mb-3">
-          <Target size={15} className="text-oe-blue" />
+      <div className="rounded-xl bg-surface-primary border border-border-light p-4">
+        <h3 className="oe-card-title flex items-center gap-2 mb-3">
+          <Target size={16} className="text-oe-blue" />
           {t('project_intelligence.forecast.ftc_title', {
             defaultValue: 'Forecast to Completion',
           })}
@@ -434,12 +434,12 @@ export function ForecastPanel({ projectId, onAlertCountChange }: ForecastPanelPr
               <MoneyDisplay
                 amount={eac}
                 currency={currency}
-                className={`tabular-nums font-semibold ${overBudget ? 'text-rose-500' : 'text-emerald-500'}`}
+                className={`tabular-nums font-semibold ${overBudget ? 'text-semantic-error' : 'text-semantic-success'}`}
               />
             </div>
             <div className="h-3 rounded-full bg-surface-tertiary overflow-hidden">
               <div
-                className={`h-full rounded-full ${overBudget ? 'bg-rose-400' : 'bg-emerald-400'}`}
+                className={`h-full rounded-full ${overBudget ? 'bg-semantic-error' : 'bg-semantic-success'}`}
                 style={{ width: `${eacPct}%` }}
                 data-testid="forecast-eac-bar"
               />
@@ -470,9 +470,9 @@ export function ForecastPanel({ projectId, onAlertCountChange }: ForecastPanelPr
       </div>
 
       {/* Active Alerts table */}
-      <div className="rounded-xl bg-white dark:bg-gray-800/60 border border-border-light shadow-sm p-4">
-        <h3 className="text-sm font-semibold text-content-primary flex items-center gap-2 mb-3">
-          <AlertTriangle size={15} className={alerts.length ? 'text-rose-400' : 'text-content-quaternary'} />
+      <div className="rounded-xl bg-surface-primary border border-border-light p-4">
+        <h3 className="oe-card-title flex items-center gap-2 mb-3">
+          <AlertTriangle size={16} className={alerts.length ? 'text-semantic-error' : 'text-content-quaternary'} />
           {t('project_intelligence.forecast.active_alerts', {
             defaultValue: 'Active Forecast Alerts',
           })}
@@ -481,7 +481,7 @@ export function ForecastPanel({ projectId, onAlertCountChange }: ForecastPanelPr
 
         {alerts.length === 0 ? (
           <div className="py-6 text-center">
-            <CheckCircle2 size={24} className="mx-auto text-emerald-400 mb-2" />
+            <CheckCircle2 size={24} className="mx-auto text-semantic-success mb-2" />
             <p className="text-sm font-medium text-content-primary">
               {t('project_intelligence.forecast.no_alerts_title', {
                 defaultValue: 'No active alerts',
@@ -496,22 +496,22 @@ export function ForecastPanel({ projectId, onAlertCountChange }: ForecastPanelPr
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-xs">
+            <table className="oe-table-compact">
               <thead>
-                <tr className="text-content-tertiary text-left border-b border-border-light">
-                  <th className="py-2 pr-3 font-medium">
+                <tr className="text-content-tertiary text-left">
+                  <th className="pr-3">
                     {t('project_intelligence.forecast.col_severity', { defaultValue: 'Severity' })}
                   </th>
-                  <th className="py-2 pr-3 font-medium">
+                  <th className="pr-3">
                     {t('project_intelligence.forecast.col_reason', { defaultValue: 'Reason' })}
                   </th>
-                  <th className="py-2 pr-3 font-medium text-right">
+                  <th className="pr-3 text-right">
                     {t('project_intelligence.forecast.col_eac', { defaultValue: 'EAC' })}
                   </th>
-                  <th className="py-2 pr-3 font-medium">
+                  <th className="pr-3">
                     {t('project_intelligence.forecast.col_when', { defaultValue: 'Triggered' })}
                   </th>
-                  <th className="py-2 font-medium text-right">
+                  <th className="text-right">
                     {t('project_intelligence.forecast.col_actions', { defaultValue: 'Actions' })}
                   </th>
                 </tr>
@@ -523,10 +523,10 @@ export function ForecastPanel({ projectId, onAlertCountChange }: ForecastPanelPr
                   return (
                     <tr
                       key={a.forecast_id}
-                      className="border-b border-border-light/60 last:border-0"
+                      className="last:border-0"
                       data-testid="forecast-alert-row"
                     >
-                      <td className="py-2.5 pr-3">
+                      <td className="pr-3">
                         <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-2xs font-medium ${sev.chip}`}>
                           <span className={`w-1.5 h-1.5 rounded-full ${sev.dot}`} />
                           {t(`project_intelligence.forecast.sev_${a.severity}`, {
@@ -535,29 +535,29 @@ export function ForecastPanel({ projectId, onAlertCountChange }: ForecastPanelPr
                         </span>
                         {isSnoozed && (
                           <span className="ml-1 inline-flex items-center gap-1 text-2xs text-content-quaternary">
-                            <BellOff size={11} />
+                            <BellOff size={12} />
                             {t('project_intelligence.forecast.snoozed', { defaultValue: 'Snoozed' })}
                           </span>
                         )}
                       </td>
-                      <td className="py-2.5 pr-3 text-content-secondary">
+                      <td className="pr-3 text-content-secondary">
                         {a.summary ||
                           t('project_intelligence.forecast.generic_reason', {
                             defaultValue: 'Forecast breached a configured threshold',
                           })}
                       </td>
-                      <td className="py-2.5 pr-3 text-right">
+                      <td className="pr-3 text-right">
                         <MoneyDisplay amount={num(a.eac)} currency={currency} className="tabular-nums" />
                       </td>
-                      <td className="py-2.5 pr-3 text-content-tertiary whitespace-nowrap">
+                      <td className="pr-3 text-content-tertiary whitespace-nowrap">
                         {a.triggered_at ? new Date(a.triggered_at).toLocaleDateString(getIntlLocale()) : '—'}
                       </td>
-                      <td className="py-2.5 text-right whitespace-nowrap">
+                      <td className="text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1.5">
                           <button
                             onClick={() => handleAcknowledge(a.forecast_id)}
                             disabled={busyId === a.forecast_id}
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-oe-blue text-white text-2xs font-medium hover:bg-oe-blue-dark transition-colors disabled:opacity-50"
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-oe-blue text-white text-2xs font-medium hover:bg-oe-blue-dark transition-colors disabled:opacity-50"
                           >
                             <CheckCircle2 size={12} />
                             {t('project_intelligence.forecast.acknowledge', {
@@ -568,7 +568,7 @@ export function ForecastPanel({ projectId, onAlertCountChange }: ForecastPanelPr
                             <button
                               onClick={() => handleSnooze(a.forecast_id)}
                               disabled={busyId === a.forecast_id}
-                              className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-border-light text-content-secondary text-2xs font-medium hover:bg-surface-secondary transition-colors disabled:opacity-50"
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-border-light text-content-secondary text-2xs font-medium hover:bg-surface-secondary transition-colors disabled:opacity-50"
                             >
                               <BellOff size={12} />
                               {t('project_intelligence.forecast.snooze_24h', {
@@ -581,7 +581,7 @@ export function ForecastPanel({ projectId, onAlertCountChange }: ForecastPanelPr
                               route, so the link landed on the catch-all NotFound. */}
                           <Link
                             to={`/5d?project_id=${projectId}`}
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-content-tertiary text-2xs font-medium hover:text-oe-blue transition-colors"
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-content-tertiary text-2xs font-medium hover:text-oe-blue transition-colors"
                           >
                             <ExternalLink size={12} />
                             {t('project_intelligence.forecast.view', { defaultValue: 'View' })}

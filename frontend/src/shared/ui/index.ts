@@ -56,7 +56,7 @@ export type {
 
 export { StatusDot } from './StatusDot';
 
-export { Logo, LogoWithText } from './Logo';
+export { AcademyMark, BrandLockup, Logo, LogoWithText, Wordmark } from './Logo';
 
 export { ShortcutsDialog } from './ShortcutsDialog';
 
@@ -266,3 +266,5 @@ export type { PickedProjectFile, ProjectFilePickerProps } from './ProjectFilePic
 
 export { SearchableSelect } from './SearchableSelect';
 export type { SearchableSelectOption, SearchableSelectProps } from './SearchableSelect';
+
+export { GlobalTitleTooltip } from './GlobalTitleTooltip';

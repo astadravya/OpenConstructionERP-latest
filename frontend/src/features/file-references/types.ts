@@ -34,7 +34,13 @@ export type TargetType =
   | 'bcf_topic'
   | 'boq_position'
   | 'project'
-  | 'clash_run';
+  | 'clash_run'
+  | 'survey_traverse'
+  | 'survey_point_set'
+  | 'document'
+  | 'dashboard'
+  | 'site_notice'
+  | 'opening_request';
 
 export type ViolationCode =
   | 'not-iso19650'

@@ -42,9 +42,9 @@ import type {
 function severityTone(sev: ValidationSeverity): string {
   switch (sev) {
     case 'error':
-      return 'text-rose-600 dark:text-rose-400';
+      return 'text-semantic-error';
     case 'warning':
-      return 'text-amber-600 dark:text-amber-400';
+      return 'text-semantic-warning';
     default:
       return 'text-content-tertiary';
   }
@@ -79,7 +79,7 @@ function ValidationPanel({ report }: { report: ValidationReport | null }) {
         onClick={() => hasDetail && setOpen((o) => !o)}
         aria-expanded={hasDetail ? open : undefined}
         disabled={!hasDetail}
-        className="flex w-full items-center gap-2.5 text-left disabled:cursor-default"
+        className="flex w-full items-center gap-2 text-left disabled:cursor-default"
       >
         <span className={clsx('flex h-8 w-8 items-center justify-center rounded-full', tone.dot)}>
           <Icon className="h-4 w-4 text-white" />
@@ -129,7 +129,7 @@ function ValidationPanel({ report }: { report: ValidationReport | null }) {
                 </span>
                 <div className="min-w-0">
                   <span className="text-content-primary">{r.message}</span>
-                  <div className="text-[10px] text-content-tertiary">
+                  <div className="text-2xs text-content-tertiary">
                     <span className="font-mono">{r.rule_id}</span>
                     {r.element_ref && (
                       <span>
@@ -172,7 +172,7 @@ export function Stage4Review(props: Stage4ReviewProps) {
 
   if (loading || !preview) {
     return (
-      <div className="space-y-2.5">
+      <div className="space-y-2">
         {[0, 1, 2, 3].map((i) => (
           <div
             key={i}
@@ -214,7 +214,7 @@ export function Stage4Review(props: Stage4ReviewProps) {
           </div>
           {multiCurrency && (
             <div className="mt-1 space-y-0.5 border-t border-border-light pt-1">
-              <div className="text-[10px] uppercase tracking-wide text-content-tertiary">
+              <div className="text-2xs uppercase tracking-wide text-content-tertiary">
                 {t('aiest.review.by_currency', { defaultValue: 'By currency' })}
               </div>
               {subtotals.map(([cur, val]) => (
@@ -233,7 +233,7 @@ export function Stage4Review(props: Stage4ReviewProps) {
           <div className="mt-0.5 flex items-baseline gap-2">
             <span
               className={clsx(
-                'rounded px-1.5 py-0.5 text-sm font-bold',
+                'rounded px-1.5 py-0.5 text-sm font-semibold',
                 scoreColor(preview.completeness_score, thresholds),
               )}
             >
@@ -262,7 +262,7 @@ export function Stage4Review(props: Stage4ReviewProps) {
 
       {/* Missing-scope advisory */}
       {preview.missing_items.length > 0 && (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-800 dark:border-amber-900/50 dark:bg-amber-900/20 dark:text-amber-200">
+        <div className="rounded-lg border border-semantic-warning/30 bg-semantic-warning-bg px-3 py-2.5 text-xs text-semantic-warning">
           <div className="mb-1 font-medium">
             {t('aiest.review.missing_title', { defaultValue: 'Possibly missing scope' })}
           </div>
@@ -276,20 +276,20 @@ export function Stage4Review(props: Stage4ReviewProps) {
 
       {/* Position table with expandable resources */}
       <div className="overflow-hidden rounded-lg border border-border-light">
-        <table className="w-full text-sm">
-          <thead className="bg-surface-secondary text-content-secondary">
+        <table className="oe-table w-full">
+          <thead>
             <tr>
-              <th className="w-8 px-3 py-2" />
-              <th className="px-3 py-2 text-left font-medium">
+              <th className="w-8" />
+              <th>
                 {t('aiest.review.description', { defaultValue: 'Description' })}
               </th>
-              <th className="px-3 py-2 text-right font-medium">
+              <th className="text-right">
                 {t('aiest.review.qty', { defaultValue: 'Qty' })}
               </th>
-              <th className="px-3 py-2 text-right font-medium">
+              <th className="text-right">
                 {t('aiest.review.rate', { defaultValue: 'Rate' })}
               </th>
-              <th className="px-3 py-2 text-right font-medium">
+              <th className="text-right">
                 {t('aiest.review.total', { defaultValue: 'Total' })}
               </th>
             </tr>
@@ -301,8 +301,8 @@ export function Stage4Review(props: Stage4ReviewProps) {
               const hasRes = p.resources.length > 0;
               return (
                 <Fragment key={rowKey}>
-                  <tr className="border-t border-border-light/60">
-                    <td className="px-3 py-2 text-center">
+                  <tr>
+                    <td className="text-center">
                       {hasRes && (
                         <button
                           type="button"
@@ -320,13 +320,13 @@ export function Stage4Review(props: Stage4ReviewProps) {
                         </button>
                       )}
                     </td>
-                    <td className="px-3 py-2">
+                    <td>
                       <div className="flex items-center gap-2">
                         <span className="font-medium text-content-primary">{p.description}</span>
                         {p.confidence != null && (
                           <span
                             className={clsx(
-                              'rounded px-1 py-0.5 text-[10px] font-bold',
+                              'rounded px-1 py-0.5 text-2xs font-semibold',
                               scoreColor(p.confidence, thresholds),
                             )}
                           >
@@ -335,25 +335,25 @@ export function Stage4Review(props: Stage4ReviewProps) {
                         )}
                       </div>
                       {p.section_path.length > 0 && (
-                        <div className="text-[10px] text-content-tertiary">
+                        <div className="text-2xs text-content-tertiary">
                           {p.section_path.join(' › ')}
                         </div>
                       )}
                     </td>
-                    <td className="px-3 py-2 text-right tabular-nums text-content-secondary">
+                    <td className="text-right tabular-nums text-content-secondary">
                       {toNum(p.quantity)} {p.unit}
                     </td>
-                    <td className="px-3 py-2 text-right tabular-nums text-content-secondary">
+                    <td className="text-right tabular-nums text-content-secondary">
                       {fmtMoneyStr(p.unit_rate, p.currency, locale)}
                     </td>
-                    <td className="px-3 py-2 text-right tabular-nums font-medium text-content-primary">
+                    <td className="text-right tabular-nums font-medium">
                       {fmtMoneyStr(p.line_total, p.currency, locale)}
                     </td>
                   </tr>
                   {expanded && hasRes && (
                     <tr>
                       <td />
-                      <td colSpan={4} className="px-3 pb-3">
+                      <td colSpan={4} className="pb-3">
                         <ResourceBreakdown
                           resources={p.resources}
                           currency={p.currency}
@@ -384,8 +384,8 @@ export function Stage4Review(props: Stage4ReviewProps) {
 
       {/* Apply */}
       {applied && appliedBoqId ? (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 dark:border-emerald-900/50 dark:bg-emerald-900/20">
-          <div className="flex items-center gap-2 font-medium text-emerald-800 dark:text-emerald-200">
+        <div className="rounded-lg border border-semantic-success/30 bg-semantic-success-bg p-4">
+          <div className="flex items-center gap-2 font-medium text-semantic-success">
             <ShieldCheck className="h-5 w-5" />
             {t('aiest.review.applied', { defaultValue: 'Estimate written to the BOQ.' })}
           </div>
@@ -402,7 +402,7 @@ export function Stage4Review(props: Stage4ReviewProps) {
         </div>
       ) : (
         <div className="space-y-3 rounded-lg border border-border-light bg-surface-secondary p-4">
-          <label className="flex cursor-pointer items-start gap-2.5 text-sm">
+          <label className="flex cursor-pointer items-start gap-2 text-sm">
             <input
               type="checkbox"
               checked={reviewed}
@@ -430,7 +430,7 @@ export function Stage4Review(props: Stage4ReviewProps) {
               {t('aiest.review.create_boq', { defaultValue: 'Create / append to BOQ' })}
             </Button>
             {hasErrors ? (
-              <span className="inline-flex items-center gap-1 text-xs text-rose-600">
+              <span className="inline-flex items-center gap-1 text-xs text-semantic-error">
                 <AlertTriangle className="h-3.5 w-3.5" />
                 {t('aiest.review.blocked', {
                   defaultValue: 'Blocked: resolve validation errors first.',

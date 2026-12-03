@@ -26,6 +26,7 @@ vi.mock('react-i18next', () => ({
 }));
 
 import { ModuleVideosSlot } from './ModuleVideosSlot';
+import { PageHeader } from '@/shared/ui/PageHeader';
 import CaseVideos from './CaseVideos';
 import { useVideoHintsStore, videoRouteFor } from './videoRoutes';
 import { VIDEO_COUNT_BY_CASE, VIDEO_COUNT_BY_ROUTE } from './academyIndex.generated';
@@ -90,48 +91,54 @@ describe('which screen a path belongs to', () => {
 });
 
 describe('Videos for this step', () => {
+  it('sits in the page header action row, not on a row of its own', () => {
+    renderAt('/boq', <><PageHeader subtitle="s" actions={<button type="button">a</button>} /><ModuleVideosSlot /></>);
+    const header = document.querySelector('[data-oe-page-header]')!;
+    expect(header.contains(screen.getByTestId('module-videos-toggle'))).toBe(true);
+  });
+
   it('stays folded until asked, then lists at most three and links to the rest', async () => {
-    renderAt('/boq', <ModuleVideosSlot />);
+    renderAt('/boq', <><PageHeader subtitle="s" /><ModuleVideosSlot /></>);
     const toggle = await screen.findByTestId('module-videos-toggle');
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(toggle);
-    const region = screen.getByRole('region');
-    expect(within(region).getAllByRole('listitem').length).toBeLessThanOrEqual(3);
+    const region = await screen.findByRole('region');
+    expect(within(region.querySelectorAll('ul')[0] as HTMLElement).getAllByRole('listitem').length).toBeLessThanOrEqual(3);
     const all = within(region).getByRole('link', { name: /on the Videos page/ });
     expect(all.getAttribute('href')).toBe(`/videos?route=${encodeURIComponent('/boq')}`);
   });
 
   it('plays a video in place, without leaving the screen', async () => {
-    renderAt('/boq', <ModuleVideosSlot />);
+    renderAt('/boq', <><PageHeader subtitle="s" /><ModuleVideosSlot /></>);
     fireEvent.click(await screen.findByTestId('module-videos-toggle'));
-    fireEvent.click(within(screen.getByRole('region')).getAllByRole('listitem')[0]!.querySelector('button')!);
+    fireEvent.click(within(await screen.findByRole('region')).getAllByRole('listitem')[0]!.querySelector('button')!);
     expect(screen.getByTestId('video-player')).toBeTruthy();
   });
 
   it('renders nothing on a screen without videos', () => {
-    const { container } = renderAt('/dashboard-nowhere', <ModuleVideosSlot />);
-    expect(container.innerHTML).toBe('');
+    const { container } = renderAt('/dashboard-nowhere', <><PageHeader subtitle="s" /><ModuleVideosSlot /></>);
+    expect(container.querySelector('[data-testid="module-videos"]')).toBeNull();
   });
 
   it('hides on this screen only, and remembers it', async () => {
-    renderAt('/boq', <ModuleVideosSlot />);
+    renderAt('/boq', <><PageHeader subtitle="s" /><ModuleVideosSlot /></>);
     fireEvent.click(await screen.findByTestId('module-videos-toggle'));
     fireEvent.click(screen.getByRole('button', { name: /Hide on this screen/ }));
     expect(screen.queryByTestId('module-videos')).toBeNull();
     expect(JSON.parse(localStorage.getItem('oe_videos_hints')!)).toEqual({ off: false, hidden: ['/boq'] });
     cleanup();
-    renderAt('/contracts', <ModuleVideosSlot />);
+    renderAt('/contracts', <><PageHeader subtitle="s" /><ModuleVideosSlot /></>);
     expect(await screen.findByTestId('module-videos-toggle')).toBeTruthy();
   });
 
   it('hides everywhere, and the Videos page can bring it back', async () => {
-    renderAt('/boq', <ModuleVideosSlot />);
+    renderAt('/boq', <><PageHeader subtitle="s" /><ModuleVideosSlot /></>);
     fireEvent.click(await screen.findByTestId('module-videos-toggle'));
     fireEvent.click(screen.getByRole('button', { name: /Hide on every screen/ }));
     expect(useVideoHintsStore.getState().off).toBe(true);
     cleanup();
-    const { container } = renderAt('/contracts', <ModuleVideosSlot />);
-    expect(container.innerHTML).toBe('');
+    const { container } = renderAt('/contracts', <><PageHeader subtitle="s" /><ModuleVideosSlot /></>);
+    expect(container.querySelector('[data-testid="module-videos"]')).toBeNull();
     useVideoHintsStore.getState().showAgain();
     expect(localStorage.getItem('oe_videos_hints')).toBeNull();
   });
@@ -150,6 +157,6 @@ describe('Videos for this case', () => {
 
   it('renders nothing for a case without videos', () => {
     const { container } = renderAt('/cases/x', <CaseVideos caseId="no-such-case" />);
-    expect(container.innerHTML).toBe('');
+    expect(container.querySelector('[data-testid="module-videos"]')).toBeNull();
   });
 });

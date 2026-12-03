@@ -1,4 +1,11 @@
 {
+  "document_tables.rules.empty_ok": "Tabel {table} har rækker.",
+  "document_tables.rules.empty_fail": "Tabel {table} er tom.",
+  "document_tables.rules.no_tables": "Der blev ikke fundet nogen tabeller.",
+  "document_tables.rules.numeric_ok": "Hver talkolonne i tabel {table} indeholder tal.",
+  "document_tables.rules.numeric_fail": "Tabel {table}, kolonne {column}: \"{value}\" er ikke et tal.",
+  "document_tables.rules.header_ok": "Tabel {table} har en overskriftsrække.",
+  "document_tables.rules.header_fail": "Tabel {table} har ingen overskriftsrække; kolonnerne er nummereret.",
   "costs.catalog_name_unavailable": "Dette navn kan ikke bruges til en ny katalog. Vælg et andet navn.",
   "app": {
     "name": "OpenConstructionERP",
@@ -1388,6 +1395,49 @@
     },
     "boq_pdf": {
       "strings": {
+        "offer_item": "Post",
+        "offer_description": "Beskrivelse",
+        "offer_qty": "Antal",
+        "offer_unit": "Enhed",
+        "offer_unit_price": "Enhedspris",
+        "offer_total": "I alt",
+        "offer_optional": "Tilvalg",
+        "offer_alternative": "Alternativ til {ref}",
+        "offer_provisional": "Reservepost",
+        "offer_lump_sum": "Fast pris",
+        "offer_daywork": "Dagspris",
+        "offer_by_others": "af andre",
+        "offer_not_included": "Ikke inkluderet i totalen",
+        "offer_schedule": "Betalingsplan",
+        "offer_instalment": "Rate",
+        "offer_percent": "%",
+        "offer_amount": "Netto",
+        "offer_gross": "Brutto",
+        "offer_due": "Forfald",
+        "offer_acceptance": "Accept",
+        "offer_accepted_on": "Dato",
+        "offer_signature": "Underskrift og navn",
+        "offer_number": "Tilbudsnr.",
+        "offer_date": "Dato",
+        "offer_valid_until": "Gyldigt til",
+        "offer_reference": "Jeres reference",
+        "offer_project": "Projekt",
+        "offer_site": "Byggeplads",
+        "offer_contact": "Kontakt",
+        "offer_licence": "Licensnr.",
+        "offer_subtotal": "Subtotal {name}",
+        "offer_net_total": "Total netto",
+        "offer_tax_on": "{label} {rate} % af {base}",
+        "offer_exclusions": "Undtagelser",
+        "offer_assumptions": "Forudsætninger",
+        "offer_preliminaries": "Forberedende arbejder",
+        "offer_draft": "KLADDE",
+        "offer_attn": "Att.",
+        "offer_reverse_charge": "Omvendt betalingspligt: afgiften betales af modtageren",
+        "offer_tax_exempt": "Afgiftsfri",
+        "offer_signing": "Ved underskrift",
+        "offer_completion": "Ved færdiggørelse",
+        "offer_days_after": "{days} dage efter {event}",
         "ai_generated": "AI-genereret",
         "drawing": "Tegning",
         "cost_estimate": "OMKOSTNINGSOVERSLAG",
@@ -1426,7 +1476,12 @@
         "status_final": "Endelig",
         "status_archived": "Arkiveret",
         "subject": "Mængdefortegnelse",
-        "tax_vat": "Moms"
+        "tax_vat": "Moms",
+        "tax_included_in_prices": "{tax} inkluderet i priserne",
+        "client": "Kunde",
+        "client_address": "Kundens adresse",
+        "project_number": "Projektnummer",
+        "payment_terms": "Betalingsbetingelser"
       }
     },
     "einvoice_pdf": {
@@ -1597,7 +1652,8 @@
         "no_rejections": "Intet blev afvist.",
         "sig_delivered_by": "Leveret af",
         "counterparty_tax_id": "CVR-/momsnr.",
-        "counterparty_address": "Adresse"
+        "counterparty_address": "Adresse",
+        "delivery_address": "Leveringsadresse"
       },
       "labels": {
         "po_status": {
@@ -1670,7 +1726,8 @@
         "gross_settled": "Bruttobeløb afregnet",
         "no_withholding": "Der blev ikke tilbageholdt noget fra denne betaling.",
         "counterparty_tax_id": "CVR-/momsnr.",
-        "counterparty_address": "Adresse"
+        "counterparty_address": "Adresse",
+        "supply_date": "Leveringsdato"
       },
       "labels": {
         "invoice_status": {
@@ -1689,6 +1746,221 @@
         "payment_status": {
           "completed": "Gennemført",
           "refunded": "Tilbagebetalt"
+        }
+      }
+    },
+    "site_sensors_pour_record": {
+      "strings": {
+        "title": "Støbeprotokol",
+        "element": "Element",
+        "sensor": "Sensor",
+        "pour": "Støbeafsnit",
+        "mix": "Recept",
+        "cast_at": "Støbt",
+        "struck_at": "Afformet",
+        "target": "Målstyrke (MPa)",
+        "strength": "Styrke ved afformning (MPa)",
+        "maturity": "Modenhed ved afformning",
+        "struck_by": "Afformet af",
+        "reason": "Begrundelse for afformning under målstyrke",
+        "no_reason": "Afformet ved eller over målstyrke.",
+        "curve": "Temperatur og modenhed",
+        "time": "Tid",
+        "temp": "Temperatur (°C)",
+        "index_c_h": "Modenhed (°C·t)",
+        "index_h": "Ækvivalent alder (t)",
+        "status": "AFFORMET",
+        "page": "Side {page} af {total}",
+        "generated": "Oprettet {timestamp}"
+      }
+    },
+    "site_sensors_evidence": {
+      "strings": {
+        "register_title": "Sensorbevis",
+        "register_filename": "sensorbevis",
+        "empty_register": "Ingen målinger i perioden.",
+        "device": "Enhed",
+        "sensor_kind": "Type",
+        "limit": "Grænse",
+        "period_from": "Fra (UTC)",
+        "period_to": "Til (UTC)",
+        "reading_count": "Målinger",
+        "peak": "Højeste værdi",
+        "lowest": "Laveste værdi",
+        "mean": "Middelværdi",
+        "over_limit": "Rejste overskridelser",
+        "csv_digest": "Integritetskode for CSV-filen (SHA-256)",
+        "summarised": "Vist som timeoversigter af {total} målinger. CSV-filen rummer hver måling.",
+        "col_time": "Tid (UTC)",
+        "col_value": "Værdi",
+        "col_min": "Laveste",
+        "col_max": "Højeste",
+        "col_count": "Målinger"
+      }
+    },
+    "gantt_pdf": {
+      "strings": {
+        "title": "Tidsplan (Gantt-diagram)",
+        "project": "Projekt",
+        "schedule": "Tidsplan",
+        "baseline": "Basisplan",
+        "no_baseline": "ingen",
+        "exported": "Eksporteret",
+        "data_date": "Statusdato",
+        "col_wbs": "WBS",
+        "col_activity": "Aktivitet",
+        "col_start": "Start",
+        "col_finish": "Slut",
+        "col_duration": "Dage",
+        "legend_current": "Aktuel plan",
+        "legend_progress": "Fremdrift",
+        "legend_critical": "Kritisk vej",
+        "legend_baseline": "Basisplan",
+        "legend_actual": "Faktisk",
+        "legend_milestone": "Milepæl",
+        "legend_summary": "Sammenfatning",
+        "week_short": "U{n}",
+        "quarter_short": "K{n}",
+        "sheet_of": "Ark {page} af {total}",
+        "no_activities": "Denne tidsplan har endnu ingen aktiviteter."
+      }
+    },
+    "contracts": {
+      "strings": {
+        "doc_title": "Kontrakt",
+        "col_code": "Kode",
+        "col_title": "Titel",
+        "col_type": "Kontrakttype",
+        "col_role": "Kontraktside",
+        "col_counterparty": "Modpart",
+        "col_original_value": "Oprindelig værdi",
+        "col_total_value": "Kontraktværdi",
+        "col_retention": "Tilbageholdelse",
+        "col_start": "Startdato",
+        "col_end": "Slutdato",
+        "col_signed": "Underskrevet den",
+        "line_code": "Kode",
+        "line_description": "Beskrivelse",
+        "line_unit": "Enhed",
+        "line_quantity": "Mængde",
+        "line_unit_rate": "Enhedspris",
+        "lines": "Værdiopgørelse",
+        "signer_company": "For virksomheden"
+      },
+      "labels": {
+        "status": {
+          "draft": "Kladde",
+          "active": "Aktiv",
+          "suspended": "Suspenderet",
+          "completed": "Afsluttet",
+          "terminated": "Opsagt"
+        },
+        "type": {
+          "lump_sum": "Fast pris",
+          "gmp": "GMP",
+          "cost_plus": "Omkostninger plus",
+          "tm": "Tid og materialer",
+          "unit_price": "Enhedspriser",
+          "design_build": "Totalentreprise",
+          "combination": "Kombination",
+          "remeasurement": "Afregning efter opmåling",
+          "framework": "Rammeaftale",
+          "call_off": "Afrop"
+        },
+        "party": {
+          "client": "Bygherrekontrakt",
+          "subcontractor": "Underentreprisekontrakt"
+        }
+      }
+    },
+    "opening_register": {
+      "strings": {
+        "register_title": "Udsparingsregister",
+        "col_number": "Nr.",
+        "col_level": "Etage",
+        "col_host": "Bygningsdel",
+        "col_title": "Beskrivelse",
+        "col_system": "System",
+        "col_size": "Størrelse (mm)",
+        "col_fire": "Brandklasse",
+        "col_seal": "Tætningssystem",
+        "col_decided": "Besluttet",
+        "col_requesting": "Anmodende fag",
+        "col_host_stable_id": "Bygningsdels-ID",
+        "col_coordinates": "Koordinater (m)",
+        "register_filename": "udsparingsregister"
+      },
+      "labels": {
+        "status": {
+          "draft": "Kladde",
+          "submitted": "Indsendt",
+          "under_review": "Under gennemsyn",
+          "approved": "Godkendt",
+          "approved_with_changes": "Godkendt med ændringer",
+          "rejected": "Afvist",
+          "built": "Udført",
+          "verified": "Kontrolleret",
+          "withdrawn": "Trukket tilbage",
+          "resolved": "Løst"
+        },
+        "system": {
+          "duct": "Ventilationskanal",
+          "pipe": "Rør",
+          "cable_tray": "Kabelbakke",
+          "conduit": "Beskyttelsesrør",
+          "busbar": "Skinnesystem",
+          "sprinkler": "Sprinkler",
+          "drainage": "Afløb",
+          "gas": "Gas",
+          "other": "Andet"
+        }
+      }
+    },
+    "issues_register": {
+      "strings": {
+        "register_title": "Sagsregister",
+        "col_reference": "Ref.",
+        "col_source": "Kilde",
+        "col_title": "Sag",
+        "col_status": "Tilstand",
+        "col_priority": "Prioritet",
+        "col_assignee": "Ansvarlig",
+        "col_company": "Firma",
+        "col_due": "Frist",
+        "col_location": "Placering",
+        "col_revision": "Oprettet i rev.",
+        "empty_register": "Ingen sager matcher dette register.",
+        "register_filename": "sagsregister"
+      },
+      "labels": {
+        "source": {
+          "punch": "Mangelpunkt",
+          "ncr": "NCR",
+          "rfi": "RFI",
+          "clash": "Kollision",
+          "bcf": "BCF-emne",
+          "inspection": "Inspektion",
+          "supervision": "Tilsynsbemærkning",
+          "task": "Opgave",
+          "defect": "Defekt",
+          "commissioning": "Idriftsættelse",
+          "neighbour": "Naboklage",
+          "markup": "Markering",
+          "opening": "Anmodning om åbning",
+          "site_notice": "Byggepladsmeddelelse"
+        },
+        "status": {
+          "open": "Åben",
+          "in_progress": "I gang",
+          "resolved": "Løst",
+          "closed": "Lukket"
+        },
+        "priority": {
+          "critical": "Kritisk",
+          "high": "Høj",
+          "medium": "Middel",
+          "low": "Lav",
+          "none": "Ingen"
         }
       }
     }
@@ -1978,7 +2250,25 @@
       "notifications.portal.user_invited.title": "Portalbruger inviteret",
       "notifications.portal.user_invited.body": "{portal_user_email} er inviteret med rollen {portal_role}.",
       "notifications.portal.message_received.title": "Ny portalbesked",
-      "notifications.portal.message_received.body": "{buyer_name} har sendt en besked."
+      "notifications.portal.message_received.body": "{buyer_name} har sendt en besked.",
+      "dispatch.notify.plan_title": "Your daily plan is ready",
+      "dispatch.notify.plan_body": "Plan for {day}: {lines} lines.",
+      "notifications.monitoring.alert.title": "Overvågningsvarsel",
+      "notifications.monitoring.action.title": "Overvågning: handlingsniveau",
+      "notifications.monitoring.alarm.title": "Overvågningsalarm",
+      "notifications.monitoring.crossed.body": "Punkt {point}: {displacement} mm, {rate} mm/day.",
+      "notifications.bi.dashboard_snapshot.title": "Dashboard-snapshot arkiveret",
+      "notifications.bi.dashboard_snapshot.body": "Et PDF-snapshot af {dashboard} ligger i projektets CDE.",
+      "notification.opening_submitted_title": "Udsparingsanmodning til gennemsyn",
+      "notification.opening_submitted_body": "{number} - {title}, frist {due_date}",
+      "notification.opening_approved_title": "Udsparingsanmodning godkendt",
+      "notification.opening_approved_with_changes_title": "Udsparing godkendt med ændringer",
+      "notification.opening_rejected_title": "Udsparingsanmodning afvist",
+      "notification.opening_decided_body": "{number} - {title}",
+      "notifications.issues.assigned.title": "Et issue er blevet tildelt dig",
+      "notifications.issues.assigned.body": "{source}: {title}",
+      "notifications.issues.guest_response.title": "Ekstern svar på et issue",
+      "notifications.issues.guest_response.body": "{guest} ({company}) svarede på „{title}“."
     },
     "schedule_headers": {
       "headers": {
@@ -2534,5 +2824,122 @@
         "cumulative": "Akkumuleret position"
       }
     }
+  },
+  "photos": {
+    "errors": {
+      "not_found": "Billedet blev ikke fundet",
+      "no_files": "Vælg mindst ét billede at uploade",
+      "too_many_files": "Upload højst {max} billeder ad gangen",
+      "target_not_found": "Posten, der skal knyttes, blev ikke fundet i dette projekt",
+      "link_not_found": "Dette billede er ikke knyttet til den post",
+      "album_not_found": "Albummet blev ikke fundet",
+      "album_name_required": "Giv albummet et navn",
+      "album_exists": "Der findes allerede et album med navnet '{name}' i dette projekt",
+      "plan_room_unavailable": "Tegningsnåle kræver modulet Plan Room",
+      "document_not_found": "Tegningen blev ikke fundet i dette projekt",
+      "compare_same_photo": "Vælg to forskellige billeder at sammenligne",
+      "compare_not_found": "Sammenligningen blev ikke fundet",
+      "suggestion_not_found": "Forslaget blev ikke fundet",
+      "suggestion_reviewed": "Dette forslag er allerede gennemgået",
+      "suggestion_invalid": "Det redigerede forslag er ikke gyldigt",
+      "bad_source": "Ukendt billedkilde",
+      "bad_device": "Enhedens optagedata kunne ikke læses",
+      "target_incomplete": "Angiv både posttype og post-id",
+      "rate_limited": "For mange forespørgsler, prøv igen om et minut",
+      "export_not_found": "Eksporten blev ikke fundet",
+      "export_not_ready": "Eksporten er ikke klar endnu",
+      "gps_pair": "Angiv bredde- og længdegrad sammen",
+      "bad_ai_kinds": "Vælg billedtekst, tags, fremdrift eller fare",
+      "file_missing": "Billedfilen findes ikke i lageret",
+      "walk_not_found": "Byggepladsrunderingen blev ikke fundet",
+      "walk_point_not_found": "Fotopunktet blev ikke fundet i denne rundering",
+      "walk_route_not_found": "Der findes ingen rundering med denne rute i projektet",
+      "walk_too_many_points": "En rundering kan højst have {max} punkter",
+      "walk_station_taken": "Station {station} bruges allerede i denne rundering",
+      "walk_reorder_mismatch": "Den nye rækkefølge skal indeholde hvert punkt i runderingen præcis én gang",
+      "issue_module_unavailable": "Modulet til denne sagstype er ikke installeret",
+      "walk_without_sheet": "Denne rundering er ikke placeret på et tegningsark"
+    },
+    "validation": {
+      "taken_at_missing": "Billedet '{name}' har intet optagelsestidspunkt",
+      "taken_at_missing_fix": "Angiv datoen billedet blev taget, eller tag det igen i appen",
+      "taken_at_future": "Billedet '{name}' er dateret {taken_at}, altså i fremtiden",
+      "taken_at_before_project": "Billedet '{name}' er dateret {taken_at}, mere end et år før projektstart",
+      "taken_at_fix": "Ret optagelsesdatoen eller tjek kameraets ur",
+      "gps_inaccurate": "Placeringen af '{name}' er kun nøjagtig til {accuracy} m",
+      "gps_off_site": "Billedet '{name}' er taget {distance_km} km fra byggepladsen",
+      "gps_fix": "Tjek placeringen, eller tag billedet igen på pladsen med placering slået til",
+      "link_missing": "Billedet '{name}' er knyttet til en {kind}, som ikke længere findes i dette projekt",
+      "link_missing_fix": "Fjern koblingen, eller knyt billedet til den rigtige post",
+      "duplicate": "Billedet '{name}' er arkiveret {count} gang(e) mere",
+      "duplicate_fix": "Behold én kopi og knyt den, hvor den skal bruges",
+      "evidence_weak": "Billedet '{name}' har bevisgrad '{grade}'",
+      "evidence_weak_fix": "Tag billedet i appen med placering slået til",
+      "ai_unreviewed": "Et AI-forslag ({kind}) har ventet på gennemgang i mere end {days} dage",
+      "ai_unreviewed_fix": "Godkend eller afvis forslaget",
+      "hazard_open": "Den godkendte fare '{hazard}' har ingen sikkerhedsobservation",
+      "hazard_open_fix": "Registrér en sikkerhedsobservation og knyt billedet til den",
+      "file_missing": "Filen til billedet '{name}' mangler i lageret",
+      "file_missing_fix": "Upload billedet igen, eller gendan det fra en sikkerhedskopi"
+    },
+    "walk_validation": {
+      "point_off_sheet": "Punkt {station} ligger uden for arket",
+      "point_off_sheet_fix": "Flyt punktet ind på tegningen",
+      "heading_missing": "Punkt {station} har ingen retning",
+      "heading_missing_fix": "Angiv hvor panoramaets midte peger hen",
+      "point_not_captured": "Punkt {station} har endnu intet foto",
+      "point_not_captured_fix": "Tag et panorama ved dette punkt",
+      "not_panorama": "Fotoet ved punkt {station} er ikke et 360°-panorama",
+      "not_panorama_fix": "Tag et 360°-foto eller markér fotoet som panorama",
+      "panorama_small": "Panoramaet ved punkt {station} er {width} px bredt, under {min} px",
+      "panorama_small_fix": "Brug en højere optageopløsning"
+    }
+  },
+  "capital_plan": {
+    "export": {
+      "sheet": "Kapitalplan",
+      "col": {
+        "title": "Projekt",
+        "priority": "Prioritet",
+        "status": "Status",
+        "total": "Samlet omkostning"
+      },
+      "row": {
+        "envelope": "Budget",
+        "demand": "Behov",
+        "gap": "Forskel"
+      }
+    }
+  },
+  "monitoring.crossed.fail": "Punkt {id}: forskydning {d} mm eller hastighed {r} mm/døgn overskred {level}",
+  "monitoring.crossed.suggestion": "Kontroller punktet og konstruktionen, og bekræft derefter alarmen med en note.",
+  "monitoring.level.ok": "OK",
+  "monitoring.level.alert": "Advarsel",
+  "monitoring.level.action": "Handling",
+  "monitoring.level.alarm": "Alarm",
+  "monitoring.risk.title": "Målepunkt {id} på niveau {level}",
+  "monitoring.risk.description": "Forskydning {d} mm, hastighed {r} mm/døgn i forhold til {profile}. Udkast oprettet af overvågningen: gennemgå det og angiv en ansvarlig.",
+  "monitoring.report.title": "Alarmrapport for overvågning",
+  "monitoring.report.project": "Projekt",
+  "monitoring.report.crs": "Koordinatsystem",
+  "monitoring.report.profile": "Grænseværdiprofil",
+  "monitoring.report.generated": "Genereret",
+  "monitoring.report.point": "Punkt",
+  "monitoring.report.baseline": "Udgangsværdi (m)",
+  "monitoring.report.latest": "Seneste værdi (m)",
+  "monitoring.report.displacement": "Forskydning (mm)",
+  "monitoring.report.rate": "Hastighed (mm/døgn)",
+  "monitoring.report.level": "Niveau",
+  "monitoring.report.acknowledged": "Bekræftet",
+  "monitoring.report.counts": "Alarm: {alarm} · Handling: {action} · Advarsel: {alert} · OK: {ok}",
+  "monitoring.report.findings": "Fund",
+  "monitoring.report.no_profile": "Ingen profil, angiv en",
+  "monitoring.report.ack_yes": "Ja",
+  "monitoring.report.ack_no": "Nej",
+  "issues_register": {
+    "overdue": "Sagen '{title}' er åben og havde frist {due}",
+    "unassigned": "Sagen '{title}' er åben uden ansvarlig",
+    "stale": "Sagen '{title}' blev oprettet {raised}; den aktuelle revision er {current}",
+    "urgent_no_due": "Hastesagen '{title}' har ingen frist"
   }
 }

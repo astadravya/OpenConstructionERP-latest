@@ -264,6 +264,23 @@ describe('unit_rate column editability', () => {
     expect(getValue({ data: { _isSection: true, classification: { gesn: '06-01-001-01' } }, context })).toBe('');
   });
 
+  it('adds norm code and grade columns only when a pack declares a norm base', () => {
+    const ids = (c: BOQColumnContext) => getColumnDefs(c).map((col) => col.colId ?? col.field);
+    expect(ids(ctx)).not.toContain('norm_code');
+    expect(ids(ctx)).not.toContain('labour_grade');
+    const context = { ...ctx, normBase: { classificationKey: 'knu', gradeField: 'grade' } };
+    const cols = getColumnDefs(context);
+    const value = (id: string, data: Record<string, unknown>) =>
+      (cols.find((c) => c.colId === id)?.valueGetter as (p: { data: Record<string, unknown> }) => string)({ data });
+    const line = {
+      classification: { knu: 'КБ1-13-2' },
+      metadata: { resources: [{ type: 'labor', quantity: 3, grade: '3.0' }, { type: 'labor', quantity: 1, grade: '4.0' }] },
+    };
+    expect(value('norm_code', line)).toBe('КБ1-13-2');
+    expect(value('labour_grade', line)).toBe('3.3');
+    expect(value('norm_code', { ...line, _isSection: true })).toBe('');
+  });
+
   it('is editable for a position with no resources', () => {
     expect(isEditable({ id: 'p1', unit_rate: 10, metadata: {} })).toBe(true);
   });
@@ -321,5 +338,23 @@ describe('needsPrice', () => {
 
   it('does not flag a manually priced line', () => {
     expect(needsPrice({ unit: 'm2', unit_rate: 42, metadata: {} })).toBe(false);
+  });
+});
+
+/* ── Issue #592 bug 1: the 28px model column beside Qty keeps its width ── */
+describe('_bim_qty column', () => {
+  it('overrides the theme cell padding so the ruler and cube buttons have room', () => {
+    const ctx: BOQColumnContext = {
+      currencySymbol: '€',
+      currencyCode: 'EUR',
+      locale: 'de-DE',
+      fmt: new Intl.NumberFormat('de-DE'),
+      t: (key: string, opts?: Record<string, string>) => (opts?.defaultValue as string) ?? key,
+    };
+    const col = getColumnDefs(ctx).find((c) => c.colId === '_bim_qty');
+    expect(col?.width).toBe(28);
+    // A plain `p-0` loses to `.ag-theme-quartz .ag-cell` padding; only the
+    // important variant wins.
+    expect(String(col?.cellClass).split(/\s+/)).toContain('!p-0');
   });
 });

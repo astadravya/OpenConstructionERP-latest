@@ -83,7 +83,7 @@ from app.core.validation.messages import translate
 from app.dependencies import CurrentUserId, RequirePermission, RequireRole, SessionDep, accessible_project_ids
 from app.modules.bim_hub import file_storage as bim_file_storage
 from app.modules.bim_hub.mesh_formats import is_mesh_geometry_ext, mesh_upload_hint
-from app.modules.bim_hub.quantity_warning import quantity_warning
+from app.modules.bim_hub.quantity_warning import placeholder_reason, quantity_warning
 from app.modules.bim_hub.schemas import (
     AssetInfoUpdateRequest,
     AssetListResponse,
@@ -95,6 +95,7 @@ from app.modules.bim_hub.schemas import (
     BIMElementGroupUpdate,
     BIMElementListResponse,
     BIMElementResponse,
+    BIMLinkCheckResponse,
     BIMModelBOQLinkAggregate,
     BIMModelBOQLinksResponse,
     BIMModelCreate,
@@ -106,6 +107,7 @@ from app.modules.bim_hub.schemas import (
     BIMQuantityMapListResponse,
     BIMQuantityMapResponse,
     BIMQuantityMapUpdate,
+    BIMUnlinkedElementsResponse,
     BIMUploadDuplicate,
     BIMUploadDuplicateListResponse,
     BOQElementLinkBrief,
@@ -132,6 +134,7 @@ from app.modules.bim_hub.schemas import (
     QuantityRuleOffer,
     QuantityRulePreviewRequest,
     QuantityRulePreviewResult,
+    RestoredModelQuantityResponse,
     SmartViewPreviewRequest,
     SmartViewPreviewResponse,
     SmartViewPropertyCatalogResponse,
@@ -1063,9 +1066,10 @@ async def upload_bim_data(
     # --- Validate data file ---
     data_filename = (data_file.filename or "").lower()
     if not data_filename.endswith((".csv", ".xlsx", ".xls")):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Unsupported data file type. Please upload CSV (.csv) or Excel (.xlsx) file.",
+        raise _refusal(
+            "unsupported_data_file_type",
+            "Unsupported data file type. Please upload CSV (.csv) or Excel (.xlsx) file.",
+            filename=data_file.filename or "",
         )
 
     # Stream the element table to a bounded temp file (1 MB chunks, aborts past
@@ -1117,21 +1121,17 @@ async def upload_bim_data(
         else:
             rows = _parse_bim_rows_from_csv(data_content)
     except ValueError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Failed to parse data file: {exc}",
-        ) from exc
+        logger.info("BIM data file %r unreadable: %s", data_file.filename, exc)
+        raise _refusal("data_file_unreadable", "Failed to parse data file.", filename=data_file.filename or "") from exc
     except Exception as exc:
         logger.exception("Unexpected error parsing BIM data file")
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Failed to parse data file: {exc}",
-        ) from exc
+        raise _refusal("data_file_unreadable", "Failed to parse data file.", filename=data_file.filename or "") from exc
 
     if not rows:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="No data rows found in the uploaded file.",
+        raise _refusal(
+            "no_data_rows",
+            "No data rows found in the uploaded file.",
+            filename=data_file.filename or "",
         )
 
     # Stream the geometry (if any) to a bounded temp file and keep it on disk
@@ -1163,9 +1163,10 @@ async def upload_bim_data(
         # --- Convert rows to element dicts ---
         element_dicts = _rows_to_elements(rows, has_geometry=has_geometry)
         if not element_dicts:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="No valid elements found. Ensure the file has an 'element_id' column.",
+            raise _refusal(
+                "no_valid_elements",
+                "No valid elements found. Ensure the file has an 'element_id' column.",
+                filename=data_file.filename or "",
             )
 
         # --- Determine format from geometry file extension ---
@@ -1276,8 +1277,8 @@ _DRAWING_EXTENSIONS = {".dwg", ".dxf"}
 def _refusal(code: str, message: str, **params: object) -> HTTPException:
     """A 400 whose ``detail`` carries a code the UI translates.
 
-    ``message`` is the English fallback for API clients and logs; the UI maps
-    ``code`` to its own text and fills it from ``params``.
+    ``message`` is a fixed English fallback for API clients, never exception text (that goes
+    to the log); the UI maps ``code`` to its own text and fills it from ``params``.
     """
     return HTTPException(
         status_code=status.HTTP_400_BAD_REQUEST,
@@ -1331,7 +1332,10 @@ def _refuse_if_signature_mismatch(head: bytes, filename: str) -> None:
     try:
         _require_sig(head, ALLOWED_BIM_TYPES, filename=filename)
     except FileSignatureMismatch as exc:
-        raise _refusal("file_content_mismatch", str(exc), filename=filename) from exc
+        logger.info("BIM upload %r refused: %s", filename, exc)
+        raise _refusal(
+            "file_content_mismatch", "The file content does not match a supported CAD format.", filename=filename
+        ) from exc
 
 
 # Formats that require an external converter binary. IFC has a built-in
@@ -1528,6 +1532,13 @@ def rvt_failure_status(cause: str) -> str:
     return "needs_converter" if cause == "converter_outdated" else "error"
 
 
+def _ifc_converter_missing() -> bool:
+    """True when no DDC IFC converter binary is installed."""
+    from app.modules.boq.cad_import import find_converter
+
+    return find_converter("ifc") is None
+
+
 async def _process_cad_in_background(
     *,
     project_id: str,
@@ -1551,10 +1562,11 @@ async def _process_cad_in_background(
 
     from sqlalchemy import select
 
-    from app.core.storage import get_storage_backend
+    from app.core.storage import copy_stored_blob_to_path, get_storage_backend
     from app.database import async_session_factory
     from app.modules.bim_hub.ifc_processor import process_ifc_file
     from app.modules.bim_hub.models import BIMElement, BIMModel
+    from app.modules.boq.ddc_runner import converter_slots_busy, slot_acquired_hook
 
     model_uuid = _uuid.UUID(model_id)
 
@@ -1569,7 +1581,8 @@ async def _process_cad_in_background(
     # Pre-flight: check the converter binary up front so we can surface a
     # specific actionable error ("install the RVT converter") instead of the
     # generic "no elements extracted" message that lands when DDC isn't found
-    # mid-pipeline. IFC has a built-in text fallback so we don't gate on it.
+    # mid-pipeline. IFC is checked after the conversion instead (see the
+    # zero-element branch below), once provisioning had its chance.
     #
     # Two-stage check (added 2026-04-28 to address "many problems with the
     # converters and downloading"):
@@ -1640,17 +1653,11 @@ async def _process_cad_in_background(
         except Exception:  # noqa: BLE001 - pre-flight is best-effort
             logger.exception("RVT converter pre-flight check failed for %s", model_id)
 
-    # IFC pre-provision: always try to get the DDC IFC converter so the
-    # element table carries the model's full property and quantity sets, not
-    # just what the text fallback parser reads. IFC has a text fallback (so we
-    # do NOT gate the import on the converter the way RVT does), but on a fresh
-    # install the converter is missing and the inline ``ensure_converter`` call
-    # inside ``process_ifc_file`` would race a cold ~35 MB download.
-    # Provisioning it here, up front and off the request path, means the
-    # conversion below uses the converter on the first upload instead of
-    # silently degrading to the text parser. This is
-    # best-effort: a genuine failure (offline / locked-down host) just falls
-    # through to the text fallback, so the import still completes.
+    # IFC pre-provision: fetch the DDC IFC converter up front, off the request
+    # path, so the inline ``ensure_converter`` call inside ``process_ifc_file``
+    # does not race a cold ~35 MB download. Best-effort: when it fails the
+    # conversion below finds no converter and the model ends in
+    # ``needs_converter`` (real uploads never use the text STEP parser).
     if ext.lower() == ".ifc":
         try:
             from app.modules.boq.cad_import import (
@@ -1668,24 +1675,20 @@ async def _process_cad_in_background(
                 converter_path = await asyncio.to_thread(_ensure, "ifc")
                 logger.info("IFC converter provisioned at %s for model %s", converter_path, model_id)
         except Exception as exc:  # noqa: BLE001 - provisioning is best-effort
-            # Do NOT fail the import here: the text fallback still produces a
-            # usable (placeholder) result, and the metadata path below will
-            # honestly flag it as placeholder so the UI nudges the user.
+            # The conversion below reports the missing converter to the user.
             logger.warning(
-                "IFC converter auto-provision failed for model %s (%s) - "
-                "falling back to the built-in text parser (placeholder geometry)",
+                "IFC converter auto-provision failed for model %s (%s)",
                 model_id,
                 exc,
             )
 
     try:
-        content = await get_storage_backend().get(cad_storage_key)
-        await _set_conversion_stage(model_uuid, "converting")
-
         with tempfile.TemporaryDirectory(prefix="oe-bim-bg-") as _tmp_str:
             _tmp_dir = _Path(_tmp_str)
             _tmp_cad_path = _tmp_dir / f"original{ext}"
-            await asyncio.to_thread(_tmp_cad_path.write_bytes, content)
+            # Chunked copy: a 500 MB model must not sit in the worker's heap on a 3 GB host.
+            await copy_stored_blob_to_path(get_storage_backend(), cad_storage_key, _tmp_cad_path)
+            await _set_conversion_stage(model_uuid, "waiting_for_converter" if converter_slots_busy() else "converting")
 
             # Bind a failure record to this upload before handing the
             # conversion to the thread pool. Other uploads convert at the
@@ -1695,11 +1698,25 @@ async def _process_cad_in_background(
             # last. The worker inherits a copy of this context, so it fills
             # in the same record object; we take our copy of it here, while
             # the scope is still open.
-            from app.modules.bim_hub.ifc_processor import ddc_failure_scope
+            from app.modules.bim_hub.ifc_processor import ddc_failure_scope, text_step_fallback_disabled
 
-            with ddc_failure_scope() as _ddc_record:
-                result = await asyncio.to_thread(process_ifc_file, _tmp_cad_path, _tmp_dir, conversion_depth)
-                ddc_failure = dict(_ddc_record)
+            # Once a queued conversion gets its slot, the progress clock restarts:
+            # time spent waiting must not count against the conversion time limit.
+            _loop = asyncio.get_running_loop()
+
+            def _on_slot() -> None:
+                asyncio.run_coroutine_threadsafe(
+                    _set_conversion_stage(model_uuid, "converting", begin=True, fmt=ext), _loop
+                )
+
+            _hook_token = slot_acquired_hook.set(_on_slot)
+            try:
+                with ddc_failure_scope() as _ddc_record:
+                    with text_step_fallback_disabled():
+                        result = await asyncio.to_thread(process_ifc_file, _tmp_cad_path, _tmp_dir, conversion_depth)
+                    ddc_failure = dict(_ddc_record)
+            finally:
+                slot_acquired_hook.reset(_hook_token)
             element_count = result["element_count"]
             await _set_conversion_stage(model_uuid, "building_3d")
 
@@ -1858,6 +1875,13 @@ async def _process_cad_in_background(
                     # with DDC v{X}" badge on the BIM model card and the
                     # /about page. Both keys are optional: missing values
                     # leave the badge hidden (v3.12.0 / Stream D).
+                    # Why the boxes are boxes: the viewer must not offer to install a
+                    # converter that ran and simply writes no mesh for this format.
+                    **(
+                        {"placeholder_reason": placeholder_reason(result, converter_failed=converter_failed)}
+                        if (result.get("geometry_quality") or result.get("geometry_type")) == "placeholder"
+                        else {}
+                    ),
                     **({"converter_version": result["converter_version"]} if result.get("converter_version") else {}),
                     **({"converter_source": result["converter_source"]} if result.get("converter_source") else {}),
                     # Honesty signal - set when the import only succeeded
@@ -1950,6 +1974,10 @@ async def _process_cad_in_background(
                 conv_version = conv_info.get("version")  # e.g. "18.0.0.0"
                 stderr_tail = (ddc_failure.get("stderr") or "").strip()
                 cause = ddc_failure.get("cause") or "unknown"
+                from app.core.windows_exit_status import describe_exit_code, plain_exit_message
+
+                exit_code = ddc_failure.get("exit_code")
+                windows_exit = describe_exit_code(exit_code)
 
                 if ext == ".rvt" and ddc_failure.get("reason") == "no_model_elements":
                     # The file was read; it holds views, legends or definitions only.
@@ -1983,6 +2011,10 @@ async def _process_cad_in_background(
                         parts.append(f"Installed RVT converter: {conv_version}.")
                     if cause == "converter_outdated":
                         parts.append("Open Settings → BIM Converters and click Reinstall to fetch the latest version.")
+                    elif windows_exit is not None:
+                        # Windows killed the converter: the file was never judged, so say what
+                        # stopped it and how to fix that instead of blaming the file.
+                        parts.insert(0, plain_exit_message(exit_code, "The RVT converter"))
                     else:
                         parts.append(
                             "The converter produced no elements from this file. "
@@ -1996,7 +2028,7 @@ async def _process_cad_in_background(
                         first_line = stderr_tail.splitlines()[0][:200]
                         if first_line:
                             parts.append(f"Converter said: {first_line}")
-                    if cause != "converter_outdated":
+                    if cause != "converter_outdated" and windows_exit is None:
                         parts.append(
                             "Try updating the RVT converter (Settings → BIM Converters → Reinstall) and clicking Retry."
                         )
@@ -2004,6 +2036,8 @@ async def _process_cad_in_background(
 
                     meta["error_code"] = "converter_outdated" if cause == "converter_outdated" else "ddc_failed"
                     meta["cause"] = cause
+                    if windows_exit is not None:
+                        meta["suggested_actions"] = list(windows_exit.actions)
                     meta["converter_id"] = "rvt"
                     meta["install_endpoint"] = "/api/v1/takeoff/converters/rvt/install/"
                     # Structured diagnostic info for the frontend to render
@@ -2016,6 +2050,19 @@ async def _process_cad_in_background(
                         "exit_code": ddc_failure.get("exit_code"),
                         "stderr_tail": stderr_tail,
                     }
+                elif ext == ".ifc" and not ddc_failure.get("reason") and _ifc_converter_missing():
+                    # No converter, no import: the text STEP parser is for demo
+                    # placeholders and tests, never for a real upload.
+                    model.status = "needs_converter"
+                    model.error_message = (
+                        "The IFC converter (DDC cad2data) is not installed on this server. "
+                        "Open Settings → BIM Converters, click Install for IFC, then click Retry on this model."
+                    )
+                    meta["error_code"] = "ddc_not_found"
+                    meta["suggested_actions"] = ["install_converter"]
+                    meta["converter_id"] = "ifc"
+                    meta["install_endpoint"] = "/api/v1/takeoff/converters/ifc/install/"
+                    meta["verify_endpoint"] = "/api/v1/takeoff/converters/ifc/verify/"
                 else:
                     # Default disposition is a hard ``error`` - but a file that
                     # READ CLEANLY and simply has no physical products is NOT a
@@ -2040,7 +2087,12 @@ async def _process_cad_in_background(
                     # real story when no readable rows came back at all.  When
                     # the parse DID yield a classification reason we trust that
                     # instead, because it describes the file we actually read.
-                    if cause == "timeout" and not empty_reason:
+                    if windows_exit is not None and not empty_reason:
+                        model.error_message = plain_exit_message(exit_code, "The converter")
+                        meta["error_code"] = "ddc_failed"
+                        meta["cause"] = cause
+                        meta["suggested_actions"] = list(windows_exit.actions)
+                    elif cause == "timeout" and not empty_reason:
                         model.error_message = (
                             "Converting this IFC timed out before any elements "
                             "were produced. This usually happens with very "
@@ -2140,9 +2192,10 @@ async def _process_cad_in_background(
                 model = (await session.execute(select(BIMModel).where(BIMModel.id == model_uuid))).scalar_one_or_none()
                 if model is not None:
                     model.status = "error"
+                    # Exception text stays in the log above; users get a fixed sentence.
                     model.error_message = (
-                        f"Processing failed: {exc}. Click Retry to try again, or "
-                        f"contact support if this keeps happening."
+                        "Processing failed on the server. Click Retry to try again, or "
+                        "contact support if this keeps happening."
                     )
                     meta = dict(model.metadata_ or {})
                     meta["error_code"] = "unexpected"
@@ -2319,6 +2372,7 @@ async def upload_cad_file(
     ),
     conversion_depth: str = Query(
         default="standard",
+        pattern="^(standard|medium|complete)$",
         description=(
             "DDC conversion depth: 'standard' (~15 basic columns, fastest),"
             " 'medium' (DDC standard + full property promotion, ~900 columns),"
@@ -4089,6 +4143,43 @@ async def list_model_boq_links(
     )
 
 
+@router.get("/models/{model_id}/link-check/", response_model=BIMLinkCheckResponse)
+async def model_link_check(
+    model_id: uuid.UUID,
+    user_id: CurrentUserId = None,  # type: ignore[assignment]
+    _perm: None = Depends(RequirePermission("bim.read")),
+    service: BIMHubService = Depends(_get_service),
+) -> BIMLinkCheckResponse:
+    """Unlinked elements, positions without elements and unit gaps of one model."""
+    await _verify_model_access(service, model_id, user_id or "")
+    return BIMLinkCheckResponse.model_validate(await service.link_check(model_id))
+
+
+@router.get("/models/{model_id}/unlinked-elements/", response_model=BIMUnlinkedElementsResponse)
+async def model_unlinked_elements(
+    model_id: uuid.UUID,
+    user_id: CurrentUserId = None,  # type: ignore[assignment]
+    _perm: None = Depends(RequirePermission("bim.read")),
+    service: BIMHubService = Depends(_get_service),
+) -> BIMUnlinkedElementsResponse:
+    """Ids of the model's elements linked to no BOQ position (the link check's "show in 3D")."""
+    await _verify_model_access(service, model_id, user_id or "")
+    ids = await service.unlinked_element_ids(model_id)
+    return BIMUnlinkedElementsResponse(model_id=str(model_id), element_ids=ids)
+
+
+@router.post("/links/restore-model-quantity/", response_model=RestoredModelQuantityResponse)
+async def restore_model_quantity(
+    boq_position_id: uuid.UUID = Query(...),
+    user_id: CurrentUserId = None,  # type: ignore[assignment]
+    _perm: None = Depends(RequirePermission("bim.update")),
+    service: BIMHubService = Depends(_get_service),
+) -> RestoredModelQuantityResponse:
+    """Replace a kept manual quantity with the figure of the linked elements and return its provenance."""
+    await _verify_boq_position_access(service, boq_position_id, user_id or "")
+    return RestoredModelQuantityResponse.model_validate(await service.restore_model_quantity(boq_position_id))
+
+
 @router.post("/links/", response_model=BOQElementLinkResponse, status_code=201)
 async def create_link(
     data: BOQElementLinkCreate,
@@ -5294,6 +5385,36 @@ async def export_cobie_xlsx(
     )
 
 
+@router.get("/models/{model_id}/export/elements.{fmt}")
+async def export_elements(
+    model_id: uuid.UUID,
+    fmt: str,
+    storey: str | None = Query(default=None, max_length=255),
+    element_type: str | None = Query(default=None, max_length=100),
+    discipline: str | None = Query(default=None, max_length=50),
+    user_id: CurrentUserId = None,  # type: ignore[assignment]
+    _perm: None = Depends(RequirePermission("bim.read")),
+    service: BIMHubService = Depends(_get_service),
+) -> StreamingResponse:
+    """Export the model's elements (category, level, properties, quantities) as csv, json or xlsx."""
+    await _verify_model_access(service, model_id, user_id or "")
+    filters = {k: v for k, v in {"storey": storey, "element_type": element_type, "discipline": discipline}.items() if v}
+    out, media, filename = await service.export_elements(model_id, fmt, filters=filters or None)
+    size = out.seek(0, io.SEEK_END)
+    out.seek(0)
+
+    def chunks():
+        with out:
+            while block := out.read(256 * 1024):
+                yield block
+
+    return StreamingResponse(
+        chunks(),
+        media_type=media,
+        headers={"Content-Disposition": attachment_disposition(filename), "Content-Length": str(size)},
+    )
+
+
 @router.post("/models/{model_id}/export/boq.xlsx")
 async def export_boq_xlsx(
     model_id: uuid.UUID,
@@ -6219,3 +6340,9 @@ async def diff_federation_snapshot(
     federation = await service.get_federation(federation_id)
     await _verify_project_access(session, federation.project_id, _user_id)
     return await service.diff_federation_snapshot(federation_id, old_snapshot)
+
+
+# Coordination workspace (versions, member pins, updates, alignment, clash).
+from app.modules.bim_hub.federation_workspace_router import workspace_router  # noqa: E402
+
+router.include_router(workspace_router)

@@ -6,8 +6,8 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import {
   Table, Table2, ArrowRight, Copy, Trash2, Plus, Pencil,
-  Search, ArrowUpDown, ChevronDown, GitCompareArrows, X, Loader2,
-  CalendarDays, LayoutGrid, List,
+  Search, ArrowUpDown, GitCompareArrows, X, Loader2,
+  CalendarDays, LayoutGrid, List, LayoutTemplate,
 } from 'lucide-react';
 import { Card, Badge, EmptyState, Skeleton, Button, Breadcrumb, FileTypeChips, DismissibleInfo, IntroRichText, RecoveryCard } from '@/shared/ui';
 import { PageHeader } from '@/shared/ui/PageHeader';
@@ -36,7 +36,13 @@ import { useAuthStore } from '@/stores/useAuthStore';
 import { canDeleteBoq } from './canDeleteBoq';
 import { CreateBOQModal } from './CreateBOQPage';
 import { BOQRenameDialog } from './BOQRenameDialog';
+import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
+import { TemplateFromBoqDialog } from './TemplateFromBoqDialog';
 import { projectFilterOptions } from './projectFilterOptions';
+import { useDemoScope } from '@/shared/lib/useDemoScope';
+import { scopeToProject } from '@/shared/lib/demoScope';
+import { DemoScopeNotice } from '@/shared/ui/DemoScopeNotice';
+import { designRecordName } from '@/shared/lib/designRecordName';
 
 interface Project {
   id: string;
@@ -269,7 +275,7 @@ function CompareModal({ boqIdA, boqIdB, currencyA, currencyB, onClose }: Compare
   const totalB = boqB ? Number(boqB.grand_total) : 0;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-lg animate-fade-in" onClick={onClose}>
+    <div className="fixed inset-0 z-modal flex items-center justify-center bg-black/70 backdrop-blur-lg animate-fade-in" onClick={onClose}>
       <div
         className="relative mx-4 max-h-[85vh] w-full max-w-4xl overflow-hidden rounded-2xl bg-surface-primary border border-border-light shadow-2xl flex flex-col"
         onClick={(e) => e.stopPropagation()}
@@ -278,16 +284,16 @@ function CompareModal({ boqIdA, boqIdB, currencyA, currencyB, onClose }: Compare
         <div className="flex items-center justify-between border-b border-border-light px-6 py-4">
           <div className="flex items-center gap-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-oe-blue-subtle text-oe-blue-text">
-              <GitCompareArrows size={18} />
+              <GitCompareArrows size={20} />
             </div>
-            <h2 className="text-lg font-bold text-content-primary">{t('boq.compare_title', { defaultValue: 'BOQ Comparison' })}</h2>
+            <h2 className="oe-section-title">{t('boq.compare_title', { defaultValue: 'BOQ Comparison' })}</h2>
           </div>
           <button
             onClick={onClose}
             aria-label={t('common.close', { defaultValue: 'Close' })}
             className="flex h-8 w-8 items-center justify-center rounded-lg text-content-tertiary hover:text-content-primary hover:bg-surface-secondary transition-colors"
           >
-            <X size={18} />
+            <X size={20} />
           </button>
         </div>
 
@@ -306,10 +312,10 @@ function CompareModal({ boqIdA, boqIdB, currencyA, currencyB, onClose }: Compare
               <div className="grid grid-cols-2 gap-4">
                 {/* BOQ A summary */}
                 <div className="rounded-xl border border-border-light bg-surface-elevated p-4">
-                  <div className="text-xs font-medium text-content-tertiary uppercase tracking-wider mb-1">A</div>
-                  <div className="text-sm font-bold text-content-primary truncate">{boqA.name}</div>
+                  <div className="oe-overline mb-1">A</div>
+                  <div className="text-sm font-semibold text-content-primary truncate">{designRecordName(t, boqA.name)}</div>
                   <div className="mt-2 flex items-baseline gap-2">
-                    <span className="text-xl font-bold text-content-primary tabular-nums">{currencyFmt.format(totalA)}</span>
+                    <span className="text-xl font-semibold text-content-primary tabular-nums">{currencyFmt.format(totalA)}</span>
                     <span className="text-xs text-content-tertiary">{currencyA || '--'}</span>
                   </div>
                   <div className="mt-1 text-xs text-content-tertiary">{boqA.positions.length} {t('boq.positions_label', { defaultValue: 'positions' })}</div>
@@ -317,10 +323,10 @@ function CompareModal({ boqIdA, boqIdB, currencyA, currencyB, onClose }: Compare
 
                 {/* BOQ B summary */}
                 <div className="rounded-xl border border-border-light bg-surface-elevated p-4">
-                  <div className="text-xs font-medium text-content-tertiary uppercase tracking-wider mb-1">B</div>
-                  <div className="text-sm font-bold text-content-primary truncate">{boqB.name}</div>
+                  <div className="oe-overline mb-1">B</div>
+                  <div className="text-sm font-semibold text-content-primary truncate">{designRecordName(t, boqB.name)}</div>
                   <div className="mt-2 flex items-baseline gap-2">
-                    <span className="text-xl font-bold text-content-primary tabular-nums">{currencyFmt.format(totalB)}</span>
+                    <span className="text-xl font-semibold text-content-primary tabular-nums">{currencyFmt.format(totalB)}</span>
                     <span className="text-xs text-content-tertiary">{currencyB || '--'}</span>
                   </div>
                   <div className="mt-1 text-xs text-content-tertiary">{boqB.positions.length} {t('boq.positions_label', { defaultValue: 'positions' })}</div>
@@ -331,11 +337,11 @@ function CompareModal({ boqIdA, boqIdB, currencyA, currencyB, onClose }: Compare
                   Across currencies there is no cross-project FX rate, so we
                   never blend them into one diff (money rule b). */}
               {currencyMismatch ? (
-                <div className="rounded-xl border border-amber-500/30 bg-amber-50 dark:bg-amber-950/30 p-4 text-center">
-                  <div className="text-xs font-medium text-content-tertiary uppercase tracking-wider mb-1">
+                <div className="rounded-xl border border-semantic-warning/30 bg-semantic-warning-bg p-4 text-center">
+                  <div className="oe-overline mb-1">
                     {t('boq.compare_difference', { defaultValue: 'Difference (B vs A)' })}
                   </div>
-                  <div className="text-sm font-medium text-amber-700 dark:text-amber-400">
+                  <div className="text-sm font-medium text-semantic-warning">
                     {t('boq.compare_currency_mismatch', {
                       defaultValue:
                         'These estimates use different currencies ({{currencyA}} vs {{currencyB}}), so totals cannot be subtracted. Compare each side in its own currency above.',
@@ -350,10 +356,10 @@ function CompareModal({ boqIdA, boqIdB, currencyA, currencyB, onClose }: Compare
                   const currency = currencyA || currencyB || 'EUR';
                   return (
                     <div className={`rounded-xl border p-4 text-center ${diff > 0 ? 'border-semantic-error/30 bg-semantic-error-bg' : diff < 0 ? 'border-semantic-success/30 bg-semantic-success-bg' : 'border-border-light bg-surface-secondary'}`}>
-                      <div className="text-xs font-medium text-content-tertiary uppercase tracking-wider mb-1">
+                      <div className="oe-overline mb-1">
                         {t('boq.compare_difference', { defaultValue: 'Difference (B vs A)' })}
                       </div>
-                      <div className={`text-lg font-bold tabular-nums ${diffColor(diff)}`}>
+                      <div className={`text-lg font-semibold tabular-nums ${diffColor(diff)}`}>
                         {fmtDiff(diff, currency)} ({fmtPct(totalA, totalB)})
                       </div>
                     </div>
@@ -364,7 +370,7 @@ function CompareModal({ boqIdA, boqIdB, currencyA, currencyB, onClose }: Compare
               {/* Section-by-section breakdown */}
               {comparison.paired.length > 0 && (
                 <div>
-                  <h3 className="text-sm font-semibold text-content-primary mb-3">
+                  <h3 className="oe-card-title mb-3">
                     {t('boq.compare_by_section', { defaultValue: 'By Section' })}
                   </h3>
                   <div className="rounded-xl border border-border-light overflow-hidden">
@@ -421,6 +427,15 @@ function CompareModal({ boqIdA, boqIdB, currencyA, currencyB, onClose }: Compare
 /* ── BOQ List Page ───────────────────────────────────────────────────── */
 
 type SortField = 'name' | 'total' | 'positions' | 'date';
+
+/**
+ * Where the empty list's "Create BOQ" goes: the create dialog, like the header
+ * button, unless the user has no project to put an estimate in yet. While the
+ * project list is still loading the dialog opens; it has its own project picker.
+ */
+export function emptyStateCreateTarget(projectCount: number | undefined): 'modal' | 'project' {
+  return projectCount === 0 ? 'project' : 'modal';
+}
 
 export function BOQListPage() {
   const { t } = useTranslation();
@@ -496,6 +511,7 @@ export function BOQListPage() {
 
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [renameTarget, setRenameTarget] = useState<{ id: string; name: string } | null>(null);
+  const [templateTarget, setTemplateTarget] = useState<{ id: string; name: string } | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState(() => {
     try {
@@ -519,7 +535,7 @@ export function BOQListPage() {
   // On a route-scoped page the fetch below is already narrowed to that
   // project, so the persisted choice does not apply on top of it: a project
   // remembered from /boq would empty another project's page.
-  const userProjectFilter = projectIdFromUrl ? '' : projectFilter;
+  const routeProjectFilter = projectIdFromUrl ? '' : projectFilter;
   const [sortField, setSortField] = useState<SortField>(() => {
     try {
       const saved = JSON.parse(localStorage.getItem('oe_boq_filters') ?? '{}');
@@ -618,6 +634,12 @@ export function BOQListPage() {
     staleTime: 5 * 60_000,
   });
 
+  const openCreateModal = () => {
+    const pid = projectIdFromUrl || activeProjectId || projectFilter || (projects && projects.length === 1 ? projects[0]!.id : undefined) || undefined;
+    setCreateModalProjectId(pid);
+    setCreateModalOpen(true);
+  };
+
   // A persisted project filter can name a project that no longer exists
   // (deleted, demo reinstalled); it would hide every estimate. Drop it.
   useEffect(() => {
@@ -634,9 +656,18 @@ export function BOQListPage() {
   // When the URL pins a single project, only fetch that project's BOQs —
   // not every project's. On prod with 50+ projects, the parallel fan-out
   // was costing 1-2s of skeleton state for no reason.
-  const scopedProjects = projectIdFromUrl
-    ? projects?.filter((p) => p.id === projectIdFromUrl)
-    : projects;
+  // On the hosted demo the open demo's project is the default scope of /boq.
+  const demoScope = useDemoScope();
+  const scopedProjects = useMemo(
+    () =>
+      projectIdFromUrl
+        ? projects?.filter((p) => p.id === projectIdFromUrl)
+        : scopeToProject(projects, demoScope.projectId, (p) => p.id),
+    [projects, projectIdFromUrl, demoScope.projectId],
+  );
+  // A project remembered from outside the demo would empty the demo's list.
+  const userProjectFilter =
+    demoScope.projectId && routeProjectFilter !== demoScope.projectId ? '' : routeProjectFilter;
 
   const {
     data: boqData,
@@ -881,7 +912,7 @@ export function BOQListPage() {
   }
 
   const isLoading = projLoading || boqLoading;
-  const uniqueProjects = projectFilterOptions(projects ?? []);
+  const uniqueProjects = projectFilterOptions(scopedProjects ?? []);
   const uniqueStatuses = [...new Set((allBoqs ?? []).map((b) => b.status))];
 
   function valueBorderColor(value: number): string {
@@ -939,11 +970,7 @@ export function BOQListPage() {
               variant="primary"
               size="sm"
               icon={<Plus size={14} />}
-              onClick={() => {
-                const pid = projectIdFromUrl || activeProjectId || projectFilter || (projects && projects.length === 1 ? projects[0]!.id : undefined) || undefined;
-                setCreateModalProjectId(pid);
-                setCreateModalOpen(true);
-              }}
+              onClick={openCreateModal}
             >
               {t('boq.new_estimate', { defaultValue: 'New Estimate' })}
             </Button>
@@ -999,6 +1026,8 @@ export function BOQListPage() {
           unshared after the project list loaded. Named above the totals, so
           no total below reads as covering them. Refresh reloads the project
           list, which no longer carries them, and the notice goes away. */}
+      {!projectIdFromUrl && <DemoScopeNotice scope={demoScope} />}
+
       {skippedProjects.length > 0 && (
         <BOQListSkippedNotice
           projects={skippedProjects}
@@ -1013,20 +1042,20 @@ export function BOQListPage() {
           Canon KPI tile: shared Card, top-aligned label+value, text-lg value. */}
       {stats && allBoqs && allBoqs.length > 0 && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <div className="flex flex-col justify-start rounded-xl border border-slate-200/70 dark:border-slate-700/50 bg-gradient-to-b from-slate-50/70 to-slate-100/45 dark:from-slate-800/50 dark:to-slate-900/35 p-4 shadow-xs transition-shadow duration-normal ease-oe hover:shadow-sm">
-            <div className="text-2xs font-medium text-content-tertiary uppercase tracking-wide">
+          <div className="flex flex-col justify-start rounded-xl border border-border-light bg-surface-primary px-4 py-3">
+            <div className="oe-overline">
               {isFiltered
                 ? t('boq.matching_estimates', { defaultValue: 'Matching Estimates' })
                 : t('boq.total_estimates', { defaultValue: 'Total Estimates' })}
             </div>
             <div className="mt-1 text-lg font-semibold text-content-primary tabular-nums">{stats.count}</div>
           </div>
-          <div className="flex flex-col justify-start rounded-xl border border-slate-200/70 dark:border-slate-700/50 bg-gradient-to-b from-slate-50/70 to-slate-100/45 dark:from-slate-800/50 dark:to-slate-900/35 p-4 shadow-xs transition-shadow duration-normal ease-oe hover:shadow-sm">
-            <div className="text-2xs font-medium text-content-tertiary uppercase tracking-wide">{t('boq.total_positions', { defaultValue: 'Total Positions' })}</div>
+          <div className="flex flex-col justify-start rounded-xl border border-border-light bg-surface-primary px-4 py-3">
+            <div className="oe-overline">{t('boq.total_positions', { defaultValue: 'Total Positions' })}</div>
             <div className="mt-1 text-lg font-semibold text-content-primary tabular-nums">{stats.totalPositions.toLocaleString(getNumberLocale())}</div>
           </div>
-          <div className="flex flex-col justify-start rounded-xl border border-slate-200/70 dark:border-slate-700/50 bg-gradient-to-b from-slate-50/70 to-slate-100/45 dark:from-slate-800/50 dark:to-slate-900/35 p-4 shadow-xs transition-shadow duration-normal ease-oe hover:shadow-sm">
-            <div className="text-2xs font-medium text-content-tertiary uppercase tracking-wide">{t('boq.total_value', { defaultValue: 'Total Value' })}</div>
+          <div className="flex flex-col justify-start rounded-xl border border-border-light bg-surface-primary px-4 py-3">
+            <div className="oe-overline">{t('boq.total_value', { defaultValue: 'Total Value' })}</div>
             {/* Money rule: never blend currencies into one scalar. One
                 labelled total when all share a currency; the dominant
                 currency plus a "+N more" affordance otherwise, so the tile
@@ -1058,8 +1087,8 @@ export function BOQListPage() {
               </div>
             )}
           </div>
-          <div className="flex flex-col justify-start rounded-xl border border-slate-200/70 dark:border-slate-700/50 bg-gradient-to-b from-slate-50/70 to-slate-100/45 dark:from-slate-800/50 dark:to-slate-900/35 p-4 shadow-xs transition-shadow duration-normal ease-oe hover:shadow-sm">
-            <div className="text-2xs font-medium text-content-tertiary uppercase tracking-wide">{t('boq.status', { defaultValue: 'Status' })}</div>
+          <div className="flex flex-col justify-start rounded-xl border border-border-light bg-surface-primary px-4 py-3">
+            <div className="oe-overline">{t('boq.status', { defaultValue: 'Status' })}</div>
             <div className="mt-1 flex flex-wrap items-center gap-2">
               {statusEntries.map(([status, n]) => (
                 <Badge key={status} variant={statusVariant(status)} size="sm" dot>
@@ -1074,18 +1103,18 @@ export function BOQListPage() {
       {/* Search + Filters */}
       {allBoqs && allBoqs.length > 0 && (
         <Card padding="none">
-          <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
+          <div className="flex flex-col gap-2 p-3 sm:flex-row sm:items-center">
             {/* Search */}
             <div className="relative flex-1">
-              <div className="pointer-events-none absolute inset-y-0 start-0 flex items-center pl-3 text-content-tertiary">
-                <Search size={16} />
+              <div className="pointer-events-none absolute inset-y-0 start-0 flex items-center ps-3 text-content-tertiary">
+                <Search size={14} />
               </div>
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={t('boq.search_placeholder', { defaultValue: 'Search estimates...' })}
-                className="h-10 w-full rounded-lg border border-border bg-surface-primary ps-10 pe-3 text-sm text-content-primary placeholder:text-content-tertiary focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent"
+                className="oe-input ps-9 pe-3"
               />
             </div>
 
@@ -1098,16 +1127,13 @@ export function BOQListPage() {
                   aria-label={t('a11y.boq.project_filter', {
                     defaultValue: 'Filter estimates by project',
                   })}
-                  className="h-10 max-w-full appearance-none rounded-lg border border-border bg-surface-primary ps-3 pe-9 text-sm text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue sm:min-w-44 sm:max-w-80"
+                  className="oe-select max-w-full sm:min-w-44 sm:max-w-80"
                 >
                   <option value="">{t('boq.all_projects', { defaultValue: 'All projects' })}</option>
                   {uniqueProjects.map((p) => (
                     <option key={p.id} value={p.id}>{p.label}</option>
                   ))}
                 </select>
-                <div className="pointer-events-none absolute inset-y-0 end-0 flex items-center pe-2.5 text-content-tertiary">
-                  <ChevronDown size={14} />
-                </div>
               </div>
             )}
 
@@ -1120,16 +1146,13 @@ export function BOQListPage() {
                   aria-label={t('a11y.boq.status_filter', {
                     defaultValue: 'Filter estimates by status',
                   })}
-                  className="h-10 appearance-none rounded-lg border border-border bg-surface-primary ps-3 pe-9 text-sm text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue sm:w-32"
+                  className="oe-select sm:w-36"
                 >
                   <option value="">{t('boq.all_statuses', { defaultValue: 'All statuses' })}</option>
                   {uniqueStatuses.map((s) => (
                     <option key={s} value={s}>{statusLabel(s)}</option>
                   ))}
                 </select>
-                <div className="pointer-events-none absolute inset-y-0 end-0 flex items-center pe-2.5 text-content-tertiary">
-                  <ChevronDown size={14} />
-                </div>
               </div>
             )}
 
@@ -1143,7 +1166,7 @@ export function BOQListPage() {
                 <button
                   key={field}
                   onClick={() => handleSort(field)}
-                  className={`flex items-center gap-1 rounded-md px-2 py-1.5 text-2xs font-medium transition-colors ${
+                  className={`flex h-7 items-center gap-1 rounded-lg px-2 text-xs font-medium transition-colors ${
                     sortField === field
                       ? 'bg-oe-blue-subtle text-oe-blue-text'
                       : 'text-content-tertiary hover:text-content-secondary hover:bg-surface-secondary'
@@ -1238,7 +1261,10 @@ export function BOQListPage() {
           description={t('boq.no_boqs_hint', { defaultValue: 'A Bill of Quantities is the foundation of your estimate. Start by creating a project, then add sections (trade groups) and positions (work items) with quantities and rates.' })}
           action={{
             label: t('boq.create_boq', { defaultValue: 'Create BOQ' }),
-            onClick: () => navigate('/projects/new'),
+            onClick: () => {
+              if (emptyStateCreateTarget(projects?.length) === 'project') navigate('/projects/new');
+              else openCreateModal();
+            },
           }}
         />
       ) : (
@@ -1247,7 +1273,7 @@ export function BOQListPage() {
           /* ── Compact table view ──────────────────────────────────── */
           <div className="rounded-xl border border-border-light bg-surface-primary overflow-hidden">
             {/* Header row */}
-            <div className="hidden sm:flex items-center gap-2 px-4 py-2.5 text-2xs font-semibold uppercase tracking-wider text-content-tertiary border-b border-border-light bg-surface-secondary/50">
+            <div className="oe-overline hidden sm:flex items-center gap-2 px-4 py-2.5 border-b border-border-light bg-surface-secondary/50">
               <span className="w-5 shrink-0" />
               <span className="flex-1 min-w-0">{t('boq.name', { defaultValue: 'Name' })}</span>
               <span className="w-36 shrink-0 hidden md:block">{t('boq.project', { defaultValue: 'Project' })}</span>
@@ -1292,7 +1318,7 @@ export function BOQListPage() {
                 {/* Name (mobile: full width with status badge) */}
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2">
-                    <span className="text-sm font-medium text-content-primary truncate">{boq.name}</span>
+                    <span className="text-sm font-medium text-content-primary truncate">{designRecordName(t, boq.name)}</span>
                     <Badge variant={statusVariant(boq.status)} size="sm" dot className="sm:hidden shrink-0">{statusLabel(boq.status)}</Badge>
                   </div>
                   {/* Mobile-only: project + positions on second line */}
@@ -1332,7 +1358,7 @@ export function BOQListPage() {
                     }`}
                     title={t('boq.compare', { defaultValue: 'Compare' })}
                   >
-                    <GitCompareArrows size={13} />
+                    <GitCompareArrows size={14} />
                   </button>
                   <button
                     onClick={() => setRenameTarget({ id: boq.id, name: boq.name })}
@@ -1340,7 +1366,15 @@ export function BOQListPage() {
                     title={t('boq.rename', { defaultValue: 'Rename estimate' })}
                     aria-label={t('boq.rename', { defaultValue: 'Rename estimate' })}
                   >
-                    <Pencil size={13} />
+                    <Pencil size={14} />
+                  </button>
+                  <button
+                    onClick={() => setTemplateTarget({ id: boq.id, name: boq.name })}
+                    className="flex h-7 w-7 items-center justify-center rounded-md text-content-tertiary hover:text-oe-blue-text hover:bg-oe-blue-subtle transition-all"
+                    title={t('boq_templates.save_as_template', { defaultValue: 'Save as template' })}
+                    aria-label={t('boq_templates.save_as_template', { defaultValue: 'Save as template' })}
+                  >
+                    <LayoutTemplate size={14} />
                   </button>
                   <button
                     onClick={() => duplicateMutation.mutate(boq.id)}
@@ -1348,7 +1382,7 @@ export function BOQListPage() {
                     className="flex h-7 w-7 items-center justify-center rounded-md text-content-tertiary hover:text-oe-blue-text hover:bg-oe-blue-subtle transition-all disabled:opacity-40"
                     title={t('boq.duplicate', { defaultValue: 'Duplicate' })}
                   >
-                    <Copy size={13} />
+                    <Copy size={14} />
                   </button>
                   {canDeleteBoq(userRole, userId, boq) && (
                     <button
@@ -1356,11 +1390,11 @@ export function BOQListPage() {
                       className="flex h-7 w-7 items-center justify-center rounded-md text-content-tertiary hover:text-semantic-error hover:bg-semantic-error-bg transition-all"
                       title={t('common.delete')}
                     >
-                      <Trash2 size={13} />
+                      <Trash2 size={14} />
                     </button>
                   )}
                   <span className="inline-flex items-center text-2xs font-semibold text-oe-blue-text opacity-0 transition-opacity group-hover:opacity-100">
-                    <ArrowRight size={13} />
+                    <ArrowRight size={14} />
                   </span>
                 </div>
               </div>
@@ -1389,20 +1423,20 @@ export function BOQListPage() {
                   anchored to the bottom just above the actions, so every card
                   in a row lines its total and controls up on one baseline no
                   matter how many lines each name wraps to. */}
-              <div className="flex flex-col gap-2.5 p-4 pb-2">
+              <div className="flex flex-col gap-2 p-4 pb-2">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-oe-blue-subtle text-oe-blue-text">
-                    <Table2 size={18} strokeWidth={1.75} />
+                    <Table2 size={20} strokeWidth={1.75} />
                   </div>
                   <Badge variant={statusVariant(boq.status)} size="sm" dot>{statusLabel(boq.status)}</Badge>
                 </div>
 
                 <div>
                   <h3
-                    className="text-sm font-semibold leading-snug text-content-primary line-clamp-2"
-                    title={boq.name}
+                    className="oe-card-title line-clamp-2"
+                    title={designRecordName(t, boq.name)}
                   >
-                    {boq.name}
+                    {designRecordName(t, boq.name)}
                   </h3>
                   <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-content-tertiary">
                     <span className="max-w-[55%] truncate">{boq.projectName}</span>
@@ -1419,7 +1453,7 @@ export function BOQListPage() {
                   to the card bottom, so the breathing room on a short card
                   falls above the rule and reads as deliberate. */}
               <div className="mt-auto border-t border-border-light px-4 pb-2 pt-3">
-                <div className="text-xl font-bold leading-none text-content-primary tabular-nums">
+                <div className="text-xl font-semibold leading-none text-content-primary tabular-nums">
                   {currencyFmt.format(boq.grandTotal)}{' '}
                   <span className="ml-1 text-xs font-medium text-content-tertiary">{boq.currency}</span>
                 </div>
@@ -1429,7 +1463,7 @@ export function BOQListPage() {
                   </span>
                   <span aria-hidden>·</span>
                   <span className="inline-flex items-center gap-1">
-                    <CalendarDays size={11} />
+                    <CalendarDays size={12} />
                     {/* All-numeric so a de-DE reader sees 14.03.2026, matching
                         the tendering cards (PLAN fixes the numeric form). */}
                     <DateDisplay value={boq.created_at} format="numeric" />
@@ -1474,7 +1508,7 @@ export function BOQListPage() {
                             : t('boq.compare', { defaultValue: 'Compare' })
                         }
                       >
-                        <GitCompareArrows size={13} />
+                        <GitCompareArrows size={14} />
                       </button>
 
                       {/* CONN-34: build a 4D schedule straight from this BOQ. */}
@@ -1488,7 +1522,7 @@ export function BOQListPage() {
                         className="flex h-7 w-7 items-center justify-center rounded-md text-content-tertiary hover:text-oe-blue-text hover:bg-oe-blue-subtle transition-all"
                         title={t('boq.build_schedule', { defaultValue: 'Build schedule from this BOQ' })}
                       >
-                        <CalendarDays size={13} />
+                        <CalendarDays size={14} />
                       </button>
 
                       <button
@@ -1497,7 +1531,15 @@ export function BOQListPage() {
                         title={t('boq.rename', { defaultValue: 'Rename estimate' })}
                         aria-label={t('boq.rename', { defaultValue: 'Rename estimate' })}
                       >
-                        <Pencil size={13} />
+                        <Pencil size={14} />
+                      </button>
+                      <button
+                        onClick={(e) => { e.stopPropagation(); setTemplateTarget({ id: boq.id, name: boq.name }); }}
+                        className="flex h-7 w-7 items-center justify-center rounded-md text-content-tertiary hover:text-oe-blue-text hover:bg-oe-blue-subtle transition-all"
+                        title={t('boq_templates.save_as_template', { defaultValue: 'Save as template' })}
+                        aria-label={t('boq_templates.save_as_template', { defaultValue: 'Save as template' })}
+                      >
+                        <LayoutTemplate size={14} />
                       </button>
                       <button
                         onClick={(e) => { e.stopPropagation(); duplicateMutation.mutate(boq.id); }}
@@ -1505,7 +1547,7 @@ export function BOQListPage() {
                         className="flex h-7 w-7 items-center justify-center rounded-md text-content-tertiary hover:text-oe-blue-text hover:bg-oe-blue-subtle transition-all disabled:opacity-40"
                         title={t('boq.duplicate', { defaultValue: 'Duplicate' })}
                       >
-                        <Copy size={13} />
+                        <Copy size={14} />
                       </button>
 
                       {canDeleteBoq(userRole, userId, boq) && (
@@ -1514,7 +1556,7 @@ export function BOQListPage() {
                           className="flex h-7 w-7 items-center justify-center rounded-md text-content-tertiary hover:text-semantic-error hover:bg-semantic-error-bg transition-all"
                           title={t('common.delete')}
                         >
-                          <Trash2 size={13} />
+                          <Trash2 size={14} />
                         </button>
                       )}
                     </div>
@@ -1523,7 +1565,7 @@ export function BOQListPage() {
                         clickable without adding permanent clutter. */}
                     <span className="inline-flex items-center gap-1 pr-1 text-2xs font-semibold text-oe-blue-text opacity-0 transition-opacity group-hover:opacity-100">
                       {t('boq.open', { defaultValue: 'Open' })}
-                      <ArrowRight size={13} />
+                      <ArrowRight size={14} />
                     </span>
                   </>
                 )}
@@ -1624,6 +1666,26 @@ export function BOQListPage() {
         open={createModalOpen}
         onClose={() => setCreateModalOpen(false)}
         defaultProjectId={createModalProjectId}
+      />
+      {templateTarget && (
+        <TemplateFromBoqDialog
+          key={templateTarget.id}
+          boqId={templateTarget.id}
+          boqName={templateTarget.name}
+          onClose={() => setTemplateTarget(null)}
+        />
+      )}
+      {/* The table view has no inline confirm strip, so its trash button opens this dialog. */}
+      <ConfirmDialog
+        open={viewMode === 'table' && confirmDeleteId !== null}
+        onConfirm={() => { if (confirmDeleteId) deleteMutation.mutate(confirmDeleteId); }}
+        onCancel={() => setConfirmDeleteId(null)}
+        title={t('boq.delete_confirm_title', { defaultValue: 'Delete this estimate?' })}
+        message={t('boq.delete_confirm_message', { defaultValue: 'The estimate and all its positions will be removed. This cannot be undone.' })}
+        confirmLabel={t('common.delete')}
+        cancelLabel={t('common.cancel')}
+        variant="danger"
+        loading={deleteMutation.isPending}
       />
       {renameTarget && (
         <BOQRenameDialog

@@ -12,6 +12,10 @@
       "fail": "Prognoz rejalashtirilgan summadan yuqori.",
       "suggestion": "Prognoz manbasini tekshiring; tejash kutsangiz, sababi bilan qo'lda prognoz kiriting."
     },
+    "forecast_over_target": {
+      "fail": "Prognoz ushbu xarajat moddasidagi pozitsiyalarning maqsadli tannarxidan yuqori.",
+      "suggestion": "Buyurtmalar va subpudratlarni maqsadli narxlar bilan solishtiring; maqsad endi amal qilmasa, asosi bilan qo'lda prognoz kiriting."
+    },
     "partly_awarded": {
       "fail": "Rejalashtirilgan summaning faqat bir qismi berilgan; prognozda hali berilmagan ishlar yetishmasligi mumkin.",
       "suggestion": "Bu qatorda hali beriladigan ish qolgan bo'lsa, qo'lda prognoz kiriting."
@@ -84,9 +88,18 @@
       "fail": "\"{markup}\" {category} turidagi satr sifatida {percentage}%; bu 0 dan {ceiling}% gacha boʻlgan asosli oraliqdan tashqarida",
       "suggestion": "Oʻnli kasr ajratgichini tekshiring. Har qanday holatda satr aynan kiritilgan qiymat boʻyicha baholanadi"
     },
+    "tax_included_and_tax_markup": {
+      "fail": "Smeta soliq narxlarga kiritilgan deb belgilangan, lekin unda faol soliq ustamasi «{markup}» ham bor, shuning uchun soliq ikki marta hisoblanadi",
+      "suggestion": "«Soliq narxlarga kiritilgan» sozlamasini olib tashlang yoki soliq ustamasini o'chiring"
+    },
     "cumulative_base_is_settled": {
       "fail": "\"{markup}\" \"{apply_to}\" bazasiga qoʻllanadi, lekin undan oldin hech qanday satr yoʻq, shu sababli faqat bevosita xarajatlardan hisoblanadi",
       "suggestion": "Uni hisoblash bazasiga kirishi kerak boʻlgan satrlardan keyin joylashtiring yoki bevosita xarajatlarga qoʻllang"
+    },
+    "tender_adjustment_plausible": {
+      "fail": "\"{markup}\" birlik narxlar ro'yxatiga nisbatan {percentage}% taklif qilmoqda, bu ±{band}% ning ishonchli chegarasidan tashqarida",
+      "duplicate": "\"{markup}\" \"{other}\" bilan bir xil hajmga qo'yilgan ikkinchi tender ustamasi yoki chegirma, shu sababli ikkalasi qo'shiladi",
+      "suggestion": "Har bir hisob-kitob yoki bo'limda bitta ustama yoki chegirma qoldiring va belgini hamda o'nlik vergulni tekshiring. Qator baribir kiritilganidek narxlanadi"
     }
   },
   "common": {
@@ -242,6 +255,10 @@
       "fail_import": "{format} dan import: pozitsiya {ordinal}, {field} butun yetib kelmadi (fayl: {original}, vedomost: {written})",
       "fail_export": "{format} ga eksport: pozitsiya {ordinal}, {field} butun chiqmadi (vedomost: {original}, fayl: {written})",
       "suggestion": "Ushbu faylning almashinuv hisobotini oching, qator yoki manbani tuzating va almashinuvni takrorlang"
+    },
+    "linked_occurrences_agree": {
+      "fail": "Bogʻlangan takrorlar {ordinals} narxi yoki oʻlchov birligi har xil.",
+      "suggestion": "Takrorlanuvchi qatorlarni oching va takrorlarni toʻgʻri qatordan qayta bogʻlang."
     }
   },
   "din276": {
@@ -282,6 +299,22 @@
     "quantity_decimals": {
       "fail": "{ordinal} pozitsiyasi: {quantity} miqdorida {decimals} kasr xonasi bor; GAEB X83 qoidasi 3 tagacha ruxsat beradi",
       "suggestion": "GAEB X83 boʻyicha miqdorni koʻpi bilan 3 kasr xonasigacha yaxlitlang"
+    },
+    "provis_without_total": {
+      "fail": "{ordinal} pozitsiyasi umumiy summasiz ehtiyoj pozitsiyasi: {total} summasi ko'rsatiladi, lekin hech bir jamiga qo'shilmaydi",
+      "suggestion": "Buyurtmachi chaqirsa, alohida topshiring; GAEB bo'yicha u taklif summasidan tashqarida qoladi"
+    },
+    "ordinal_changed": {
+      "fail": "{ordinal} pozitsiyasi: OZ manba fayliga nisbatan o'zgargan ({source}); buyurtmachi taklifni OZ bo'yicha moslaydi",
+      "suggestion": "Taklif va buyurtmachi havolalari mos kelishi uchun asl OZ ni tiklang"
+    },
+    "unit_exportable": {
+      "fail": "{ordinal} pozitsiyasi: '{unit}' birligi 4 belgili GAEB QU maydoniga sig'maydi va eksportda qisqartiriladi",
+      "suggestion": "Ko'pi bilan 4 belgili GAEB birlik kodidan foydalaning (m, m2, m3, St, h, psch, kg, t)"
+    },
+    "short_text_length": {
+      "fail": "{ordinal}-pozitsiya: qisqa matnda {length} belgi bor; GAEB eksporti uni 70 tagacha qisqartiradi",
+      "suggestion": "Qisqa matnni 70 belgigacha qisqartiring, tafsilotlarni uzun matnda qoldiring"
     }
   },
   "nrm": {
@@ -395,7 +428,10 @@
       "suggestion": "Toʻqqiz xonali GB/T 50500 kodini tayinlang (masalan, 010101001)"
     },
     "valid_code": {
-      "fail": "GB/T 50500 '{code}' kodi yaroqsiz; 9 yoki 12 raqam kutiladi"
+      "fail": "GB/T 50500 '{code}' kodi yaroqsiz; 9 yoki 12 raqam yoki 01B001 kabi qo‘shimcha kod kutiladi"
+    },
+    "code_unique": {
+      "fail": "'{code}' pozitsiya kodi bitta kichik loyihada bir necha marta ishlatilgan"
     }
   },
   "cpwd": {
@@ -512,6 +548,10 @@
       "fail": "Pudratchining foydasi va umumiy xarajatlari {count} qatorga qo'llangan, jami {total} foiz, yagona {limit} foizdan yuqori",
       "suggestion": "Bu 25 foiz bir marta qo'shiladi. Bitta qatorni qoldiring, narxlar uni o'z ichiga olgan e'lon qilingan birlik narxlar bo'lsa, uni butunlay olib tashlang"
     },
+    "overheads_not_applied_twice": {
+      "fail": "Smeta e'lon qilingan birlik narxlar bo'yicha hisoblangan, ular pudratchi foydasi va umumiy xarajatlarni allaqachon o'z ichiga oladi, shunga qaramay ular qayta qo'shilgan ({percent} foiz)",
+      "suggestion": "Ushbu smetadan foyda va umumiy xarajatlar qatorini olib tashlang yoki stavkalaringiz ularsiz bo'lsa, „Narxlar – e'lon qilingan birlik narxlar“ sozlamasini o'chiring"
+    },
     "unit_matches_poz_definition": {
       "fail": "{ordinal}-pozitsiyadagi '{code}' poz '{unit}' birligida oʻlchangan, lekin oʻrnatilgan birlik narxlari kitobi uni '{book_unit}' birligida belgilaydi",
       "suggestion": "Poz raqami bitta oʻlchov birligida belgilanadi. Qatorni kitobning birligida oʻlchang yoki boshqacha ishni oʻzingizning pozitsiyangiz (ÖZEL-1) sifatida raqamlang",
@@ -616,6 +656,15 @@
     "escrow_release_within_progress": {
       "fail": "Eskrou hisobi {account}: chiqarilgan {released} chegaradan {cap} oshib ketdi (yig'ilgan mablag'ning tasdiqlangan bajarilishi {progress}%)",
       "suggestion": "Keyingi bajarilish sertifikatigacha keyingi chiqarishlarni to'xtating yoki bajarilishni oshiradigan sertifikatni qayd eting"
+    },
+    "broker_licence_default_label": "ko‘chmas mulk brokeri litsenziyasi",
+    "broker_licence_valid_on_deal_date": {
+      "fail": "{broker} brokerda {date} sanasida {deal} bitimi uchun amal qiluvchi {label} yo‘q edi",
+      "suggestion": "Bitim sanasini qamrab oluvchi litsenziyani qayd eting yoki bitimni litsenziyali brokerga o‘tkazing"
+    },
+    "broker_licence_expiring_soon": {
+      "fail": "{broker} brokerning {label} {date} kuni tugaydi, {days} kundan keyin",
+      "suggestion": "Muddat tugashidan oldin litsenziyani yangilang va litsenziya yozuvini yangilang"
     }
   },
   "schedule_5d": {
@@ -671,6 +720,18 @@
     "dates_match_source": {
       "fail": "{activity} tugashi import qilingan fayldagi tugashdan {days} kunga farq qiladi ({source}).",
       "suggestion": "Qayta hisoblangan sanalarni manba fayl bilan solishtiring, soʻng ularni qabul qiling yoki manba sanalarini tiklang."
+    },
+    "constraint_date_missing": {
+      "fail": "'{activity}' ishida {constraint} cheklovi bor, lekin cheklov sanasi yo'q, shuning uchun cheklov e'tiborga olinmaydi.",
+      "suggestion": "Cheklov sanasini kiriting yoki cheklovni olib tashlang."
+    },
+    "constraint_conflict": {
+      "fail": "'{activity}' ishi {constraint} bilan {date} sanasiga cheklangan, lekin undan oldingi ishlar buni faqat {days} kundan keyin ruxsat etadi.",
+      "suggestion": "Cheklov sanasini siljiting, oldingi ishlar zanjirini qisqartiring yoki manfiy zaxirani qabul qiling."
+    },
+    "duration_follows_bill_quantity": {
+      "fail": "{activity} {planned} hajm uchun hisoblangan, smetada hozir {current}.",
+      "suggestion": "Davomiylikni qayta hisoblash uchun pozitsiyani qayta saqlang yoki uni qotirish uchun davomiylikni kiriting."
     }
   },
   "sheet_completeness": {
@@ -772,6 +833,14 @@
       "fail": "{line}-qator xarajat qatori bilan bogʻlanmagan, shuning uchun uning buyurtmasi byudjetga nisbatan majburiyat sifatida koʻrinmaydi",
       "suggestion": "Qatorni BOQ dan yarating yoki buyurtma berishdan oldin xarajat qatoriga bogʻlang"
     },
+    "requisition_value_band_currency": {
+      "fail": "{line} qatori {currency} valyutasida baholangan, ammo tasdiqlash qiymat chegaralari {band_currency} valyutasida, shuning uchun uning qiymati tasdiqlovchilarni belgilay olmaydi",
+      "suggestion": "Qatorni chegaralar valyutasida baholang yoki uni alohida talabnomaga o'tkazing"
+    },
+    "requisition_unpriced_under_bands": {
+      "fail": "{line} qatorining narxi yo'q, shuning uchun u ushbu talabnomani kim tasdiqlashini belgilovchi qiymatda nol deb hisoblanadi",
+      "suggestion": "Yuborishdan oldin qator uchun birlik narxini kiriting"
+    },
     "requisition_suggested_vendor_in_directory": {
       "fail": "{line}-qator {vendor} yetkazib beruvchisini taklif qiladi, u yetkazib beruvchilar reyestrida yoʻq",
       "suggestion": "Taklif qilingan yetkazib beruvchini yetkazib beruvchilar reyestridan tanlang yoki taklifni oʻchiring"
@@ -831,6 +900,14 @@
     "receipt_inspection_closed": {
       "fail": "{po} buyurtma bo'yicha {receipt} mahsulot qabul qilish hujjatining kirish nazorati hali o'tmagan",
       "suggestion": "Nazoratni yakunlang yoki materialga nazoratdan oldin to'lov qilinishi mumkin bo'lgan sababni qayd eting"
+    },
+    "po_line_budget_line": {
+      "fail": "{line} qatori byudjet qatoriga (xarajat kodi va xarajat turi) biriktirilmagan",
+      "suggestion": "Bu qator majburiyat oladigan byudjet qatorini tanlang"
+    },
+    "po_line_budget_type_known": {
+      "fail": "{line} qatori \"{category}\" toifali byudjet qatoriga biriktirilgan, bu xarajat turi emas",
+      "suggestion": "Qatorni mehnat, materiallar, texnika, subpudrat yoki boshqa turdagi byudjet qatoriga biriktiring"
     }
   },
   "subcontract": {
@@ -873,6 +950,68 @@
     "contact_linked": {
       "fail": "{contact} kontakt shaxsi kontaktlar katalogiga bog'lanmagan, shuning uchun bir xil shaxs ikki marta yozilishi mumkin",
       "suggestion": "Kontakt shaxsga elektron pochta manzilini qo'shing, shunda u katalog bilan solishtirilishi mumkin"
+    },
+    "change_owner_linked": {
+      "fail": "{code} pudrat osti o'zgarishi back-to-back, lekin buyurtmachining hech qanday o'zgarishi yoki o'zgartirish buyrug'i ko'rsatilmagan",
+      "suggestion": "Uzatilayotgan buyurtmachi o'zgarishini bog'lang yoki back-to-back belgisini olib tashlang"
+    },
+    "change_amount_set": {
+      "fail": "{code} pudrat osti o'zgarishida summa yo'q",
+      "suggestion": "O'zgarishning kelishilgan narxini kiriting, chiqarib tashlansa manfiy"
+    },
+    "change_within_owner_value": {
+      "fail": "{code} bo'yicha pudrat osti o'zgarishlari jami {sub_total}, bu buyurtmachi o'zgarishi qiymati {owner_value} dan ko'p",
+      "suggestion": "Tasdiqlashdan oldin pudrat osti narxlarini tekshiring yoki farqni buyurtmachidan undiring"
+    },
+    "change_owner_approved": {
+      "fail": "{code} pudrat osti o'zgarishi «orqama-orqa» turida, lekin buyurtmachining o'zgarishi hali tasdiqlanmagan (holati: {status})",
+      "suggestion": "Pudrat osti o'zgarishini tasdiqlashdan oldin buyurtmachi o'zgarishni tasdiqlashini kuting"
+    },
+    "change_time_within_owner": {
+      "fail": "{code} bo'yicha pudratchilarning vaqtga ta'siri jami {sub_days} kun, buyurtmachi bergan {owner_days} kundan ko'p",
+      "suggestion": "Pudratchilarning muddat talablarini tekshiring yoki buyurtmachidan mos uzaytirishni so'rang"
+    },
+    "pay_app_over_complete": {
+      "fail": "{line} qatori shu davrdan keyin rejadagi qiymatning {percent}% ga yetadi ({scheduled} dan {completed})",
+      "suggestion": "Davr summasini kamaytiring yoki rejadagi qiymatdan oshiq hisob-kitob sababini yozing"
+    },
+    "pay_app_line_negative": {
+      "fail": "{line} qatori bugungacha {completed} bo'lardi, ya'ni noldan kam"
+    },
+    "pay_app_within_agreement": {
+      "fail": "To'lov so'rovlari jami {billed}, bu shartnoma qiymati va tasdiqlangan o'zgarishlardan ({limit}) oshadi"
+    },
+    "pay_app_correct": {
+      "suggestion": "Ushbu to'lov so'rovidagi summalarni to'g'rilang yoki tasdiqlangan o'zgarish bilan shartnoma qiymatini oshiring"
+    },
+    "required_documents": {
+      "fail": "Majburiy hujjat: {document} ({state})",
+      "suggestion": "Hujjatni, imzolangan va amaldagi holda, pudrat osti shartnomasiga biriktiring",
+      "states": {
+        "missing": "yo'q",
+        "unsigned": "imzolanmagan",
+        "expired": "muddati tugagan"
+      }
+    },
+    "document_roles": {
+      "terms_and_conditions": "Shartlar va qoidalar",
+      "safety_agreement": "Xavfsizlik kelishuvi",
+      "safety_plan": "Xavfsizlik rejasi",
+      "insurance": "Sug'urta",
+      "method_statement": "Ish usuli bayoni",
+      "other": "Boshqa hujjat"
+    },
+    "levies_reconcile": {
+      "fail": "Ish qiymatidan yigʻimlar va ushlab qolingan summa ayirilganda {expected} boʻladi, lekin toʻlanadigan summa {payable}",
+      "suggestion": "Summalarni qoʻlda oʻzgartirish oʻrniga hisobotni subpudrat shartnomasi shartlaridan qayta hisoblang."
+    },
+    "payment_discount_reconciles": {
+      "fail": "Toʻlov chegirmasi {discount}, lekin toʻlanadigan summadan kelishilgan stavka {expected} beradi",
+      "suggestion": "Chegirmani kelishilgan stavka va toʻlanadigan summadan qayta hisoblang."
+    },
+    "agreement_budget_line": {
+      "fail": "Shartnoma ma'lum xarajat turiga ega byudjet qatoriga biriktirilmagan",
+      "suggestion": "Bu subpudrat majburiyat oladigan byudjet qatorini tanlang"
     }
   },
   "submittal": {
@@ -985,7 +1124,26 @@
     "baseline_not_found": "Bazaviy reja topilmadi",
     "fx_rate_set_locked": "{date} sanasi uchun ECB kurslari qulflangan, shu sababli bu yangilash ularni almashtirmadi. Agar ushbu kurslar toʻplamiga yangi eʼlon qilingan qiymatlar olinishi kerak boʻlsa, avval qulfini oching.",
     "boq_locked": "Ish hajmlari qaydnomasi qulflangan va uni oʻzgartirib boʻlmaydi. Oʻzgartirish uchun yangi tahrir yarating.",
-    "boq_link_owner_locked": "'{code}' kodi qulflangan '{bill}' qaydnomasidagi satrda belgilangan va unga bogʻlanish ushbu qaydnomani oʻzgartiradi. Avval qaydnomaning qulfini oching yoki satrni yangi kod bilan kiriting."
+    "boq_link_owner_locked": "'{code}' kodi qulflangan '{bill}' qaydnomasidagi satrda belgilangan va unga bogʻlanish ushbu qaydnomani oʻzgartiradi. Avval qaydnomaning qulfini oching yoki satrni yangi kod bilan kiriting.",
+    "boq_budget_nothing_budgetable": "Hajmlar qaydnomasida byudjetlanadigan pozitsiyalar topilmadi.",
+    "boq_fix_position_id_required": "Bu tuzatish uchun position_id kerak",
+    "boq_fix_duplicates_required": "'duplicate_position_ids' bo'sh bo'lmagan ro'yxat bo'lishi kerak",
+    "boq_budget_requires_lock": "Byudjet yaratishdan oldin hajmlar qaydnomasini qulflash kerak. Avval smetani qulflang.",
+    "boq_not_locked": "Hajmlar qaydnomasi qulflanmagan.",
+    "boq_fix_unit_required": "Bo'sh bo'lmagan 'unit' parametri kerak",
+    "project_access_denied": "Sizda bu loyihaga kirish huquqi yo'q",
+    "boq_costmodel_budget_failed": "Xarajat modelining byudjet qatorlarini yaratib bo'lmadi. Xarajat modeli moduli mavjud bo'lmasligi mumkin.",
+    "boq_unlock_role": "Hajmlar qaydnomasining qulfini faqat administrator yoki menejer ocha oladi.",
+    "boq_bulk_all_failed": "Barcha {count} ta element tekshiruvdan o'tmadi. Birinchi xato: {error}",
+    "boq_position_not_in_boq": "{position_id} pozitsiyasi {boq_id} hajmlar qaydnomasida topilmadi",
+    "boq_already_locked": "Hajmlar qaydnomasi allaqachon qulflangan.",
+    "boq_budget_failed": "Byudjet qatorlarini yaratib bo'lmadi. Moliya moduli mavjud bo'lmasligi mumkin.",
+    "boq_bulk_items_required": "'items' ro'yxati majburiy va bo'sh bo'lmasligi kerak",
+    "boq_classification_unavailable": "Tasniflash xizmati mavjud emas",
+    "boq_budget_no_positions": "Hajmlar qaydnomasida pozitsiyalar yo'q: byudjetlaydigan narsa yo'q.",
+    "boq_fix_unit_rate_required": "Manfiy bo'lmagan 'unit_rate' parametri kerak",
+    "levy_code_taken": "Bu kodli yigʻim katalogda allaqachon bor.",
+    "role_required": "Bu amal uchun {role} yoki undan yuqori rol kerak"
   },
   "variations": {
     "boq_lines_are_traced": {
@@ -1111,6 +1269,10 @@
       "norm_collapsed": "{ordinal} pozitsiya: resurs satrlari katalog meʼyorini yoʻqotib, uning oʻrniga pozitsiya miqdorini saqlamoqda, shu sababli birlik narxi ular asosida qayta hisoblanmadi",
       "whole_position_quantities": "{ordinal} pozitsiya: resurs satrlarida birlik meʼyorlari oʻrniga butun pozitsiya miqdorlari bor, shu sababli birlik narxi ular asosida qayta hisoblanmadi",
       "suggestion": "Narx tarkibini tekshiring: resurs meʼyorlarini koʻrib chiqish orqali pozitsiyani uning katalog bandidan qayta hisoblang yoki satrlarni qoʻlda tuzating"
+    },
+    "aligned_rate_kept": {
+      "fail": "{ordinal}-pozitsiya: resurs narxlari narxlar varag'iga moslashtirildi, lekin birlik narxi saqlab qolindi, chunki resurs qatorlari uni qayta hisoblay olmaydi",
+      "suggestion": "Pozitsiyaning resurs qatorlarini tekshiring va birlik narxini qo'lda kiriting yoki kalkulyatsiyani tuzatib, narxlarni qayta hisoblang."
     }
   },
   "poland": {
@@ -1365,6 +1527,20 @@
     "manual_ref_without_revision": {
       "fail": "{ordinal}-pozitsiya: {drawing} chizmasi revizasiyasiz kiritilgan",
       "suggestion": "Miqdor narxlangan chizmaning revizasiyasini qo'shing"
+    },
+    "carried_unconfirmed": {
+      "fail": "{ordinal}-pozitsiya: {count} ta o'lchov oldingi chizma tahridan ko'chirilgan va hali tasdiqlanmagan",
+      "suggestion": "Yangi tahrirda ko'chirilgan har bir o'lchovni tekshirib tasdiqlang yoki qayta o'lchang"
+    },
+    "low_confidence_pending": {
+      "fail": "{ordinal}-pozitsiya: koʻchirilgan {count} ta oʻlchov yangi tahrirga past ishonchlilik bilan joylashtirildi va koʻrib chiqishni kutmoqda",
+      "suggestion": "Koʻchirishni koʻrib chiqishni oching, yangi varaqdagi past ishonchli har bir oʻlchovni tekshiring, soʻng tasdiqlang yoki qayta oʻlchang"
+    }
+  },
+  "field_diary": {
+    "offline_op_fresh": {
+      "fail": "Bu yozuv {days} kunlik, qurilmadan sinxronlash chegarasi ({limit} kun) dan oshgan",
+      "suggestion": "Uni onlayn paytda ilovada qayta kiriting, shunda bugungi sanani oladi"
     }
   },
   "offline_sync": {
@@ -1428,6 +1604,1557 @@
     "forecast_missing": {
       "fail": "{project} faol, lekin pul oqimini prognoz qilish uchun shartnoma, hisob-faktura, buyurtma, subpudrat yoki reja yo'q.",
       "suggestion": "Mijoz shartnomasini to'lov jadvali bilan kiriting yoki xarajat modelida rejalashtirilgan pul oqimini qo'shing."
+    }
+  },
+  "peru": {
+    "igv_line_present": {
+      "fail": "Byudjetda IGV qatori yo'q",
+      "suggestion": "IGVni oraliq jamidan keyin alohida qator sifatida, 18 foiz stavkada qo'shing (16 foiz IGV va 2 foiz munitsipal targ'ibot soliqi)"
+    },
+    "igv_rate_18": {
+      "fail": "IGV qatori qonuniy 18 foiz o'rniga {percent} foiz hisoblamoqda",
+      "suggestion": "IGV qatorini 18 foizga o'rnating yoki shartnomada ishlarning soliqdan ozod yoki boshqacha soliqqa tortilganini tasdiqlang"
+    },
+    "gastos_generales_utilidad_stated": {
+      "fail": "Byudjetda quyidagi qatorlar alohida ko'rsatilmagan: {missing}",
+      "suggestion": "Gastos generales va utilidadni to'g'ridan-to'g'ri xarajat bilan IGV o'rtasida alohida qatorlar sifatida qo'shing, ochiq tender ko'rsatganidek"
+    },
+    "partida_numbering": {
+      "fail": "{ordinal}-pozitsiya partida sifatida raqamlanmagan (har bir darajada ikki raqam, masalan 03.02 yoki 03.02.01)",
+      "suggestion": "Har bir narxlangan qatorni bob va band bo'yicha raqamlang, Peru presupuesto partidalarni ko'rsatganidek, masalan 03.02"
+    }
+  },
+  "bid_leveling": {
+    "plug_share": {
+      "fail": "{bidder}: to'ldirilgan hajm (plug) tenglashtirilgan {leveled_total} jamidan {plug_total} ni tashkil etadi ({share}%, chegara {threshold}%)",
+      "suggestion": "Tenglashtirilgan jamiga tayanishdan oldin ishtirokchidan yetishmayotgan satrlarni baholashni so'rang"
+    },
+    "gaps_plugged": {
+      "fail": "{bidder}: yetishmayotgan yoki chiqarib tashlangan {count} satrda to'ldiruvchi qiymat (plug) yo'q",
+      "suggestion": "Har bir bo'shliq uchun plug ni smeta narxidan, boshqa takliflardan yoki qo'lda kiritilgan qiymatdan belgilang"
+    },
+    "award_leveled": {
+      "fail": "{package} paketi hisoblangan takliflarni tenglashtirishsiz berilmoqda",
+      "suggestion": "Berishdan oldin yetishmayotgan hajm baholanishi uchun tenglashtirishni hisoblang"
+    },
+    "linked_tender_awarded": {
+      "fail": "{package} paketi {tender} asosiy shartnoma tenderiga bog'langan va hali berilmagan, shuning uchun bu tenderning shartnomasi yo'q",
+      "suggestion": "Paketni bering (shartnoma yaratiladi) yoki tenderning bog'lanishini uzing, shunda u o'z shartnomasini tuzadi"
+    }
+  },
+  "bid_outcome": {
+    "winner_recorded": {
+      "fail": "Yutqazilgan {bid} taklifida g‘olib narx yo‘q",
+      "suggestion": "Farqni o‘lchash uchun g‘olib narxni kiriting"
+    },
+    "won_matches_price": {
+      "fail": "Yutilgan {bid} taklifi: g‘olib narx {winning} bizning {ours} narximizdan farq qiladi",
+      "suggestion": "Yutilgan taklifda g‘olib narx — bizning narx; ikkalasidan birini tuzating"
+    },
+    "second_above_winner": {
+      "fail": "{bid} taklifi: ikkinchi narx {second} g‘olib narxdan {winning} past",
+      "suggestion": "Ikkinchi narx g‘olibnikidan past bo‘lishi mumkin emas; ikkalasini ham tekshiring"
+    },
+    "competitors_recorded": {
+      "fail": "Hal bo‘lgan {bid} taklifida raqobatchilar soni yo‘q",
+      "suggestion": "Qatnashgan boshqa ishtirokchilar sonini kiriting"
+    },
+    "lost_reason_recorded": {
+      "fail": "Yutqazilgan {bid} taklifida sabab yo‘q",
+      "suggestion": "Keyingi taklif undan saboq olishi uchun asosiy sababni tanlang"
+    }
+  },
+  "bid_no_bid": {
+    "weights_sum_100": {
+      "fail": "Og‘irliklar yig‘indisi 100 emas, {total}."
+    },
+    "all_criteria_rated": {
+      "fail": "{criterion} mezoni baholanmagan."
+    },
+    "override_has_reason": {
+      "fail": "Qaror tavsiyadan farq qiladi; sababini kiriting."
+    },
+    "low_rating_has_note": {
+      "fail": "{criterion} mezoni 1 ball bilan baholangan, izoh yo‘q."
+    },
+    "criteria": {
+      "capacity": "Imkoniyat",
+      "client": "Buyurtmachi",
+      "competition": "Raqobat",
+      "margin": "Marja",
+      "risk": "Xavf"
+    }
+  },
+  "sheet_intake": {
+    "number_present": {
+      "fail": "{page}-sahifada o'qiladigan chizma raqami yo'q",
+      "suggestion": "Chizma raqamini shtampdan kiriting; usiz chizmani oldingi tahrirlar ustiga qo'yib bo'lmaydi"
+    },
+    "number_unique_in_set": {
+      "fail": "{sheet} chizmasining {revision} tahriri bir yuklashning {first_page} va {page}-sahifalarida uchraydi",
+      "suggestion": "Ikkala sahifaning shtamplarini tekshiring va birining raqamini yoki tahririni to'g'rilang"
+    },
+    "revision_not_lower": {
+      "fail": "{sheet} chizmasi {revision} tahrirda, lekin joriy chizma allaqachon {current_revision} tahrirda",
+      "suggestion": "O'qishni faqat bu haqiqatan keyingi chiqarilish bo'lsa tasdiqlang; aks holda tahrirni to'g'rilang yoki chizmani tashlang"
+    },
+    "low_confidence_unconfirmed": {
+      "fail": "{sheet} chizmasi {confidence} ishonchlilik bilan o'qildi va tasdiqlanmagan",
+      "suggestion": "Maydonlarni shtamp bilan solishtiring va tasdiqlang yoki to'g'rilang"
+    }
+  },
+  "boq_roundtrip": {
+    "formula_in_id": {
+      "fail": "{row}-qator: Pozitsiya ID katagi formula belgisidan boshlanadi va import qilinmadi",
+      "suggestion": "Pozitsiya ID ustunini eksport qilingandek qoldiring yoki yangi pozitsiya qo'shish uchun katakni tozalang"
+    },
+    "unknown_id": {
+      "fail": "{row}-qator: Pozitsiya ID bu qaydnomaga tegishli emas, shuning uchun qator yangi pozitsiya sifatida ishlandi",
+      "suggestion": "Tahrirlashdan oldin qaydnomani qayta eksport qiling yoki qator yangi bo'lishi kerak bo'lsa Pozitsiya ID katagini tozalang"
+    },
+    "duplicate_id": {
+      "fail": "{row}-qator: Pozitsiya ID ni oldingi qator ishlatmoqda, shuning uchun bu qator yangi pozitsiya sifatida ishlandi",
+      "suggestion": "Nusxalangan qatorlarning Pozitsiya ID sini tozalang yoki nusxalarni o'chiring"
+    },
+    "stale_row": {
+      "fail": "{row}-qator: bu varaq eksport qilingandan keyin ilovada {ordinal}-pozitsiya o'zgartirildi",
+      "suggestion": "Ilovadagi qiymatni saqlang yoki uni almashtirish uchun bu qator uchun Excel qiymatini tanlang"
+    },
+    "locked_boq": {
+      "fail": "Bu qaydnoma qulflangan, shuning uchun Excel o'zgarishlarini qo'llab bo'lmaydi",
+      "suggestion": "Avval qaydnoma qulfini oching yoki varaqni keyinroq uchun saqlang"
+    }
+  },
+  "boq_risk": {
+    "contingency_stale": {
+      "suggestion": "Xarajat xavfi tahlilini qayta ishga tushiring va zaxirani qayta qo'llang yoki qatorni saqlab, sababini yozing",
+      "fail": "\"{markup}\" zaxira qatori {applied_at} sanasida P{percentile} bo'yicha qo'llangan, lekin uning manbasi ({source}) o'shandan beri o'zgargan"
+    },
+    "contingency_below_p50": {
+      "suggestion": "Xarajat xavfi tahlilini qayta ishga tushiring va zaxirani qayta qo'llang yoki qatorni saqlab, sababini yozing",
+      "fail": "\"{markup}\" xavf zaxirasi {amount} ni tashkil etadi, bu joriy P50 bahosidan ({p50}) kam"
+    },
+    "source": {
+      "positions": "hajmlar qaydnomasi qatorlari yig'indilari",
+      "register": "xavflar reyestri"
+    },
+    "contingency_double_count": {
+      "suggestion": "Ikki qatordan birini o'chiring yoki ikkalasi nega kerakligini yozing",
+      "fail": "\"{markup}\" zaxira qatori \"{risk_markup}\" xavf zaxirasi bilan birga faol; bir xil noaniqlik ikki marta zaxiralangan bo'lishi mumkin"
+    }
+  },
+  "field_productivity": {
+    "hours_without_progress": {
+      "fail": "{ref} pozitsiyasida {date_from} va {date_to} oralig'ida {hours} soat qayd etilgan, lekin o'lchangan progress yo'q",
+      "suggestion": "Pozitsiya uchun o'lchov yoki progress yozing yoki soatlarni haqiqatan ishlangan pozitsiyaga o'tkazing"
+    },
+    "factor_implausible": {
+      "fail": "{ref} pozitsiyasining unumdorlik koeffitsienti {factor} maqbul {low} – {high} oralig'idan tashqarida",
+      "suggestion": "Qayd etilgan soatlarni, o'rnatilgan hajmni va smeta normasi birligini tekshiring"
+    }
+  },
+  "workforce": {
+    "activity_labour_without_trade": {
+      "fail": "{activity} ({project}) ishi ishchi kuchini yuklaydi, lekin kasbni ko'rsatmaydi, shuning uchun uning talabini hech kimga moslashtirib bo'lmaydi",
+      "suggestion": "Ishning ishchi kuchi resursiga kasb belgilang"
+    }
+  },
+  "doc_assistant": {
+    "citations_present": {
+      "fail": "Saqlangan javob loyihaning birorta hujjatiga havola qilmaydi, shuning uchun uni hech narsa tasdiqlamaydi.",
+      "suggestion": "Javob hujjatga havola qilgunga qadar qayta so'rang yoki matnni o'z qaydingiz sifatida belgilang."
+    }
+  },
+  "ai_agent_drafts": {
+    "review_overdue": {
+      "fail": "'{title}' agent qoralamasi {days} kundan beri ko'rib chiqishni kutmoqda (chegara {limit}).",
+      "suggestion": "Qoralamani qabul qiling yoki rad eting, yoki uning qoralamalari ishlatilmasa, agentni o'chiring."
+    }
+  },
+  "geo_hub_survey": {
+    "captured_on_not_future": {
+      "suggestion": "Obyekt ustidan uchilgan kunni kiriting.",
+      "fail": "Olingan sana {captured_on} kelajakda."
+    },
+    "observation_requires_activity_in_project": {
+      "suggestion": "Ushbu loyiha jadvalidan ish tanlang.",
+      "fail": "Ish bu loyihaga tegishli emas."
+    },
+    "georeferenced": {
+      "suggestion": "Ortofotoni koordinatalar tizimi bilan GeoTIFF sifatida eksport qiling.",
+      "fail": "Ortofotoda koordinatalar tizimi yoki chegaralar yo'q, shuning uchun uni globusga joylashtirib bo'lmaydi."
+    },
+    "gsd_reasonable": {
+      "suggestion": "Hajmlarni tekshirish uchun pastroq uching yoki to'liq ruxsatda eksport qiling.",
+      "fail": "Yer namunalash masofasi piksel uchun {gsd_cm} sm, hajmlarni tekshirish uchun juda qo'pol."
+    },
+    "observed_pct_range": {
+      "suggestion": "0 va 100 orasidagi foizni kiriting.",
+      "fail": "Kuzatilgan progress {observed_pct} 0–100 oralig'idan tashqarida."
+    },
+    "captured_on_in_project_window": {
+      "suggestion": "Uchish sanasini yoki loyihaning boshlanish va tugash sanalarini tekshiring.",
+      "fail": "Olingan sana {captured_on} loyiha sanalaridan 30 kundan ortiq tashqarida."
+    },
+    "bbox_intersects_anchor": {
+      "suggestion": "Eksportning koordinatalar tizimini yoki loyiha langarini tekshiring.",
+      "fail": "Ortofoto loyiha langaridan {distance_km} km narida."
+    }
+  },
+  "budget_ledger": {
+    "net_zero": {
+      "fail": "Bu o'tkazmaning qismlari ikki yoki undan ortiq xil xarajat moddasida yig'indisi nolga teng bo'lishi kerak (farq: {difference}).",
+      "suggestion": "Bir xarajat moddasidan xuddi shu summani ayirib, boshqasiga qo'shing."
+    },
+    "below_committed": {
+      "fail": "{line} moddasida {budget} byudjet qolar edi, bu unga nisbatan band qilingan {committed} dan kam.",
+      "suggestion": "Kamroq summani o'tkazing yoki avval xarajat moddasidagi majburiyatlarni bo'shating."
+    },
+    "approved_immutable": {
+      "fail": "{code} bo'yicha qaror qabul qilingan, uni endi o'zgartirib yoki o'chirib bo'lmaydi.",
+      "suggestion": "Uni tuzatadigan yangi o'tkazma yoki byudjet o'zgarishini kiriting."
+    }
+  },
+  "schedule": {
+    "4d": {
+      "cost_coverage_low": {
+        "fail": "Byudjetning atigi {coverage}% vazifalarga bogʻlangan elementlarda (chegara {limit}%); qolganini model yonida koʻrsatib boʻlmaydi.",
+        "suggestion": "Koʻproq elementni xarajatli vazifalarga bogʻlang yoki EAC bogʻlash qoidalarini tekshiring."
+      }
+    }
+  },
+  "money": {
+    "total_matches_lines": {
+      "fail": "{label} yig'indisi {stated} uning qatorlari yig'indisiga {expected} mos kelmaydi.",
+      "suggestion": "Yig'indini qatorlar bo'yicha qayta hisoblang yoki xato qatorni to'g'rilang."
+    },
+    "value_in_range": {
+      "fail": "{field} maydonining {value} qiymati ruxsat etilgan {low} - {high} oralig'idan tashqarida.",
+      "suggestion": "Son va uning o'lchov birligini tekshiring; odatda sabab siljigan o'nli verguldir."
+    },
+    "currency_present": {
+      "fail": "Valyuta ko'rsatilmagan.",
+      "suggestion": "Summalarga tayanishdan oldin yozuvning valyutasini belgilang."
+    },
+    "currency_consistent": {
+      "fail": "Yozuvda valyutalar aralashib ketgan ({currencies}).",
+      "suggestion": "Hamma joyda bitta valyutadan foydalaning yoki avval summalarni qayta hisoblang."
+    },
+    "reference_present": {
+      "fail": "Majburiy havola {field} yo'q.",
+      "suggestion": "Yozuvni uning loyihasi, shartnomasi yoki tomoniga bog'lang."
+    },
+    "status_transition": {
+      "fail": "Holatni {from_status} dan {to_status} ga o'zgartirib bo'lmaydi.",
+      "suggestion": "Jarayon tartibiga rioya qiling; yozuvni orqaga qaytarish kerak bo'lsa, avval uni qayta oching."
+    },
+    "dates_ordered": {
+      "fail": "{earlier} va {later} sanalari noto'g'ri tartibda yoki davrdan tashqarida.",
+      "suggestion": "Sanalarni avvalgisi birinchi kelib, har bir yozuv davr ichida bo'ladigan qilib to'g'rilang."
+    }
+  },
+  "quality": {
+    "field_required_for_state": {
+      "fail": "Holati {state}, lekin {field} yoʻq.",
+      "suggestion": "Yetishmayotgan maydonni toʻldiring yoki yozuvni oldingi holatga qaytaring."
+    },
+    "overdue": {
+      "fail": "Muddati {date} edi, lekin hali ham {status}.",
+      "suggestion": "Yakunlang yoki qayta rejalashtiring, yoki sababi bilan yoping."
+    },
+    "result_contradicts_checklist": {
+      "fail": "Natija {result}, lekin tekshiruv roʻyxatining {count} bandi oʻtmadi.",
+      "suggestion": "Natijani toʻgʻrilang yoki oʻtmagan bandlarni koʻrib chiqing."
+    }
+  },
+  "cost_rules": {
+    "duplicate_line": {
+      "fail": "{label} bir necha marta keltirilgan, shu sababli ikki marta hisoblanadi.",
+      "suggestion": "Hajmlarni qoʻshib bitta qatorni qoldiring yoki takrorni oʻchiring."
+    },
+    "burden_high": {
+      "fail": "Foizli qoʻshimcha xarajatlar asosiy ish haqining {percent} % ini tashkil etadi, bu odatdagi {limit} % dan yuqori.",
+      "suggestion": "Ijtimoiy ajratmalar, sugʻurta va taʻtil toʻlovi qatorlarida vergul siljib ketmaganini yoki xarajat ikki marta hisoblanmaganini tekshiring."
+    },
+    "empty_assembly": {
+      "fail": "{code} jamlanmasida tarkibiy qismlar yoʻq yoki narxi nolga teng, shuning uchun pozitsiya nolga baholanadi.",
+      "suggestion": "Jamlanmani smetaga qoʻllashdan oldin narxi bor tarkibiy qismlarni qoʻshing."
+    },
+    "unit_mismatch": {
+      "fail": "{unit} oʻlchov birligi bu oʻlchovga mos kelmaydi: masofa uzunlik birligida, maydon maydon birligida, soni donada beriladi.",
+      "suggestion": "Hajm smetaga oʻtishidan oldin birlikni yoki belgi turini tuzating."
+    },
+    "link_without_measurement": {
+      "fail": "Bu belgida oʻlchangan qiymat yoʻq, shuning uchun smeta pozitsiyasiga bogʻlanadigan hajm yoʻq.",
+      "suggestion": "Elementni masofa, maydon yoki sanash belgisi bilan oʻlchab, keyin bogʻlang."
+    },
+    "scale_unit_not_length": {
+      "fail": "Masshtab {unit} boʻyicha kalibrlangan, bu uzunlik emas.",
+      "suggestion": "Maʻlum masofa boʻyicha, masalan metrda kalibrlang."
+    },
+    "measurement_without_scale": {
+      "fail": "Bu sahifada kalibrlangan masshtab yoʻq, shuning uchun oʻlchangan qiymat ishonchsiz.",
+      "suggestion": "Sahifa masshtabini maʻlum masofa boʻyicha kalibrlang."
+    },
+    "unallocated_share": {
+      "fail": "Toʻgʻridan-toʻgʻri xarajatning {share} % i ({count} pozitsiya) yaroqli NRM 1 elementiga ega emas.",
+      "suggestion": "Elementlar boʻyicha taqsimot toʻliq boʻlishi uchun bu pozitsiyalarni NRM 1 elementiga biriktiring."
+    },
+    "gifa_missing": {
+      "fail": "Umumiy pol maydoni koʻrsatilmagan, shuning uchun m2 uchun xarajatni koʻrsatib boʻlmaydi.",
+      "suggestion": "Maydonni loyihada yoki shu koʻrinish uchun kiriting."
+    },
+    "markup_load": {
+      "fail": "Ustamalar toʻgʻridan-toʻgʻri xarajatning {percent} % ini tashkil etadi.",
+      "suggestion": "Ustama xarajat, foyda, xavf va qimmatlashuv qatorlarida foiz summa sifatida kiritilmaganini yoki ikki marta hisoblanmaganini tekshiring."
+    }
+  },
+  "control": {
+    "date_invalid": {
+      "fail": "{field} maydonidagi {value} sanasi kalendarda mavjud emas.",
+      "suggestion": "Kalendarda mavjud boʻlgan haqiqiy sanani kiriting."
+    },
+    "checklist_open": {
+      "fail": "Tekshiruv roʻyxatining {total} bandidan {count} tasi hali ochiq.",
+      "suggestion": "Vazifani yakunlashdan oldin ochiq bandlarni belgilang yoki olib tashlang."
+    },
+    "decision_unrecorded": {
+      "fail": "Qaror vazifasi yakunlangan, ammo qaror qayd etilmagan.",
+      "suggestion": "Obyektdagi jamoa amal qila olishi uchun qarorni natijaga yozing."
+    },
+    "owner_missing": {
+      "fail": "Masʼul shaxs tayinlanmagan.",
+      "suggestion": "Ish boshlanishidan oldin masʼul shaxs yoki aloqa shaxsini tayinlang."
+    },
+    "high_risk_unmitigated": {
+      "fail": "Xavf darajasi {risk_level} boʻlgan oʻzgarishni yumshatish chorasisiz qabul qilib boʻlmaydi.",
+      "suggestion": "Chorani taʼsir qatoriga yozing, soʻng oʻzgarishni qabul qiling."
+    },
+    "decline_reason_missing": {
+      "fail": "Oʻzgarish sababsiz rad etilgan.",
+      "suggestion": "Taklif qiluvchi va audit izi kuzata olishi uchun nima uchun rad etilganini yozing."
+    },
+    "mitigation_missing": {
+      "fail": "Xavf holati {status}, ammo yumshatish strategiyasi yoki harakati qayd etilmagan.",
+      "suggestion": "Xavfni bu holatga oʻtkazishdan oldin yumshatish choralarini tavsiflang."
+    },
+    "response_exceeds_exposure": {
+      "fail": "Javob xarajati ({response}) toʻliq taʼsirdan ({impact}) yuqori.",
+      "suggestion": "Ikkala summani tekshiring yoki xavfni uni hal qilishga uning narxidan ortiq sarflamasdan qabul qiling."
+    },
+    "closed_unaddressed": {
+      "fail": "Jiddiylik darajasi {level} boʻlgan xavf yumshatilmasdan va yuz bermasdan yopildi.",
+      "suggestion": "Avval uni yumshating yoki endi nima uchun qoʻllanilmasligini yozing."
+    },
+    "progress_regression": {
+      "fail": "{new} % koʻrsatkichi oldingi {previous} % koʻrsatkichdan past.",
+      "suggestion": "Agar bu tuzatish boʻlsa, sababini yozing; aks holda yozuvni tekshiring."
+    },
+    "completion_unevidenced": {
+      "fail": "100 % dalil sifatida suratsiz yoki izohsiz xabar qilindi.",
+      "suggestion": "Tugallanganini tekshirish mumkin boʻlishi uchun surat biriktiring yoki izoh qoʻshing."
+    },
+    "geo_incomplete": {
+      "fail": "Kenglik va uzunlikdan faqat bittasi berilgan.",
+      "suggestion": "Ikkala koordinatani ham kiriting yoki joylashuvni boʻsh qoldiring."
+    },
+    "plan_order": {
+      "fail": "{period} uchun rejalashtirilgan {pct} % {other} uchun rejalashtirilgan {other_pct} % bilan zid; jamlanma reja hech qachon kamaymaydi.",
+      "suggestion": "Rejadagi foizlarni davrdan davrga oshib borishi uchun tuzating."
+    },
+    "location_hierarchy": {
+      "fail": "{kind} {parent_kind} ({ref}) ostida boʻla olmaydi; ierarxiya: obyekt > bino > qavat > zona, xona yoki setka maydoni.",
+      "suggestion": "Yuqoriroq turdagi ota elementni tanlang yoki bu joylashuvning turini oʻzgartiring."
+    },
+    "location_polygon": {
+      "fail": "{ref} konturida {points} ta yaroqli nuqta bor; kontur uchun varaq ichida (0 dan 1 gacha) kamida 3 ta nuqta kerak.",
+      "suggestion": "Konturni varaqda kamida uchta burchak bilan qayta chizing."
+    },
+    "location_code_taken": {
+      "fail": "{code} kodi ushbu loyihaning boshqa joylashuvida allaqachon ishlatilgan.",
+      "suggestion": "Loyiha ichida noyob kodni tanlang."
+    },
+    "zone_progress_regression": {
+      "fail": "{ref} {previous}% dan {new}% ga tushdi; zona bajarilishi odatda faqat oshadi.",
+      "suggestion": "Koʻrsatkichni tekshiring yoki ish nega olib tashlangani yoki qayta bajarilganini yozing."
+    },
+    "zone_progress_unevidenced": {
+      "fail": "{ref} uchun dalil sifatida surat yoki izoh yoʻq, bu loyiha esa bajarilishga dalil talab qiladi.",
+      "suggestion": "Surat biriktiring yoki obyektda nima tekshirilganini tavsiflovchi izoh qoʻshing."
+    }
+  },
+  "transmittals": {
+    "unique_item_numbers": {
+      "fail": "Qator raqamlari {numbers} ushbu topshirish varaqasida bir necha marta uchraydi."
+    },
+    "item_identifies_document": {
+      "fail": "{numbers}-qatorda hujjat, tahrir yoki tavsif koʻrsatilmagan."
+    },
+    "recipient_identified": {
+      "fail": "{count} qabul qiluvchida tashkilot, foydalanuvchi, ism yoki elektron pochta manzili yoʻq."
+    },
+    "action_needs_deadline": {
+      "fail": "{count} qabul qiluvchidan harakat soʻralgan, lekin javob muddati belgilanmagan."
+    },
+    "suggestion": "Qatorlarni qayta raqamlang, yuborilgan har bir hujjat va har bir qabul qiluvchini koʻrsating, chiqarishdan oldin javob muddatini belgilang."
+  },
+  "correspondence": {
+    "received_not_before_sent": {
+      "fail": "Xat {received} kuni olingan deb qayd etilgan, bu yuborilgan kundan {sent} oldin."
+    },
+    "response_deadline_after_notice": {
+      "fail": "Javob muddati {due} xat sanasidan {start} oldin."
+    },
+    "notice_cites_clause": {
+      "fail": "Xabarnomada shartnomaning birorta bandiga havola yoʻq, shuning uchun u shartnoma boʻyicha xabarnoma hisoblanmasligi mumkin."
+    },
+    "suggestion": "Sanalarni toʻgʻrilang va xabarnoma berilayotgan shartnoma bandini koʻrsating."
+  },
+  "temporary_works": {
+    "checker_missing": {
+      "fail": "{category}-toifadagi loyiha tekshirilgan deb belgilanishidan oldin tayinlangan mustaqil tekshiruvchini talab qiladi."
+    },
+    "checker_is_designer": {
+      "fail": "Tekshiruvchi {name} loyihachi ham; 2 yoki 3-toifadagi loyiha mustaqil tekshiruvni talab qiladi."
+    },
+    "coordinator_assigned": {
+      "fail": "Element yuklashga tasdiqlangan yoki foydalanishda, lekin vaqtinchalik ishlar koordinatori tayinlanmagan."
+    },
+    "strike_before_load": {
+      "fail": "Demontaj sanasi {strike} yuklash sanasidan {load} oldin."
+    },
+    "design_due_after_load": {
+      "fail": "Loyiha muddati {due} talab qilingan yuklash sanasidan {load} keyin."
+    },
+    "valid_to_before_from": {
+      "fail": "Ruxsatnoma boshlanish sanasidan {start} oldin, {end} kuni tugaydi."
+    },
+    "closed_before_issued": {
+      "fail": "Ruxsatnoma berilgan sanadan {issued} oldin, {closed} kuni yopilgan."
+    },
+    "design_check_not_accepted": {
+      "fail": "Amaldagi yuklash ruxsatnomasi loyiha tekshiruvining qabul qilingan yozuvini talab qiladi."
+    },
+    "inspection_not_passed": {
+      "fail": "Amaldagi yuklash ruxsatnomasi muvaffaqiyatli oʻtgan koʻrikning yozuvini talab qiladi."
+    },
+    "suggestion": "Mustaqil tekshiruvchi va koordinatorni tayinlang, sanalarni toʻgʻrilang va yuklashga ruxsat berishdan oldin loyiha tekshiruvi hamda koʻrikni qayd eting."
+  },
+  "commissioning": {
+    "issue_closed_has_resolution": {
+      "fail": "Kamchilik hal qilinishi qayd etilmay yopilgan."
+    },
+    "tests_complete_requires_passed_tests": {
+      "fail": "Funksional sinovlar ochiq yoki jiddiy kamchilik hal etilmagan boʻlsa, sinovlarni yakunlandi deb belgilab boʻlmaydi."
+    },
+    "prefunctional_failed": {
+      "fail": "Ushbu tizimning {count} dastlabki tekshiruvidan oʻtilmadi."
+    },
+    "prefunctional_open": {
+      "fail": "Ushbu tizimning {count} dastlabki tekshiruvi hali ochiq."
+    },
+    "failed_test_needs_note": {
+      "fail": "Oʻtmagan sinovda aniqlanganlar tavsiflangan natija izohi yoʻq."
+    },
+    "suggestion": "Yechim yoki kuzatuvni qayd eting va yopishdan oldin dastlabki tekshiruvlar va funksional sinovlarni yakunlang."
+  },
+  "site": {
+    "future_date": "{field} sanasi ({value}) kelajakda.",
+    "contradiction": "{field} ({value}) qiymati {other_field} ({other_value}) qiymatiga zid.",
+    "required_when": "{other_field} qiymati {other_value} boʻlganda {field} koʻrsatilishi shart.",
+    "limit_exceeded": "{field} ({value}) {limit_field} belgilagan {limit} chegarasidan oshib ketdi.",
+    "suggestion": "Yozuvni tekshiring va saqlashdan oldin notoʻgʻri qiymat yoki sanani tuzating."
+  },
+  "site_records": {
+    "dates_not_ordered": {
+      "fail": "Tugash {end} boshlanish {start}dan keyin emas.",
+      "suggestion": "Sanalarni tugash boshlanishdan keyin boʻlishi uchun toʻgʻrilang."
+    },
+    "period_outside_stay": {
+      "fail": "Hisob davri {start} - {end} turish davri {stay_start} - {stay_end}dan tashqarida.",
+      "suggestion": "Hisob davrini bron sanalari bilan solishtiring."
+    },
+    "currency_missing": {
+      "fail": "{amount} summasi valyutasiz koʻrsatilgan.",
+      "suggestion": "Valyutani yozuvda, xona tarifida yoki loyihada belgilang."
+    },
+    "capacity_exceeded": {
+      "fail": "Xonalar jami {total} oʻrin, nominal sigʻimdan {capacity} koʻp.",
+      "suggestion": "Nominal sigʻimni oshiring yoki xonalar sigʻimini tekshiring."
+    },
+    "camp_room_charged": {
+      "fail": "Ishchilar lagerdagi {label} xonasiga {rate} tarif qoʻyilgan.",
+      "suggestion": "Lagerda turish odatda brigada uchun bepul; tarif ataylab qoʻyilganini tasdiqlang."
+    },
+    "nothing_recorded": {
+      "fail": "Holati {state}, ammo hisobotda ish, toʻxtab qolish, qaydlar yoki xodimlar yoʻq.",
+      "suggestion": "Yuborishdan oldin kunni tavsiflang yoki hisobotni qoralama holatida qoldiring."
+    },
+    "delay_unexplained": {
+      "fail": "{hours} soat toʻxtab qolish sababsiz yozilgan.",
+      "suggestion": "Toʻxtab qolish sababini tavsiflang: ob-havo, kechikkan yetkazib berish, kirish."
+    },
+    "date_in_future": {
+      "fail": "Yozuv sanasi {date}, u hali kelmagan.",
+      "suggestion": "Sanani toʻgʻrilang yoki yozuvni kun tugagach kiriting."
+    },
+    "hours_exceed_day": {
+      "fail": "{item}: bir kunda bir kishi yoki mashinaga {hours} soat, sutkadagi 24 soatdan koʻp.",
+      "suggestion": "Brigada yigʻindisi kishi boshiga soat sifatida kiritilmaganini yoki birlik xatosi yoʻqligini tekshiring."
+    },
+    "hours_without_crew": {
+      "fail": "{hours} ish soati yozilgan, ammo xodimlar soni nol.",
+      "suggestion": "Obyektda necha kishi boʻlganini kiriting."
+    },
+    "incident_undescribed": {
+      "fail": "Hodisa tavsifsiz yozilgan.",
+      "suggestion": "Nima boʻlganini, kim ishtirok etganini va nima qilinganini tavsiflang."
+    },
+    "delay_undescribed": {
+      "fail": "{hours} soatlik toʻxtab qolish sababsiz yozilgan.",
+      "suggestion": "Toʻxtab qolish sababini qoʻshing."
+    },
+    "hours_exceed_window": {
+      "fail": "{hours} soat atigi {span} soatlik oraliqda yozilgan.",
+      "suggestion": "Soatlarni yoki boshlanish va tugash vaqtini toʻgʻrilang."
+    },
+    "crew_without_record": {
+      "fail": "Obyektda {headcount} kishilik brigada bor edi, ammo ish, tekshiruv yoki toʻxtab qolish yozilmagan.",
+      "suggestion": "Brigada nima qilganini yoki ishni toʻxtatgan toʻxtab qolishni qoʻshing."
+    }
+  },
+  "framework_agreement": {
+    "item_not_in_agreement": {
+      "fail": "{code} qatori {agreement} shartnomasining faol pozitsiyasi emas; uni qo'shimcha ish sifatida kiriting.",
+      "suggestion": "Qatorni buyurtmadan olib tashlang va ishni buyurtmaga qo'shimcha ish sifatida qayd eting."
+    },
+    "rate_deviates": {
+      "fail": "{code} qatorining narxi {rate} shartnoma narxi {expected} dan farq qiladi.",
+      "suggestion": "Buyurtma narxlari ramkaviy shartnomadan olinadi; qatorni narxlar ro'yxati bo'yicha qayta baholang."
+    },
+    "order_outside_validity": {
+      "fail": "Buyurtma sanasi {date} shartnoma muddatidan tashqarida: {from} dan {to} gacha.",
+      "suggestion": "Buyurtmani muddat ichidagi sanaga qo'ying yoki avval shartnomani uzaytiring."
+    },
+    "rate_period_gap": {
+      "fail": "Hech bir narx davri {date} ni qamramaydi.",
+      "suggestion": "Narxlar va indeksatsiya yorlig'iga ushbu sanani qamrab oluvchi narx davrini qo'shing."
+    },
+    "escalation_unresolved": {
+      "fail": "{series} indeksida {period} uchun qiymat yo'q; narxni tuzatib bo'lmaydi.",
+      "suggestion": "Narx indeksiga o'sha oy qiymatini kiriting, so'ng buyurtmani qayta baholang."
+    },
+    "cap_exceeded": {
+      "fail": "Bu buyurtma shartnomani {cap} limitidan {total} ga olib chiqadi; qoldiq {headroom}.",
+      "suggestion": "Buyurtmani qoldiq miqdorgacha kamaytiring yoki asoslangan istisno bilan rasmiylashtiring."
+    },
+    "cap_threshold": {
+      "fail": "Shartnomadan foydalanish limitning {pct} % iga yetdi.",
+      "suggestion": "Keyingi shartnoma tayyorlanishi uchun mijozni oldindan xabardor qiling."
+    },
+    "item_max_qty": {
+      "fail": "{code} pozitsiyasi: hozircha {qty} buyurtma berilgan, bu ko'rsatilgan {max} maksimumidan oshdi.",
+      "suggestion": "Keyingi buyurtmadan oldin qo'shimcha hajm bo'yicha mijoz bilan kelishing."
+    },
+    "min_at_risk": {
+      "fail": "{days} kun qoldi va kafolatlangan minimumning {pct} % i buyurtma qilingan.",
+      "suggestion": "Buyurtma berish imkoni qolganda kamomadni mijoz bilan muhokama qiling."
+    },
+    "currency_mismatch": {
+      "fail": "Buyurtma valyutasi {cur} shartnoma valyutasi {agr} dan farq qiladi.",
+      "suggestion": "Buyurtmalar shartnoma valyutasida narxlanadi."
+    },
+    "adjustment_unknown": {
+      "fail": "{tag} sharti ushbu shartnomada tuzatishga ega emas.",
+      "suggestion": "Tuzatishni Shartlar yorlig'iga qo'shing yoki shartni buyurtmadan olib tashlang."
+    },
+    "direct_claim": {
+      "fail": "Da'volar shartnomaga emas, chaqiriladigan buyurtmalarga beriladi.",
+      "suggestion": "Ish bajarilgan buyurtmani oching va da'voni o'sha yerda rasmiylashtiring."
+    },
+    "duplicate_item": {
+      "fail": "{code} pozitsiya kodi {period} narx davrida ikki marta uchraydi.",
+      "suggestion": "Narxlar ro'yxatini saqlashdan oldin har bir pozitsiya kodi uchun bitta qator qoldiring."
+    },
+    "measured_over_ordered": {
+      "fail": "{code} qatoridagi o'lchangan {m} buyurtma qilingan {o} dan oshadi; qo'shimcha ishni ko'rib chiqing.",
+      "suggestion": "Qo'shimcha hajmni buyurtmaga o'zgarish sifatida kiriting."
+    },
+    "term_over_legal_max": {
+      "fail": "{years} yillik muddat {source} (paket) bo'yicha {max} yillik chegaradan oshadi.",
+      "suggestion": "Muddatni mijoz bilan tekshiring; chegarani paket ko'rsatadi, lekin u majburiy emas."
+    }
+  },
+  "estimate_archive": {
+    "arc_hash_mismatch": {
+      "fail": "Barmoq izi mos emas: yozuv {actual} beradi, muhrda {sealed}. Yozuvni o'zgartirilgan deb hisoblang."
+    },
+    "arc_total_mismatch": {
+      "fail": "Muhrlangan jami {seal} shartnoma summasi {award} dan {diff} farq qiladi."
+    },
+    "arc_no_breakdown": {
+      "fail": "{n} ta pozitsiyada resurslar bo'yicha bo'linma yo'q; ularning narxlarini keyin kuzatib bo'lmaydi."
+    },
+    "arc_no_markups": {
+      "fail": "Smetada muhrlanadigan ustamalar yo'q."
+    },
+    "arc_sealed_after_signing": {
+      "fail": "Shartnoma imzolangandan {days} kun keyin muhrlandi."
+    },
+    "arc_no_receipt": {
+      "fail": "Qarama-qarshi tomon barmoq izini hali tasdiqlamadi."
+    },
+    "arc_open_not_closed": {
+      "fail": "{id} ochilishi {days} kundan beri bayonnomasiz ochiq."
+    },
+    "arc_open_no_reason": {
+      "fail": "Ochilish uchun sabab va asos kerak."
+    },
+    "arc_open_one_party": {
+      "fail": "Faqat bitta tomon ko'rsatilgan; ikkinchisi nega yo'qligini yozing."
+    },
+    "var_basis_no_seal": {
+      "fail": "{code} pozitsiyasi dastlabki asos bo'yicha baholangan, lekin muhrlangan smeta yo'q."
+    },
+    "var_basis_deviation": {
+      "fail": "{code} pozitsiyasi: {field} izohsiz {old} dan {new} ga o'zgardi."
+    },
+    "var_new_resource_no_evidence": {
+      "fail": "Yangi resurs {res} uchun narx sanasi yoki taklif havolasi yo'q."
+    },
+    "var_markup_not_sealed": {
+      "fail": "{code} pozitsiyasi muhrda yo'q {m} ustamasini qo'llaydi."
+    },
+    "var_abnormal_carried_rate": {
+      "fail": "O'tkazilgan xarajat {c} etalondan {pct} % farq qiladi."
+    },
+    "arc_mutation_refused": {
+      "fail": "Muhrlangan smetani o'zgartirib yoki o'chirib bo'lmaydi. Uning o'rniga yangi versiyani muhrlang."
+    },
+    "contents_locked": "Rasmiy ochilish boshlanguncha tarkib muhrlangan holda qoladi.",
+    "market_off": "Muhrlangan smetalar bu loyihaning bozor profiliga kirmaydi.",
+    "contract_required": "Smetani shartnoma asosi sifatida muhrlashdan oldin buyurtmachi bilan shartnoma kerak."
+  },
+  "boq_revision": {
+    "superseded_still_editable": {
+      "fail": "{label} reviziyasi hali ham tahrirlanadi, garchi undan keyin {later} yaratilgan bo'lsa ham; bu yerdagi o'zgarishlar unga o'tmaydi",
+      "suggestion": "{label} ni qulflang yoki eng so'nggi reviziyada ishlashni davom ettiring"
+    }
+  },
+  "schedule_baseline": {
+    "single_approved": {
+      "fail": "Bu jadvalda bittadan ortiq tasdiqlangan bazaviy reja bor ({baselines}).",
+      "suggestion": "Amal qilishi kerak bo'lgan bazaviy rejani tasdiqlang; bittasini tasdiqlash qolganlarining tasdig'ini bekor qiladi."
+    }
+  },
+  "project_catalogue": {
+    "unit_present": {
+      "fail": "{code} narxida o‘lchov birligi yo‘q.",
+      "suggestion": "Narx qaysi birlik uchun berilganini kiriting, masalan m2, m3 yoki soat."
+    },
+    "duplicate_code": {
+      "fail": "{code} kodi ushbu loyihada bir nechta narxda ishlatilgan.",
+      "suggestion": "Har bir kod uchun bitta narx qoldiring yoki variantga alohida kod bering."
+    },
+    "currency_differs": {
+      "fail": "{code} narxi {currency} valyutasida, loyiha esa {project_currency} valyutasida hisoblanadi.",
+      "suggestion": "Narxni loyiha valyutasiga o‘giring yoki xorijiy valyuta ataylab tanlanganini tasdiqlang."
+    },
+    "override_far": {
+      "fail": "{code} mahalliy narxi manba narxi {source_rate} dan {percent} % farq qiladi.",
+      "suggestion": "Vergul siljib ketmaganini tekshiring yoki loyihaga nega boshqa narx kerakligini yozib qo‘ying."
+    },
+    "source_changed": {
+      "fail": "{code} manba narxi loyihaga nusxalangandan beri {old} dan {new} ga o‘zgardi.",
+      "suggestion": "Yangi manba narxini qabul qiling yoki mahalliy narxni ongli ravishda saqlang."
+    }
+  },
+  "schedule_mspdi_import": {
+    "task_dates": {
+      "missing_dates": "{ref} «{name}» vazifasining boshlanish yoki tugash sanasi yoʻq.",
+      "finish_before_start": "{ref} «{name}» vazifasi boshlanishidan ({start}) oldin tugaydi ({finish}).",
+      "suggestion": "Manba jadvalidagi sanalarni tuzating va qayta eksport qiling. Import paytida sanalar hech qachon taxmin qilinmaydi."
+    },
+    "unique_ids": {
+      "duplicate_uid": "{ref} vazifa identifikatori bir necha marta uchraydi; faqat birinchi vazifa saqlanadi.",
+      "suggestion": "Manba jadvalida har bir vazifaga noyob identifikator bering."
+    },
+    "links_resolve": {
+      "dangling_link": "{ref} «{name}» vazifasi: {predecessor} oldingi vazifasi faylda yoʻq, bogʻlanish oʻtkazib yuboriladi.",
+      "duplicate_link": "Vazifa {ref} \"{name}\": {predecessor} oldingi vazifadan ikkinchi bogʻlanish oʻtkazib yuborildi, har bir juftga bitta bogʻlanish qoldiriladi.",
+      "self_link": "{ref} «{name}» vazifasi oʻziga bogʻlangan, bogʻlanish oʻtkazib yuboriladi.",
+      "unknown_link_type": "{ref} «{name}» vazifasi: {type} bogʻlanish turi nomaʼlum va tugash-boshlanish sifatida oʻqiladi.",
+      "suggestion": "Manba jadvalidagi mantiqiy bogʻlanishlarni tekshiring."
+    },
+    "values_in_range": {
+      "percent_out_of_range": "{ref} «{name}» vazifasi: {value}% bajarilish 0-100 oraligʻidan tashqarida va cheklanadi.",
+      "outline_gap": "{ref} «{name}» vazifasi tuzilma darajasini oʻtkazib yuboradi ({level}); u yuqoridagi eng yaqin umumlashtiruvchi vazifa ostiga qoʻyiladi.",
+      "suggestion": "Manba jadvalidagi bajarilish foizi va chekinishlarni tekshiring."
+    },
+    "calendar_work_days": {
+      "calendar_no_work_days": "{calendar} taqvimida ish kuni yoʻq.",
+      "suggestion": "Manba jadvalida ushbu taqvimning ish kunlarini belgilang."
+    }
+  },
+  "schedule_pdf_import": {
+    "no_text_layer": {
+      "fail": "PDF faylida matn qatlami yo'q, shuning uchun jadvalni o'qib bo'lmaydi.",
+      "suggestion": "Jadvalni MS Project XML, XER yoki Excel sifatida eksport qiling va o'sha faylni import qiling."
+    },
+    "dates_parsed": {
+      "fail": "{row}-qator: boshlanish yoki tugash sana emas.",
+      "suggestion": "Sana ustunlarini va kun/oy tartibini tekshiring yoki manbadagi sanani tuzating."
+    },
+    "finish_before_start": {
+      "fail": "{row}-qator: tugash boshlanishdan oldin.",
+      "suggestion": "Manba jadvaldagi sanalarni tuzating."
+    },
+    "duration_mismatch": {
+      "fail": "{row}-qator: bosilgan davomiylik boshlanish va tugash orasidagi ish kunlaridan farq qiladi.",
+      "suggestion": "Sanalar saqlanadi; davomiylik ustunini va loyiha taqvimini tekshiring."
+    },
+    "unique_ids": {
+      "fail": "{row}-qator: ish ID'si boshqa qatorda ishlatilgan.",
+      "suggestion": "Manba jadvalda har bir ishga noyob ID bering."
+    },
+    "links_resolve": {
+      "fail": "{row}-qator: oldingi ish jadvaldagi ish emas.",
+      "suggestion": "Oldingi ishlar ustunini tekshiring; aniqlanmagan bog'lanishlar o'tkazib yuboriladi."
+    }
+  },
+  "commercial_control": {
+    "ok": "Tekshirildi, muammo yo'q",
+    "cvr": {
+      "target_rate_basis": {
+        "fail": "Narxlangan {total} pozitsiyadan {missing} tasida maqsadli narx yo'q va sotuv narxida byudjetga kiritilgan (masalan, {sample})",
+        "suggestion": "Byudjet obyekt baholanadigan xarajat bo'lishi uchun bu pozitsiyalarga maqsadli tannarxni kiriting"
+      },
+      "unmapped_cost": {
+        "fail": "{kind} {label} uchun WBS yoki xarajat kodi yo'q: majburiyat {committed}, haqiqiy {actual}",
+        "suggestion": "CVR uni hisobga olishi uchun buyurtma qatori, subpudrat yoki hisob-fakturani WBS elementiga biriktiring"
+      },
+      "wbs_rollup_reconciles": {
+        "fail": "WBS {label}: {field} {total}, lekin oʻz qatorlari va quyi elementlar yigʻindisi {parts}",
+        "suggestion": "Hisobotni xarajat tuzilmasidan yangilang yoki loyihadan tashqari WBS elementiga bogʻlangan qatorlarni tekshiring"
+      }
+    },
+    "procurement": {
+      "line_over_committed": {
+        "fail": "{ordinal} pozitsiyasi byudjetdan ortiq majburiyatga ega: {budget_qty} dan {committed_qty} buyurtma qilindi, {budget_value} byudjetga nisbatan {committed_value}",
+        "suggestion": "Ko'proq majburiyat olishdan oldin ikki marta buyurtmani tekshiring yoki o'zgarish yoki byudjet o'tkazmasini qayd eting"
+      }
+    },
+    "approval_routes": {
+      "bands_contiguous": {
+        "gap": {
+          "fail": "{low} dan {high} gacha bo'lgan summalar hech bir tasdiqlovchiga yetmaydi ({step}-qadam)",
+          "suggestion": "Har bir summaning tasdiqlovchisi bo'lishi uchun qo'shni oraliqni kengaytiring yoki qadam qo'shing"
+        },
+        "overlap": {
+          "fail": "{step}-qadam {low} dan {high} gacha bo'lgan pastki oraliq bilan ustma-ust tushadi, bu summalarga ikkala tasdiqlovchi ham imzo chekadi",
+          "suggestion": "Ikkalasi ham imzo chekishi shart bo'lmasa, har bir oraliqni oldingisi tugagan joydan boshlang"
+        },
+        "empty": {
+          "fail": "{step}-qadamning {low} dan {high} gacha oralig'ida hech qanday summa yo'q",
+          "suggestion": "Minimumni maksimumdan past qo'ying yoki chegara bo'lmasa, maksimumni bo'sh qoldiring"
+        }
+      }
+    },
+    "valuation": {
+      "assessed_within_submitted": {
+        "fail": "{line} qator: baholangan miqdor {assessed} taqdim etilgan {submitted} dan ko'p",
+        "suggestion": "Ko'pi bilan taqdim etilganini baholang, qo'shimcha ishni o'zgarish sifatida qayd eting"
+      },
+      "certified_within_assessed": {
+        "fail": "{line} qator: tasdiqlangan miqdor {certified} baholangan {assessed} dan ko'p",
+        "suggestion": "Ko'pi bilan baholanganini tasdiqlang yoki avval qatorni qayta baholang"
+      },
+      "cumulative_not_decreasing": {
+        "fail": "{line}-qator: yigʻma jami {cumulative} oldingi {prior} dan past, izoh yoʻq",
+        "suggestion": "Qayta oʻlchash yoki tuzatishni tushuntiruvchi izoh qoʻshing"
+      }
+    }
+  },
+  "norm_base": {
+    "code_present": {
+      "fail": "{ordinal}-qatorda {base} normasi shifri yo'q. Normalarga asoslangan smetada har bir qator normaga tayanadi.",
+      "suggestion": "Norma shifrini qatorning {classification} tasnifiga kiriting."
+    },
+    "code_shape": {
+      "fail": "{ordinal}-qatordagi «{code}» {base} shifri emas. {example} kabi shifr kutiladi."
+    },
+    "legacy_prefix": {
+      "fail": "{ordinal}-qatordagi «{code}» eskirgan {old} prefiksidan foydalanadi. Amaldagi shifr: {new}."
+    },
+    "resource_breakdown": {
+      "fail": "{code} norma qatorida mehnat sarfi yoki o'rtacha razryad yo'q.",
+      "suggestion": "Birlik uchun kishi-soatlar va normaning o'rtacha razryadi bilan mehnat resursini qo'shing."
+    },
+    "grade_range": {
+      "fail": "{ordinal}-qatordagi {grade} razryadi {min}–{max} oralig'idan tashqarida yoki {step} qadamiga karrali emas."
+    }
+  },
+  "public_funding": {
+    "markup_cap": {
+      "fail": "{funding}: {markup} {percent} %, chegara to'g'ridan-to'g'ri xarajatlarning {cap} % ({source}).",
+      "suggestion": "Ustamani chegaragacha kamaytiring yoki ish davlat mablag'idan to'lanmasa, xususiy moliyalashtirishni belgilang."
+    },
+    "investor_exact": {
+      "fail": "{funding} hisobidan buyurtmachi smetasi: {markup} aynan {cap} % bo'lishi kerak ({source})."
+    },
+    "material_price_evidence": {
+      "fail": "{funding}: {ordinal}-qatordagi {material} materialida {required} ta narx taklifidan {count} tasi bor, narx tahlili yo'q.",
+      "suggestion": "Material bo'yicha yetkazib beruvchilar takliflarini qayd eting yoki narx tahlili hisobotini ilova qiling."
+    }
+  },
+  "vat_rate": {
+    "standard_rate": {
+      "fail": "{markup}: {percent} %; {country} da QQSning asosiy stavkasi {rate} %.",
+      "suggestion": "Soliq qatorini asosiy stavkaga qo'ying yoki smetada nega boshqa stavka yoki imtiyoz qo'llanishini yozing."
+    }
+  },
+  "survey": {
+    "no_crs": {
+      "fail": "{name} nuqtalar to'plamida koordinatalar tizimi yo'q: hajmlar yoki uchastkalardan oldin EPSG yoki mahalliy tizimni ko'rsating.",
+      "suggestion": "Loyiha koordinatalar tizimini o'rnating, so'ng fayl qaysi tizimda o'lchanganini ko'rsating."
+    },
+    "crs_unconfirmed": {
+      "fail": "Koordinatalar tizimi avtomatik aniqlandi (ishonchlilik {confidence}); foydalanishdan oldin tasdiqlang.",
+      "suggestion": "Loyiha koordinatalar tizimini o'rnatish oynasini ochib, aniqlangan tizimni tasdiqlang yoki boshqasini tanlang."
+    },
+    "duplicate_point": {
+      "fail": "{point_id} nuqta raqami turli koordinatalar bilan takrorlangan.",
+      "suggestion": "Bitta o'lchovni qoldiring: xatosi bor to'plamni o'chirib, qayta import qiling."
+    },
+    "traverse_misclosure": {
+      "fail": "{name} yo'li 1:{r} bilan yopiladi, profil minimumi 1:{min} dan past.",
+      "suggestion": "Tomonlarni qo'pol xatoga tekshiring, eng zaif tomonni qayta o'lchang yoki profil qiymatini tasdiqlang."
+    },
+    "level_misclosure": {
+      "fail": "Nivelirlash yopilish xatosi {f} mm k·√km qiymatidan oshadi (k = {k} mm).",
+      "suggestion": "Nivelirlashni takrorlang yoki ishlatilgan reperlar balandliklarini tekshiring."
+    },
+    "cogo_parallel": {
+      "fail": "Chiziqlar parallel: kesishish nuqtasi yo'q.",
+      "suggestion": "Direksion burchaklarni tekshiring yoki kesishadigan ikki chiziqni tanlang."
+    },
+    "cogo_two_solutions": {
+      "fail": "Masofa bo'yicha kesishtirishning ikki yechimi bor; bittasini tanlang.",
+      "suggestion": "Nuqtani bazis chiziqning to'g'ri tomonida qoldiring."
+    },
+    "angular_misclosure": {
+      "fail": "Burchak bog'lanmasligi {a}\" {k}\" × √{n} dan oshadi.",
+      "suggestion": "Burchaklarni qo'pol xatoga tekshiring, qayta o'lchang yoki aniqlik sinfini tasdiqlang."
+    },
+    "level_arithmetic": {
+      "fail": "{name} nivelirlash jurnali: arifmetik nazorat mos kelmadi, ΣOrqa − ΣOld = {d}, lekin oxirgi belgi − birinchi = {r}.",
+      "suggestion": "Sanoqlarni va har bir qator hisobini qayta tekshiring."
+    },
+    "geoid_missing": {
+      "fail": "{v} balandlik tizimiga {g} geoid to'ri kerak, u o'rnatilmagan; balandliklar o'lchanganicha qoldirildi.",
+      "suggestion": "Administratordan to'r faylini PROJ ma'lumotlar papkasiga o'rnatishni so'rang yoki o'lchangan balandliklarni qoldiring."
+    },
+    "legacy_grid": {
+      "fail": "{epsg} tizimi {country} uchun eski tizim; asosiy tizim — {p}.",
+      "suggestion": "Chizmalar undan foydalansa, qoldiring; yangi ish odatda asosiy tizimda bajariladi."
+    },
+    "local_grid_points": {
+      "fail": "Mahalliy tizimga kamida 2 ta umumiy nuqta kerak.",
+      "suggestion": "Ham qurilish maydoni, ham davlat tizimida ma'lum nuqtalarni qo'shing."
+    },
+    "local_grid_residual": {
+      "fail": "{id} nuqtasidagi {r} mm qoldiq {t} mm dan oshadi.",
+      "suggestion": "Nuqtani ikkala ro'yxatda tekshiring yoki faqat nazorat nuqtasi sifatida ishlating."
+    },
+    "local_grid_scale": {
+      "fail": "{s} ppm masshtab 1 dan {t} ppm dan ko'proq farq qiladi; birliklarni tekshiring (fut yoki metr).",
+      "suggestion": "Ikkala koordinatalar ro'yxati bir xil birlikda ekanini tekshiring."
+    },
+    "ground_grid": {
+      "fail": "Rejalash varag'idagi masofalar proyeksiya masofalari; {d} m da yer/proyeksiya farqi {mm} mm.",
+      "suggestion": "Maydonda o'lchangan masofalar yer masofalari: proyeksiya masofasini umumiy masshtab koeffitsientiga bo'ling."
+    },
+    "gsi_unit": {
+      "fail": "GSI {wi} so'zida noma'lum birlik kodi {u} bor.",
+      "suggestion": "Faylni metr yoki futda qayta eksport qiling."
+    },
+    "foot_definition": {
+      "fail": "Fayl futda, loyiha esa metrda; fut ta'rifini tanlang.",
+      "suggestion": "Xalqaro futni (0,3048 m) yoki AQSh geodezik futini (1200/3937 m) tanlang."
+    },
+    "raw_skipped": {
+      "fail": "Hisoblangan koordinatasiz {n} ta xom o'lchov o'tkazib yuborildi.",
+      "suggestion": "O'lchovlarni kontrollerda qayta ishlang va koordinatalarni eksport qiling."
+    },
+    "export_crs": {
+      "fail": "Eksport tizimi {a} loyiha tizimi {b} dan farq qiladi; koordinatalar qayta hisoblandi.",
+      "suggestion": "Qabul qiluvchi dastur eksport tizimini kutishini tekshiring."
+    },
+    "control_check": {
+      "fail": "Tayanch punkt {id}: nazorat o'lchovi {r} mm ga og'adi, {t} mm ruxsatdan ko'p.",
+      "suggestion": "Punktni qayta o'lchang; agar u siljigan bo'lsa, tiklanmaguncha undan joyga ko'chirish ishlarini bajarmang."
+    },
+    "lsq_global_test": {
+      "fail": "Tenglashtirishning umumiy testi oʻtmadi: sigma0 {s}, tuzatmalar kvadratlarining vaznli yigʻindisi {v} [{lo}, {hi}] oraligʻidan tashqarida.",
+      "suggestion": "Aprior OKX ni ishlatilgan asbob bilan solishtiring, soʻngra belgilangan oʻlchashda qoʻpol xatoni qidiring."
+    },
+    "lsq_outlier": {
+      "fail": "{obs} nuqtasidagi oʻlchashning normallashgan tuzatmasi {w}, 3,29 kritik qiymatidan yuqori.",
+      "suggestion": "Tenglashtirishni qabul qilishdan oldin oʻlchash yozuvini tekshiring yoki qayta oʻlchang."
+    },
+    "code_unknown": {
+      "fail": "{code} kodi kod kutubxonasida yo'q ({count} nuqta).",
+      "suggestion": "Kodni kutubxonaga qo'shing yoki nuqtalar kodlarini to'g'rilang."
+    },
+    "string_short": {
+      "fail": "{name} qatorida faqat bitta nuqta bor, shuning uchun chiziq chizilmaydi.",
+      "suggestion": "Qatorning ikkinchi nuqtasini kodlang yoki qator raqamini to'g'rilang."
+    },
+    "string_short_closed": {
+      "fail": "{name} qatori yopiq, ammo unda faqat {count} nuqta bor.",
+      "suggestion": "Yopiq qator kamida uchta nuqtani talab qiladi."
+    },
+    "ring_open": {
+      "fail": "Chizilgan ko'pburchakda uchtadan kam turli cho'qqi bor.",
+      "suggestion": "Cho'qqilar qo'shing yoki ko'pburchakni o'chiring."
+    },
+    "ring_crosses": {
+      "fail": "Chizilgan ko'pburchak E {e}, N {n} yaqinida o'zini kesib o'tadi.",
+      "suggestion": "Qirralar kesishmasligi uchun cho'qqini siljiting yoki o'chiring."
+    },
+    "code_duplicate": {
+      "fail": "Kod kutubxonasida {code} kodi bir necha marta uchraydi.",
+      "suggestion": "Har bir kod uchun bitta yozuvni qoldiring."
+    }
+  },
+  "volumes": {
+    "no_overlap": {
+      "fail": "Ikki sirt maydonning faqat {p} % qismida ustma-ust tushadi: hajm ma'nosiz.",
+      "suggestion": "Ikki sirt bir koordinatalar tizimida ekanini va bir hududni qoplashini tekshiring."
+    },
+    "low_coverage": {
+      "fail": "Maydonning faqat {c} % qismida ikkala sirtda ham ma'lumot bor (minimum {min} %).",
+      "suggestion": "Sirt yo'q joyga nuqtalar qo'shing yoki chegarani qoplangan hududgacha toraytiring."
+    },
+    "coarse_scan": {
+      "fail": "Bu hajm sababsiz qo'pol skandan (LOA10) olingan.",
+      "suggestion": "Geodezik aniqlikdagi skandan foydalaning yoki bu skan nega yetarli ekanini yozing."
+    },
+    "bank_volume": {
+      "fail": "Miqdor zich holatdagi hajm (gruntda); yumshash koeffitsiyenti qo'llanilmagan.",
+      "suggestion": "Smeta bandi yumshoq material sifatida o'lchansa, yumshatilgan qazishni yuboring."
+    },
+    "no_ground_class": {
+      "fail": "Nuqtalar bulutida yer nuqtalari (2-sinf) yo'q; {code} sirti uchun barcha nuqtalar ishlatildi.",
+      "suggestion": "Bulutni skanerlash dasturida tasniflang yoki o'simlik va texnika sirtga tushmaganini tekshiring."
+    },
+    "breakline_missed": {
+      "fail": "{code} sirtining {n} ta sinish chizig'i bo'lagini uchburchak qirralari sifatida saqlab bo'lmadi.",
+      "suggestion": "Sinish chiziqlari bir-birini kesmasligini va sirt ichida yotishini tekshiring."
+    },
+    "no_factors": {
+      "fail": "{material} uchun yumshash va zichlanish koeffitsientlari yo'q: faqat tabiiy holatdagi hajmlar ko'rsatildi.",
+      "suggestion": "Ushbu material koeffitsientlarini tuproq hisobotidan kiriting."
+    },
+    "pad_ring_open": {
+      "fail": "{name} maydonchasining konturi maydonli yopiq halqa emas.",
+      "suggestion": "Kamida uchta burchak chizing va halqani yoping."
+    },
+    "pad_self_intersects": {
+      "fail": "{name} maydonchasining konturi o'zini {n} marta kesib o'tadi.",
+      "suggestion": "Tomonlar kesishmasligi uchun burchaklarni suring."
+    },
+    "pad_no_level": {
+      "fail": "{name} maydonchasining belgisi berilmagan.",
+      "suggestion": "Maydonchaning loyiha belgisini metrda kiriting."
+    },
+    "pad_batter_open": {
+      "fail": "{name} maydonchasi qiyaligining {n} burchagi yer yuzasiga yetmadi.",
+      "suggestion": "Maydoncha atrofidagi yer yuzasini kengaytiring yoki qiyalikni kamaytiring."
+    }
+  },
+  "setting_out": {
+    "stake_off": {
+      "fail": "Nuqta {id} {d} mm ga siljigan, ruxsat {t} mm",
+      "suggestion": "Nuqtani qayta joylashtirib, o'lchovni yozing yoki NCR qoralamasini yarating."
+    },
+    "record_untraceable": {
+      "fail": "{id} joylashtirish yozuvida asbob yoki tayanch punktlari yo'q.",
+      "suggestion": "Asbob va stansiya o'rnatilgan tayanch punktlarini kiriting."
+    },
+    "sheet": {
+      "title": "Joyga ko'chirish varag'i",
+      "project": "Loyiha",
+      "crs": "Koordinatalar tizimi",
+      "request": "So'rov",
+      "tolerance": "Ruxsat",
+      "element": "Konstruktiv element",
+      "generated": "Yaratilgan",
+      "point": "Nuqta",
+      "design_e": "Loyiha E",
+      "design_n": "Loyiha N",
+      "design_z": "Loyiha Z",
+      "measured_e": "O'lchangan E",
+      "measured_n": "O'lchangan N",
+      "verdict": "Natija",
+      "by": "O'lchagan",
+      "verdict_pass": "Ruxsat ichida",
+      "verdict_fail": "Ruxsatdan tashqari",
+      "verdict_open": "Ochiq",
+      "verdict_no_tolerance": "Profil yo'q",
+      "counts": "Ruxsat ichida: {passed} · Tashqari: {failed} · Ochiq: {open}",
+      "findings": "Kamchiliklar",
+      "no_profile": "Profil yo'q, uni belgilang",
+      "d": "d (mm)",
+      "dz": "dZ (mm)",
+      "scale": "Proyeksiya / yer",
+      "scale_line": "Umumiy masshtab {csf} (k {k}, h {h} m): proyeksiyada {grid} m = yerda {ground} m"
+    },
+    "profile_uncovered": {
+      "fail": "Bo'ylama profil {c} piketini qamramaydi.",
+      "suggestion": "Profilni uzaytiring yoki joyga ko'chirish ro'yxatini uning oralig'i bilan cheklang."
+    },
+    "spiral_skipped": {
+      "fail": "Klotoida parametri yo'q; {n} element o'tkazib yuborildi.",
+      "suggestion": "Trassani klotoida uzunligi va ikkala radius bilan qayta eksport qiling."
+    },
+    "stake_unresolved": {
+      "fail": "{id} belgilash nuqtasi dopuskdan tashqarida va unda na NCR, na qabul qilingan og'ish bor.",
+      "suggestion": "NCR qoralamasini yarating yoki og'ishni sababini ko'rsatib qabul qiling."
+    },
+    "radius_below_min": {
+      "fail": "{ip} dagi {r} m radius {v} km/soat uchun eng kam {rmin} m dan kichik.",
+      "suggestion": "Radiusni oshiring yoki loyiha tezligini pasaytiring va sababini yozing."
+    },
+    "curves_overlap": {
+      "fail": "{a} va {b} egri chiziqlari ustma-ust tushadi: {have} m to‘g‘ri chiziqdan {need} m kerak.",
+      "suggestion": "Radiuslardan birini kamaytiring yoki burilish nuqtasini suring."
+    }
+  },
+  "land_parcels": {
+    "area_mismatch": {
+      "fail": "Uchastka {id}: hisoblangan maydon {a} m2 reyestr bo'yicha maydondan {l} m2 ruxsatdan ortiq farq qiladi ({t}).",
+      "suggestion": "Chegara nuqtalarini reyestr ko'chirmasi bilan solishtiring yoki maydonlar nega farq qilishini yozing."
+    },
+    "ring_invalid": {
+      "fail": "Uchastka {id}: chegara yopilmagan yoki o'zini kesadi.",
+      "suggestion": "Chegara nuqtalarini uchastkani kesishmasdan bir marta aylanib chiqadigan qilib tuzating."
+    },
+    "zone_not_acquired": {
+      "fail": "Ish hududi hali sotib olinmagan {id} uchastkasiga tushadi ({area} m2).",
+      "suggestion": "Ishlar boshlanishidan oldin uchastkani sotib oling yoki kirishni kelishing, yoki ish hududini suring."
+    },
+    "overlap": {
+      "fail": "{a} va {b} uchastkalari {area} m2 ustma-ust tushadi.",
+      "suggestion": "Ikkala uchastka bir xil nuqtalardan foydalanadigan qilib umumiy chegarani tuzating."
+    },
+    "gap": {
+      "fail": "{a} va {b} uchastkalari orasida {gap} m bo'shliq.",
+      "suggestion": "Ikkala uchastkaga bir xil chegara nuqtalarini bering yoki tasma boshqa uchastkaga tegishli ekanini tasdiqlang."
+    },
+    "id_format": {
+      "fail": "{id} raqami {label} formatiga mos kelmaydi (masalan {example}).",
+      "suggestion": "Raqamni reyestrda yozilganidek aynan ko'chiring."
+    },
+    "pdf": {
+      "title": "Uchastkalar ro'yxati",
+      "project": "Loyiha",
+      "crs": "Koordinatalar tizimi",
+      "method": "Usul",
+      "method_value": "Chegara koordinatalari bo'yicha maydon (Gauss formulasi), {decimals} xonagacha yaxlitlangan, m2",
+      "printed": "Chop etgan",
+      "legal": "Reyestr bo'yicha maydon (m2)",
+      "computed": "Hisoblangan (m2)",
+      "diff": "Farq (m2)",
+      "status": "Holati",
+      "rights": "Huquqlar",
+      "cost": "Qiymati",
+      "findings": "Izohlar",
+      "total": "Jami, uchastkalar: {count}",
+      "acquired_of": "Sotib olingan {acquired} / {total}",
+      "findings_title": "Izohlar",
+      "no_findings": "Izohlar yo'q.",
+      "disclaimer": "Mulkdorlar va huquqlar ushbu loyihada yozilganidek ko'rsatilgan. Bu ro'yxat yuridik xulosa yoki reyestr ko'chirmasi emas.",
+      "status_needed": "Kerak",
+      "status_negotiating": "Muzokara",
+      "status_acquired": "Sotib olingan",
+      "status_expropriation": "Olib qo'yish"
+    },
+    "subdivision_area": {
+      "fail": "Qismlar maydoni {a} + {b} dastlabki uchastkadan {p} farq qiladi (farq {d} m²).",
+      "suggestion": "Bo'lish chizig'ini tekshiring: qismlar yig'indisi dastlabki uchastkaga teng bo'lishi kerak."
+    },
+    "corner_rpp": {
+      "fail": "{id} chegara nuqtasining aniqligi {r} m, bu {limit} m dan oshadi.",
+      "suggestion": "Nuqtani qayta o'lchang yoki unga berilgan aniqlik sinfini tekshiring."
+    },
+    "setback": {
+      "fail": "{f} konturi {b} chegarasidan {d} m uzoqlikda; talab qilingan chekinish {s} m.",
+      "suggestion": "Kontur joylashuvini talab qilingan chekinish bilan solishtiring."
+    }
+  },
+  "monitoring": {
+    "crossed": {
+      "fail": "{id} nuqtada {d} mm siljish yoki {r} mm/day tezlik {level} chegarasidan oshdi",
+      "suggestion": "Nuqta va inshootni tekshiring, so'ngra ogohlantirishni izoh bilan tasdiqlang."
+    },
+    "level": {
+      "ok": "Normal",
+      "alert": "Ogohlantirish",
+      "action": "Choralar ko'rish",
+      "alarm": "Xavf signali"
+    },
+    "risk": {
+      "title": "{id} kuzatuv nuqtasi, {level} darajasida",
+      "description": "Siljish {d} mm, tezlik {r} mm/day, {profile} bo'yicha. Qoralama monitoring tomonidan ochildi: uni ko'rib chiqing va mas'ulni belgilang."
+    },
+    "report": {
+      "title": "Monitoring signallari hisoboti",
+      "project": "Loyiha",
+      "crs": "Koordinatalar tizimi",
+      "profile": "Chegaraviy qiymatlar profili",
+      "generated": "Yaratilgan",
+      "point": "Nuqta",
+      "baseline": "Boshlang'ich qiymat (m)",
+      "latest": "Oxirgi (m)",
+      "displacement": "Siljish (mm)",
+      "rate": "Tezlik (mm/day)",
+      "level": "Daraja",
+      "acknowledged": "Tasdiqlangan",
+      "counts": "Xavf signali: {alarm} · Choralar: {action} · Ogohlantirish: {alert} · Normal: {ok}",
+      "findings": "Xulosalar",
+      "no_profile": "Profil yo'q, bittasini belgilang",
+      "ack_yes": "Ha",
+      "ack_no": "Yo'q"
+    },
+    "forecast": {
+      "fail": "Prognozga ko'ra {id} nuqtasi {d} kunda «{level}» darajasiga yetadi.",
+      "suggestion": "Chegaraga yetishidan oldin qo'shimcha o'lchovni rejalashtiring va trendni ko'rib chiqing."
+    }
+  },
+  "stockpiles": {
+    "density_assumed": {
+      "fail": "Zichlik taxminiy, oʻlchangan emas: tonnalar shu taxmin qadar ishonchli.",
+      "suggestion": "Namunani tortib koʻring yoki zichlikni yetkazib beruvchining hujjatlaridan oling."
+    },
+    "variance_high": {
+      "fail": "Oʻlchov buxgalteriya qoldigʻidan {v} % farq qiladi, {t} % chegaradan oshadi.",
+      "suggestion": "Zichlik va asos sirtni tekshiring, soʻng tuzatish taklif qiling va farq haqiqiy boʻlsa, tasdiqlang."
+    }
+  },
+  "mine_survey": {
+    "compliance_outside": {
+      "fail": "Davr bajarilishi {c} % {lo}-{hi} % oraligʻidan tashqarida.",
+      "suggestion": "Reja va oʻlchovni tekshiring, daʼvodan oldin farqni davr izohida tushuntiring."
+    },
+    "truck_differs": {
+      "fail": "Yuk mashinalarini sanash boʻyicha tonna oʻlchangan tonnadan {v} % farq qiladi, bu {t} % tekshiruv chegarasidan yuqori.",
+      "suggestion": "Har bir reysdagi yuk va zichlikni tekshiring, soʻng ikki sirtni yana solishtiring."
+    },
+    "material_unassigned": {
+      "fail": "Material poligonlari blokning faqat {p} % ini qoplaydi; qolganining zichligi va tonnasi yoʻq."
+    },
+    "overbreak": {
+      "fail": "Lahimning ortiqcha qazilishi {o} % ({n} profil loyihadan kichik) {t} % chegarasidan oshadi."
+    },
+    "profile_outside": {
+      "fail": "{c} m piketdagi profil lahimning loyiha piketajidan tashqarida."
+    },
+    "hole_collar": {
+      "fail": "{id} quduq: ogʻzi loyihadan {v} m siljigan, {t} m chegarasidan oshadi."
+    },
+    "hole_depth": {
+      "fail": "{id} quduq: chuqurligi loyihadan {v} m farq qiladi, {t} m chegarasidan oshadi."
+    }
+  },
+  "hongkong": {
+    "sopo_applicability": {
+      "fail": "Shartnomaga Cap. 652 (Security of Payment) qo'llaniladi: talabdan keyin 30 kunda javob, 60 kunda to'lov"
+    },
+    "sopo_private_scope_check": {
+      "fail": "Xususiy shartnoma faqat yangi bino yoki Building Authority tasdig'ini talab qiluvchi ishlarda Cap. 652 ga kiradi: hajmini tasdiqlang"
+    },
+    "sopo_response_late": {
+      "fail": "{date} gacha to'lov javobi topshirilmadi: talab summasi bahsli va adyudikatsiyaga berilishi mumkin"
+    },
+    "sopo_payment_term_exceeds_60": {
+      "fail": "{n} kunlik to'lov muddati Cap. 652 ruxsat bergan 60 kundan oshadi"
+    },
+    "sopo_response_term_exceeds_30": {
+      "fail": "{n} kunlik javob muddati Cap. 652 ruxsat bergan 30 kundan oshadi"
+    },
+    "sopo_adjudication_window": {
+      "fail": "To'lov nizosi yuzaga keldi: adyudikatsiya bildirishnomasini {date} gacha topshiring"
+    },
+    "contract_pay_when_paid": {
+      "fail": "pay-when-paid sharti: Cap. 652 shartli to'lovni ijro etib bo'lmaydigan qiladi"
+    },
+    "levy_missing": {
+      "fail": "Ishlar HK$3,000,000 dan oshadi, lekin smetada CIC yig'imi (0,5%) yoki CWR yig'imi (0,03%) yo'q"
+    },
+    "levy_below_threshold": {
+      "fail": "Ishlar HK$3,000,000 dan oshmaydi: CIC yoki CWR yig'imi to'lanmaydi"
+    },
+    "tax_nonzero": {
+      "fail": "QQS yoki GST qatori hisoblangan, ammo Gonkongda bunday soliq yo'q: nolga qo'ying"
+    },
+    "retention_over_limit": {
+      "fail": "Ushlab qolingan summa {x} shartnoma chegarasidan {limit} oshadi"
+    },
+    "pc_sum_no_attendance": {
+      "fail": "prime cost summasida foyda va xizmat ko'rsatish bandlari yo'q"
+    },
+    "index_attribution": {
+      "fail": "ArchSD narx indeksida manba ko'rsatilmagan: Architectural Services Department ni ko'rsating"
+    }
+  },
+  "tender": {
+    "recipient_outside_radius": {
+      "fail": "Firma obyektdan {distance} km uzoqda, {radius} km qidiruv radiusidan tashqarida",
+      "suggestion": "Firma bu hududda ishlasa qoldiring yoki radiusni kattalashtiring."
+    }
+  },
+  "de": {
+    "payment_discount_unagreed": {
+      "fail": "{discount} toʻlov chegirmasi qoʻllandi, lekin shartnomada kelishilmagan (VOB/B 16 (5) 2)",
+      "suggestion": "Chegirma stavkasi va muddatini subpudrat shartnomasiga yozing yoki chegirmasiz toʻlang."
+    },
+    "retention_over_vob_cap": {
+      "fail": "Har bir toʻlovdan {rate}% ushlab qolish {maximum}% dan yuqori (VOB/B 17 (6) 1)",
+      "suggestion": "Har bir toʻlovdan ushlab qolishni VOB/B chegarasigacha kamaytiring."
+    }
+  },
+  "bundle": {
+    "project_share_missing": {
+      "fail": "{code} qatorida {project} loyihasi ulushi yo'q; xarajatni bo'lib bo'lmaydi.",
+      "suggestion": "Loyiha miqdorini kiriting yoki bu qatordan olmasa 0."
+    },
+    "share_sum_mismatch": {
+      "fail": "{code} qatori ulushlari yig'indisi {sum}, qator miqdori {qty}.",
+      "suggestion": "Ulushlar yoki miqdorni aniq mos kelguncha tuzating."
+    },
+    "share_cost_line_missing": {
+      "fail": "{project} ulushining {code} qatorida xarajat moddasi yo'q; u xarajat hisobotida ko'rinmaydi.",
+      "suggestion": "Bu ulush uchun loyihaning xarajat moddasini tanlang."
+    },
+    "entity_missing": {
+      "fail": "{project} loyihasining yuridik shaxsi yo'q; shartnomada xaridorni ko'rsatib bo'lmaydi.",
+      "suggestion": "Loyiha sozlamalarida loyihani guruh kompaniyasiga bog'lang."
+    },
+    "project_over_budget": {
+      "fail": "{project}: buyurtma {net} byudjet {budget} dan {delta} ga oshadi.",
+      "suggestion": "Loyiha byudjetini tekshiring yoki oshishni buyurtmadan oldin kelishing."
+    },
+    "award_split_unreconciled": {
+      "fail": "Loyiha ulushlari yig'indisi {sum}, buyurtma {total}.",
+      "suggestion": "Taqsimotni qayta hisoblang; yaxlitlash farqi eng katta loyihaga o'tadi."
+    },
+    "calloff_project_not_in_bundle": {
+      "fail": "{project} loyihasi bu birlashgan xaridga kirmaydi.",
+      "suggestion": "Faqat birlashgan xarid loyihalari uchun buyurtma bering."
+    },
+    "calloff_over_share": {
+      "fail": "{project} {code} qatorida {share} {unit} dan {used} buyurtma qildi.",
+      "suggestion": "Loyiha ulushini oshiring yoki qo'shimcha miqdorni avval kelishing."
+    },
+    "bidder_blocked": {
+      "fail": "{vendor} subpudratchilar reyestrida bloklangan, unga buyurtma berib bo'lmaydi.",
+      "suggestion": "Reyestrda blokni olib tashlang yoki boshqa firmaga bering."
+    }
+  },
+  "gaeb_exchange": {
+    "item_description_not_empty": {
+      "fail": "{ordinal}-pozitsiyada matn yoʻq",
+      "suggestion": "Pozitsiyaga qisqa matn kiriting; qabul qiluvchi hajmlar roʻyxatini shu matn boʻyicha oʻqiydi"
+    },
+    "unit_specified_per_item": {
+      "fail": "{ordinal}-pozitsiyada oʻlchov birligi yoʻq",
+      "suggestion": "Pozitsiyaning oʻlchov birligini kiriting (m, m2, m3, dona, ...)"
+    },
+    "quantity_present_x83": {
+      "fail": "{ordinal}-pozitsiyada miqdor yoʻq",
+      "suggestion": "Ishtirokchilar narx qoʻyishi kerak boʻlgan miqdorni kiriting"
+    },
+    "unit_price_present_x84": {
+      "fail": "{ordinal}-pozitsiyada birlik narx yoʻq",
+      "suggestion": "Fayl joʻnatilishidan oldin har bir pozitsiyaga narx qoʻying"
+    },
+    "total_price_calculated_correctly": {
+      "fail": "{ordinal}-pozitsiya: jami {total} miqdor x birlik narx ({expected}) ga teng emas",
+      "suggestion": "Pozitsiyaning jami summasini qayta hisoblang"
+    },
+    "lv_numbering_consistent": {
+      "fail": "{ordinal} pozitsiya raqami bir necha marta ishlatilgan",
+      "suggestion": "Har bir pozitsiyaga oʻz raqamini bering"
+    },
+    "oz_format_valid": {
+      "fail": "«{ordinal}» pozitsiya raqami GAEB pozitsiya raqami formatiga mos emas",
+      "suggestion": "Eng koʻpi bilan besh daraja ishlating, har biri 14 tagacha harf yoki raqamdan iborat, masalan 01.02.0030"
+    },
+    "currency_element_present": {
+      "fail": "Almashinuv faylida valyuta koʻrsatilmagan",
+      "suggestion": "Loyiha valyutasini belgilang, shunda fayl uni koʻrsatadi"
+    },
+    "xml_schema_valid": {
+      "fail": "Fayl GAEB DA XML 3.3 talabiga javob bermaydi ({reason})",
+      "suggestion": "Faylni joʻnatuvchi dasturdan GAEB DA XML 3.3 formatida qayta eksport qiling"
+    },
+    "phase_structure_valid": {
+      "fail": "{phase} fayli oʻz bosqichining tuzilmasiga ega emas: {problems}",
+      "suggestion": "Fayl toʻgʻri bosqichga tegishliligini va toʻliqligini tekshiring"
+    },
+    "bidder_info_present_x84": {
+      "fail": "Faylda ishtirokchi nomi koʻrsatilmagan",
+      "suggestion": "Fayldagi ishtirokchi maʼlumotlariga firma nomini kiriting"
+    }
+  },
+  "pointcloud": {
+    "out_of_tolerance": {
+      "fail": "{surface} ustidagi skan nuqtalarining {share} % i ±{tol} mm ruxsat chegarasidan tashqarida; chegara {limit} %.",
+      "suggestion": "Issiqlik xaritasini oching, qizil va ko'k hududlarni obyektda tekshiring va hajmdan foydalanishdan oldin tuzating yoki qayta o'lchang."
+    },
+    "low_coverage": {
+      "fail": "Skan {surface} loyiha sirtining {share} % ini qamraydi; kamida {floor} % kutiladi.",
+      "suggestion": "Yetishmayotgan hududlarni skanerlang yoki statistikani faqat skanerlangan qism uchun deb o'qing."
+    },
+    "no_overlap": {
+      "fail": "{surface} loyiha sirti ustida birorta ham skan nuqtasi yo'q.",
+      "suggestion": "Skan va loyiha bir koordinatalar tizimida ekanini va to'g'ri sirt tanlanganini tekshiring."
+    }
+  },
+  "pointcloud_report": {
+    "title": "Skan va loyihani solishtirish",
+    "scan": "Skan",
+    "design": "Loyiha sirti",
+    "tolerance": "Ruxsat chegarasi",
+    "points": "Solishtirilgan / o'qilgan nuqtalar",
+    "mean": "O'rtacha og'ish",
+    "rms": "O'rtacha kvadratik og'ish",
+    "p95": "Mutlaq og'ishning P95 qiymati",
+    "within": "Ruxsat ichida",
+    "high": "Loyihadan yuqori",
+    "low": "Loyihadan past",
+    "coverage": "Qamralgan loyiha maydoni",
+    "findings": "Topilmalar",
+    "map": "Og'ish xaritasi (har blokdagi eng yomon katak)"
+  },
+  "design": {
+    "estimate_unpriced": {
+      "fail": "'{position}' pozitsiyasida birlik narxi yo'q, shuning uchun loyiha smetasi uni hisobga olmaydi.",
+      "suggestion": "Birlik narxini kiriting yoki xarajat pozitsiyasini tanlang."
+    },
+    "revision_awaiting_decision": {
+      "fail": "Model reviziyasi {number} {days} kundan beri qabul qilinishini kutmoqda.",
+      "suggestion": "Smeta joriy modelga mos bo'lishi uchun reviziyani qabul qiling yoki rad eting."
+    },
+    "estimate_quantity_missing": {
+      "fail": "'{position}' pozitsiyasi modeldan miqdor olmadi yoki uning ayrim elementlarida o‘lchangan miqdor yo‘q.",
+      "suggestion": "Tanlangan elementlarda o‘lchangan miqdor borligini tekshiring yoki miqdorni qo‘lda kiriting."
+    },
+    "brief_plausible": {
+      "unknown_type": "'{value}' bino turi noma'lum.",
+      "gfa_invalid": "Umumiy maydon musbat son bo'lishi kerak.",
+      "storeys_invalid": "Qavatlar soni kamida 1 butun son bo'lishi kerak.",
+      "storeys_over_type_max": "Bu bino turi ko'pi bilan {max} qavatli loyihalanadi.",
+      "quality_invalid": "Sifat tejamkor, standart yoki yuqori bo'lishi kerak.",
+      "height_over_limit": "Qavatlar {height} m ga yetadi, {limit} m balandlik chegarasidan yuqori.",
+      "clear_height_below_minimum": "{clear} m toza balandlik mamlakat minimumi {minimum} m dan past.",
+      "storey_too_small": "Har bir qavat {footprint} m2 bo'ladi, minimum {minimum} m2 dan kam.",
+      "footprint_over_plot": "{footprint} m2 qurilish izi {plot} m2 uchastkadan katta.",
+      "fx_invalid": "Valyuta kursi musbat son bo'lishi kerak.",
+      "source_missing": "Bu bino turi uchun '{field}' qiymatini beradigan manba yo'q; uni topshiriqqa kiriting.",
+      "wwr_invalid": "Deraza ulushi 0 va 1 oralig'ida bo'lishi kerak.",
+      "value_invalid": "'{field}' maqbul oraliqdagi musbat son bo'lishi kerak."
+    }
+  },
+  "bim_link": {
+    "elements_unlinked": {
+      "fail": "{model} modeli: {element_type} turidagi {count} ta element smetaning hech bir pozitsiyasiga bog'lanmagan.",
+      "suggestion": "Elementlarni BIM ko'ruvchida bog'lang yoki pozitsiyaga model o'lchaydigan birlikni bering (m, m2, m3, kg, dona)."
+    },
+    "position_no_elements": {
+      "fail": "{ordinal} pozitsiyasi {model} modeliga biriktirilgan, lekin bu modelning birorta elementi unga bog'lanmagan.",
+      "suggestion": "Elementlarni BIM ko'ruvchida bog'lang yoki pozitsiyaga model o'lchaydigan birlikni bering (m, m2, m3, kg, dona)."
+    },
+    "unit_no_quantity": {
+      "fail": "{unit} birligidagi {ordinal} pozitsiyasi bog'langan {count} ta elementdan miqdor olmaydi: modelda ular uchun bu o'lchamning qiymati yo'q.",
+      "suggestion": "Elementlarni BIM ko'ruvchida bog'lang yoki pozitsiyaga model o'lchaydigan birlikni bering (m, m2, m3, kg, dona)."
+    },
+    "suggestion": "Elementlarni BIM ko'ruvchida bog'lang yoki pozitsiyaga model o'lchaydigan birlikni bering (m, m2, m3, kg, dona)."
+  },
+  "cost_types": {
+    "position_unsplit": {
+      "fail": "{line} da resurslar yo'q, shuning uchun butun byudjet Boshqaga ketdi",
+      "suggestion": "Pozitsiya resurslarini qo'shing yoki summani to'g'ri xarajat turiga o'tkazing"
+    },
+    "resources_unpriced": {
+      "fail": "{line} da loyiha valyutasiga kurs belgilanmagan valyutada narxlangan resurslar bor, shuning uchun ular taqsimotda qatnashmadi: {resources}",
+      "suggestion": "Loyiha valyutasi sozlamalarida valyuta kursini qo'shing, so'ng byudjetni qayta yarating"
+    },
+    "unknown_type": {
+      "fail": "{line} toifasi \"{category}\", bu xarajat turi emas",
+      "suggestion": "Qatorga mehnat, materiallar, texnika, subpudrat yoki boshqani belgilang"
+    }
+  },
+  "invoice_posting": {
+    "within_commitment": {
+      "fail": "{invoice} hisob-fakturasi {commitment} bo'yicha qolgan {remaining} dan {excess} ga oshadi",
+      "suggestion": "Majburiyatni oshiradigan o'zgartirish buyrug'ini tasdiqlang yoki hisob summasini tuzating"
+    },
+    "commitment_currency": {
+      "fail": "{invoice} hisobi {invoice_currency} valyutasida, lekin {commitment} {commitment_currency} valyutasida",
+      "suggestion": "Hisobni uning buyurtmasi yoki subpudrat shartnomasi valyutasida kiriting"
+    },
+    "commitment_retention": {
+      "fail": "{invoice} hisobi {retention} ushlab qoladi, bu {commitment} bo'yicha kelishilgan {expected} ushlab qolishdan kam ({percent}%)",
+      "suggestion": "Kelishilgan summani ushlab qoling yoki nega qo'llanmasligini yozing"
+    },
+    "duplicate_number": {
+      "fail": "Ushbu yetkazib beruvchining {invoice} raqamli hisobi allaqachon kiritilgan",
+      "fail_other_project": "Ushbu yetkazib beruvchining {invoice} raqamli hisobi boshqa loyihada allaqachon kiritilgan",
+      "suggestion": "Oldingi hisobni oching; agar bu o'sha hujjat bo'lsa, buni bekor qiling"
+    },
+    "possible_duplicate": {
+      "fail": "{invoice} hisobining yetkazib beruvchisi, summasi ({amount}) va sanasi ({on}) {other} hisobi bilan bir xil",
+      "suggestion": "Bir xil hisob boshqa raqam bilan ikki marta kiritilmaganini tekshiring"
+    },
+    "payment_date_before_invoice": {
+      "fail": "To'lov {scheduled} sanasiga, hisob sanasi {invoice_date} dan oldin rejalashtirilgan",
+      "suggestion": "To'lovni hisob sanasida yoki undan keyin rejalashtiring"
+    },
+    "unallocated_change_order": {
+      "fail": "Taqsimlanmaguncha {commitment} boʻyicha hisoblanmaydigan oʻzgarishlar: {count}",
+      "suggestion": "Bu oʻzgarishni taqsimlang: tegishli har bir buyurtma yoki subpudrat ulushini kiriting"
+    },
+    "po_line_within_balance": {
+      "fail": "{invoice} hisob-fakturasining {line} qatori qolgan {balance} qoldiqdan {excess} oshadi",
+      "suggestion": "Oshib ketishni qoplaydigan oʻzgarishni tasdiqlang yoki qator summasini tuzating"
+    }
+  },
+  "invoice_release": {
+    "overdue_unreleased": {
+      "fail": "{invoice} hisob-fakturasi {scheduled} kuni toʻlanishi kerak edi va buxgalteriyaga topshirilmagan",
+      "suggestion": "Uni buxgalteriya eksportiga qoʻshing yoki rejalashtirilgan toʻlov sanasini oʻzgartiring"
+    }
+  },
+  "co_allocation": {
+    "sum": {
+      "fail": "{code} oʻzgarishining taqsimoti {allocated} beradi, uning {amount} summasini emas",
+      "suggestion": "Taqsimotni oʻzgarish summasini beradigan qilib tuzating"
+    },
+    "missing": {
+      "fail": "{code} oʻzgarishi majburiyatlarga tegishli: {count} va taqsimlanmagan",
+      "suggestion": "Bu oʻzgarishni taqsimlang: har bir buyurtma yoki subpudrat uchun summani kiriting"
+    }
+  },
+  "boq_quantity_link": {
+    "inherit_missing_variables": {
+      "fail": "{ordinal}-pozitsiya: yuqori bo'limning {total} ta elementidan {left_out} tasida {variables} yo'q, shuning uchun ular miqdorga kiritilmaydi",
+      "suggestion": "Xususiyatni model elementlariga qo'shing yoki pozitsiya formulasida o'zgaruvchi uchun qiymat belgilang"
+    },
+    "inherit_ancestor_without_elements": {
+      "fail": "{ordinal}-pozitsiya miqdorini yuqori bo'limdan oladi, lekin uning ustidagi hech bir bo'lim endi model elementlariga bog'lanmagan",
+      "suggestion": "Bo'limni model elementlariga qayta bog'lang yoki pozitsiyaga o'z elementlarini yoki qo'lda kiritilgan miqdorni bering"
+    }
+  },
+  "project_skills": {
+    "examples_agree": {
+      "fail": "{skill} qoidasining {value} misoli qoidaga zid.",
+      "suggestion": "Misolni yoki {skill} qoidasini ular mos kelishi uchun tuzating."
+    },
+    "template_unverified": {
+      "fail": "{skill} qoidasi amaldagi nashr bilan tekshirilmagan shablondan olingan.",
+      "suggestion": "{skill} qoidasini amaldagi standart bilan tekshiring va tasdiqlash uchun saqlang."
+    }
+  },
+  "issue_anchors": {
+    "sheet_missing": {
+      "fail": "Ushbu muammo biriktirilgan {document} varag'i endi mavjud emas.",
+      "suggestion": "Muammoni loyihada hali mavjud bo'lgan varaqqa biriktiring yoki pinni olib tashlang."
+    },
+    "version_missing": {
+      "fail": "Ushbu muammo biriktirilgan varaqning {version} versiyasi o'chirib tashlangan.",
+      "suggestion": "Muammoni varaqning joriy versiyasiga biriktiring."
+    },
+    "model_missing": {
+      "fail": "Ushbu muammo biriktirilgan {model} modeli endi mavjud emas.",
+      "suggestion": "Muammoni loyihada hali mavjud bo'lgan model elementlariga biriktiring."
+    },
+    "elements_missing": {
+      "fail": "Biriktirilgan {count} ta element modelda yo'q, birinchisi {first}.",
+      "suggestion": "Joriy modelda elementlarni qayta tanlang va muammoni qayta biriktiring."
+    },
+    "sheet_superseded": {
+      "fail": "Muammo almashtirilgan varaq tahririga biriktirilgan ({revision}-tahrir).",
+      "suggestion": "Pinni joriy tahrirda tekshiring; u avtomatik ko'chiriladi."
+    }
+  },
+  "bi_dashboards": {
+    "widget_type_unknown": {
+      "fail": "{widget_type} vidjet turi ro'yxatdan o'tmagan.",
+      "suggestion": "Ro'yxatdan o'tgan vidjet turini tanlang yoki uni taqdim etuvchi modulni yoqing."
+    },
+    "widget_kpi_unknown": {
+      "fail": "Vidjet aniqlanmagan {kpi_code} KPI'ni o'qiydi.",
+      "suggestion": "Mavjud KPI'ni tanlang yoki uni maxsus KPI sifatida aniqlang."
+    }
+  },
+  "openings": {
+    "size_missing": {
+      "fail": "Teshikning o'lchami yo'q: {shape} shaklidagi teshikka yuborishdan oldin o'lchamlar kerak.",
+      "suggestion": "To'g'ri burchakli teshik uchun eni va balandligini, dumaloq teshik uchun diametrini kiriting."
+    },
+    "size_implausible": {
+      "fail": "{value} {unit} teshik o'lchami ishonchli oraliqdan tashqarida.",
+      "suggestion": "Birlik va qiymatni tekshiring; teshiklar millimetrda kiritiladi."
+    },
+    "host_thickness_implausible": {
+      "fail": "{value} {unit} qalinlik devor, plita yoki to'sin uchun ishonchli emas.",
+      "suggestion": "Asosiy elementni va uning qalinligini tekshiring yoki qalinlikni qo'lda kiriting."
+    },
+    "beam_depth_ratio": {
+      "fail": "{size} mm teshik balandligi {depth} mm bo'lgan to'sinning {ratio} % dan ortig'ini zaiflashtiradi.",
+      "suggestion": "To'sinni konstruktorga tekshirtiring yoki teshikni siljiting yoki kichraytiring."
+    },
+    "fire_rating_missing": {
+      "fail": "Asosiy elementning olovbardoshlik chegarasi ({rating}) bor, lekin teshik uchun u ko'rsatilmagan.",
+      "suggestion": "O'tish joyi germetigi saqlashi kerak bo'lgan olovbardoshlikni kiriting."
+    },
+    "firestop_missing": {
+      "fail": "Asosiy elementning olovbardoshlik chegarasi ({rating}) bor, lekin yong'inga qarshi germetiklash ko'zda tutilmagan.",
+      "suggestion": "Teshikka yong'inga qarshi germetiklash kerakligini belgilang va tizimini ko'rsating."
+    }
+  },
+  "norms_registry": {
+    "superseded_selected": {
+      "fail": "{document} loyiha uchun qo'llaniladigan deb belgilangan, lekin endi amalda emas ({successor} bilan almashtirilgan).",
+      "suggestion": "Loyihaning me'yorlar sozlamalarida amaldagi nashrni tanlang yoki eski nashr nima uchun qo'llanilishini qayd eting."
+    },
+    "superseded_reference": {
+      "fail": "{record} turidagi yozuv amalda bo'lmagan me'yordagi {citation} bandiga havola qiladi ({successor} bilan almashtirilgan).",
+      "suggestion": "Bandni amaldagi nashrda tekshirib, havolani yangilang."
+    },
+    "unverified_reference": {
+      "fail": "{citation} nashr etilgan matn bilan hali solishtirilmagan namunaviy ma'lumotlardan olingan.",
+      "suggestion": "Tayanishdan oldin raqam va nomini rasmiy nashr bilan solishtiring."
+    },
+    "effective_dates": {
+      "fail": "{document} {end} sanasida tugaydi, bu boshlanish sanasidan ({start}) oldin.",
+      "suggestion": "Hujjatning amal qilish sanalarini tuzating."
+    }
+  },
+  "cde_naming": {
+    "name_matches_mask": {
+      "fail": "{name} nomlash niqobiga mos kelmaydi (maydonlar: {fields}). Taklif etilgan nom: {suggestion}.",
+      "suggestion": "Faylni taklif etilgan nomga qayta nomlang yoki koʻrsatilgan maydonlarni tuzating."
+    },
+    "mask_configured": {
+      "fail": "Loyihada hujjatlarni nomlash niqobi yoʻq, shuning uchun fayl nomlari tekshirilmaydi.",
+      "suggestion": "CDE sozlamalarida nomlash presetini tanlang va rejimni ogohlantirish yoki bloklash holatiga oʻrnating."
+    },
+    "originator_matches_org": {
+      "fail": "{name} konteynerining muallif kodi {originator}, lekin u {org_code} tashkilotiga tegishli.",
+      "suggestion": "Originator maydonini egalik qiluvchi tashkilot kodiga oʻrnating yoki konteynerni toʻgʻri tashkilotga oʻtkazing."
     }
   }
 }

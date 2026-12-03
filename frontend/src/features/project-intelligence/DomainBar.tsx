@@ -32,7 +32,7 @@ export function DomainBar({ label, score, color, onClick, isSelected }: DomainBa
     <button
       onClick={onClick}
       className={clsx(
-        'w-full flex items-center gap-2 py-1 px-1 rounded-md transition-colors text-left',
+        'w-full flex items-center gap-2 py-1 px-1 rounded-lg transition-colors text-left',
         isSelected
           ? 'bg-surface-tertiary'
           : 'hover:bg-surface-tertiary/50'
@@ -44,7 +44,7 @@ export function DomainBar({ label, score, color, onClick, isSelected }: DomainBa
       </span>
       <div className="flex-1 h-1.5 bg-border-light/40 rounded-full overflow-hidden">
         <div
-          className="h-full rounded-full transition-all duration-700 ease-out"
+          className="h-full rounded-full transition-all duration-500 ease-out"
           style={{
             width: `${animatedWidth}%`,
             backgroundColor: color,

@@ -39,6 +39,7 @@ async def _safe_publish(name: str, data: dict, source_module: str = "") -> None:
         _logger_ev.debug("Event publish skipped: %s", name)
 
 
+from app.modules.users import validators as key_rules
 from app.modules.users.models import APIKey, User, UserSession
 from app.modules.users.repository import (
     LOCAL_DESKTOP_OWNER_EMAIL,
@@ -61,6 +62,7 @@ from app.modules.users.schemas import (
     UserCreate,
     UserPreferencesUpdate,
 )
+from app.modules.users.sso_enforce import assert_password_allowed
 
 logger = logging.getLogger(__name__)
 
@@ -207,7 +209,64 @@ def create_reset_token(user: User, settings: Settings) -> str:
     return encode_jwt(payload, settings)
 
 
-async def _send_reset_email(to: str, reset_url: str, recipient_name: str, log_url: bool) -> None:
+async def _reset_wording(locale: str | None) -> dict[str, str] | None:
+    """The firm's published reset email wording, or ``None`` for the built-in mail. Never raises."""
+    try:
+        from app.database import async_session_factory
+        from app.modules.doc_templates.kinds import PASSWORD_RESET_KEY
+        from app.modules.doc_templates.service import resolved_email_blocks
+
+        async with async_session_factory() as session:
+            return await resolved_email_blocks(session, PASSWORD_RESET_KEY, locale)
+    except Exception:  # noqa: BLE001 - the reset mail goes out with built-in wording
+        logger.debug("password reset wording unavailable", exc_info=True)
+        return None
+
+
+#: How long a sign-up confirmation link stays valid. Long enough to survive a
+#: weekend, since an administrator may be the one passing it on.
+VERIFY_TOKEN_LIFETIME_HOURS = 72
+
+
+def create_verify_token(user: User, settings: Settings) -> str:
+    """Create a JWT that activates a self-registered account in ``email-verify`` mode."""
+    now = datetime.now(UTC)
+    payload = {
+        "iss": "openconstructionerp",
+        "sub": str(user.id),
+        "email": user.email,
+        "iat": now,
+        "exp": now + timedelta(hours=VERIFY_TOKEN_LIFETIME_HOURS),
+        "type": "verify_email",
+        "jti": _new_jti(),
+    }
+    return encode_jwt(payload, settings)
+
+
+async def _send_verification_email(to: str, verify_url: str, recipient_name: str) -> None:
+    """Deliver a sign-up confirmation; never raises, the account is created either way."""
+    from app.core.email import EmailMessage, template_email_verification
+
+    subject, html = template_email_verification(recipient_name, verify_url, VERIFY_TOKEN_LIFETIME_HOURS)
+    try:
+        result = await get_email_service().send(
+            EmailMessage(to=to, subject=subject, html_body=html, tags=["verify_email"]),
+        )
+    except Exception:
+        logger.exception("Sign-up confirmation email to %s failed", to)
+        return
+    if not result.ok:
+        logger.warning(
+            "Sign-up confirmation email to %s was not delivered (%s); an administrator can copy the "
+            "confirmation link from the Users page",
+            to,
+            result.reason,
+        )
+
+
+async def _send_reset_email(
+    to: str, reset_url: str, recipient_name: str, log_url: bool, locale: str | None = None
+) -> None:
     """Deliver a password-reset email; never raises.
 
     Runs inline or as a background task after the response. Either way the
@@ -220,6 +279,7 @@ async def _send_reset_email(to: str, reset_url: str, recipient_name: str, log_ur
             reset_url=reset_url,
             recipient_name=recipient_name,
             token_lifetime_minutes=RESET_TOKEN_LIFETIME_MINUTES,
+            wording=await _reset_wording(locale),
         )
     except Exception:
         logger.exception("Password reset email to %s failed", to)
@@ -420,9 +480,10 @@ class UserService:
         Mirrors the policy in :meth:`register`: ``closed`` refuses everyone except
         the very first real user of a fresh install, who must be able to get in.
         """
+        from app.config import effective_registration_mode
         from app.config import get_settings as _get_settings
 
-        mode = getattr(_get_settings(), "registration_mode", "open") or "open"
+        mode = effective_registration_mode(_get_settings())
         if mode != "closed":
             return {"mode": mode, "open": True}
         bootstrap = not await self.user_repo.has_admin() and not await self.user_repo.has_real_user()
@@ -443,10 +504,12 @@ class UserService:
         """
         # Resolve registration policy. Re-read settings each call so a
         # test (or runtime config reload) can switch modes without restart.
+        from app.config import effective_registration_mode
         from app.config import get_settings as _get_settings
 
         _s = _get_settings()
-        mode = getattr(_s, "registration_mode", "open") or "open"
+        assert_password_allowed(_s, str(data.email))
+        mode = effective_registration_mode(_s)
 
         # "First real user becomes admin" bootstrap, only on a genuinely fresh
         # install: no real user row at all (active or not) and no real active
@@ -540,6 +603,7 @@ class UserService:
             # metadata= here is silently swallowed by the declarative
             # constructor and the registration metadata never persisted.
             metadata_=metadata,
+            provisioned_by="local",
         )
         user = await self.user_repo.create(user)
 
@@ -562,6 +626,78 @@ class UserService:
             is_active,
             mode,
         )
+        if mode == "email-verify" and not is_active:
+            await _send_verification_email(
+                user.email,
+                self._verification_url(user),
+                user.full_name or user.email.split("@", 1)[0],
+            )
+        return user
+
+    def _verification_url(self, user: User) -> str:
+        return (
+            f"{self.settings.resolved_frontend_url}/auth/verify-email?token={create_verify_token(user, self.settings)}"
+        )
+
+    @staticmethod
+    def _is_pending(user: User) -> bool:
+        """A self-registered account that has never been active: the only kind a link may open."""
+        return (
+            not user.is_active
+            and user.last_login_at is None
+            and user.deleted_at is None
+            and (user.provisioned_by or "local") == "local"
+        )
+
+    async def verification_link(self, user_id: uuid.UUID) -> dict[str, object]:
+        """The confirmation link of a pending account, for an administrator to pass on.
+
+        The way in when the confirmation mail never arrives (no SMTP, a spam
+        filter, a typo in the provider settings). Raises 409 for an account
+        that is not pending.
+        """
+        user = await self.get_user(user_id)
+        if not self._is_pending(user):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="This account is not waiting for confirmation.",
+            )
+        logger.info("Confirmation link issued by an administrator for %s", user.email)
+        return {"url": self._verification_url(user), "expires_in_hours": VERIFY_TOKEN_LIFETIME_HOURS}
+
+    async def verify_email(self, token: str) -> User:
+        """Activate the pending account a confirmation link names.
+
+        Following a link twice is harmless. A link never reactivates an account
+        that has been in use and was switched off since.
+        """
+        from jwt import PyJWTError
+
+        invalid = HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired confirmation link")
+        try:
+            payload = decode_jwt(token, self.settings)
+        except PyJWTError as exc:
+            raise invalid from exc
+        if payload.get("type") != "verify_email" or not payload.get("sub"):
+            raise invalid
+        try:
+            user = await self.user_repo.get_by_id(uuid.UUID(str(payload["sub"])))
+        except ValueError as exc:
+            raise invalid from exc
+        if user is None or str(payload.get("email", "")).lower() != user.email.lower():
+            raise invalid
+        if user.is_active:
+            return user
+        if not self._is_pending(user):
+            raise invalid
+        await self.user_repo.update_fields(user.id, is_active=True)
+        await self.session.refresh(user)
+        await _safe_publish(
+            "users.user.email_verified",
+            {"user_id": str(user.id), "email": user.email},
+            source_module="oe_users",
+        )
+        logger.info("Account confirmed by email link: %s", user.email)
         return user
 
     # ── Admin: create user (BUG-USERS-CREATE) ──────────────────────────
@@ -593,6 +729,7 @@ class UserService:
             is_active=data.is_active,
             # metadata_ is the mapped attribute; metadata= would be dropped.
             metadata_={"registration": {"created_by": "admin"}},
+            provisioned_by="local",
         )
         user = await self.user_repo.create(user)
 
@@ -658,6 +795,7 @@ class UserService:
             return await self.demo_login(email_norm)
 
         user = await self.user_repo.get_by_email(data.email)
+        assert_password_allowed(self.settings, email_norm, user)
 
         if user is None:
             # Dummy bcrypt check to prevent timing side-channel (user enumeration)
@@ -981,6 +1119,7 @@ class UserService:
                     is_active=True,
                     oidc_sub=oidc_sub,
                     oidc_issuer=oidc_issuer,
+                    provisioned_by="oidc",
                 )
                 self.session.add(user)
                 await self.session.flush()
@@ -1011,11 +1150,11 @@ class UserService:
 
         Raises HTTPException 401 if refresh token is invalid.
         """
-        from jose import JWTError
+        from jwt import PyJWTError
 
         try:
             payload = decode_jwt(refresh_token, self.settings)
-        except JWTError as exc:
+        except PyJWTError as exc:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid refresh token",
@@ -1094,6 +1233,7 @@ class UserService:
         slower than for an unknown one, which is enumeration by stopwatch.
         """
         user = await self.user_repo.get_by_email(data.email)
+        assert_password_allowed(self.settings, data.email, user)
 
         # Generic message regardless of whether the email exists
         message = "If this email exists, a password reset link has been sent."
@@ -1121,9 +1261,11 @@ class UserService:
             getattr(self.settings, "app_env", "development") != "production"
         )
         if background is not None:
-            background.add_task(_send_reset_email, user.email, reset_url, recipient_name, log_url)
+            background.add_task(
+                _send_reset_email, user.email, reset_url, recipient_name, log_url, getattr(user, "locale", None)
+            )
         else:
-            await _send_reset_email(user.email, reset_url, recipient_name, log_url)
+            await _send_reset_email(user.email, reset_url, recipient_name, log_url, getattr(user, "locale", None))
 
         return ForgotPasswordResponse(message=message)
 
@@ -1140,11 +1282,11 @@ class UserService:
         blocklist is needed; the existing ``password_changed_at`` column
         already serves as the invalidation timestamp.
         """
-        from jose import JWTError
+        from jwt import PyJWTError
 
         try:
             payload = decode_jwt(data.token, self.settings)
-        except JWTError as exc:
+        except PyJWTError as exc:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Invalid or expired reset token",
@@ -1169,6 +1311,8 @@ class UserService:
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="User not found or inactive",
             )
+
+        assert_password_allowed(self.settings, user.email, user)
 
         # Single-use guard: reject the token if password was already changed
         # after this token was issued (iat).  Mirrors the same logic used in
@@ -1229,6 +1373,60 @@ class UserService:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
         return user
 
+    @staticmethod
+    async def _delete_avatar_file(key: str | None) -> None:
+        """Remove a stored photo; a missing file or backend error is not fatal."""
+        if not key:
+            return
+        from app.core.storage import get_storage_backend
+
+        try:
+            await get_storage_backend().delete(key)
+        except Exception:  # noqa: BLE001
+            logger.warning("avatar file %s could not be deleted", key)
+
+    async def set_avatar(self, user_id: uuid.UUID, data: bytes, declared_type: str | None) -> User:
+        """Validate, normalise and store a new profile photo, replacing any old one.
+
+        Raises:
+            AvatarValidationError: when the upload fails a rule in ``AVATAR_RULES``.
+        """
+        from app.core.storage import get_storage_backend
+        from app.modules.users.avatar import process_avatar
+
+        png = process_avatar(data, declared_type)
+        prior = await self.user_repo.get_by_id(user_id)
+        if prior is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+        old_key = prior.avatar_key
+        key = f"users/avatars/{user_id}/{secrets.token_hex(8)}.png"
+        await get_storage_backend().put(key, png)
+        user = await self.update_profile(user_id, avatar_key=key)
+        await self._delete_avatar_file(old_key)
+        return user
+
+    async def remove_avatar(self, user_id: uuid.UUID) -> User:
+        """Drop the profile photo so the UI falls back to initials."""
+        prior = await self.user_repo.get_by_id(user_id)
+        if prior is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+        old_key = prior.avatar_key
+        user = await self.update_profile(user_id, avatar_key=None)
+        await self._delete_avatar_file(old_key)
+        return user
+
+    async def read_avatar(self, user_id: uuid.UUID) -> bytes:
+        """Return the stored photo bytes, or 404 when there is none."""
+        from app.core.storage import get_storage_backend
+
+        user = await self.user_repo.get_by_id(user_id)
+        if user is None or not user.avatar_key:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No profile photo")
+        try:
+            return await get_storage_backend().get(user.avatar_key)
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No profile photo") from exc
+
     async def update_profile(self, user_id: uuid.UUID, **fields: object) -> User:
         """Update user profile fields.
 
@@ -1238,11 +1436,24 @@ class UserService:
         # Capture old role before overwriting so the audit row has before/after.
         old_role: str | None = None
         new_role: str | None = None
-        if "role" in fields:
+        if "role" in fields or "is_active" in fields:
             prior = await self.user_repo.get_by_id(user_id)
-            if prior is not None:
+            if prior is None or prior.deleted_at is not None:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+            demoting = "role" in fields and str(fields["role"]) != "admin"
+            deactivating = fields.get("is_active") is False
+            if prior.role == "admin" and prior.is_active and (demoting or deactivating):
+                if await self.user_repo.count_active_admins(exclude_id=user_id) == 0:
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail=(
+                            "This is the last active administrator. Promote another user to "
+                            "admin first so the workspace is not left without an administrator."
+                        ),
+                    )
+            if "role" in fields:
                 old_role = prior.role
-            new_role = str(fields["role"])
+                new_role = str(fields["role"])
 
         await self.user_repo.update_fields(user_id, **fields)
         user = await self.user_repo.get_by_id(user_id)
@@ -1477,6 +1688,8 @@ class UserService:
         """
         placeholder_email = f"deleted+{uuid.uuid4().hex}@deleted.invalid"
         now = datetime.now(UTC)
+        prior = await self.user_repo.get_by_id(user_id)
+        old_avatar_key = prior.avatar_key if prior is not None else None
         await self.user_repo.update_fields(
             user_id,
             email=placeholder_email,
@@ -1496,7 +1709,9 @@ class UserService:
             # registration ip / user-agent / referrer, avatar, phone, etc.).
             metadata_={"erased": True},
             locale="en",
+            avatar_key=None,
         )
+        await self._delete_avatar_file(old_avatar_key)
         # Revoke every API key the user owns so no programmatic session survives.
         await self.api_key_repo.deactivate_all_for_user(user_uuid)
 
@@ -1577,43 +1792,123 @@ class UserService:
 
     # ── API Keys ───────────────────────────────────────────────────────
 
+    def _key_created_response(self, api_key: APIKey, full_key: str) -> APIKeyCreatedResponse:
+        return APIKeyCreatedResponse(
+            id=api_key.id,
+            name=api_key.name,
+            key_prefix=api_key.key_prefix,
+            key=full_key,
+            description=api_key.description,
+            is_active=api_key.is_active,
+            permissions=list(api_key.permissions or []),
+            rate_limit_per_min=api_key.rate_limit_per_min,
+            allowed_cidrs=list(api_key.allowed_cidrs or []),
+            request_count=api_key.request_count or 0,
+            rotated_from_id=api_key.rotated_from_id,
+            expires_at=api_key.expires_at,
+            last_used_at=api_key.last_used_at,
+            created_at=api_key.created_at,
+        )
+
+    async def _audit_api_key(self, user_id: uuid.UUID, key: APIKey, action: str) -> None:
+        """Record who did what to which key. Only the id and the visible prefix, never the secret."""
+        try:
+            from app.core.audit_log import log_activity as _log_activity
+
+            await _log_activity(
+                self.session,
+                actor_id=str(user_id),
+                entity_type="api_key",
+                entity_id=str(key.id),
+                action=action,
+                module="users",
+                after_state={"key_prefix": key.key_prefix},
+            )
+        except Exception:  # noqa: BLE001
+            logger.debug("audit log skipped for api_key.%s (non-fatal)", action)
+
     async def create_api_key(
         self,
         user_id: uuid.UUID,
         data: APIKeyCreate,
     ) -> APIKeyCreatedResponse:
-        """Create a new API key for a user."""
-        full_key, key_hash, key_prefix = generate_api_key()
-
-        expires_at = None
+        """Create a new API key for a user, after the issuing rules pass."""
+        now = datetime.now(UTC)
+        expires_at = data.expires_at
+        if expires_at is not None and expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=UTC)
         if data.expires_in_days:
-            expires_at = datetime.now(UTC) + timedelta(days=data.expires_in_days)
+            expires_at = now + timedelta(days=data.expires_in_days)
+        try:
+            scopes = key_rules.validate_scopes(data.permissions)
+            key_rules.validate_expiry(expires_at, now)
+            live = await self.api_key_repo.list_live_for_user(user_id, now)
+            key_rules.validate_name_unique(data.name, [k.name for k in live])
+            key_rules.validate_active_cap(len(live))
+        except key_rules.ApiKeyRuleError as exc:
+            raise HTTPException(status_code=exc.status, detail={"code": exc.code, "message": str(exc)}) from exc
 
+        full_key, key_hash, key_prefix = generate_api_key()
         api_key = APIKey(
             user_id=user_id,
             name=data.name,
             key_hash=key_hash,
             key_prefix=key_prefix,
             description=data.description,
-            permissions=data.permissions,
+            permissions=scopes,
+            rate_limit_per_min=data.rate_limit_per_min,
+            allowed_cidrs=list(data.allowed_cidrs),
             expires_at=expires_at,
         )
         api_key = await self.api_key_repo.create(api_key)
+        await self._audit_api_key(user_id, api_key, "api_key.created")
 
         logger.info("API key created: %s... for user %s", key_prefix, user_id)
+        return self._key_created_response(api_key, full_key)
 
-        return APIKeyCreatedResponse(
-            id=api_key.id,
-            name=api_key.name,
+    async def rotate_api_key(self, user_id: uuid.UUID, key_id: uuid.UUID) -> APIKeyCreatedResponse:
+        """Issue a replacement with the same name, scopes and limits; the old key lives 24 h more.
+
+        404 when the key is not the caller's, 409 when it is no longer usable
+        or was already rotated. The old key's own earlier expiry is kept.
+        """
+        old = await self.api_key_repo.get_by_id(key_id)
+        if old is None or old.user_id != user_id:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="API key not found")
+        now = datetime.now(UTC)
+        old_expiry = old.expires_at
+        if old_expiry is not None and old_expiry.tzinfo is None:
+            old_expiry = old_expiry.replace(tzinfo=UTC)
+        if not old.is_active or (old_expiry is not None and old_expiry <= now):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={"code": "api_key.inactive", "message": "Key is revoked or expired"},
+            )
+        if await self.api_key_repo.has_successor(old.id):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={"code": "api_key.already_rotated", "message": "Key was already rotated"},
+            )
+
+        full_key, key_hash, key_prefix = generate_api_key()
+        new = APIKey(
+            user_id=user_id,
+            name=old.name,
+            key_hash=key_hash,
             key_prefix=key_prefix,
-            key=full_key,
-            description=api_key.description,
-            is_active=api_key.is_active,
-            permissions=api_key.permissions,
-            expires_at=api_key.expires_at,
-            last_used_at=api_key.last_used_at,
-            created_at=api_key.created_at,
+            description=old.description,
+            permissions=list(old.permissions or []),
+            rate_limit_per_min=old.rate_limit_per_min,
+            allowed_cidrs=list(old.allowed_cidrs or []),
+            expires_at=old_expiry,
+            rotated_from_id=old.id,
         )
+        overlap_end = now + key_rules.ROTATION_OVERLAP
+        old.expires_at = overlap_end if old_expiry is None else min(old_expiry, overlap_end)
+        new = await self.api_key_repo.create(new)
+        await self._audit_api_key(user_id, new, "api_key.rotated")
+        logger.info("API key rotated: %s... -> %s...", old.key_prefix, key_prefix)
+        return self._key_created_response(new, full_key)
 
     async def list_api_keys(self, user_id: uuid.UUID) -> list[APIKey]:
         """List all API keys for a user."""
@@ -1625,4 +1920,5 @@ class UserService:
         if key is None or key.user_id != user_id:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="API key not found")
         await self.api_key_repo.deactivate(key_id)
+        await self._audit_api_key(user_id, key, "api_key.revoked")
         logger.info("API key revoked: %s", key.key_prefix)

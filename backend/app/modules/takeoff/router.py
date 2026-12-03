@@ -40,6 +40,7 @@ import threading
 import time as _time
 import uuid as _uuid
 from datetime import UTC, datetime, timedelta
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from statistics import mean as _mean
 from typing import Any
@@ -65,6 +66,7 @@ from app.core.converter_source import (
     PACKAGES,
     WINDOWS_KEY,
     ConverterPackage,
+    converter_install_root,
     host_packages,
     host_platform_key,
     install_dir_name,
@@ -100,6 +102,12 @@ from app.modules.takeoff.manifest_verifier import (
 from app.modules.takeoff.models import CadExtractionSession
 from app.modules.takeoff.schemas import (
     AiTakeoffRunResponse,
+    CarryOverRequest,
+    CarryOverResponse,
+    CarryPreviewRequest,
+    CarryPreviewResponse,
+    ConfirmCarriedRequest,
+    ConfirmCarriedResponse,
     CreateBoqPositionFromMeasurementRequest,
     CreateBoqPositionFromMeasurementResponse,
     CreateVariationFromCompareRequest,
@@ -422,7 +430,7 @@ _DDC_TAG = resolve_converter_tag()
 
 
 _CONVERTER_CACHE_DIR = Path.home() / ".openestimator" / "cache" / "converters"
-_CONVERTER_INSTALL_DIR = Path.home() / ".openestimator" / "converters"
+_CONVERTER_INSTALL_DIR = converter_install_root()
 
 _META_BY_ID: dict[str, dict[str, Any]] = {m["id"]: m for m in _CONVERTER_META}
 
@@ -3960,9 +3968,9 @@ async def list_documents(
 
     Audit B5 - when filtered by ``project_id`` we additionally verify
     project access so the caller cannot enumerate another tenant's
-    documents by guessing the project UUID. When unfiltered the
-    underlying ``service.list_documents`` already scopes by
-    ``user_id`` so per-tenant isolation holds.
+    documents by guessing the project UUID; every project member then
+    sees all documents of that project. When unfiltered the
+    underlying ``service.list_documents`` scopes by ``user_id``.
     """
     if project_id:
         try:
@@ -4188,7 +4196,7 @@ def _derive_element_confidence(
     llm_score: Any,
     *,
     description: str,
-    quantity: float,
+    quantity: Decimal | float,
     raw_unit: str,
 ) -> float:
     """Derive a per-element confidence for an AI-extracted BOQ item.
@@ -4326,7 +4334,10 @@ async def analyze_document(
         parsed = []
 
     # 7. Convert to the AnalysisResult format expected by frontend
+    from app.modules.takeoff.text_analyze import as_quantity, check_items
+
     elements: list[dict[str, Any]] = []
+    candidates: list[dict[str, Any]] = []
     categories: dict[str, dict[str, Any]] = {}
 
     # Audit AI3 - validate numeric fields. The LLM occasionally hallucinates
@@ -4334,8 +4345,9 @@ async def analyze_document(
     # plausible band so a malicious / confused response can't pollute the
     # BOQ. Sane upper bounds: quantity 10_000_000 (1M m² building),
     # unit_rate 1_000_000 currency units (luxury fitout per m²).
-    _MAX_QUANTITY = 10_000_000.0
+    _MAX_QUANTITY = Decimal("10000000")
     _MAX_UNIT_RATE = 1_000_000.0
+    _QTY_STEP = Decimal("0.01")
 
     for idx, item in enumerate(parsed):
         if not isinstance(item, dict):
@@ -4345,10 +4357,9 @@ async def analyze_document(
         if len(description) < 3:
             continue
 
-        try:
-            quantity = float(item.get("quantity", 0))
-        except (ValueError, TypeError):
-            quantity = 0.0
+        # Exact from the model's text to the response: a quantity never
+        # passes through a float on its way to the BOQ.
+        quantity = as_quantity(item.get("quantity", 0))
         # Negative quantities are nonsense; outside-band values are
         # almost certainly hallucinations.
         if quantity < 0 or quantity > _MAX_QUANTITY:
@@ -4357,7 +4368,7 @@ async def analyze_document(
                 quantity,
                 idx,
             )
-            quantity = 0.0
+            quantity = Decimal(0)
 
         raw_unit = str(item.get("unit", "")).strip()
         unit = raw_unit or "pcs"
@@ -4387,15 +4398,33 @@ async def analyze_document(
             raw_unit=raw_unit,
         )
 
-        element = {
-            "id": f"ai_{idx + 1}",
-            "category": category,
-            "description": description,
-            "quantity": round(quantity, 2),
-            "unit": unit,
-            "confidence": confidence,
-        }
-        elements.append(element)
+        candidates.append(
+            {
+                "description": description,
+                "quantity": quantity,
+                "unit": unit,
+                "category": category,
+                "confidence": confidence,
+            }
+        )
+
+    # Ground every quantity in the source text, keep repeats, normalise units;
+    # an item whose quantity the text does not back stays below medium.
+    for idx, row in enumerate(check_items(candidates, extracted_text)):
+        category, unit, quantity = row.category, row.unit, row.quantity
+        elements.append(
+            {
+                "id": f"ai_{idx + 1}",
+                "category": category,
+                "description": row.description,
+                "quantity": quantity.quantize(_QTY_STEP, rounding=ROUND_HALF_UP),
+                "unit": unit,
+                "confidence": row.confidence,
+                "grounded": row.grounded,
+                "flags": row.flags,
+                "evidence": row.evidence,
+            }
+        )
 
         # Build category summary, keyed PER (category, unit). Rows in one
         # category routinely carry different units (m, m², pcs); summing
@@ -4408,7 +4437,7 @@ async def analyze_document(
             categories[bucket_key] = {
                 "category": category,
                 "count": 0,
-                "total_quantity": 0,
+                "total_quantity": Decimal(0),
                 "unit": unit,
             }
         categories[bucket_key]["count"] += 1
@@ -4971,6 +5000,90 @@ async def compare_takeoff_documents(
     await verify_project_access(project_id, str(user_id), session)
     payload = await service.compare_documents(project_id, from_document_id, to_document_id)
     return TakeoffCompareResponse(**payload)
+
+
+@router.post(
+    "/measurements/carry-over/",
+    response_model=CarryOverResponse,
+    dependencies=[Depends(RequirePermission("takeoff.update"))],
+)
+async def carry_over_measurements(
+    body: CarryOverRequest,
+    user_id: CurrentUserId = None,  # type: ignore[assignment]
+    service: TakeoffService = Depends(_get_service),
+    session: SessionDep = None,  # type: ignore[assignment]
+) -> CarryOverResponse:
+    """Carry every confirmed measurement of the old revision onto the new one.
+
+    Same page, same coordinates, scale re-checked against the new sheet's
+    calibration; each copy is flagged ``carried, needs review`` until it is
+    confirmed. Refused when Project Files says the two are different drawings.
+    """
+    from app.modules.takeoff.carry_over import carry_measurements
+
+    await verify_project_access(body.project_id, str(user_id), session)
+    result = await carry_measurements(
+        service,
+        body.project_id,
+        body.from_document_id,
+        body.to_document_id,
+        user_id=str(user_id),
+        measurement_ids=body.measurement_ids,
+        align=body.align,
+        page_map=body.page_map,
+    )
+    return CarryOverResponse(**result)
+
+
+@router.post(
+    "/measurements/carry-over/preview/",
+    response_model=CarryPreviewResponse,
+    dependencies=[Depends(RequirePermission("takeoff.read"))],
+)
+async def preview_carry_over(
+    body: CarryPreviewRequest,
+    user_id: CurrentUserId = None,  # type: ignore[assignment]
+    service: TakeoffService = Depends(_get_service),
+    session: SessionDep = None,  # type: ignore[assignment]
+) -> CarryPreviewResponse:
+    """Show where each measurement would land on the new revision, with a confidence. Writes nothing."""
+    from app.modules.takeoff.carry_over import preview_carry
+
+    await verify_project_access(body.project_id, str(user_id), session)
+    result = await preview_carry(
+        service,
+        body.project_id,
+        body.from_document_id,
+        body.to_document_id,
+        align=body.align,
+        page_map=body.page_map,
+    )
+    return CarryPreviewResponse(**result)
+
+
+@router.post(
+    "/measurements/carry-over/confirm/",
+    response_model=ConfirmCarriedResponse,
+    dependencies=[Depends(RequirePermission("takeoff.update"))],
+)
+async def confirm_carried_measurements(
+    body: ConfirmCarriedRequest,
+    user_id: CurrentUserId = None,  # type: ignore[assignment]
+    service: TakeoffService = Depends(_get_service),
+    session: SessionDep = None,  # type: ignore[assignment]
+) -> ConfirmCarriedResponse:
+    """Confirm carried measurements, optionally pushing their values into the linked BOQ positions."""
+    from app.modules.takeoff.carry_over import confirm_carried
+
+    await verify_project_access(body.project_id, str(user_id), session)
+    result = await confirm_carried(
+        service,
+        body.project_id,
+        body.measurement_ids,
+        user_id=str(user_id),
+        push_quantity=body.push_quantity,
+    )
+    return ConfirmCarriedResponse(**result)
 
 
 @router.post(

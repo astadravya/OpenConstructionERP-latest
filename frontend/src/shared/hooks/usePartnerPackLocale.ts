@@ -32,9 +32,11 @@
 
 import { useEffect } from 'react';
 
+import { languageChoiceMade, markLanguageAutomatic } from '@/app/accountLanguage';
 import i18n, { loadLocaleResource, normalizePackLocale } from '@/app/i18n';
 import { setMarketNumberLocale } from '@/shared/lib/marketNumberLocale';
 import { packCountryCode } from '@/shared/lib/regionalPack';
+import { secondaryCalendarForCountry, setMarketSecondaryCalendar } from '@/shared/lib/secondaryCalendar';
 import { numberLocaleForCountry } from '@/stores/usePreferencesStore';
 
 import { revertPackVocabulary, syncPackVocabulary } from './partnerPackVocabulary';
@@ -61,6 +63,7 @@ export async function resetPackLocale(): Promise<void> {
   // lakh grouping for the rest of the session with no control in the UI able
   // to reach it.
   setMarketNumberLocale(null);
+  setMarketSecondaryCalendar(null);
   // Drop the pack's words before the language switch. Switching to English is
   // not enough on its own: a pack whose locale normalizes to ``en`` (uk-jct,
   // aus, nzs) merged its overlay straight onto the English bundle, and
@@ -98,6 +101,8 @@ export function usePartnerPackLocale(): void {
     }
     // Force once per activation, so a later manual language pick sticks.
     if (alreadyForced) return;
+    // A language picked on the login page or in the header outranks the pack's.
+    if (languageChoiceMade()) return;
 
     try {
       window.localStorage.setItem(PACK_LOCALE_MARKER, slug);
@@ -106,6 +111,7 @@ export function usePartnerPackLocale(): void {
       // localStorage unavailable — the changeLanguage below still applies it
       // for this session.
     }
+    markLanguageAutomatic(target);
     void loadLocaleResource(target).then(() => i18n.changeLanguage(target));
   }, [data]);
 
@@ -141,5 +147,12 @@ export function usePartnerPackLocale(): void {
   // an inactive pack has to clear it rather than leave the last market behind.
   useEffect(() => {
     setMarketNumberLocale(manifest ? numberLocaleForCountry(packCountryCode(manifest)) : null);
+  }, [manifest]);
+
+  // Fourth: the market's secondary calendar (Hijri for Saudi and the Gulf).
+  // Same shape as the number locale: resolved at read time, never stored, and a
+  // user's explicit choice outranks it.
+  useEffect(() => {
+    setMarketSecondaryCalendar(manifest ? secondaryCalendarForCountry(packCountryCode(manifest)) : null);
   }, [manifest]);
 }

@@ -44,6 +44,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/shared/ui';
 import { Slider } from '@/shared/ui/Slider';
+import { DataPathsButton } from '@/shared/ui/DataPaths/DataPathsButton';
 import { useTabKeyboardNav } from '@/shared/hooks/useTabKeyboardNav';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useProjectContextStore } from '@/stores/useProjectContextStore';
@@ -885,12 +886,14 @@ export function PdfComparePage() {
           </span>
         </Button>
 
+        <DataPathsButton />
+
         <div className="w-px h-5 bg-border-light" />
 
         {/* Doc A picker */}
         <div className="flex items-center gap-1.5">
           <span
-            className="text-xs font-bold text-semantic-error uppercase"
+            className="text-xs font-semibold text-semantic-error uppercase"
             title={t('pdf_compare.doc_a_old', { defaultValue: 'Old revision (A)' })}
           >
             A
@@ -922,7 +925,7 @@ export function PdfComparePage() {
           {loadingA && <Loader2 size={12} className="animate-spin text-content-tertiary shrink-0" />}
           {errorA && (
             <span title={errorA}>
-              <AlertCircle size={13} className="text-semantic-error" />
+              <AlertCircle size={14} className="text-semantic-error" />
             </span>
           )}
         </div>
@@ -930,7 +933,7 @@ export function PdfComparePage() {
         {/* Swap button */}
         <button
           onClick={handleSwap}
-          className="p-1.5 rounded-md text-content-secondary hover:bg-surface-secondary transition-colors"
+          className="p-1.5 rounded-lg text-content-secondary hover:bg-surface-secondary transition-colors"
           aria-label={t('pdf_compare.swap', { defaultValue: 'Swap A and B' })}
           title={t('pdf_compare.swap', { defaultValue: 'Swap A and B' })}
         >
@@ -940,7 +943,7 @@ export function PdfComparePage() {
         {/* Doc B picker */}
         <div className="flex items-center gap-1.5">
           <span
-            className="text-xs font-bold text-oe-blue uppercase"
+            className="text-xs font-semibold text-oe-blue uppercase"
             title={t('pdf_compare.doc_b_new', { defaultValue: 'New revision (B)' })}
           >
             B
@@ -972,7 +975,7 @@ export function PdfComparePage() {
           {loadingB && <Loader2 size={12} className="animate-spin text-content-tertiary shrink-0" />}
           {errorB && (
             <span title={errorB}>
-              <AlertCircle size={13} className="text-semantic-error" />
+              <AlertCircle size={14} className="text-semantic-error" />
             </span>
           )}
         </div>
@@ -996,14 +999,14 @@ export function PdfComparePage() {
               aria-controls={`pdf-compare-mode-panel-${id}`}
               tabIndex={mode === id ? 0 : -1}
               onClick={() => setMode(id)}
-              className={`flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-md transition-colors ${
+              className={`flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-lg transition-colors ${
                 mode === id
                   ? 'bg-oe-blue text-white'
                   : 'text-content-secondary hover:bg-surface-secondary'
               }`}
               title={label}
             >
-              <Icon size={13} />
+              <Icon size={14} />
               <span className="hidden md:inline">{label}</span>
             </button>
           ))}
@@ -1015,7 +1018,7 @@ export function PdfComparePage() {
         <button
           onClick={handleZoomOut}
           disabled={zoomIdx <= 0}
-          className="p-1.5 rounded-md text-content-secondary hover:bg-surface-secondary disabled:opacity-40 transition-colors"
+          className="p-1.5 rounded-lg text-content-secondary hover:bg-surface-secondary disabled:opacity-40 transition-colors"
           aria-label={t('common.zoom_out', { defaultValue: 'Zoom out' })}
         >
           <ZoomOut size={14} />
@@ -1026,7 +1029,7 @@ export function PdfComparePage() {
         <button
           onClick={handleZoomIn}
           disabled={zoomIdx >= ZOOM_LEVELS.length - 1}
-          className="p-1.5 rounded-md text-content-secondary hover:bg-surface-secondary disabled:opacity-40 transition-colors"
+          className="p-1.5 rounded-lg text-content-secondary hover:bg-surface-secondary disabled:opacity-40 transition-colors"
           aria-label={t('common.zoom_in', { defaultValue: 'Zoom in' })}
         >
           <ZoomIn size={14} />
@@ -1038,7 +1041,7 @@ export function PdfComparePage() {
         <button
           onClick={() => setPage((p) => Math.max(1, p - 1))}
           disabled={page <= 1}
-          className="p-1.5 rounded-md text-content-secondary hover:bg-surface-secondary disabled:opacity-40 transition-colors"
+          className="p-1.5 rounded-lg text-content-secondary hover:bg-surface-secondary disabled:opacity-40 transition-colors"
           aria-label={t('common.previous_page', { defaultValue: 'Previous page' })}
         >
           <ChevronLeft size={14} />
@@ -1060,7 +1063,7 @@ export function PdfComparePage() {
         <button
           onClick={() => setPage((p) => Math.min(maxPages, p + 1))}
           disabled={page >= maxPages}
-          className="p-1.5 rounded-md text-content-secondary hover:bg-surface-secondary disabled:opacity-40 transition-colors"
+          className="p-1.5 rounded-lg text-content-secondary hover:bg-surface-secondary disabled:opacity-40 transition-colors"
           aria-label={t('common.next_page', { defaultValue: 'Next page' })}
         >
           <ChevronRight size={14} />
@@ -1257,7 +1260,7 @@ export function PdfComparePage() {
         )}
         {(loadingA || loadingB) && (
           <span className="flex items-center gap-1">
-            <Loader2 size={11} className="animate-spin" />
+            <Loader2 size={12} className="animate-spin" />
             {t('pdf_compare.loading', { defaultValue: 'Loading…' })}
           </span>
         )}

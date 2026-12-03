@@ -3,12 +3,23 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from app.core.decimal_types import (
+    Decimal4_3,
+    Decimal5_2,
+    Decimal6_2,
+    Decimal7_3,
+    Decimal8_2,
+    Decimal10_2,
+    Decimal10_7,
+    FiniteDecimal,
+)
 
 # Regex patterns shared across create + update + response shapes.
 _SOURCE_KIND_PATTERN = r"^(bim_model|federation|development|upload|point_cloud|photogrammetry)$"
@@ -53,9 +64,9 @@ class GeoAnchorCreate(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     project_id: UUID
-    lat: Decimal = Field(default=Decimal("0"))
-    lon: Decimal = Field(default=Decimal("0"))
-    alt: Decimal = Field(default=Decimal("0"))
+    lat: Decimal10_7 = Field(default=Decimal("0"))
+    lon: Decimal10_7 = Field(default=Decimal("0"))
+    alt: Decimal8_2 = Field(default=Decimal("0"))
     epsg_code: int = Field(default=4326, gt=0, le=999999)
     region_code: str | None = Field(default=None, pattern=_REGION_CODE_PATTERN)
     address: str | None = Field(default=None, max_length=500)
@@ -64,7 +75,7 @@ class GeoAnchorCreate(BaseModel):
     # represented via the precision metadata on the GeoAnchor, not a
     # numeric uncertainty disc on the map (which Cesium would draw as
     # the size of a small country).
-    accuracy_m: Decimal | None = Field(default=None, ge=0, le=10_000)
+    accuracy_m: Decimal6_2 | None = Field(default=None, ge=0, le=10_000)
     metadata: dict[str, Any] = Field(default_factory=dict)
 
     _v_lat = field_validator("lat")(lambda cls, v: _check_lat(v))  # type: ignore[arg-type, misc]
@@ -76,9 +87,9 @@ class GeoAnchorUpdate(BaseModel):
 
     model_config = ConfigDict(str_strip_whitespace=True)
 
-    lat: Decimal | None = None
-    lon: Decimal | None = None
-    alt: Decimal | None = None
+    lat: Decimal10_7 | None = None
+    lon: Decimal10_7 | None = None
+    alt: Decimal8_2 | None = None
     epsg_code: int | None = Field(default=None, gt=0, le=999999)
     region_code: str | None = Field(default=None, pattern=_REGION_CODE_PATTERN)
     address: str | None = Field(default=None, max_length=500)
@@ -87,7 +98,7 @@ class GeoAnchorUpdate(BaseModel):
     # represented via the precision metadata on the GeoAnchor, not a
     # numeric uncertainty disc on the map (which Cesium would draw as
     # the size of a small country).
-    accuracy_m: Decimal | None = Field(default=None, ge=0, le=10_000)
+    accuracy_m: Decimal6_2 | None = Field(default=None, ge=0, le=10_000)
     metadata: dict[str, Any] | None = None
 
     @field_validator("lat")
@@ -145,7 +156,7 @@ class TilesetCreate(BaseModel):
     prefix: str = Field(default="", max_length=500)
     tileset_json_uri: str | None = Field(default=None, max_length=2000)
     bounding_volume: dict[str, Any] | None = None
-    geometric_error: Decimal = Field(default=Decimal("0"), ge=0)
+    geometric_error: Decimal10_2 = Field(default=Decimal("0"), ge=0)
     tile_format: str = Field(default="b3dm", pattern=_TILE_FORMAT_PATTERN)
     tile_count: int = Field(default=0, ge=0)
     total_bytes: int = Field(default=0, ge=0)
@@ -159,7 +170,7 @@ class TilesetUpdate(BaseModel):
     name: str | None = Field(default=None, max_length=255)
     tileset_json_uri: str | None = Field(default=None, max_length=2000)
     bounding_volume: dict[str, Any] | None = None
-    geometric_error: Decimal | None = Field(default=None, ge=0)
+    geometric_error: Decimal10_2 | None = Field(default=None, ge=0)
     status: str | None = Field(default=None, pattern=_TILESET_STATUS_PATTERN)
     metadata: dict[str, Any] | None = None
 
@@ -206,7 +217,7 @@ class CanonicalToTilesetRequest(BaseModel):
 
     model_config = ConfigDict(str_strip_whitespace=True)
 
-    heading_deg: Decimal = Field(default=Decimal("0"), ge=-360, le=720)
+    heading_deg: FiniteDecimal = Field(default=Decimal("0"), ge=-360, le=720)
     name: str | None = Field(default=None, max_length=255)
     tags: list[str] = Field(default_factory=list)
 
@@ -306,12 +317,12 @@ class ViewpointCreate(BaseModel):
     project_id: UUID
     name: str = Field(..., min_length=1, max_length=120)
     description: str | None = None
-    camera_lat: Decimal = Field(default=Decimal("0"))
-    camera_lon: Decimal = Field(default=Decimal("0"))
-    camera_alt: Decimal = Field(default=Decimal("0"))
-    heading: Decimal = Field(default=Decimal("0"), ge=-360, le=720)
-    pitch: Decimal = Field(default=Decimal("0"), ge=-180, le=180)
-    roll: Decimal = Field(default=Decimal("0"), ge=-180, le=180)
+    camera_lat: Decimal10_7 = Field(default=Decimal("0"))
+    camera_lon: Decimal10_7 = Field(default=Decimal("0"))
+    camera_alt: Decimal8_2 = Field(default=Decimal("0"))
+    heading: Decimal7_3 = Field(default=Decimal("0"), ge=-360, le=720)
+    pitch: Decimal7_3 = Field(default=Decimal("0"), ge=-180, le=180)
+    roll: Decimal7_3 = Field(default=Decimal("0"), ge=-180, le=180)
     metadata: dict[str, Any] = Field(default_factory=dict)
 
     _v_lat = field_validator("camera_lat")(lambda cls, v: _check_lat(v))  # type: ignore[arg-type, misc]
@@ -323,12 +334,12 @@ class ViewpointUpdate(BaseModel):
 
     name: str | None = Field(default=None, min_length=1, max_length=120)
     description: str | None = None
-    camera_lat: Decimal | None = None
-    camera_lon: Decimal | None = None
-    camera_alt: Decimal | None = None
-    heading: Decimal | None = Field(default=None, ge=-360, le=720)
-    pitch: Decimal | None = Field(default=None, ge=-180, le=180)
-    roll: Decimal | None = Field(default=None, ge=-180, le=180)
+    camera_lat: Decimal10_7 | None = None
+    camera_lon: Decimal10_7 | None = None
+    camera_alt: Decimal8_2 | None = None
+    heading: Decimal7_3 | None = Field(default=None, ge=-360, le=720)
+    pitch: Decimal7_3 | None = Field(default=None, ge=-180, le=180)
+    roll: Decimal7_3 | None = Field(default=None, ge=-180, le=180)
     metadata: dict[str, Any] | None = None
 
 
@@ -486,8 +497,8 @@ class GeoRasterOverlayCreate(BaseModel):
     raster_width_px: int = Field(default=0, ge=0, le=200_000)
     raster_height_px: int = Field(default=0, ge=0, le=200_000)
     corners_geojson: list[Any] = Field(default_factory=list)
-    rotation_deg: Decimal = Field(default=Decimal("0"), ge=-720, le=720)
-    opacity: Decimal = Field(default=Decimal("0.7"), ge=0, le=1)
+    rotation_deg: Decimal7_3 = Field(default=Decimal("0"), ge=-720, le=720)
+    opacity: Decimal4_3 = Field(default=Decimal("0.7"), ge=0, le=1)
     crop_polygon_geojson: dict[str, Any] | None = None
     z_order: int = Field(default=0, ge=-1000, le=1000)
     visible: bool = True
@@ -508,8 +519,8 @@ class GeoRasterOverlayUpdate(BaseModel):
 
     name: str | None = Field(default=None, max_length=255)
     corners_geojson: list[Any] | None = None
-    rotation_deg: Decimal | None = Field(default=None, ge=-720, le=720)
-    opacity: Decimal | None = Field(default=None, ge=0, le=1)
+    rotation_deg: Decimal7_3 | None = Field(default=None, ge=-720, le=720)
+    opacity: Decimal4_3 | None = Field(default=None, ge=0, le=1)
     crop_polygon_geojson: dict[str, Any] | None = None
     z_order: int | None = Field(default=None, ge=-1000, le=1000)
     visible: bool | None = None
@@ -873,7 +884,116 @@ class GlobeImageryResponse(BaseModel):
     streets: GlobeStreetsSource | None = None
 
 
+# ── Site survey captures ─────────────────────────────────────────────────
+
+SurveyKind = Literal["orthophoto", "point_cloud", "dsm"]
+SurveyPlatform = Literal["drone", "aircraft", "ground", "other"]
+
+
+class SurveyFromScan(BaseModel):
+    """Register an existing point cloud scan as a dated survey capture."""
+
+    scan_id: UUID
+    captured_on: date | None = None
+    platform: SurveyPlatform = "drone"
+    name: str | None = Field(default=None, max_length=255)
+
+
+class SurveyCapturePatch(BaseModel):
+    name: str | None = Field(default=None, max_length=255)
+    platform: SurveyPlatform | None = None
+    captured_on: date | None = None
+    sensor: str | None = Field(default=None, max_length=120)
+
+
+class SurveyFinding(BaseModel):
+    """One validation outcome that is worth showing next to a capture."""
+
+    rule_id: str
+    severity: str
+    message: str
+
+
+class SurveyCaptureResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    project_id: UUID
+    kind: str
+    platform: str
+    captured_on: date
+    name: str
+    overlay_id: UUID | None = None
+    scan_id: UUID | None = None
+    gsd_cm: Decimal | None = None
+    crs_epsg: int | None = None
+    bbox_min_lat: Decimal | None = None
+    bbox_min_lon: Decimal | None = None
+    bbox_max_lat: Decimal | None = None
+    bbox_max_lon: Decimal | None = None
+    sensor: str | None = None
+    width_px: int | None = None
+    height_px: int | None = None
+    metadata: dict[str, Any] = Field(default_factory=dict, validation_alias="metadata_")
+    created_at: datetime
+    updated_at: datetime
+    # Filled by the service on create / get: header warnings and rule findings.
+    warnings: list[str] = Field(default_factory=list)
+    findings: list[SurveyFinding] = Field(default_factory=list)
+
+
+class SurveyCaptureListResponse(BaseModel):
+    items: list[SurveyCaptureResponse]
+    total: int
+    offset: int = 0
+    limit: int = 200
+
+
+class SurveyObservationUpsert(BaseModel):
+    observed_pct: Decimal5_2 = Field(..., ge=0, le=100)
+    note: str = Field(default="", max_length=4000)
+
+
+class SurveyObservationResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    capture_id: UUID
+    activity_id: UUID
+    observed_pct: Decimal
+    note: str
+    confirmed_by: UUID | None = None
+    confirmed_at: datetime | None = None
+
+
+class SurveyProgressRow(BaseModel):
+    activity_id: UUID
+    code: str
+    name: str
+    planned_pct_on_date: float
+    observed_pct: float | None = None
+    variance_pct: float | None = None
+    status: Literal["ahead", "on_track", "behind", "unobserved"]
+    note: str = ""
+
+
+class SurveyProgressListResponse(BaseModel):
+    items: list[SurveyProgressRow]
+    total: int
+    offset: int = 0
+    limit: int = 500
+
+
 __all__ = [
+    "SurveyCapturePatch",
+    "SurveyCaptureResponse",
+    "SurveyFinding",
+    "SurveyFromScan",
+    "SurveyObservationResponse",
+    "SurveyObservationUpsert",
+    "SurveyProgressListResponse",
+    "SurveyProgressRow",
+    "SurveyCaptureListResponse",
     "AnchorFromAddressRequest",
     "AnchorFromAddressResponse",
     "AnchoredProjectResponse",

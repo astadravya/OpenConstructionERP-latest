@@ -2,20 +2,33 @@
 
 # OpenConstructionERP
 
-### A leading open-source workspace for construction project management
+### Estimate, plan and build on open data.
 
-<img src="docs/screenshots/hero-overview.png" alt="OpenConstructionERP - open-source construction ERP for BOQ, BIM takeoff, DWG/PDF quantification and 5D cost modeling" width="900" />
+<img src="docs/screenshots/hero-overview.png" alt="OpenConstructionERP: open-source construction ERP for BOQ, BIM takeoff, DWG/PDF quantification and 5D cost modeling" width="900" />
 
-Professional BOQ, CAD and BIM takeoff, 4D scheduling, 5D cost model, and tendering - all in one self-hosted platform.
+**The open-source construction ERP.** BOQ, BIM and CAD takeoff, 4D scheduling, 5D cost and tendering in one self-hosted platform. Free under AGPL-3.0, no per-seat fees, your data stays on your server.
 
-**Like WordPress for construction companies** - pick modules from the marketplace, drop in your own, or replace ours with custom-built ones. Same plug-and-play model, but for BOQ, scheduling, cost control, BIM, and tendering.
+<a href="https://openconstructionerp.com/download"><b>Download the desktop app</b></a> · <a href="https://openconstructionerp.com">Live demo</a> · <a href="https://openconstructionerp.com/docs">Documentation</a> · <a href="https://www.youtube.com/watch?v=X06cIaroAeI">12-min walkthrough</a>
 
-[▶ Watch the 12-min walkthrough](https://www.youtube.com/watch?v=X06cIaroAeI) · [Demo](https://openconstructionerp.com) · [Documentation](https://openconstructionerp.com/docs) · [Build on it](DEVELOPING.md) · [Community chat (Telegram)](https://t.me/datadrivenconstruction) · [Report Bug](https://github.com/datadrivenconstruction/OpenConstructionERP/issues)
+```bash
+pip install --upgrade openconstructionerp && openconstructionerp
+```
+
+<sub>Opens at http://localhost:8080 with demo data. No Docker, no database to set up. More options in <a href="#quick-start">Quick Start</a>.</sub>
+
+**Modular like a plugin system.** Pick modules from the marketplace, drop in your own, or replace ours. Same idea for BOQ, scheduling, cost control, BIM and tendering.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/hero-dark.png" />
+  <img src="docs/screenshots/hero-light.png" alt="OpenConstructionERP: BIM 3D takeoff, 4D schedule, project dashboard, BOQ editor, cost databases, DWG takeoff and validation in one workspace" width="880" />
+</picture>
+
+[Build on it](DEVELOPING.md) · [Community chat (Telegram)](https://t.me/datadrivenconstruction) · [Report a bug](https://github.com/datadrivenconstruction/OpenConstructionERP/issues)
 
 <!-- Each badge row is one source line on purpose. A newline between two badges
      renders as a line break here, which stacks them into a single column. -->
-[![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE) [![Version](https://img.shields.io/github/v/release/datadrivenconstruction/OpenConstructionERP?label=version&color=green)](https://github.com/datadrivenconstruction/OpenConstructionERP/releases/latest) [![Release downloads](https://img.shields.io/github/downloads/datadrivenconstruction/OpenConstructionERP/total?label=downloads&color=brightgreen)](https://github.com/datadrivenconstruction/OpenConstructionERP/releases) [![PyPI](https://img.shields.io/pypi/v/openconstructionerp?color=informational&label=pypi)](https://pypi.org/project/openconstructionerp/) [![Downloads (pepy · per month)](https://static.pepy.tech/personalized-badge/openconstructionerp?period=month&units=international_system&left_color=grey&right_color=blue&left_text=downloads%20(pepy%20%C2%B7%20per%20month))](https://pepy.tech/project/openconstructionerp) [![Stars](https://img.shields.io/github/stars/datadrivenconstruction/OpenConstructionERP?style=flat&logo=github)](https://github.com/datadrivenconstruction/OpenConstructionERP/stargazers) [![Last commit](https://img.shields.io/github/last-commit/datadrivenconstruction/OpenConstructionERP?color=informational)](https://github.com/datadrivenconstruction/OpenConstructionERP/commits/main)
-![Languages](https://img.shields.io/badge/languages-44-orange) ![Cost Items](https://img.shields.io/badge/cost_items-120%2C000%2B-red) [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/datadrivenconstruction/OpenConstructionERP/badge)](https://securityscorecards.dev/viewer/?uri=github.com/datadrivenconstruction/OpenConstructionERP) [![CodeQL](https://github.com/datadrivenconstruction/OpenConstructionERP/actions/workflows/codeql.yml/badge.svg)](https://github.com/datadrivenconstruction/OpenConstructionERP/actions/workflows/codeql.yml) [![Signed releases](https://img.shields.io/badge/releases-Sigstore_signed-8250df)](SECURITY.md)
+[![License](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE) [![Version](https://img.shields.io/github/v/release/datadrivenconstruction/OpenConstructionERP?label=version&color=green)](https://github.com/datadrivenconstruction/OpenConstructionERP/releases/latest) [![Downloads, all sources](https://img.shields.io/badge/downloads-197k%2B%20all%20sources-brightgreen)](#downloads-by-source) [![Release downloads](https://img.shields.io/github/downloads/datadrivenconstruction/OpenConstructionERP/total?label=GitHub%20downloads&color=brightgreen)](https://github.com/datadrivenconstruction/OpenConstructionERP/releases) [![PyPI](https://img.shields.io/pypi/v/openconstructionerp?color=informational&label=pypi)](https://pypi.org/project/openconstructionerp/) [![Downloads (pepy · per month)](https://static.pepy.tech/personalized-badge/openconstructionerp?period=month&units=international_system&left_color=grey&right_color=blue&left_text=downloads%20(pepy%20%C2%B7%20per%20month))](https://pepy.tech/project/openconstructionerp) [![Stars](https://img.shields.io/github/stars/datadrivenconstruction/OpenConstructionERP?style=flat&logo=github)](https://github.com/datadrivenconstruction/OpenConstructionERP/stargazers) [![Last commit](https://img.shields.io/github/last-commit/datadrivenconstruction/OpenConstructionERP?color=informational)](https://github.com/datadrivenconstruction/OpenConstructionERP/commits/main)
+![Languages](https://img.shields.io/badge/languages-45-orange) ![Cost Items](https://img.shields.io/badge/cost_items-120%2C000%2B-red) [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/datadrivenconstruction/OpenConstructionERP/badge)](https://securityscorecards.dev/viewer/?uri=github.com/datadrivenconstruction/OpenConstructionERP) [![CodeQL](https://github.com/datadrivenconstruction/OpenConstructionERP/actions/workflows/codeql.yml/badge.svg)](https://github.com/datadrivenconstruction/OpenConstructionERP/actions/workflows/codeql.yml) [![Signed releases](https://img.shields.io/badge/releases-Sigstore_signed-8250df)](SECURITY.md)
 
 <video src="https://github.com/user-attachments/assets/20b9b585-93ac-4829-a3dc-0ede9ca9e2fc" controls width="800" playsinline>
   <a href="https://github.com/datadrivenconstruction/OpenConstructionERP/releases/download/v2.0.0/oce_full_demo.mp4">▶ 1-minute teaser</a>
@@ -23,7 +36,7 @@ Professional BOQ, CAD and BIM takeoff, 4D scheduling, 5D cost model, and tenderi
 
 <sub><picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme-icons/device-camera-video-dark.svg"><img src="docs/readme-icons/device-camera-video-light.svg" width="14" align="center" alt=""></picture> <b>1-minute teaser above</b> · for the full 12-minute walkthrough → <a href="https://www.youtube.com/watch?v=X06cIaroAeI"><b>watch on YouTube</b></a> · onboarding → BOQ → BIM → DWG → PDF → AI → dashboard</sub>
 
-<img src="docs/screenshots/banner.png" alt="OpenConstructionERP: a honeycomb of the eight company types and fifteen professional roles the platform is built around, over a second honeycomb of its 190+ backend modules and the two shared libraries drawn beside them, each cell coloured by the category its own manifest declares and shaded by how many of the others it is wired to" width="800" />
+<img src="docs/screenshots/banner.png" alt="OpenConstructionERP: a honeycomb of the eight company types and fifteen professional roles the platform is built around, over a second honeycomb of its 240+ backend modules and the two shared libraries drawn beside them, each cell coloured by the category its own manifest declares and shaded by how many of the others it is wired to" width="800" />
 
 <br/><br/>
 
@@ -40,15 +53,30 @@ Professional BOQ, CAD and BIM takeoff, 4D scheduling, 5D cost model, and tenderi
 <table>
 <tr>
 <td align="center" width="16.66%"><b>120K+</b><br/><sub>cost&nbsp;items</sub></td>
-<td align="center" width="16.66%"><b>44</b><br/><sub>languages</sub></td>
+<td align="center" width="16.66%"><b>45</b><br/><sub>languages</sub></td>
 <td align="center" width="16.66%"><b>47</b><br/><sub>countries</sub></td>
 <td align="center" width="16.66%"><b>6</b><br/><sub>CAD&nbsp;formats</sub></td>
-<td align="center" width="16.66%"><b>190+</b><br/><sub>modules</sub></td>
+<td align="center" width="16.66%"><b>240+</b><br/><sub>modules</sub></td>
 <td align="center" width="16.66%"><b>293</b><br/><sub>guided&nbsp;cases</sub></td>
 </tr>
 </table>
 
 </div>
+
+---
+
+## What you can do
+
+| | |
+|---|---|
+| **Take off from models and drawings** | Pull quantities from IFC and Revit models in the 3D viewer, and from DWG and PDF drawings, with every quantity linked to the element it came from. |
+| **Price it from open cost data** | Cost databases for 40+ markets with rates and resources, plus assemblies, so a quantity becomes a priced position in one step. |
+| **Build the BOQ** | A spreadsheet-fast editor with live totals, markups and export to GAEB XML, Excel and PDF. |
+| **Plan in 4D** | A Gantt programme tied to the model, so you see what gets built and when. |
+| **Validate before you issue** | Rule sets (DIN 276, NRM, MasterFormat and more) check every estimate and give it a quality score. |
+| **Run the project** | Dashboards, a common data environment, finance and tendering on the same data. |
+
+Details for each area are under [Key Features](#key-features).
 
 ---
 
@@ -84,7 +112,7 @@ Professional BOQ, CAD and BIM takeoff, 4D scheduling, 5D cost model, and tenderi
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme-icons/shield-check-dark.svg"><img src="docs/readme-icons/shield-check-light.svg" width="14" align="center" alt=""></picture> **Quality & Setup**
 - [Guided Onboarding](#-guided-onboarding)
-- [All 190+ Modules](MODULES.md)
+- [All 240+ Modules](MODULES.md)
 
 </td>
 </tr>
@@ -126,9 +154,7 @@ Professional BOQ, CAD and BIM takeoff, 4D scheduling, 5D cost model, and tenderi
 
 ## Video guides
 
-Short, practical videos, most of them from the [OpenConstruction Academy](https://www.youtube.com/channel/UCQ3IWLMLnBFwNeG5VBxXQ5Q) YouTube channel. Each one follows a real task in the app, from installing it to getting paid. Videos marked DE are in German, the rest are in English.
-
-**Start here, estimating and BOQ**
+**108 videos in 16 playlists**, each following a real project in one country, in its language, with its own contracts, standards and payment rules. [Browse the channel](https://www.youtube.com/channel/UCQ3IWLMLnBFwNeG5VBxXQ5Q/videos) or take a [free or paid course](https://openconstructionacademy.com/courses/) at the OpenConstruction Academy.
 
 <table>
 <tr>
@@ -137,71 +163,16 @@ Short, practical videos, most of them from the [OpenConstruction Academy](https:
 <td width="25%" valign="top"><a href="https://www.youtube.com/watch?v=zGgfX19b3gc"><img src="https://i.ytimg.com/vi/zGgfX19b3gc/hqdefault.jpg" alt="Build an estimate step by step" width="100%"></a><br/><sub><b>Build an estimate step by step</b> · 4:48</sub></td>
 <td width="25%" valign="top"><a href="https://www.youtube.com/watch?v=FRI5_7CsZT0"><img src="https://i.ytimg.com/vi/FRI5_7CsZT0/hqdefault.jpg" alt="Overhead, profit and contingency" width="100%"></a><br/><sub><b>Overhead, profit and contingency</b> · 3:54</sub></td>
 </tr>
-<tr>
-<td width="25%" valign="top"><a href="https://www.youtube.com/watch?v=LejLQ4skfvM"><img src="https://i.ytimg.com/vi/LejLQ4skfvM/hqdefault.jpg" alt="Price a construction job" width="100%"></a><br/><sub><b>Price a construction job</b> · 4:49</sub></td>
-<td width="25%" valign="top"><a href="https://www.youtube.com/watch?v=tZEdPehNE6Q"><img src="https://i.ytimg.com/vi/tZEdPehNE6Q/hqdefault.jpg" alt="Ein Leistungsverzeichnis aufbauen" width="100%"></a><br/><sub><b>Ein Leistungsverzeichnis aufbauen</b> · 5:02 · DE</sub></td>
-<td width="25%" valign="top"><a href="https://www.youtube.com/watch?v=OJ1FMzwY3FM"><img src="https://i.ytimg.com/vi/OJ1FMzwY3FM/hqdefault.jpg" alt="Vom vollständigen LV zur Kostenbasis" width="100%"></a><br/><sub><b>Vom vollständigen LV zur Kostenbasis</b> · 10:15 · DE</sub></td>
-<td width="25%" align="center" valign="middle"><a href="https://www.youtube.com/channel/UCQ3IWLMLnBFwNeG5VBxXQ5Q/videos"><img src="https://img.shields.io/badge/More_videos-FF0000?style=for-the-badge&logo=youtube&logoColor=white" alt="More videos"></a><br/><sub>All guides on the OpenConstruction Academy channel</sub></td>
-</tr>
 </table>
 
-**Cost databases, quantities and schedule**
-
-<table>
-<tr>
-<td width="25%" valign="top"><a href="https://www.youtube.com/watch?v=kEN-F92hNZc"><img src="https://i.ytimg.com/vi/kEN-F92hNZc/hqdefault.jpg" alt="Check a unit rate in the cost database" width="100%"></a><br/><sub><b>Check a unit rate in the cost database</b> · 4:02</sub></td>
-<td width="25%" valign="top"><a href="https://www.youtube.com/watch?v=qFGKRIXHM8w"><img src="https://i.ytimg.com/vi/qFGKRIXHM8w/hqdefault.jpg" alt="Einheitspreise und Kosten nachvollziehen" width="100%"></a><br/><sub><b>Einheitspreise und Kosten nachvollziehen</b> · 6:36 · DE</sub></td>
-<td width="25%" valign="top"><a href="https://www.youtube.com/watch?v=uBhNqXw2dm0"><img src="https://i.ytimg.com/vi/uBhNqXw2dm0/hqdefault.jpg" alt="Kostenquellen und Ressourcen anpassen" width="100%"></a><br/><sub><b>Kostenquellen und Ressourcen anpassen</b> · 7:35 · DE</sub></td>
-<td width="25%" valign="top"><a href="https://www.youtube.com/watch?v=YEk8F3W28po"><img src="https://i.ytimg.com/vi/YEk8F3W28po/hqdefault.jpg" alt="Mengen aus PDF und DWG ermitteln" width="100%"></a><br/><sub><b>Mengen aus PDF und DWG ermitteln</b> · 5:55 · DE</sub></td>
-</tr>
-<tr>
-<td width="25%" valign="top"><a href="https://www.youtube.com/watch?v=KI6e3s7XScY"><img src="https://i.ytimg.com/vi/KI6e3s7XScY/hqdefault.jpg" alt="BIM-Modelle verstehen und nutzen" width="100%"></a><br/><sub><b>BIM-Modelle verstehen und nutzen</b> · 5:41 · DE</sub></td>
-<td width="25%" valign="top"><a href="https://www.youtube.com/watch?v=bGUpude30wc"><img src="https://i.ytimg.com/vi/bGUpude30wc/hqdefault.jpg" alt="Abhängigkeiten und Ressourceneinsatz planen" width="100%"></a><br/><sub><b>Abhängigkeiten und Ressourceneinsatz planen</b> · 4:31 · DE</sub></td>
-<td width="25%" valign="top"><a href="https://www.youtube.com/watch?v=fKGh2e6pJqc"><img src="https://i.ytimg.com/vi/fKGh2e6pJqc/hqdefault.jpg" alt="Schedule to substantial performance" width="100%"></a><br/><sub><b>Schedule to substantial performance</b> · 4:49</sub></td>
-<td width="25%" align="center" valign="middle"><a href="https://www.youtube.com/watch?v=IM9hK6kCZCs"><img src="https://img.shields.io/badge/German_series-FF0000?style=for-the-badge&logo=youtube&logoColor=white" alt="German series"></a><br/><sub>The Landshut learning project from start to finish · DE</sub></td>
-</tr>
+<table width="100%">
+<tr><td align="center" width="25%"><a href="https://www.youtube.com/playlist?list=PLWgzwe9nHkSc" title="Builder's Playbook USA (10 videos)">🇺🇸&nbsp;English (US)</a></td><td align="center" width="25%"><a href="https://www.youtube.com/playlist?list=PLTRtkYLR23qM" title="Builder's Playbook UK (6 videos)">🇬🇧&nbsp;English (UK)</a></td><td align="center" width="25%"><a href="https://www.youtube.com/playlist?list=PLPZV4i5ViBm8" title="Builder's Playbook Canada (6 videos)">🇨🇦&nbsp;English (CA)</a></td><td align="center" width="25%"><a href="https://www.youtube.com/playlist?list=PLey59QidNON0" title="Builder's Playbook Québec (5 videos)">⚜️&nbsp;Français (QC)</a></td></tr>
+<tr><td align="center" width="25%"><a href="https://www.youtube.com/playlist?list=PLKN9p-CuMMkE" title="Auf Deutsch, Projekt Landshut (12 videos)">🇩🇪&nbsp;Deutsch</a></td><td align="center" width="25%"><a href="https://www.youtube.com/playlist?list=PLEvGjPeBbuxQ" title="Kosten nach DIN 276 (8 videos)">🇩🇪&nbsp;DIN 276</a></td><td align="center" width="25%"><a href="https://www.youtube.com/playlist?list=PLEhAODe5YAXM" title="En français, gérer un chantier (4 videos)">🇫🇷&nbsp;Français</a></td><td align="center" width="25%"><a href="https://www.youtube.com/playlist?list=PLHgtnDPr3Rjg" title="Builder's Playbook España (8 videos)">🇪🇸&nbsp;Español</a></td></tr>
+<tr><td align="center" width="25%"><a href="https://www.youtube.com/playlist?list=PLObqqyP8chDs" title="Builder's Playbook Italia (7 videos)">🇮🇹&nbsp;Italiano</a></td><td align="center" width="25%"><a href="https://www.youtube.com/playlist?list=PLfSvz7emI6lQ" title="Builder's Playbook България (9 videos)">🇧🇬&nbsp;Български</a></td><td align="center" width="25%"><a href="https://www.youtube.com/playlist?list=PLP4TpwP1yVyI" title="Builder's Playbook Hrvatska (5 videos)">🇭🇷&nbsp;Hrvatski</a></td><td align="center" width="25%"><a href="https://www.youtube.com/playlist?list=PLVLOe3pv2_oo" title="Budowa domu: kosztorys i rozliczenie (5 videos)">🇵🇱&nbsp;Polski</a></td></tr>
+<tr><td align="center" width="25%"><a href="https://www.youtube.com/playlist?list=PLL2jqtV6A934" title="Okul ek binası: maliyetten kesin hesaba (5 videos)">🇹🇷&nbsp;Türkçe</a></td><td align="center" width="25%"><a href="https://www.youtube.com/playlist?list=PLO8UfCu9nokM" title="عظم فيلا في الرياض (5 videos)">🇸🇦&nbsp;العربية</a></td><td align="center" width="25%"><a href="https://www.youtube.com/playlist?list=PLLe-gfSauXTY" title="Builder's Playbook Brasil (5 videos)">🇧🇷&nbsp;Português (BR)</a></td><td align="center" width="25%"><a href="https://www.youtube.com/playlist?list=PLOCZ6EOWyC_A" title="Builder's Playbook 中国 (8 videos)">🇨🇳&nbsp;中文</a></td></tr>
 </table>
 
-**Tendering, procurement, finance and contracts**
-
-<table>
-<tr>
-<td width="25%" valign="top"><a href="https://www.youtube.com/watch?v=7u7Ur3ZFe94"><img src="https://i.ytimg.com/vi/7u7Ur3ZFe94/hqdefault.jpg" alt="Tender work to subcontractors" width="100%"></a><br/><sub><b>Tender work to subcontractors</b> · 4:23</sub></td>
-<td width="25%" valign="top"><a href="https://www.youtube.com/watch?v=T3FBggAeFJ4"><img src="https://i.ytimg.com/vi/T3FBggAeFJ4/hqdefault.jpg" alt="GAEB-Dateien kontrolliert austauschen" width="100%"></a><br/><sub><b>GAEB-Dateien kontrolliert austauschen</b> · 5:34 · DE</sub></td>
-<td width="25%" valign="top"><a href="https://www.youtube.com/watch?v=75sjLEjXiBc"><img src="https://i.ytimg.com/vi/75sjLEjXiBc/hqdefault.jpg" alt="Angebote prüfen und Vergabe vorbereiten" width="100%"></a><br/><sub><b>Angebote prüfen und Vergabe vorbereiten</b> · 3:04 · DE</sub></td>
-<td width="25%" valign="top"><a href="https://www.youtube.com/watch?v=G0a5pEiXaS4"><img src="https://i.ytimg.com/vi/G0a5pEiXaS4/hqdefault.jpg" alt="Material und Teillieferung verfolgen" width="100%"></a><br/><sub><b>Material und Teillieferung verfolgen</b> · 7:01 · DE</sub></td>
-</tr>
-<tr>
-<td width="25%" valign="top"><a href="https://www.youtube.com/watch?v=b-qv_emcDwc"><img src="https://i.ytimg.com/vi/b-qv_emcDwc/hqdefault.jpg" alt="Monthly progress draw (CCDC 2)" width="100%"></a><br/><sub><b>Monthly progress draw (CCDC 2)</b> · 4:58</sub></td>
-<td width="25%" valign="top"><a href="https://www.youtube.com/watch?v=aQlkuS7ShCM"><img src="https://i.ytimg.com/vi/aQlkuS7ShCM/hqdefault.jpg" alt="The construction payment clock" width="100%"></a><br/><sub><b>The construction payment clock</b> · 4:35</sub></td>
-<td width="25%" valign="top"><a href="https://www.youtube.com/watch?v=tj7McUl37X0"><img src="https://i.ytimg.com/vi/tj7McUl37X0/hqdefault.jpg" alt="Manage change orders" width="100%"></a><br/><sub><b>Manage change orders</b> · 4:45</sub></td>
-<td width="25%" align="center" valign="middle"><a href="https://www.youtube.com/watch?v=CMuMMej0zwM"><img src="https://img.shields.io/badge/French_series-FF0000?style=for-the-badge&logo=youtube&logoColor=white" alt="French series"></a><br/><sub>Québec: estimating, BSDQ tenders, billing and handover · FR</sub></td>
-</tr>
-</table>
-
-**Playlists by country and language**
-
-Each series follows one construction project in one country, in that country's language, with its own contracts, standards and payment rules.
-
-| | Series | Language | Videos | What it covers |
-|:-:|---|---|:-:|---|
-| 🇺🇸 | [Builder's Playbook USA](https://www.youtube.com/playlist?list=PLWgzwe9nHkSc) | English | 10 | Install, estimate, bid leveling, budget vs actual, schedule, subcontractors, site log, KPIs |
-| 🇬🇧 | [Builder's Playbook UK](https://www.youtube.com/playlist?list=PLTRtkYLR23qM) | English | 6 | NRM 2 tender, subcontractor bids, JCT interim payments, pay less notice, CIS and VAT reverse charge, variations |
-| 🇨🇦 | [Builder's Playbook Canada](https://www.youtube.com/playlist?list=PLPZV4i5ViBm8) | English | 6 | Pricing, tendering, CCDC 2 progress draw, prompt payment, change orders, substantial performance |
-| ⚜️ | [Builder's Playbook Québec](https://www.youtube.com/playlist?list=PLey59QidNON0) | Français, English | 5 | Getting started, estimating, BSDQ bids, billing and legal hypothec, handover |
-| 🇫🇷 | [OpenConstructionERP en français, gérer un chantier](https://www.youtube.com/playlist?list=PLEhAODe5YAXM) | Français | 4 | Budget, purchasing and stock, site hours and equipment, invoice and payment |
-| 🇩🇪 | [OpenConstructionERP auf Deutsch, Projekt Landshut](https://www.youtube.com/playlist?list=PLKN9p-CuMMkE) | Deutsch | 12 | Projektstart, Planmanagement, Mengen, BIM, LV, Einheitspreise, GAEB, Vergabe, Bauablauf, Material, Kostenbasis |
-| 🇩🇪 | [Kosten nach DIN 276](https://www.youtube.com/playlist?list=PLEvGjPeBbuxQ) | Deutsch | 8 | Kostenrahmen, Kostenschätzung, Kostenberechnung, LV und GAEB, Vergabe, Baustart, Nachträge, Abnahme und Schlussrechnung |
-| 🇪🇸 | [Builder's Playbook España](https://www.youtube.com/playlist?list=PLHgtnDPr3Rjg) | Español | 8 | Certificaciones, oferta desde BC3, comparativo, precios contradictorios, cierre mensual, recepción, retención, partes de obra |
-| 🇮🇹 | [Builder's Playbook Italia](https://www.youtube.com/playlist?list=PLObqqyP8chDs) | Italiano | 7 | Computo metrico, ribasso, subappalto, giornale di cantiere, SAL, conto finale, collaudo |
-| 🇧🇬 | [Builder's Playbook България](https://www.youtube.com/playlist?list=PLfSvz7emI6lQ) | Български | 9 | Акт 19, КСС, анализ на цена, договор и график, подизпълнители, заменителна таблица, окончателен акт, паричен поток, дневник |
-| 🇭🇷 | [Builder's Playbook Hrvatska](https://www.youtube.com/playlist?list=PLP4TpwP1yVyI) | Hrvatski | 5 | Ugovoreni troškovnik, ulazni računi, podizvođači, privremena situacija, višak radova |
-| 🇨🇳 | [Builder's Playbook 中国](https://www.youtube.com/playlist?list=PLOCZ6EOWyC_A) | 中文 | 8 | 工程量清单报价, 预付款, 暂估价招标, 进度款, 签证变更, 材料调差, 成本核算, 结算审计 |
-
-Also on the channel: [The uberization of construction (ETH Zürich)](https://www.youtube.com/watch?v=R_PQQHXY-rQ) (14:22), a talk on where construction software is heading.
-
-**[Browse every video on the OpenConstruction Academy channel](https://www.youtube.com/channel/UCQ3IWLMLnBFwNeG5VBxXQ5Q/videos)**
-
+<p align="center"><sub>16 playlists, one real project per country. Also: <a href="https://www.youtube.com/watch?v=R_PQQHXY-rQ">The uberization of construction (ETH Zürich)</a>, a 14-minute talk on where construction software is heading.</sub></p>
 
 ---
 
@@ -213,14 +184,14 @@ Construction cost estimation software is expensive, closed-source, and locked to
 |-------------|-------------|
 | **Free forever** | AGPL-3.0 license. No subscriptions, no per-seat fees, no vendor lock-in. |
 | **Your data, your server** | Self-hosted. Everything runs on your machine - nothing leaves your network. |
-| **44 languages** | Full UI translation: English, German, French, Spanish, Portuguese, Russian, Chinese, Arabic, Hindi, Japanese, Korean, and 33 more. |
+| **45 languages** | Full UI translation: English, German, French, Spanish, Portuguese, Russian, Chinese, Arabic, Hindi, Japanese, Korean, and 34 more. |
 | **30+ regional standards** | DIN 276, NRM 1/2, CSI MasterFormat, GAEB, ГЭСН, DPGF, GB/T 50500, CPWD, ÖNORM, Birim Fiyat, Sekisan, SINAPI, and more. |
 | **AI-powered** | Connect any LLM provider (Anthropic, OpenAI, Gemini, Mistral, Groq, DeepSeek) for smart estimation. |
 | **120,000+ cost items** | Nine cost bases covering 40+ markets - global CWICR plus eight national bases (China, Turkey, Brazil, Spain, Italy, Greece, Vietnam, Indonesia). |
 
 ### The whole platform in your language
 
-The entire UI ships in **44 languages**, including full right-to-left support for Arabic, Urdu, Persian and Hebrew. Switch language from any screen and every label, message and report follows.
+The entire UI ships in **45 languages**, including full right-to-left support for Arabic, Urdu, Persian and Hebrew. Switch language from any screen and every label, message and report follows.
 
 <p align="center">
 🇬🇧 English &nbsp;·&nbsp; 🇩🇪 Deutsch &nbsp;·&nbsp; 🇫🇷 Français &nbsp;·&nbsp; 🇪🇸 Español &nbsp;·&nbsp; 🇲🇽 Español (MX) &nbsp;·&nbsp; 🇨🇱 Español (CL) &nbsp;·&nbsp; 🇨🇴 Español (CO) &nbsp;·&nbsp; 🇵🇹 Português &nbsp;·&nbsp; 🇧🇷 Português (BR) &nbsp;·&nbsp; 🇷🇺 Русский &nbsp;·&nbsp; 🇨🇳 简体中文 &nbsp;·&nbsp; 🇸🇦 العربية &nbsp;·&nbsp; 🇮🇳 हिन्दी &nbsp;·&nbsp; 🇹🇷 Türkçe &nbsp;·&nbsp; 🇮🇹 Italiano &nbsp;·&nbsp; 🇳🇱 Nederlands &nbsp;·&nbsp; 🇵🇱 Polski &nbsp;·&nbsp; 🇨🇿 Čeština &nbsp;·&nbsp; 🇯🇵 日本語 &nbsp;·&nbsp; 🇰🇷 한국어 &nbsp;·&nbsp; 🇸🇪 Svenska &nbsp;·&nbsp; 🇳🇴 Norsk &nbsp;·&nbsp; 🇩🇰 Dansk &nbsp;·&nbsp; 🇫🇮 Suomi &nbsp;·&nbsp; 🇧🇬 Български &nbsp;·&nbsp; 🇭🇷 Hrvatski &nbsp;·&nbsp; 🇭🇺 Magyar &nbsp;·&nbsp; 🇮🇩 Bahasa Indonesia &nbsp;·&nbsp; 🇷🇴 Română &nbsp;·&nbsp; 🇹🇭 ไทย &nbsp;·&nbsp; 🇻🇳 Tiếng Việt &nbsp;·&nbsp; 🇺🇦 Українська &nbsp;·&nbsp; 🇬🇷 Ελληνικά &nbsp;·&nbsp; 🇰🇬 Кыргызча &nbsp;·&nbsp; 🇰🇿 Қазақша &nbsp;·&nbsp; 🇧🇩 বাংলা &nbsp;·&nbsp; 🇪🇪 Eesti &nbsp;·&nbsp; 🇵🇭 Filipino &nbsp;·&nbsp; 🇵🇰 اردو &nbsp;·&nbsp; 🇮🇷 فارسی &nbsp;·&nbsp; 🇮🇱 עברית &nbsp;·&nbsp; 🇺🇿 Oʻzbekcha &nbsp;·&nbsp; 🇲🇳 Монгол
@@ -252,7 +223,7 @@ The entire UI ships in **44 languages**, including full right-to-left support fo
 <tr><td><b>Self-hosted / offline</b></td><td align="center">&#10004;</td><td align="center">&#10006;</td><td align="center">&#10006;</td><td align="center">&#9888; partial</td><td align="center">&#10006;</td></tr>
 <tr><td><b>Price</b></td><td align="center"><b>Free forever</b></td><td align="center">~&#8364;500/mo</td><td align="center">~&#8364;300/mo</td><td align="center">~&#8364;200/mo</td><td align="center">~&#8364;30/mo</td></tr>
 <tr><td><b>AI estimation</b></td><td align="center">&#10004; 20 LLM providers</td><td align="center">&#10006;</td><td align="center">&#10006;</td><td align="center">&#10006;</td><td align="center">&#10006;</td></tr>
-<tr><td><b>UI languages</b></td><td align="center"><b>44</b></td><td align="center">5</td><td align="center">3</td><td align="center">2</td><td align="center">8</td></tr>
+<tr><td><b>UI languages</b></td><td align="center"><b>45</b></td><td align="center">5</td><td align="center">3</td><td align="center">2</td><td align="center">8</td></tr>
 <tr><td><b>Regional standards</b></td><td align="center"><b>30+</b></td><td align="center">4</td><td align="center">3</td><td align="center">2</td><td align="center">-</td></tr>
 <tr><td><b>BOQ editor</b></td><td align="center">&#10004;</td><td align="center">&#10004;</td><td align="center">&#10004;</td><td align="center">&#10004;</td><td align="center">&#10006;</td></tr>
 <tr><td><b>CAD/BIM takeoff</b></td><td align="center">&#10004; RVT IFC DWG</td><td align="center">&#10004;</td><td align="center">&#10004;</td><td align="center">&#10006;</td><td align="center">PDF only</td></tr>
@@ -396,11 +367,11 @@ Extract quantities from any source - drawings, models, text, or photos:
 - **AI Cost Advisor** - Ask questions about pricing, materials, or estimation methodology. AI answers using your cost database as context
 - **Cost matching** - After AI generates an estimate, match each item against your CWICR database to replace AI-guessed rates with real market prices
 
-The platform also includes 3D globe visualization (Cesium), property development lifecycle, accommodation management, an AI assistant that prepares changes for a person to approve, BIM clash detection, 4D/5D scheduling, tendering and risk management, PDF markups, punch lists, daily diary with HSE tracking, and 30+ regional classification standards. See [MODULES.md](MODULES.md) for the full list of 190+ modules.
+The platform also includes 3D globe visualization (Cesium), property development lifecycle, accommodation management, an AI assistant that prepares changes for a person to approve, BIM clash detection, 4D/5D scheduling, tendering and risk management, PDF markups, punch lists, daily diary with HSE tracking, and 30+ regional classification standards. See [MODULES.md](MODULES.md) for the full list of 240+ modules.
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme-icons/rocket-dark.svg"><img src="docs/readme-icons/rocket-light.svg" width="14" align="center" alt=""></picture> Guided Onboarding
 
-1. **Choose language** - Select from 44 languages. The entire UI switches instantly
+1. **Choose language** - Select from 45 languages. The entire UI switches instantly
 2. **Select region** - Determines default cost database, currency, and classification standard
 3. **Load cost database** - One-click import of CWICR pricing data for your region (120,000+ items)
 4. **Import resource catalog** - Materials, labor, equipment, and pre-built assemblies
@@ -409,9 +380,17 @@ The platform also includes 3D globe visualization (Cesium), property development
 
 ---
 
+### Capital plan
+
+Rank projects against a limited yearly budget and see what happens if one is delayed. Guide: [docs/capital-plan.md](docs/capital-plan.md).
+
+- **Yearly budget** - Funding per year and source, against the cost of each project spread over its years
+- **What-if scenarios** - Copy a scenario, move a start year, compare the two. The baseline is never changed
+- **Suggested funding** - Funds by priority, score and cost until a year runs out; you confirm before anything changes
+
 ## Quick Start
 
-> **Problem while installing or starting?** See the **[installation help page](https://openconstructionerp.com/install-help)** or the same guide in the repo: [English](docs/INSTALL_TROUBLESHOOTING.md), [Deutsch](docs/INSTALL_TROUBLESHOOTING.de.md), [Русский](docs/INSTALL_TROUBLESHOOTING.ru.md).
+> **Problem while installing or starting?** See the **[installation help page](https://openconstructionerp.com/install-help)** or the same guide in the repo: [docs/INSTALL_TROUBLESHOOTING.md](docs/INSTALL_TROUBLESHOOTING.md).
 
 ### Easiest: download the desktop app (no Python, no setup)
 
@@ -539,13 +518,13 @@ Three demo accounts are created on first start. On a local install, sign in to a
 | Layer | Technology | Purpose |
 |-------|-----------|---------|
 | Backend | Python 3.12+ / FastAPI | Async API, Pydantic v2 validation, modular architecture |
-| Frontend | React 18 / TypeScript / Vite | SPA with code splitting, 44 languages |
+| Frontend | React 18 / TypeScript / Vite | SPA with code splitting, 45 languages |
 | Database | PostgreSQL 16+ (only) | OLTP with JSON columns; an embedded PostgreSQL starts automatically for local dev, so there is no Docker, no separate database, and nothing to configure |
 | UI | Tailwind CSS / AG Grid | Professional data grid, responsive design, dark mode |
 | AI | Any LLM via REST API | Anthropic, OpenAI, Gemini, Mistral, Groq, DeepSeek |
 | Vector Search | LanceDB (embedded) / Qdrant | Semantic cost item search, 384d or 3072d embeddings |
 | CAD/BIM | [DDC Converters 2.0](https://github.com/datadrivenconstruction) | RVT, IFC, DWG → structured quantities |
-| i18n | i18next | 44 languages, full RTL support |
+| i18n | i18next | 45 languages, full RTL support |
 
 ## Architecture
 
@@ -582,7 +561,7 @@ The right-hand side of the diagram is the **automatic data retrieval** layer tha
                    │ REST + SSE
 ┌──────────────────┴───────────────────────────────┐
 │  Backend (FastAPI)                               │
-│  190+ auto-discovered modules · Plugin system    │
+│  240+ auto-discovered modules · Plugin system    │
 ├──────────────────────────────────────────────────┤
 │  BOQ · Costs · Schedule · 5D · Validation · AI   │
 │  Takeoff · Tendering · Risk · Reports · Catalog  │
@@ -603,32 +582,54 @@ The right-hand side of the diagram is the **automatic data retrieval** layer tha
 
 ## Project growth
 
-<sub>Measured on 30 September 2026 from the GitHub API, PyPI and pypistats.org.</sub>
+<sub>Measured on 26 November 2026 from the GitHub API, the GitHub container registry page and pepy.tech.</sub>
 
 <table>
 <tr>
-<td align="center" width="12.5%"><b>878</b><br/><sub>stars</sub></td>
-<td align="center" width="12.5%"><b>278</b><br/><sub>forks</sub></td>
-<td align="center" width="12.5%"><b>16</b><br/><sub>watchers</sub></td>
-<td align="center" width="12.5%"><b>76</b><br/><sub>contributors</sub></td>
-<td align="center" width="12.5%"><b>291</b><br/><sub>releases</sub></td>
-<td align="center" width="12.5%"><b>18.2.0</b><br/><sub>latest&nbsp;release</sub></td>
-<td align="center" width="12.5%"><b>212</b><br/><sub>issues&nbsp;closed</sub></td>
-<td align="center" width="12.5%"><b>45,583</b><br/><sub>PyPI&nbsp;downloads</sub></td>
+<td align="center" width="12.5%"><b>197,000+</b><br/><sub>downloads, all&nbsp;sources</sub></td>
+<td align="center" width="12.5%"><b>1,501</b><br/><sub>stars</sub></td>
+<td align="center" width="12.5%"><b>452</b><br/><sub>forks</sub></td>
+<td align="center" width="12.5%"><b>18</b><br/><sub>watchers</sub></td>
+<td align="center" width="12.5%"><b>79</b><br/><sub>contributors</sub></td>
+<td align="center" width="12.5%"><b>323</b><br/><sub>releases</sub></td>
+<td align="center" width="12.5%"><b>20.4.0</b><br/><sub>latest&nbsp;release</sub></td>
+<td align="center" width="12.5%"><b>264</b><br/><sub>issues&nbsp;closed</sub></td>
 </tr>
 </table>
 
-### Release downloads
+### Downloads by source
 
-<sub>GitHub release assets only, does not include <code>pip install</code> from PyPI, <code>docker pull</code> from GHCR, <code>git clone</code>, or direct downloads from <a href="https://openconstructionerp.com/download">openconstructionerp.com</a>.</sub>
+<a href="https://pepy.tech/project/openconstructionerp">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/readme-charts/downloads-by-source-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/readme-charts/downloads-by-source-light.svg">
+    <img alt="OpenConstructionERP downloads from every source: 202,245 as of 2 December 2026 (PyPI 167,548, GitHub releases 21,719, Docker 12,978)" src="docs/readme-charts/downloads-by-source-light.svg" width="720">
+  </picture>
+</a>
+
+| Source | Downloads | How it is counted |
+|---|---:|---|
+| PyPI, `pip install openconstructionerp` | 167,548 | all time, [pepy.tech](https://pepy.tech/project/openconstructionerp) |
+| Desktop installers and release files on GitHub | 21,719 | sum of every release asset, [GitHub releases](https://github.com/datadrivenconstruction/OpenConstructionERP/releases) |
+| Docker image, `docker pull ghcr.io/datadrivenconstruction/openconstructionerp` | 12,978 | total pulls, [container registry](https://github.com/datadrivenconstruction/OpenConstructionERP/pkgs/container/openconstructionerp) |
+| **Total** | **202,000+** | |
+
+<sub>Not counted: `git clone` (GitHub keeps only the last 14 days: 45,984 clones by 2,334 unique cloners on 26 November 2026, much of it automated) and copies passed on inside companies.</sub>
 
 [![Downloads (pepy · per month)](https://static.pepy.tech/personalized-badge/openconstructionerp?period=month&units=international_system&left_color=grey&right_color=blue&left_text=downloads%20(pepy%20%C2%B7%20per%20month))](https://pepy.tech/project/openconstructionerp)
+
+<!-- clones-chart:start -->
+<!-- clones-chart:end -->
+
+### Release downloads
+
+<sub>GitHub release assets only, accumulated by release date.</sub>
 
 <a href="https://github.com/datadrivenconstruction/OpenConstructionERP/releases">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/readme-charts/download-history-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="docs/readme-charts/download-history-light.svg">
-    <img alt="OpenConstructionERP release downloads: 11,544 GitHub release asset downloads as of 30 September 2026, accumulated by release date" src="docs/readme-charts/download-history-light.svg" width="720">
+    <img alt="OpenConstructionERP release downloads: 21,719 GitHub release asset downloads as of 2 December 2026, accumulated by release date" src="docs/readme-charts/download-history-light.svg" width="720">
   </picture>
 </a>
 
@@ -640,7 +641,7 @@ The right-hand side of the diagram is the **automatic data retrieval** layer tha
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/readme-charts/star-history-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="docs/readme-charts/star-history-light.svg">
-    <img alt="OpenConstructionERP star history: 878 stars as of 30 September 2026, from 2 April 2026" src="docs/readme-charts/star-history-light.svg" width="720">
+    <img alt="OpenConstructionERP star history: 1,538 stars as of 2 December 2026, from 2 April 2026" src="docs/readme-charts/star-history-light.svg" width="720">
   </picture>
 </a>
 

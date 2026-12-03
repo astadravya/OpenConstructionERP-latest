@@ -19,16 +19,19 @@ import {
   Upload,
   Weight,
   X,
+  FileDown,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { getIntlLocale, fmtFixed } from '@/shared/lib/formatters';
-import { Badge, CollapsibleSection, EmptyState, StatCard } from '@/shared/ui';
+import { Badge, Button, CollapsibleSection, EmptyState, StatCard } from '@/shared/ui';
 import type { BadgeVariant } from '@/shared/ui';
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
 import { PageHeader } from '@/shared/ui/PageHeader';
+import { BarBendingSchedulePanel } from './BarBendingSchedulePanel';
 import { downloadWithAuth, getErrorMessage, isTruncated } from '@/shared/lib/api';
 import { normalizeRole, ROLE_RANK } from '@/shared/lib/roles';
 import { useAuthStore } from '@/stores/useAuthStore';
+import { useRoleReason } from '@/shared/lib/permissionReason';
 import { useProjectContextStore } from '@/stores/useProjectContextStore';
 import {
   deleteImport,
@@ -206,17 +209,17 @@ function ShapesTable({ shapes }: { shapes: Omit<RebarShape, 'id'>[] }) {
   });
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-sm">
+      <table className="oe-table">
         <thead>
-          <tr className="border-b border-border-light text-left text-2xs font-medium uppercase tracking-wide text-content-tertiary">
-            <th className="px-3 py-2">{t('rebar_schedule.bar_mark', { defaultValue: 'Bar Mark' })}</th>
-            <th className="px-3 py-2">{t('rebar_schedule.shape_code', { defaultValue: 'Shape' })}</th>
-            <th className="px-3 py-2">{t('rebar_schedule.drawing', { defaultValue: 'Drawing' })}</th>
-            <th className="px-3 py-2">{t('rebar_schedule.steel_grade', { defaultValue: 'Grade' })}</th>
-            <th className="px-3 py-2 text-right">{t('rebar_schedule.diameter', { defaultValue: 'Dia (mm)' })}</th>
-            <th className="px-3 py-2 text-right">{t('rebar_schedule.length', { defaultValue: 'Length (mm)' })}</th>
-            <th className="px-3 py-2 text-right">{t('rebar_schedule.quantity', { defaultValue: 'Qty' })}</th>
-            <th className="px-3 py-2 text-right">{t('rebar_schedule.weight_col', { defaultValue: 'Weight (kg)' })}</th>
+          <tr className="text-left text-2xs font-medium uppercase tracking-wide text-content-tertiary">
+            <th>{t('rebar_schedule.bar_mark', { defaultValue: 'Bar Mark' })}</th>
+            <th>{t('rebar_schedule.shape_code', { defaultValue: 'Shape' })}</th>
+            <th>{t('rebar_schedule.drawing', { defaultValue: 'Drawing' })}</th>
+            <th>{t('rebar_schedule.steel_grade', { defaultValue: 'Grade' })}</th>
+            <th className="text-right">{t('rebar_schedule.diameter', { defaultValue: 'Dia (mm)' })}</th>
+            <th className="text-right">{t('rebar_schedule.length', { defaultValue: 'Length (mm)' })}</th>
+            <th className="text-right">{t('rebar_schedule.quantity', { defaultValue: 'Qty' })}</th>
+            <th className="text-right">{t('rebar_schedule.weight_col', { defaultValue: 'Weight (kg)' })}</th>
           </tr>
         </thead>
         <tbody>
@@ -228,7 +231,7 @@ function ShapesTable({ shapes }: { shapes: Omit<RebarShape, 'id'>[] }) {
                 s.checksum_ok ? 'hover:bg-surface-secondary/50' : 'bg-semantic-error-bg/60'
               }`}
             >
-              <td className="px-3 py-2 font-medium text-content-primary">
+              <td>
                 <span className="inline-flex items-center gap-1">
                   {!s.checksum_ok && (
                     <span role="img" aria-label={badChecksum} title={badChecksum}>
@@ -238,13 +241,13 @@ function ShapesTable({ shapes }: { shapes: Omit<RebarShape, 'id'>[] }) {
                   {s.position ?? '-'}
                 </span>
               </td>
-              <td className="px-3 py-2 text-content-secondary">{s.super_group}</td>
-              <td className="px-3 py-2 text-content-secondary">{s.drawing_ref ?? '-'}</td>
-              <td className="px-3 py-2 text-content-secondary">{s.steel_grade ?? '-'}</td>
-              <td className="px-3 py-2 text-right tabular-nums">{fmtMm(s.diameter_mm)}</td>
-              <td className="px-3 py-2 text-right tabular-nums">{fmtMm(s.length_mm)}</td>
-              <td className="px-3 py-2 text-right tabular-nums">{s.quantity ?? '-'}</td>
-              <td className="px-3 py-2 text-right tabular-nums">{fmtOptional(s.weight_kg, 1)}</td>
+              <td className="text-content-secondary">{s.super_group}</td>
+              <td className="text-content-secondary">{s.drawing_ref ?? '-'}</td>
+              <td className="text-content-secondary">{s.steel_grade ?? '-'}</td>
+              <td className="text-right tabular-nums">{fmtMm(s.diameter_mm)}</td>
+              <td className="text-right tabular-nums">{fmtMm(s.length_mm)}</td>
+              <td className="text-right tabular-nums">{s.quantity ?? '-'}</td>
+              <td className="text-right tabular-nums">{fmtOptional(s.weight_kg, 1)}</td>
             </tr>
           ))}
         </tbody>
@@ -260,31 +263,31 @@ function CuttingTable({ cutting }: { cutting: RebarCuttingEntry[] }) {
 
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-sm">
+      <table className="oe-table">
         <thead>
-          <tr className="border-b border-border-light text-left text-2xs font-medium uppercase tracking-wide text-content-tertiary">
-            <th className="px-3 py-2">{t('rebar_schedule.diameter', { defaultValue: 'Dia (mm)' })}</th>
-            <th className="px-3 py-2 text-right">{t('rebar_schedule.bar_count', { defaultValue: 'Bars' })}</th>
-            <th className="px-3 py-2 text-right">{t('rebar_schedule.total_weight', { defaultValue: 'Weight (kg)' })}</th>
+          <tr className="text-left text-2xs font-medium uppercase tracking-wide text-content-tertiary">
+            <th>{t('rebar_schedule.diameter', { defaultValue: 'Dia (mm)' })}</th>
+            <th className="text-right">{t('rebar_schedule.bar_count', { defaultValue: 'Bars' })}</th>
+            <th className="text-right">{t('rebar_schedule.total_weight', { defaultValue: 'Weight (kg)' })}</th>
           </tr>
         </thead>
         <tbody>
           {cutting.map((c, i) => (
             <tr
               key={c.diameter_mm ?? `none-${i}`}
-              className="border-b border-border-light last:border-0 hover:bg-surface-secondary/50 transition-colors"
+              className="last:border-0"
             >
-              <td className="px-3 py-2 font-medium text-content-primary">{fmtMm(c.diameter_mm)}</td>
-              <td className="px-3 py-2 text-right tabular-nums">{c.bars}</td>
-              <td className="px-3 py-2 text-right tabular-nums">{fmtFixed(c.weight_kg, 1)}</td>
+              <td>{fmtMm(c.diameter_mm)}</td>
+              <td className="text-right tabular-nums">{c.bars}</td>
+              <td className="text-right tabular-nums">{fmtFixed(c.weight_kg, 1)}</td>
             </tr>
           ))}
         </tbody>
         <tfoot>
-          <tr className="border-t-2 border-border font-semibold text-content-primary">
-            <td className="px-3 py-2">{t('rebar_schedule.total', { defaultValue: 'Total' })}</td>
-            <td className="px-3 py-2 text-right tabular-nums">{totalBars}</td>
-            <td className="px-3 py-2 text-right tabular-nums">{fmtFixed(totalWeight, 1)}</td>
+          <tr className="border-t-2 font-semibold text-content-primary">
+            <td>{t('rebar_schedule.total', { defaultValue: 'Total' })}</td>
+            <td className="text-right tabular-nums">{totalBars}</td>
+            <td className="text-right tabular-nums">{fmtFixed(totalWeight, 1)}</td>
           </tr>
         </tfoot>
       </table>
@@ -337,7 +340,7 @@ function RebarScheduleExplainer() {
   return (
     <CollapsibleSection
       storageKey="rebar_schedule.how"
-      icon={<Ruler size={15} className="text-oe-blue" />}
+      icon={<Ruler size={16} className="text-oe-blue" />}
       title={t('rebar_schedule.flow_title', { defaultValue: 'How rebar schedules work' })}
     >
       <p className="text-xs text-content-tertiary">
@@ -349,7 +352,7 @@ function RebarScheduleExplainer() {
       <ol className="mt-3 space-y-2">
         {steps.map((s) => (
           <li key={s.num} className="flex gap-3 text-xs">
-            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-oe-blue/10 text-[10px] font-bold text-oe-blue-text">
+            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-oe-blue/10 text-2xs font-semibold text-oe-blue-text">
               {s.num}
             </span>
             <div>
@@ -401,9 +404,12 @@ export function RebarSchedulePage() {
   const rank = roleRank(useAuthStore((s) => s.userRole));
   const canImport = rank >= ROLE_RANK.editor;
   const canDelete = rank >= ROLE_RANK.manager;
+  const importReason = useRoleReason(canImport, 'editor');
+  const deleteReason = useRoleReason(canDelete, 'manager');
 
   // -- State ---------------------------------------------------------------
   const [view, setView] = useState<View>('list');
+  const [section, setSection] = useState<'imports' | 'bbs'>('imports');
   const [selectedImportId, setSelectedImportId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<RebarImport | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -656,30 +662,26 @@ export function RebarSchedulePage() {
           })}
           actions={
             <>
-              <button
+              <Button
+                variant="secondary"
                 onClick={handleCancelPreview}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-primary px-3 py-2 text-sm font-medium text-content-primary hover:bg-surface-secondary transition-colors"
+                icon={<X className="h-4 w-4" aria-hidden />}
               >
-                <X className="h-4 w-4" aria-hidden />
                 {t('common.cancel', { defaultValue: 'Cancel' })}
-              </button>
-              {canImport && (
-                <button
+              </Button>
+              {(
+                <Button
+                  variant={hasErrors ? 'danger' : 'primary'}
+                  disabledReason={importReason}
                   onClick={handleConfirmImport}
                   disabled={importing}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-content-inverse hover:opacity-90 disabled:opacity-40 transition-colors ${
-                    hasErrors ? 'bg-semantic-error' : 'bg-oe-blue'
-                  }`}
+                  loading={importing}
+                  icon={<Download className="h-4 w-4" aria-hidden />}
                 >
-                  {importing ? (
-                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-                  ) : (
-                    <Upload className="h-4 w-4" aria-hidden />
-                  )}
                   {hasErrors
                     ? t('rebar_schedule.import_anyway', { defaultValue: 'Import with errors' })
                     : t('rebar_schedule.confirm_import', { defaultValue: 'Import' })}
-                </button>
+                </Button>
               )}
             </>
           }
@@ -735,7 +737,7 @@ export function RebarSchedulePage() {
 
         <div className="rounded-xl border border-border-light bg-surface-elevated/90 shadow-xs">
           <div className="border-b border-border-light px-4 py-3">
-            <h2 className="text-sm font-semibold text-content-primary">
+            <h2 className="oe-card-title">
               {t('rebar_schedule.shapes', { defaultValue: 'Shapes' })}
             </h2>
           </div>
@@ -758,28 +760,29 @@ export function RebarSchedulePage() {
           subtitle={selectedImport.filename}
           actions={
             <>
-              <button
+              <Button
+                variant="secondary"
                 onClick={handleBackToList}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-primary px-3 py-2 text-sm font-medium text-content-primary hover:bg-surface-secondary transition-colors"
+                icon={<ArrowLeft className="h-4 w-4" aria-hidden />}
               >
-                <ArrowLeft className="h-4 w-4" aria-hidden />
                 {t('rebar_schedule.back_to_list', { defaultValue: 'All Imports' })}
-              </button>
-              <button
+              </Button>
+              <Button
+                variant="secondary"
                 onClick={handleExport}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-primary px-3 py-2 text-sm font-medium text-content-primary hover:bg-surface-secondary transition-colors"
+                icon={<Upload className="h-4 w-4" aria-hidden />}
               >
-                <Download className="h-4 w-4" aria-hidden />
                 {t('rebar_schedule.export', { defaultValue: 'Export .abs' })}
-              </button>
-              {canDelete && (
-                <button
+              </Button>
+              {(
+                <Button
+                  variant="danger"
+                  disabledReason={deleteReason}
                   onClick={() => setDeleteTarget(selectedImport)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-semantic-error/30 bg-semantic-error-bg px-3 py-2 text-sm font-medium text-semantic-error hover:opacity-80 transition-colors"
+                  icon={<Trash2 className="h-4 w-4" aria-hidden />}
                 >
-                  <Trash2 className="h-4 w-4" aria-hidden />
                   {t('common.delete', { defaultValue: 'Delete' })}
-                </button>
+                </Button>
               )}
             </>
           }
@@ -857,7 +860,7 @@ export function RebarSchedulePage() {
         {!detailLoading && shapes.length > 0 && (
           <div className="rounded-xl border border-border-light bg-surface-elevated/90 shadow-xs">
             <div className="border-b border-border-light px-4 py-3">
-              <h2 className="text-sm font-semibold text-content-primary">
+              <h2 className="oe-card-title">
                 {t('rebar_schedule.shapes', { defaultValue: 'Shapes' })}
                 <span className="ml-2 text-xs font-normal text-content-tertiary">
                   ({shapesPage?.total ?? shapes.length})
@@ -880,7 +883,7 @@ export function RebarSchedulePage() {
         {!detailLoading && cutting.length > 0 && (
           <div className="rounded-xl border border-border-light bg-surface-elevated/90 shadow-xs">
             <div className="border-b border-border-light px-4 py-3">
-              <h2 className="text-sm font-semibold text-content-primary">
+              <h2 className="oe-card-title">
                 {t('rebar_schedule.cutting_list', { defaultValue: 'Cutting List' })}
               </h2>
             </div>
@@ -889,6 +892,44 @@ export function RebarSchedulePage() {
         )}
 
         {deleteDialog}
+      </div>
+    );
+  }
+
+  const sectionTabs = (
+    <div className="flex gap-1 border-b border-border-light" role="tablist">
+      {(['imports', 'bbs'] as const).map((id) => (
+        <button
+          key={id}
+          type="button"
+          role="tab"
+          aria-selected={section === id}
+          onClick={() => setSection(id)}
+          className={`border-b-2 px-3 py-2 text-sm font-medium ${
+            section === id
+              ? 'border-oe-blue text-oe-blue-text'
+              : 'border-transparent text-content-tertiary hover:text-content-primary'
+          }`}
+        >
+          {id === 'imports'
+            ? t('rebar_schedule.tab_imports', { defaultValue: 'Imported schedules' })
+            : t('rebar_schedule.tab_bbs', { defaultValue: 'Bar bending schedule' })}
+        </button>
+      ))}
+    </div>
+  );
+
+  if (section === 'bbs' && projectId) {
+    return (
+      <div className="space-y-5">
+        <PageHeader
+          srTitle={t('rebar_schedule.title', { defaultValue: 'Rebar Schedule' })}
+          subtitle={t('rebar_schedule.subtitle_bbs', {
+            defaultValue: 'Type bars by standard shape code and get cut lengths, weights and totals per diameter.',
+          })}
+        />
+        {sectionTabs}
+        <BarBendingSchedulePanel projectId={projectId} />
       </div>
     );
   }
@@ -905,6 +946,8 @@ export function RebarSchedulePage() {
       />
 
       <RebarScheduleExplainer />
+
+      {projectId && sectionTabs}
 
       {/* Stats */}
       {importsPage && imports.length > 0 && (
@@ -929,7 +972,7 @@ export function RebarSchedulePage() {
       )}
 
       {/* Import panel: what is accepted, where it comes from, where it goes */}
-      {canImport ? (
+      <>
         <section
           aria-labelledby="rebar-import-title"
           onDragOver={(e) => {
@@ -937,15 +980,18 @@ export function RebarSchedulePage() {
             setDragOver(true);
           }}
           onDragLeave={() => setDragOver(false)}
-          onDrop={handleDrop}
+          onDrop={(e) => {
+            if (canImport) handleDrop(e);
+            else e.preventDefault();
+          }}
           className={`rounded-xl border-2 border-dashed p-5 transition-colors ${
             dragOver ? 'border-oe-blue bg-oe-blue/5' : 'border-border-light bg-surface-elevated/90'
           }`}
         >
           <div className="flex flex-col gap-5 md:flex-row md:items-start">
             <div className="min-w-0 flex-1 space-y-2">
-              <h2 id="rebar-import-title" className="flex items-center gap-2 text-sm font-semibold text-content-primary">
-                <FileUp className="h-4 w-4 text-oe-blue" aria-hidden />
+              <h2 id="rebar-import-title" className="oe-card-title flex items-center gap-2">
+                <FileDown className="h-4 w-4 text-oe-blue" aria-hidden />
                 {t('rebar_schedule.import_panel_title', { defaultValue: 'Import a bar bending schedule' })}
               </h2>
               <p className="text-xs text-content-secondary">
@@ -989,7 +1035,7 @@ export function RebarSchedulePage() {
                   t('rebar_schedule.import_hint_3', { defaultValue: 'Click Import to add it to the project' }),
                 ].map((hint, i) => (
                   <li key={hint} className="flex items-center gap-1.5">
-                    <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-oe-blue/10 text-[10px] font-bold text-oe-blue-text">
+                    <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-oe-blue/10 text-2xs font-semibold text-oe-blue-text">
                       {i + 1}
                     </span>
                     {hint}
@@ -1011,7 +1057,8 @@ export function RebarSchedulePage() {
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                disabled={uploading}
+                disabled={uploading || !canImport}
+                title={importReason}
                 className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-oe-blue px-3 py-2 text-sm font-medium text-content-inverse hover:opacity-90 disabled:opacity-40 transition-colors"
               >
                 {uploading ? (
@@ -1027,7 +1074,8 @@ export function RebarSchedulePage() {
               <button
                 type="button"
                 onClick={() => void handleTrySample()}
-                disabled={uploading}
+                disabled={uploading || !canImport}
+                title={importReason}
                 className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-border bg-surface-primary px-3 py-1.5 text-xs font-medium text-content-primary hover:bg-surface-secondary disabled:opacity-40 transition-colors"
               >
                 <FlaskConical className="h-3.5 w-3.5" aria-hidden />
@@ -1044,13 +1092,14 @@ export function RebarSchedulePage() {
             </div>
           </div>
         </section>
-      ) : (
-        <p className="rounded-lg border border-border-light bg-surface-secondary p-3 text-xs text-content-secondary">
-          {t('rebar_schedule.import_needs_editor', {
-            defaultValue: 'You can open the imports below. Importing a new .abs file needs editor access to this project.',
-          })}
-        </p>
-      )}
+        {!canImport && (
+          <p className="rounded-lg border border-border-light bg-surface-secondary p-3 text-xs text-content-secondary">
+            {t('rebar_schedule.import_needs_editor', {
+              defaultValue: 'You can open the imports below. Importing a new .abs file needs editor access to this project.',
+            })}
+          </p>
+        )}
+      </>
 
       {uploadError && (
         <div className="rounded-lg border border-semantic-error/30 bg-semantic-error-bg p-3 text-sm text-semantic-error">
@@ -1126,13 +1175,15 @@ export function RebarSchedulePage() {
                 </span>
                 <span className="tabular-nums">{formatWeight(imp.total_weight_kg, t)}</span>
               </div>
-              {canDelete && (
+              {(
                 <button
+                  disabled={!canDelete}
+                  title={deleteReason}
                   onClick={(e) => {
                     e.stopPropagation();
-                    setDeleteTarget(imp);
+                    if (canDelete) setDeleteTarget(imp);
                   }}
-                  className="shrink-0 rounded-lg p-2 text-content-tertiary hover:bg-semantic-error-bg hover:text-semantic-error transition-colors"
+                  className="shrink-0 rounded-lg p-2 text-content-tertiary hover:bg-semantic-error-bg hover:text-semantic-error transition-colors disabled:cursor-not-allowed disabled:opacity-40"
                   aria-label={t('common.delete', { defaultValue: 'Delete' })}
                 >
                   <Trash2 className="h-4 w-4" aria-hidden />

@@ -598,7 +598,7 @@ async function downloadTenderComparisonReport(
   try {
     packages = await apiGet<Array<{
       id: string; name: string; status: string; bid_count: number; deadline: string | null;
-    }>>(`/v1/tendering/packages/?project_id=${projectId}`);
+    }>>(`/v1/bid-management/tenders/main-contract/packages/?project_id=${projectId}`);
   } catch {
     throw new Error(
       t('reports.err_no_tender', {
@@ -627,7 +627,7 @@ async function downloadTenderComparisonReport(
         budget_total: number;
         bid_totals: BidTotal[];
         rows: Array<{ description: string; unit: string; budget_rate: number; bids: Array<{ company_name: string; unit_rate: number; total: number }> }>;
-      }>(`/v1/tendering/packages/${pkg.id}/comparison/`);
+      }>(`/v1/bid-management/tenders/main-contract/packages/${pkg.id}/comparison/`);
 
       if (comparison.bid_totals.length > 0) {
         csvLines.push('');
@@ -948,7 +948,7 @@ async function downloadProgressReport(
     const risks = (await apiGet<Page<{ code: string; title: string; risk_score: number; impact_severity: string }>>(`/v1/risk/?project_id=${projectId}&limit=5`)).items;
     if (risks.length > 0) {
       htmlParts.push(`<h2>${esc(t('reports.html_top_risks', { defaultValue: 'Top Risks' }))}</h2>`);
-      htmlParts.push(`<table><thead><tr><th>${esc(t('reports.html_col_code', { defaultValue: 'Code' }))}</th><th>${esc(t('reports.html_col_risk', { defaultValue: 'Risk' }))}</th><th>${esc(t('reports.html_col_severity', { defaultValue: 'Severity' }))}</th><th>${esc(t('reports.html_col_score', { defaultValue: 'Score' }))}</th></tr></thead><tbody>`);
+      htmlParts.push(`<table className="oe-table"><thead><tr><th>${esc(t('reports.html_col_code', { defaultValue: 'Code' }))}</th><th>${esc(t('reports.html_col_risk', { defaultValue: 'Risk' }))}</th><th>${esc(t('reports.html_col_severity', { defaultValue: 'Severity' }))}</th><th>${esc(t('reports.html_col_score', { defaultValue: 'Score' }))}</th></tr></thead><tbody>`);
       const sorted = [...risks].sort((a, b) => b.risk_score - a.risk_score);
       for (const r of sorted) {
         htmlParts.push(`<tr><td>${esc(r.code)}</td><td>${esc(r.title)}</td><td>${esc(r.impact_severity)}</td><td>${fmtFixed(r.risk_score, 1)}</td></tr>`);
@@ -1230,10 +1230,10 @@ export function ReportsPage() {
       <>
       {/* BOQ selector - a within-project picker, kept per canon §4 exception. */}
       <div className="flex flex-wrap items-center gap-4">
-        <div className="flex flex-col gap-1">
+        <div className="flex items-center gap-3">
           <label
             htmlFor="report-boq"
-            className="text-xs font-medium text-content-secondary"
+            className="oe-label mb-0 whitespace-nowrap"
           >
             {t('boq.title', { defaultValue: 'BOQ' })}
           </label>
@@ -1242,7 +1242,7 @@ export function ReportsPage() {
             value={selectedBoqId}
             onChange={(e) => setSelectedBoqId(e.target.value)}
             disabled={loadingBoqs || boqs.length === 0}
-            className="h-9 min-w-[220px] rounded-lg border border-border-light bg-surface-primary px-3 text-sm text-content-primary outline-none transition-colors focus:border-oe-blue focus:ring-1 focus:ring-oe-blue disabled:opacity-50"
+            className="oe-select w-auto min-w-64"
           >
             {loadingBoqs && (
               <option value="">
@@ -1264,7 +1264,7 @@ export function ReportsPage() {
       </div>
 
       {/* Report cards grid */}
-      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {REPORT_CARDS.map((card) => (
           <ReportCardComponent
             key={card.id}
@@ -1276,15 +1276,17 @@ export function ReportsPage() {
         ))}
 
         {/* Custom Report Builder card */}
-        <div className="flex flex-col justify-between rounded-xl border border-dashed border-oe-blue/40 bg-oe-blue-subtle/10 p-5 shadow-sm transition-shadow hover:shadow-md">
+        <div className="flex flex-col justify-between rounded-xl border border-dashed border-oe-blue/40 bg-oe-blue-subtle/10 p-4 transition-shadow hover:shadow-sm">
           <div>
-            <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-lg bg-oe-blue/10">
-              <Settings2 size={20} className="text-oe-blue" strokeWidth={1.75} />
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-oe-blue/10">
+                <Settings2 size={16} className="text-oe-blue" strokeWidth={1.75} />
+              </div>
+              <h3 className="oe-card-title">
+                {t('reports.custom_report', { defaultValue: 'Custom Report' })}
+              </h3>
             </div>
-            <h3 className="text-base font-semibold text-content-primary">
-              {t('reports.custom_report', { defaultValue: 'Custom Report' })}
-            </h3>
-            <p className="mt-1 text-sm leading-relaxed text-content-secondary">
+            <p className="mt-2 text-sm leading-relaxed text-content-secondary">
               {t('reports.custom_report_desc', {
                 defaultValue: 'Build a combined report with the sections you choose.',
               })}
@@ -1399,7 +1401,7 @@ export function ReportsPage() {
                 htmlParts.push(`<h2>${esc(t('reports.section_budget', { defaultValue: 'Budget vs Actual' }))}</h2>`);
                 try {
                   const dashboard = await getDashboard();
-                  htmlParts.push(`<table><thead><tr><th>${esc(t('reports.html_col_metric', { defaultValue: 'Metric' }))}</th><th style="text-align:right">${esc(t('reports.html_col_value', { defaultValue: 'Value' }))}</th></tr></thead><tbody>`);
+                  htmlParts.push(`<table className="oe-table"><thead><tr><th>${esc(t('reports.html_col_metric', { defaultValue: 'Metric' }))}</th><th style="text-align:right">${esc(t('reports.html_col_value', { defaultValue: 'Value' }))}</th></tr></thead><tbody>`);
                   htmlParts.push(`<tr><td>${esc(t('reports.html_total_budget_planned', { defaultValue: 'Total Budget (Planned)' }))}</td><td style="text-align:right">${Number(dashboard.total_budget || 0).toLocaleString(lang)}</td></tr>`);
                   htmlParts.push(`<tr><td>${esc(t('reports.html_total_committed', { defaultValue: 'Total Committed' }))}</td><td style="text-align:right">${Number(dashboard.total_committed || 0).toLocaleString(lang)}</td></tr>`);
                   htmlParts.push(`<tr><td>${esc(t('reports.html_total_actual', { defaultValue: 'Total Actual' }))}</td><td style="text-align:right">${Number(dashboard.total_actual || 0).toLocaleString(lang)}</td></tr>`);
@@ -1420,7 +1422,7 @@ export function ReportsPage() {
                   const dashboard = await getDashboard();
                   const categories = (dashboard as unknown as Record<string, unknown>).categories as Array<Record<string, unknown>> | undefined;
                   if (categories && categories.length > 0) {
-                    htmlParts.push(`<table><thead><tr><th>${esc(t('reports.html_col_category', { defaultValue: 'Category' }))}</th><th style="text-align:right">${esc(t('reports.html_col_planned', { defaultValue: 'Planned' }))}</th><th style="text-align:right">${esc(t('reports.html_col_actual', { defaultValue: 'Actual' }))}</th><th style="text-align:right">${esc(t('reports.html_variance', { defaultValue: 'Variance' }))}</th></tr></thead><tbody>`);
+                    htmlParts.push(`<table className="oe-table"><thead><tr><th>${esc(t('reports.html_col_category', { defaultValue: 'Category' }))}</th><th style="text-align:right">${esc(t('reports.html_col_planned', { defaultValue: 'Planned' }))}</th><th style="text-align:right">${esc(t('reports.html_col_actual', { defaultValue: 'Actual' }))}</th><th style="text-align:right">${esc(t('reports.html_variance', { defaultValue: 'Variance' }))}</th></tr></thead><tbody>`);
                     const unknownLabel = t('reports.csv_unknown', { defaultValue: 'Unknown' });
                     for (const cat of categories) {
                       const v = Number(cat.planned || 0) - Number(cat.actual || 0);
@@ -1527,7 +1529,7 @@ export function ReportsPage() {
                     htmlParts.push(`<div class="metric"><div class="metric-label">${esc(t('reports.html_high_critical', { defaultValue: 'High/Critical' }))}</div><div class="metric-value">${highCritical}</div></div>`);
                     htmlParts.push(`<div class="metric"><div class="metric-label">${esc(t('reports.html_total_exposure', { defaultValue: 'Total Exposure' }))}</div><div class="metric-value">${totalExposure.toLocaleString(lang, { maximumFractionDigits: 0 })}</div></div>`);
                     htmlParts.push(`<h3>${esc(t('reports.html_top5_risks', { defaultValue: 'Top 5 Risks' }))}</h3>`);
-                    htmlParts.push(`<table><thead><tr><th>${esc(t('reports.html_col_code', { defaultValue: 'Code' }))}</th><th>${esc(t('reports.html_col_title', { defaultValue: 'Title' }))}</th><th>${esc(t('reports.html_col_probability', { defaultValue: 'Probability' }))}</th><th>${esc(t('reports.html_col_severity', { defaultValue: 'Severity' }))}</th><th style="text-align:right">${esc(t('reports.html_col_score', { defaultValue: 'Score' }))}</th></tr></thead><tbody>`);
+                    htmlParts.push(`<table className="oe-table"><thead><tr><th>${esc(t('reports.html_col_code', { defaultValue: 'Code' }))}</th><th>${esc(t('reports.html_col_title', { defaultValue: 'Title' }))}</th><th>${esc(t('reports.html_col_probability', { defaultValue: 'Probability' }))}</th><th>${esc(t('reports.html_col_severity', { defaultValue: 'Severity' }))}</th><th style="text-align:right">${esc(t('reports.html_col_score', { defaultValue: 'Score' }))}</th></tr></thead><tbody>`);
                     const top5 = [...risks].sort((a, b) => b.risk_score - a.risk_score).slice(0, 5);
                     for (const r of top5) {
                       const cls = r.impact_severity === 'critical' ? 'error' : r.impact_severity === 'high' ? 'warning' : 'neutral';
@@ -1571,7 +1573,7 @@ export function ReportsPage() {
                   if (truncated) {
                     htmlParts.push(`<p style="color:#92400e;font-size:13px">${esc(t('reports.html_boq_truncated', { defaultValue: '(Showing first {{limit}} positions; full BOQ available in BOQ export)', limit: BOQ_DETAIL_POSITION_LIMIT }))}</p>`);
                   }
-                  htmlParts.push(`<table><thead><tr><th>#</th><th>${esc(t('reports.html_col_description', { defaultValue: 'Description' }))}</th><th>${esc(t('reports.html_col_unit', { defaultValue: 'Unit' }))}</th><th style="text-align:right">${esc(t('reports.html_col_qty', { defaultValue: 'Qty' }))}</th><th style="text-align:right">${esc(t('reports.html_col_rate', { defaultValue: 'Rate' }))}</th><th style="text-align:right">${esc(t('reports.html_col_total', { defaultValue: 'Total' }))}</th></tr></thead><tbody>`);
+                  htmlParts.push(`<table className="oe-table"><thead><tr><th>#</th><th>${esc(t('reports.html_col_description', { defaultValue: 'Description' }))}</th><th>${esc(t('reports.html_col_unit', { defaultValue: 'Unit' }))}</th><th style="text-align:right">${esc(t('reports.html_col_qty', { defaultValue: 'Qty' }))}</th><th style="text-align:right">${esc(t('reports.html_col_rate', { defaultValue: 'Rate' }))}</th><th style="text-align:right">${esc(t('reports.html_col_total', { defaultValue: 'Total' }))}</th></tr></thead><tbody>`);
                   for (const pos of rows) {
                     // Quantity is absolute (scaled); unit_rate is a per-unit
                     // price (reciprocal - divide by the unit scale so rate x qty
@@ -1646,22 +1648,24 @@ function ReportCardComponent({
   const Icon = card.icon;
 
   return (
-    <div className="flex flex-col justify-between rounded-xl border border-border-light bg-surface-primary p-5 shadow-sm transition-shadow hover:shadow-md">
+    <div className="flex flex-col justify-between rounded-xl border border-border-light bg-surface-primary p-4 transition-shadow hover:shadow-sm">
       {/* Icon + Title */}
       <div>
-        <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-lg bg-oe-blue-subtle">
-          <Icon size={20} className="text-oe-blue" strokeWidth={1.75} />
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-oe-blue-subtle">
+            <Icon size={16} className="text-oe-blue" strokeWidth={1.75} />
+          </div>
+          <h3 className="oe-card-title">
+            {t(card.titleKey, { defaultValue: card.id })}
+          </h3>
         </div>
-        <h3 className="text-base font-semibold text-content-primary">
-          {t(card.titleKey, { defaultValue: card.id })}
-        </h3>
-        <p className="mt-1 text-sm leading-relaxed text-content-secondary">
+        <p className="mt-2 text-sm leading-relaxed text-content-secondary">
           {t(card.descriptionKey, { defaultValue: '' })}
         </p>
       </div>
 
       {/* Action buttons */}
-      <div className="mt-4 flex flex-wrap gap-2">
+      <div className="mt-3 flex flex-wrap gap-2">
         {card.comingSoon ? (
           <span className="inline-flex items-center rounded-md bg-surface-secondary px-3 py-1.5 text-xs font-medium text-content-tertiary">
             {t('reports.coming_soon', { defaultValue: 'Coming soon' })}
@@ -1768,7 +1772,7 @@ function CustomReportBuilder({
     <div className="rounded-xl border border-border bg-surface-primary p-5 animate-fade-in">
       <div className="flex items-center justify-between mb-4">
         <div>
-          <h3 className="text-sm font-semibold text-content-primary">
+          <h3 className="oe-card-title">
             {t('reports.select_sections', { defaultValue: 'Select report sections' })}
           </h3>
           <p className="text-xs text-content-tertiary mt-0.5">
@@ -1849,7 +1853,7 @@ function CustomReportBuilder({
               </div>
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
-                  <Icon size={13} className={isActive ? 'text-oe-blue' : 'text-content-tertiary'} />
+                  <Icon size={14} className={isActive ? 'text-oe-blue' : 'text-content-tertiary'} />
                   <span className={`text-xs font-medium ${isActive ? 'text-content-primary' : 'text-content-secondary'}`}>
                     {t(sec.labelKey, { defaultValue: sec.labelDefault })}
                   </span>

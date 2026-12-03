@@ -25,9 +25,9 @@ from typing import TYPE_CHECKING, Annotated, Any
 if TYPE_CHECKING:
     from app.modules.users.models import User
 
-from fastapi import Depends, HTTPException, Request, status
+from fastapi import Depends, HTTPException, Request, Response, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from jose import JWTError
+from jwt import PyJWTError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.requests import HTTPConnection
@@ -122,8 +122,8 @@ def decode_access_token(
                     detail=(f"Invalid token: wrong type (expected '{expected_type}', got '{token_type or 'none'}')"),
                 )
         return payload
-    except JWTError as exc:
-        # Do NOT echo the raw jose exception text to the client - it leaks
+    except PyJWTError as exc:
+        # Do NOT echo the raw JWT library exception text to the client - it leaks
         # crypto-library internals (algorithm names, signature/segment counts,
         # expiry deltas) that aid token-forgery probing. Log the full detail
         # server-side, tagged with the request-id by the RequestIDLogFilter,
@@ -187,7 +187,7 @@ def reject_token_issued_before_password_change(
     # SQLite hands back naive datetimes; assume UTC when the tzinfo is absent.
     if password_changed_at.tzinfo is None:
         password_changed_at = password_changed_at.replace(tzinfo=UTC)
-    # ``iat`` arrives as int or float depending on the jose version.
+    # ``iat`` arrives as int or float depending on who minted the token.
     if int(float(issued_at)) < int(password_changed_at.timestamp()):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -518,6 +518,9 @@ class ApiKeyPrincipal:
 
     user: "User"
     scopes: list[str]
+    #: The key's per-minute ceiling and what is left of it, for the rate-limit headers.
+    rate_limit: int | None = None
+    rate_remaining: int | None = None
 
 
 def key_scopes_allow(
@@ -552,6 +555,8 @@ def key_scopes_allow(
 
 async def resolve_api_key_principal(
     request: Request,
+    *,
+    allow_bearer: bool = False,
 ) -> ApiKeyPrincipal:
     """Resolve an ``X-API-Key`` header to its owner and the key's own scopes.
 
@@ -576,6 +581,10 @@ async def resolve_api_key_principal(
     from app.modules.users.repository import APIKeyRepository
 
     header = request.headers.get("x-api-key")
+    if not header and allow_bearer:
+        # Only the SCIM router opts in: identity providers can send nothing but a bearer token.
+        scheme, _, token = (request.headers.get("authorization") or "").partition(" ")
+        header = token.strip() if scheme.lower() == "bearer" else None
     if not header:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -593,14 +602,35 @@ async def resolve_api_key_principal(
                 headers={"WWW-Authenticate": "ApiKey"},
             )
         scopes = list(api_key.permissions or [])
-        await APIKeyRepository(session).update_last_used(api_key.id)
         user = await session.get(_UserModel, api_key.user_id)
         if user is None or not user.is_active:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="User not found or inactive",
             )
-        return ApiKeyPrincipal(user=user, scopes=scopes)
+
+        from app.core.rate_limiter import api_key_limiter, client_ip
+        from app.modules.users.validators import ip_allowed
+
+        if not ip_allowed(client_ip(request), api_key.allowed_cidrs):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="api_key.ip_denied")
+
+        limit = api_key.rate_limit_per_min or api_key_limiter.max_requests
+        bucket = f"key:{api_key.id}"
+        allowed, remaining = api_key_limiter.is_allowed(bucket, limit)
+        if not allowed:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="api_key.rate_limited",
+                headers={
+                    "Retry-After": str(api_key_limiter.retry_after(bucket)),
+                    "X-RateLimit-Limit": str(limit),
+                    "X-RateLimit-Remaining": "0",
+                },
+            )
+        # Last use and the request count go in one UPDATE, only for a request that was let through.
+        await APIKeyRepository(session).update_last_used(api_key.id)
+        return ApiKeyPrincipal(user=user, scopes=scopes, rate_limit=limit, rate_remaining=remaining)
 
 
 async def get_user_from_api_key(
@@ -689,6 +719,10 @@ class RequirePermission:
                 user_id,
                 role,
             )
+            from app.core.demo_read_only import DEMO_READ_GRANTS, demo_read_only_enabled
+
+            if self.permission in DEMO_READ_GRANTS and demo_read_only_enabled():
+                return
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail=f"Missing permission: {self.permission}",
@@ -731,6 +765,7 @@ class RequirePermissionOrApiKey:
         self,
         request: Request,
         payload: Annotated[dict[str, Any] | None, Depends(get_optional_user_payload)],
+        response: Response = None,  # type: ignore[assignment]
     ) -> str:
         # Interactive caller: a valid bearer token was presented. Attribute the
         # work to the JWT subject, exactly as RequirePermission would gate it.
@@ -741,6 +776,9 @@ class RequirePermissionOrApiKey:
         # Its own 401 (missing / unknown / expired key, or inactive owner)
         # propagates unchanged; a valid key resolves to its owner and scopes.
         principal = await resolve_api_key_principal(request)
+        if response is not None and principal.rate_limit is not None:
+            response.headers["X-RateLimit-Limit"] = str(principal.rate_limit)
+            response.headers["X-RateLimit-Remaining"] = str(principal.rate_remaining or 0)
         self._authorize(getattr(principal.user, "role", "") or "", None, principal.scopes)
         # The global request dependency saw no bearer token and bound an
         # anonymous reader; an API key reads cost items as the key's owner.
@@ -811,6 +849,16 @@ class RequireRole:
     def __init__(self, required: str) -> None:
         self.required = required
 
+    def _detail(self) -> str:
+        """The refusal in the caller's language; the English form if the catalogue cannot be read."""
+        try:
+            from app.core.i18n import get_locale
+            from app.core.validation.messages import translate
+
+            return translate("errors.role_required", locale=get_locale(), role=self.required)
+        except Exception:
+            return f"Role '{self.required}' required"
+
     async def __call__(
         self,
         payload: Annotated[dict[str, Any], Depends(get_current_user_payload)],
@@ -820,15 +868,9 @@ class RequireRole:
         user_role = _resolve_role(payload.get("role", ""))
         needed = _resolve_role(self.required)
         if user_role is None or needed is None:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"Role '{self.required}' required",
-            )
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=self._detail())
         if ROLE_HIERARCHY.get(user_role, -1) < ROLE_HIERARCHY.get(needed, 999):
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"Role '{self.required}' required",
-            )
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=self._detail())
         # Attribution only - role comes from DB-rehydrated payload, not from
         # the JWT claim, so this log entry is trustworthy.
         user_id = payload.get("sub", "unknown")

@@ -21,6 +21,7 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
@@ -70,6 +71,9 @@ class Document(Base):
         nullable=True,
         default=None,
     )  # wip / shared / published / archived
+    # CDE project organisation (task team) that owns this file; while the file is WIP only
+    # that organisation sees it. Soft reference so documents stays independent of cde.
+    owner_org_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True, index=True)
     suitability_code: Mapped[str | None] = mapped_column(
         String(10),
         nullable=True,
@@ -160,6 +164,15 @@ class ProjectPhoto(Base):
     """Project photo with EXIF/GPS metadata for site documentation gallery."""
 
     __tablename__ = "oe_documents_photo"
+    # Indexing columns added by the photos module (migration vph01_photos): diary, punch, field report and
+    # progress photos get a row here that points at their existing file, so the file never moves.
+    __table_args__ = (
+        Index("ix_oe_documents_photo_project_taken", "project_id", "taken_at"),
+        Index("ix_oe_documents_photo_project_source", "project_id", "source_module", "source_id"),
+        UniqueConstraint(
+            "project_id", "source_module", "source_id", "file_path", name="uq_oe_documents_photo_source_file"
+        ),
+    )
 
     project_id: Mapped[uuid.UUID] = mapped_column(
         GUID(),
@@ -190,6 +203,25 @@ class ProjectPhoto(Base):
         server_default="{}",
     )
     created_by: Mapped[str] = mapped_column(String(36), nullable=False, default="")
+    source_module: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="documents", server_default="documents"
+    )
+    source_id: Mapped[str | None] = mapped_column(String(64), nullable=True, default=None)
+    sha256: Mapped[str | None] = mapped_column(String(64), nullable=True, default=None)
+    width: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
+    height: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
+    gps_accuracy_m: Mapped[float | None] = mapped_column(Float, nullable=True, default=None)
+    thumb_status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending", server_default="pending")
+    location_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True, default=None)
+    zone: Mapped[str | None] = mapped_column(String(128), nullable=True, default=None)
+    is_archived: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    # 360 capture (migration cde_n7): detected on upload from the 2:1 ratio or the XMP projection type.
+    is_panorama: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    projection: Mapped[str | None] = mapped_column(String(24), nullable=True, default=None)
+    preview_path: Mapped[str | None] = mapped_column(String(500), nullable=True, default=None)
+
+    # Shared project location (oe_locations_location); the free-text location fields stay as they are.
+    location_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True, index=True)
 
     def __repr__(self) -> str:
         return f"<ProjectPhoto {self.filename} ({self.category})>"
@@ -296,4 +328,5 @@ from app.modules.documents.folder_permissions_models import (  # noqa: E402,F401
 )
 from app.modules.documents.share_models import (  # noqa: E402,F401
     DocumentShareLink,
+    DocumentShareLinkEvent,
 )

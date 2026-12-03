@@ -18,7 +18,7 @@
  */
 
 import { useTranslation } from 'react-i18next';
-import { ArrowRight, ClipboardCheck, Download, MessageSquare, Printer } from 'lucide-react';
+import { ArrowRight, ClipboardCheck, MessageSquare, Printer, Upload } from 'lucide-react';
 
 import { Badge, Button, WideModal } from '@/shared/ui';
 import { statusVariant } from '@/features/bcf/issueStatus';
@@ -126,7 +126,7 @@ export function ReviewSessionSummary({
             onClick={onExportAgenda}
             loading={exporting}
             disabled={agendaSize === 0}
-            icon={<Download size={16} />}
+            icon={<Upload size={16} />}
           >
             {t('bim.review_export_agenda', { defaultValue: 'Export .bcfzip' })}
           </Button>
@@ -143,8 +143,8 @@ export function ReviewSessionSummary({
               <p
                 className={
                   tile.tone === 'warning'
-                    ? 'text-xl font-bold leading-none tabular-nums text-semantic-warning'
-                    : 'text-xl font-bold leading-none tabular-nums text-content-primary'
+                    ? 'text-xl font-semibold leading-none tabular-nums text-semantic-warning'
+                    : 'text-xl font-semibold leading-none tabular-nums text-content-primary'
                 }
               >
                 {tile.value}
@@ -157,8 +157,8 @@ export function ReviewSessionSummary({
         </div>
 
         <div>
-          <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-content-tertiary">
-            <ClipboardCheck size={13} />
+          <p className="oe-overline mb-1 flex items-center gap-1.5">
+            <ClipboardCheck size={14} />
             {t('bim.review_summary_decisions', { defaultValue: 'Decisions taken' })}
           </p>
           {decisions.length === 0 ? (

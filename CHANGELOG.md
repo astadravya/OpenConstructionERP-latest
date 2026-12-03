@@ -7,6 +7,564 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 > **Tip:** This file is long. Use your browser's **Find** (Ctrl+F) to jump to a version number, or see the [Releases page](https://github.com/datadrivenconstruction/OpenConstructionERP/releases) for a per-release view with download links.
 
+## [20.7.0] - 2026-12-02
+
+A full ISO 19650 common data environment and site-control workflow: organisations with private work in progress, naming masks, an issues register across every source, building codes you can cite, site notices, zones and progress, openings, federation, and signed links.
+
+### Added
+
+- Project organisations with task-team work in progress: a container stays private to its organisation until it is shared, in lists, search, dashboards and the issues register.
+- Structured document naming masks per project and folder, with suggestions when an upload is refused and a naming compliance figure.
+- A server-side issues register that gathers punch items, NCRs, RFIs, inspections, clashes, BCF topics, opening requests and site notices, with saved views, export and guest links.
+- Issue anchors: pin a record onto a drawing sheet or a model and open it from either side.
+- A clause-level registry of building codes and standards with search, and citations from NCR, inspection and punch item details.
+- Site instructions and notices built from country presets, drafted from site photos with cited clauses, issued as PDF or Word and filed in the CDE.
+- A project location tree shared by records, zones drawn over plan sheets, the location at a point on a sheet filled into pinned punch items, and progress by zone in plan, 3D and table views.
+- An opening and penetration request register with clash hand-off.
+- Expected sheet sets per design package with a completeness check and late-sheet refresh.
+- 360 panorama detection, dated site walks on plans and comparison across dates.
+- A versioned federation workspace for model coordination with update notices, validation rules and coordination figures.
+- Document tables: extract tables to Excel, upload them back as a new version, and push rows into a draft material requisition.
+- Project rules read by every assistant, with a document controller in the catalogue.
+- Issued meeting minutes are filed as a CDE document revision.
+- Grouped event digests to mail and chat messengers, in every language.
+- Signed, expiring file links for local and S3 storage, and folder share links.
+- Optional SAML 2.0 sign-in.
+- Dashboard widget registry, project dashboard templates, scheduled PDF snapshots and site-control and CDE figures.
+- Word output beside PDF for document templates.
+
+### Changed
+
+- New list endpoints return pages with a total, and share-link downloads go through a signed link instead of carrying the password.
+- Overdue sweeps now cover NCR, clash, BCF and issue tasks.
+
+### Fixed
+
+- The project location now saves the typed address and accepts coordinates or a maps link pasted from a maps app; the pin can be set by clicking or dragging on the map, and an address that cannot be found is reported instead of showing "No location set".
+- Folder share links follow the creator's folder rights, and document summaries, similar documents and dashboard figures no longer count another organisation's work in progress.
+- Shared building code presets can only be changed by an administrator, spreadsheet exports neutralise formula cells, and SAML metadata is fetched only from public addresses.
+- Scheduled dashboard snapshots go only to project members, and a file link can be revoked only by someone with access to its project.
+
+## [20.6.2] - 2026-11-30
+
+The schedule end date is right again, and every "show in model" link opens the model on the linked elements.
+
+### Fixed
+
+- A schedule generated from a bill ended one working day late, because its end date counted the zero-length completion milestone. The end date now follows the last real activity; the milestone itself is unchanged.
+- "Show in model" from a bill line lost the selected elements on the way to the model viewer. All three links from the bill grid now open the viewer with the linked elements isolated.
+
+## [20.6.1] - 2026-11-30
+
+The full Design editor fills the page, recurring lines in a bill can be linked, and the language step and logos are cleaner.
+
+### Added
+
+- Recurring occurrences of a line can be linked: they share description, unit, rate, classification and resources, each keeps its own quantity, and an edit or undo on one reaches the others. Validation warns when linked lines drift apart.
+- A design and build workspace profile for the sidebar.
+
+### Changed
+
+- The Design editor opens in the full editor by default and uses the whole width and height of the page; the details panel is narrower and can be hidden.
+- The language step of onboarding shows flags without frames in a denser grid.
+
+### Fixed
+
+- The login page and the client portal use the dark logo in the dark theme.
+- A project without a design brief no longer reports the missing brief as a client error.
+
+## [20.6.0] - 2026-11-29
+
+Redesigned DWG, BIM and PDF takeoff screens, the full cost database shown with its resource variants, and bill sections that feed their lines from model elements.
+
+### Added
+
+- A bill section can be linked to model elements, and each line under it takes its quantity from those elements with its own formula, for example concrete, rebar and formwork from the same columns. A value the model lacks can be set per line, and elements left out are named in a warning on the line and its section; quantities still change only through refresh and apply.
+- The cost database imports and shows hours per trade, crew per day, mass, MasterFormat code, price date, machine class, operator grade and the work description of each position, and the resource table shows every resource variant with its price range.
+- Cost databases loaded before variant support get their variants and new fields filled in when the region is loaded again, without changing any price.
+- A bill can be marked as tax included in prices; the PDF says so and validation warns when a tax markup is added on top.
+- Meeting actions follow up as tasks, and responsible people are picked from the project team in quality, equipment, clash and phone log records.
+
+### Changed
+
+- DWG takeoff, BIM and PDF takeoff have a one-row header, grouped tools, a status line and redesigned start screens for uploading or opening project files.
+
+### Fixed
+
+- Lengths from converted CAD models are stored in metres instead of millimetres.
+- Formula quantity links read model properties beyond the first 30, so preview and apply agree.
+- Linking model elements to a section no longer gives the section a quantity, and the model column beside Qty shows its buttons again.
+- Quantity links are kept when a bill is duplicated, branched or restored from a snapshot.
+- Machine operators in the cost database are typed as labour, and a unit price that cannot be matched is left empty instead of shown wrong.
+- PDF takeoff: a degraded parse is retried when the drawing is opened again, deleting a takeoff copy keeps the project drawing, and every project member sees the project documents.
+- A bill without markups no longer prints its prices as direct cost, and exported total captions print in full.
+- The vector and all install extras install again.
+
+## [20.5.1] - 2026-11-28
+
+Security fixes for project access and file paths, dependency updates past known advisories, and safer Excel imports.
+
+### Security
+
+- Equipment rental update, return and delete check access to the rental's project; a user outside the project gets 404.
+- A project bundle import can no longer name a document path outside its own project, and document, photo and share link downloads serve files only from the document's own project folder; importing needs the project create or update permission.
+- Auth tokens are verified with PyJWT instead of the unmaintained python-jose, with explicit algorithm lists for local and single sign-on tokens.
+- Minimum versions raised past known advisories for Pillow, pypdf, starlette, python-multipart, urllib3, cryptography and others; the desktop lock is refreshed.
+- The demo read-only SQL scan and the KYC document type check are tightened.
+
+### Added
+
+- Bidders can send insurance certificates through their tender link; a certificate counts for the gates only after review and shows as awaiting review until then.
+
+### Fixed
+
+- Excel BOQ import: a number cell that would lose digits (1O0, 12-15) is a row error instead of a silent value; a quantity written in words still imports as zero with a warning.
+- Survey CSV import strips the byte order mark Excel writes, so the first header cell reads correctly.
+
+## [20.5.0] - 2026-11-27
+
+Budgets split by cost type, orders and invoices tied to the budget line and the commitment they spend, and every role sees what it cannot do and why.
+
+### Added
+
+- Budget, committed, actual and forecast per cost code and per cost type (labour, material, equipment, subcontract, other), with a By cost type grid, and a budget line picker on purchase order lines and subcontract agreements; validation rules flag unsplit positions and unknown types.
+- Supplier invoices are weighed against the order or subcontract they bill: approval is refused above the open commitment, in another currency, for a duplicate number or a payment dated before the invoice; invoices can link a subcontract agreement and carry a scheduled payment date.
+- Invoice lines bill named order lines, with scheduled value, previously invoiced, this invoice, percent complete and balance to complete per line; change orders split their amount across several orders or subcontracts, and only each share raises its commitment.
+- Approved invoices are marked once as released to accounting by the booking export, with who and when, and a rule flags approved invoices past their payment date that were never released.
+- Save a BOQ position with its resources as a cost item, refresh it later, check its composition against the stored rate, and replace a single resource by a ranked database match after confirming it.
+- Requisitions route by value: from each amount you set, named people or anyone holding a role sign after the requisition's own approvers, and the requester can never approve their own.
+- Unavailable actions stay visible and disabled with the role that is needed, across finance, procurement, contracts, assemblies, site logistics, survey, clash detection and more; read-only previews need only the read permission.
+- Data paths open as a module view, a field trace and a platform map by project phase, with the paths of the remaining modules declared and every text translated.
+- Insert an assembly into an existing BOQ position with a preview, a quantity factor, replace or add, and undo.
+- Monte Carlo takes a confidence level from P50 to P99 and a low and high range for single-figure risks, and the last run is restored.
+- Submittals: reassign ball in court, keep a distribution list, close decided items, and three validation rules for ball in court, distribution and project access.
+- Subcontractor insurance certificates show their review state and can be verified, withdrawn and opened.
+- Validation rules for BIM elements without a category and models without quantities.
+- User guide pages in English, German and Russian for cost types, commitments, submittals, data paths and roles.
+
+### Changed
+
+- CAD conversions queue behind a single converter and show a Waiting for the converter stage; failures explain themselves, and a real IFC file without the DDC converter ends as Needs Converter instead of a text-parser result.
+- Import buttons use the arrow into the tray and export buttons the arrow out, on 140 screens.
+- The browser design editor opens as soon as its install finishes, with the download progress in the header.
+
+### Fixed
+
+- Moving a BOQ section or line keeps the new order instead of falling back.
+- The photo drawer keeps the chosen category and album, and viewers see disabled controls with the reason.
+- Insurance document upload on a subcontract agreement saves.
+- Project members, not only the owner, can insert assemblies into positions and read the WBS.
+- Amounts inside validation messages follow the reader's language.
+- Budgets generated before this release are re-split by cost type on the next generation.
+
+## [20.4.1] - 2026-11-26
+
+Cost control reads deeper: a CVR report rolls up the WBS tree, claims and pay applications get a stage grid, and every commitment opens to the orders and subcontract lines behind it.
+
+### Added
+
+- CVR by WBS: budget, committed, cost, value, forecast and margin per WBS node with drill-down to the report lines, checked by a reconciliation rule.
+- Valuation grid for client progress claims and subcontractor pay applications: quantity and amount per stage, cumulative certified, and a warning when a running total drops without a note.
+- Commitment grid rows open to the order items and subcontract lines behind them, and cost control carries the target cost per cost line with a warning when the forecast passes it.
+- Preview a resource price or name change across work items, assemblies and bill positions before applying it in one audited step, and align bill prices with the price sheet.
+- Named menu layouts: save the current menu arrangement under a name and switch between layouts.
+- Spreadsheet import opens the column mapping when original columns are present and offers to structure the imported bill.
+
+### Fixed
+
+- The two benchmark pages have distinct names in every language: market benchmarks and past project benchmarks.
+- Market variants of cost databases are listed for every role; only editors can install one, and the button says why.
+- Stale or truncated resource changes are refused, and price alignment and resource impact respect project access.
+- Generated design texts, the estimate marker row and the design estimate bill read in the language of the interface.
+- Uzbek text uses the correct apostrophe marks.
+
+## [20.4.0] - 2026-11-25
+
+Design numbers now travel from the brief and the model to the estimate, the bill, procurement and the change order, and every figure says where it came from.
+
+### Added
+
+- Quick massing from a short brief: a cost range per element with its sources, and flags where a source is missing or a depth was clipped.
+- Draft RFQ from a take-off package, a cost plan drill-down, and revision cost history without change orders.
+- Model quantities on BOQ positions carry their source, can be restored from the model, and unlinked model elements are listed with a way to show them in 3D.
+- Export model data as CSV, JSON or XLSX, with BIM link validation rules.
+- Applied rate statistics per cost item, and schedule activities linked to the BOQ rescale when a quantity changes.
+
+### Fixed
+
+- The browser editor opens the model it was given, unpriced lines say why, and the editor has a keyboard way out.
+- Estimate money stays in the project currency, link status and element exports filter in the database, and an RFQ without a project currency is refused with a clear code.
+- Design validation on a fresh install, AI take-off quantities kept as decimals, and missing locale keys in 41 languages.
+
+## [20.3.0] - 2026-11-24
+
+The data paths panel on every module page now opens on a plain-words overview: where the numbers come from, what the module holds right now, who uses them next, and which gaps break what.
+
+### Added
+
+- Data paths overview tab: a three-step story with live counts and amounts, a health strip naming each empty path and what it breaks with a link to fix it, inputs, module and outputs side by side, and the settings that change the numbers.
+- Real inputs and outputs for fourteen modules that showed almost nothing, among them costs, tax withholding, temporary works, safety, file transmittals, daily diary and authority submissions.
+- Forecast validation in project intelligence: seven rules check earned value identities, currency and input ranges, and the findings appear next to the forecast without blocking it.
+- BIM to LV validation: five rules check ordinals, quantities, prices and links, and a broken container is refused before anything is written.
+
+### Fixed
+
+- The design editor previews its model on the read-only demo, and the viewer loads a model built in the browser.
+
+## [20.2.1] - 2026-11-22
+
+Every demo project now opens Design with a confirmed brief and a model, so the editor, revisions, acceptance and estimate show real work instead of empty pages.
+
+### Fixed
+
+- The design editor no longer spins "Updating the preview" forever on a project without a brief: it says no design exists yet and links to the brief.
+- On the read-only public demo the editor says the demo is read only, instead of blaming the visitor's role.
+- The browser editor's release signature key ships with the server, so signed editor bundles can be verified once they are published.
+
+### Added
+
+- The demo seed writes a confirmed design brief for every demo project from the project's own figures (use, floors, floor area, units, site) and turns the project's converter model into design revision 1. A shared sample model is used only for low-rise buildings; taller projects show the model built from their own brief.
+
+## [20.2.0] - 2026-11-21
+
+Design gets its own section, from brief and revisions to the estimate, with a full browser editor installed on demand, and every module page opens its data paths.
+
+### Added
+
+- Design section. A design has a brief, revisions with acceptance and a link contract, and its model drives quantities into the estimate, activities into the schedule and packages into procurement. The section stays in the menu, and the light engine works without any download.
+- The full browser design editor is installed from the workspace settings on request, checked by checksum and signature, with progress, update and removal. Without a release signing key the page says so plainly instead of offering a broken install.
+- Design revisions are linked from change orders, viewers and takeoff, and design models open and can be picked in the BIM viewer.
+- The design workspace offers a quick concept mode and the full editor, and remembers the choice. The model panel follows the generator limits, so the number of apartments per floor depends on the building width.
+- The design overview shows the current revision, the estimate range, priced positions and linked elements at a glance, and Design has its own mark and colour in the menu.
+- The design editor page links to openconstructiondesign.com, the editor's own site with downloads and documentation, when the server sets no installer address of its own.
+- CRM: trade shows as a lead source, contacts per account, one click from lead to deal, an activity summary per owner and expected revenue by month.
+- Every module page has a Data paths button, and 30 more modules declare their data paths with translated descriptions.
+
+### Fixed
+
+- KPI freshness checks are bounded and back off, so a slow check no longer holds the cost model page.
+- Deal currency is validated as an ISO 4217 code and follows the user's preference instead of defaulting to EUR.
+- Applying a company profile keeps a person's own switches for modules the profile does not govern.
+- Angles in degrees, minutes and seconds use the number format of the language, and the DIN 18202 demo text is corrected.
+
+## [20.1.0] - 2026-11-21
+
+Surveyors get a plan editor shared by every survey screen, five site survey workflows run end to end, tenders become one register, and data paths show swimlanes, roles and recent changes.
+
+### Added
+
+- Survey plan editor. Points, lines and parcels are drawn and edited on one canvas with snapping, measuring, layers, a map underlay and printing to scale. Traverses are entered by clicking stations, and the least squares adjustment draws error ellipses with a stated exaggeration.
+- Plans for parcels, surfaces, cut and fill zones, stockpiles, mines, road alignments by intersection points, cross sections, setting out and settlement monitoring, all on the same canvas.
+- Survey workflows from field to payment: earthworks volumes to the payment claim, setting out with non-conformance reports, traverse and levelling field books, stockpiles with haul tickets compared to excavated volumes, and settlement monitoring.
+- Point cloud checks of a scan against the design surface, with tolerances per country.
+- Tenders. Bid packages, tenders and RFQs are one register with one tender card. Old addresses redirect to it, and existing tenders and RFQs are copied in on upgrade.
+- Data paths show swimlanes by role, live counts, the impact of a change, a minimap, the inputs with their validation, traces and the changes of the last 30 days.
+
+### Fixed
+
+- A fresh data folder no longer copies the upload store of an old installation, which could fill the disk on first start.
+- Findings of setting out checks are listed in a stable order, and traverse face differences are rounded to a thousandth of an arc second.
+- Tenders copied from RFQs show their bidders and the low, high and recommended bid instead of blank names and 0,00; installs already upgraded are repaired on start.
+- The haul ticket header totals tonnes, cubic metres and loads separately, and the stockpile summary reads the book stock of piles that have no survey yet.
+- DIN 18202 plan tolerances for lengths over 6 to 15 m read 20 mm, and Chile gets plan conventions and a survey code library.
+- Survey modules no longer show a page not found while the module list is still loading after sign in.
+- Numbers, scales and dates on survey plans follow the language of the application, and map buttons are translated.
+- The data paths panel opens beside the menu instead of under it, names modules in the user's language and draws the project map before its counts arrive.
+- The tenders list scrolls inside its own frame on a phone.
+- Snapping on a plan stays fast when zoomed far out, and an empty plan opens at site scale.
+- The assistant button no longer covers the survey plan status bar, and haul ticket volumes read m³.
+- A legacy upload store moves into one data folder only; later new data folders start empty.
+
+## [20.0.1] - 2026-11-20
+
+### Fixed
+
+- In the Docker setup with the bundled nginx, the live presence connection opens as a WebSocket instead of failing with 404 and reconnecting.
+
+## [20.0.0] - 2026-11-20
+
+Subcontract awards carry their terms into the contract, a company can buy once for several projects, survey work gains the geodesy a site surveyor needs, and every module shows where its data comes from and where it goes. An awarded tender hands its payment terms, retention, levies and cash discount to the subcontract, a central buyer splits one package across projects and legal entities, and a Data paths view draws the platform as one connected map with live counts and the firms behind them.
+
+### Added
+
+- Data paths. Every module page has a Data paths button next to the learning buttons. It shows what feeds the module, what reads from it and which parameters drive it, with live counts for the current project, a list view and the people and firms involved, grouped by role. A platform map at /data-paths shows all modules by workflow stage, with project health hints that link to the module that needs a record. Exports to SVG, PNG and CSV.
+- Central purchasing. A buyer bundles the same work from several projects into one package, sets each project's share per line, previews the award split and awards one contract or purchase order per project and legal entity, or one framework agreement per legal entity with call-offs. Project teams see only their own share. Eight validation rules check shares, budgets and entities.
+- Award terms. An award records payment terms, retention, levies and a cash discount and hands them to the subcontract. Retention and levies are taken on the same gross amount; the discount applies to what remains.
+- Legal entities on tenders and contracts: the contract is issued by the package's own company with its logo and header, and unsuccessful bidders get a rejection letter.
+- Tender exchange: GAEB X86 bid import, bidder file uploads through the portal and package documents for bidders.
+- Bidder search by radius around the site.
+- Measurement book: lines are grouped under their BOQ sections and subsections, the list filters by bill and by section, progress can be set as a percentage straight from the table, and a line's measurements open in a dialog over the list.
+- RFQs can be edited from the list while they are a draft, issued or receiving bids.
+- Survey: a reference of coordinate systems for 45 countries with legacy and height system hints, local grid fit with residuals, combined scale factor shown as grid and ground values, instrument import (GSI-8/16, JobXML, LandXML), export of points, stakes and surfaces (CSV, GeoJSON, GSI, LandXML, DXF), survey calculations (COGO), LAS/LAZ point clouds, breaklines, staged volumes with bulking and compaction factors, a point drawer with lock and bulk actions, a control tab with misclosures and a survey overview page.
+
+### Fixed
+
+- The coordinate system dialog can always be closed with Cancel or Escape, also for users who may not save a system. 54 other dialogs and overlays were checked and now close the same way.
+- Dragging a position in the BOQ no longer fails with a server error when resource rows are shown.
+- IFC models converted on Linux and macOS show their real 3D geometry instead of placeholder boxes.
+- An award of a subcontract tender passed its payment terms one level too deep and they were lost; they now reach the subcontract.
+- Several new routes check that the record belongs to the caller before answering.
+
+## [19.9.0] - 2026-11-19
+
+Tendering, contracts and purchase orders answer the questions users raised this week, the CRM tracks deal activities, and a survey family of modules arrives. A tender package shows its contents before it goes out, a bid entered by hand can be priced line by line, contracts print to PDF and keep client and subcontract values apart, and purchase orders can be edited by everyone allowed to change them.
+
+### Added
+
+- Tender package contents. A Contents tab shows every line with quantity, unit, budget rate and total, the invited firms and the documents issued, before anything is sent. The budget can be entered by hand next to the computed one, and resource types or single components of a line can be left out, for example material the owner supplies.
+- Bids entered by hand. A bid added from a quote can be priced line by line, or the firm gets a portal link already filled with those prices; its submission updates the same bid. The bidder page shows the issuing company's logo.
+- Tender packages can be deleted while they are drafts, and cancelled once sent; a cancelled tender keeps its bids readable and stops its links from accepting prices.
+- Contracts. A draft contract can be deleted, a contract prints to PDF from a document layout you can restyle, and the register separates client contracts from subcontracts with one total per side.
+- Purchase orders. Cash on delivery and Net 7 and 15 payment terms, and a cost centre or cost code on every order line.
+- CRM deal activities with type, due date and assignee, deal delete and a Bidding stage. The assignee picker lists the company's contacts, project team first.
+- Survey modules: a survey register with project coordinate systems and point import, surfaces and cut and fill volumes, setting-out with stakeout verdicts, stockpile surveys, deformation and settlement monitoring, land parcels and rights, and mine survey reconciliation, with a surveyor role.
+- Langtext in the bill editor: long descriptions are readable and editable in place, two lines by default.
+- Schedule PDF import reads the activity table of a schedule PDF into tasks.
+- Country packs: Hong Kong SAR as a preview (payment clock, levies, Traditional Chinese), the 2024 edition of the Chinese bill of quantities standard with provincial fee programmes, and the Ukrainian norm codes and graded labour rates.
+- Commercial management: target-rate budgets, a commitment grid, approval bands and the cost value reconciliation.
+- Document layouts for invoices, payment records, change orders and purchase orders, with pack legal notes and a clause library in settings.
+
+### Fixed
+
+- Creating an RFQ no longer fails with a server error, and an RFQ can be scoped from the resources of a bill.
+- The Edit action on purchase orders was shown only to managers although editors may change orders; it is now shown to every role allowed to edit.
+- The offers settings request no longer fails on a fresh installation when two first requests arrive together.
+- Automatic notification mail is capped per recipient and per day, and overdue reminders no longer start again after a demo reset. Verification and password reset mail are never capped.
+- A missing invoice field required by the German pack is a warning instead of a block.
+
+## [19.8.0] - 2026-11-17
+
+Estimates can be sealed, agreed rates can price call-off orders, and the schedule and the bill of quantities keep a numbered history. A sealed estimate freezes the original estimate behind the contract rates, a framework agreement prices its call-off orders from the agreed rates with a cap meter, and a bill of quantities and a schedule each get numbered revisions you can open and compare. Documents are issued from templates with firm wording, supplier invoices arrive by scan-to-email, and the desktop app explains why it did not start and offers a repair.
+
+### Added
+
+- Sealed estimates. The original estimate can be sealed behind the contract rates from the estimate, the contract or the variation bill. A register lists the sealed estimates, the seal page shows what was sealed, and a pricing drawer shows how current prices differ from the sealed ones. The feature appears only in markets that seal estimates, and sealed rates and percentages are written in the reader's number format. A client contract is required before an estimate is sealed as the contract basis.
+- Framework agreements. An agreement with a supplier or subcontractor holds the agreed rates and a ceiling; call-off orders are priced from those rates, and a cap meter shows how much of the ceiling is used and how much headroom is left. Fifteen validation rules check the agreement, with messages in every language.
+- Companies, sites and members. One installation can hold several legal entities, each with its own seller details, sites and members, so invoices and letters carry the right company.
+- Documents and templates. Invoices, change orders and site letters are issued from templates with firm wording for documents and e-mails. Invoices carry the mandatory content, meet the EN 16931 minimum and come with a German pack, and a demo invoice template ships in German and English. The Letters tab in Settings is now part of Documents and templates, and tender letters record which template version was printed.
+- Supplier invoice capture. Supplier invoices can be captured from scan-to-email, from the phone camera or by dropping several files at once. A project can also poll its own mailbox: invoices sent to the project's intake address are captured automatically, and a message that fails stays unread for a person to look at. Extracted fields remain suggestions until someone confirms them. The mailbox host may not point at an internal address unless the administrator allows it for an on-premises mail server.
+- Subcontract pay applications and documents. A subcontractor's pay application runs against the schedule of values with previous, this period, to date, retention and balance, and subcontract documents carry a configurable required-documents check.
+- Payroll and booking exports. Field time exports payroll hours by hour type, and every export run is kept as it was. Finance writes a booking batch in the EXTF format used by German accounting software, as part of the German pack.
+- Plant rates. An internal rate catalogue for equipment, and a rate catalogue tab in the frontend, so owned plant is priced from your own rates.
+- Project catalogue. Copy cost items or catalogue resources into a project and edit them there without touching the master data. Each copy remembers its source and the source rate at the time, and shows whether it is in sync, overridden or whether the source has changed. Take the source or keep your own rate one by one or in bulk, price bill lines from a rate and push later changes to the linked lines. Seven validation checks cover the rates.
+- Bill of quantities revisions. A copy of a bill is numbered R1, R2 and so on within its lineage. A Revisions tab in Version History lists the whole lineage with totals, differences, author and the previous and next revision; two picks open the comparison, and a snapshot can be viewed read-only. Field history shows who made a change or says that it was not recorded.
+- Schedule PDF and baselines. The Gantt chart exports as a printable PDF in A3, A4, Letter or Legal, with the activity table, timescale, current, baseline and actual bars, critical path, milestones, data date and legend, paginated predictably. The live plan can be captured as baseline B0, B1 and so on, and one baseline per schedule can be approved while earlier ones stay unchanged.
+- MS Project XML round trip. Import keeps the outline hierarchy, durations, typed links with lag, calendars and baseline dates, and a check report comes first so nothing is written until it is clean. Export writes calendars, outline levels, baseline and the real hours per day. A revision impact card shows, per activity, the linked bill positions, the variations and the time and cost difference.
+- Drawing takeoff. DWG and DXF drawings show line weights with a toggle, justified text keeps its alignment and rotation, dimensions draw with their arrows and values, and filled shapes and hatches keep their holes. Text search also finds text inside blocks.
+- Semantic search by catalogue, region and category. The cost database and the resource catalogue first narrow the list by region, catalogue, category, type, unit and price, and only then rank the remaining items by meaning. Without a vector store the search falls back to text search.
+- Project filters. The project list, the project switcher and analytics filter by phase and by project type, and the analytics summary cards total only the filtered set.
+- Desktop startup screen. When the desktop app cannot start it shows a screen with Copy log, Open log folder and Repair. Repair asks first, clears a stale lock and sets aside a database folder that never started, and deletes nothing. A Windows exit status is named in plain words, and a missing runtime library is checked first.
+- Demo content. Several people can install the same demo, each with their own copy; a country pack's focus now hides every module the pack leaves off; the Ejar export for leasing shows only while its market is in scope.
+- New screens and messages are translated into every language, including sealed estimates, templates, framework agreements, project phases and types, and the sign-up emails.
+
+### Fixed
+
+- A module that no longer loads after an upgrade no longer stops the application. It is marked as disabled with the reason, modules that depend on it are skipped, and everything else starts. A shipped module that fails still stops the start.
+- IFC import keeps each quantity set of an element apart. Before, a second set with the same quantity names could overwrite the element's own length, area or volume.
+- The Client and Customer contact types have different names instead of showing the same one twice.
+- Sign-up in the email-verify mode now ends in a working account: the confirmation link is mailed, and administrators can copy the link from Users and send a real test message from the Email card.
+- Closed and decided variations can no longer be edited.
+- A cost search over a wide result window respects the region and catalogue scope before it trims the results.
+- Lists and numbers in the new screens are written in the reader's language, and the project row in the header stays on one line.
+- The sidebar logo matches the size of the wordmark, and RFI and transmittal pages show one PDF action.
+- Filipino, Indonesian, Uzbek and en-US strings that had been left in English or in the wrong script are translated or corrected.
+- The database folder of the desktop app is recreated when initialization left it half-made.
+- Demo data: removing a demo clears only that owner's rows, so another owner's equipment and subcontractors for the same demo stay.
+
+## [19.7.0] - 2026-11-16
+
+### Added
+
+- Estimate templates can be edited. Built-in templates are copied first, and a template can be made from any finished estimate, keeping or clearing quantities and rates, with checks before saving.
+- Videos under "Learn this step" open at the minute where the current screen is explained.
+
+### Changed
+
+- The sidebar is back to the thematic groups of 19.4, with Packs, Cases, Videos and Courses at the top.
+- The sign-in, registration and password pages are back to the fuller 19.4 layout.
+- The demo bar fits on one line, and the full platform card on the demo chooser matches the other cards in height.
+- "Learn this step" sits in the top bar instead of floating over viewers.
+- Every onboarding step uses one content width and one navigation row.
+- The BIM header is one row with secondary actions in a More menu; tab strips keep their labels whole and fade at a cut edge.
+- The sidebar logo is smaller with a lighter name; the About page shows every community contributor with a count and a link to the full list.
+- The README hero is back to the previous image.
+
+### Fixed
+
+- Dialogs dim the page again in the classic look instead of turning it white.
+- The task board no longer paints every overdue card red; overdue shows on the due date.
+- Menu groups saved in a browser no longer appear inside the public demo.
+- Floating assistant and recent buttons no longer cover the last controls on a page.
+- Filtering contacts by project checks access to that project.
+
+## [19.6.0] - 2026-11-15
+
+### Added
+
+- The app opens at once on first start and shows its startup progress while the database, modules and demo data load in the background.
+- Each hosted demo stays inside its own project: lists, contacts, the country pack banner, the cost region and the menu follow the demo that is open, with one click to show every module of the platform. The Riyadh demo opens with every module.
+- E-invoice settings in all six company demos: XRechnung for Berlin, Factur-X for Paris, Peppol for London and Dubai, UBL for Toronto and Shanghai, with the VAT rate of the demo's country.
+- Demo data for RFQs with comparable quotes, captured quotes, a takt plan, a dispatch board, progress readings and variations on every demo project.
+
+### Changed
+
+- German, French, Chinese and Arabic demos show their quality, closeout, site preparation, temporary works, HSE and construction control records in their own language.
+- The README hero shows the large BIM model.
+
+### Fixed
+
+- Icons, fonts, the logo and the app manifest load under the /demo address of the hosted demo.
+- Showcase demos book their commitments under cost groups instead of leaving them unassigned.
+
+## [19.5.1] - 2026-11-15
+
+### Fixed
+
+- The home screen and installed-app icons ship with the app, so the pip package for this release installs again.
+
+## [19.5.0] - 2026-11-15
+
+### Added
+
+- Six company demos in the demo chooser, each with a language and market switch. Paris and Shanghai are new.
+- The sidebar is grouped by the job you do, and each demo shows only the menus for the modules it uses.
+- Photo hexagons in the demo menu, and a translucent project journey that no longer hides the page behind it.
+- An article on the demo chooser and beside the course filters on how construction work is being reorganised around platforms.
+- The Riyadh showcase is filled in: ZATCA e-invoicing with seller details, withholding tax, and a schedule with a baseline and earned value.
+- DWG takeoff offers a DXF download when the DWG converter is not installed, and notes linked to a bill position carry a marker in the list.
+- A learning path stage with no video of its own borrows the videos of the other roles.
+
+### Changed
+
+- Every module page, dialog, drawer and popup follows one design: compact headers with the main actions in one row, one radius scale, calmer info cards and wider cards on laptop screens.
+- Onboarding: the step actions line up with the content, one header action per screen, and the data step and project journey fit a phone.
+- The courses page shows each course with a site photo, the role you play and the path of steps you walk, and the learning honeycomb shows the course photos.
+- The OpenConstructionERP logo kit in the sidebar, sign-in and loading screens, and a full architectural drawing set as the demo plan, also as a DWG original.
+- German and French demos write their registers, meetings, tasks, inspections, NCRs, risks and documents in their own language.
+- The US hospital demo is rescaled to US units and sales tax.
+- The cost database category tree follows the selected catalogue, and the page recovers from a stale chunk after an update (#561).
+- The QA reset seeds every demo in the chooser, and the service and HSE demo data is added per project.
+
+### Fixed
+
+- Demo data: Berlin and London show only the governing bill, with DIN 276 and NRM codes and VAT; Toronto HST is charged on the full amount; Paris keeps its accents and realistic markups; purchase orders name a supplier and each paid invoice has one payment.
+- Demo programmes start with the project and follow on from each other, so no phase is complete before work begins.
+- Installing several demos at once no longer fails on a duplicate record.
+- On the desktop app a new account is active at once instead of waiting for an approval email a local install never sends.
+- Settings: Team, Company and Letter panels use the full width.
+- DWG takeoff: the viewer buttons no longer cover the drawing tools, the Link to BOQ panel is readable in the light theme, demo measurements show their real size, and the CSV export writes m² the same way everywhere.
+- Documents, correspondence, submittals and transmittals skip a remembered project that no longer exists.
+- The delivery booking dialog lists the bill positions again, and the photo archive fits a phone screen.
+- Existing projects get their country from the region, so the right VAT rate applies.
+
+## [19.4.0] - 2026-11-12
+
+### Added
+
+- Letters: editable templates for award, rejection and invitation letters, set once in Settings and adjustable per letter.
+- Bill of quantities: the GAEB long text of every position shows in the editor, under the short text, in the expanded row and from an info icon.
+- Bill of quantities PDF: client, site and payment terms, optional columns and a wider description column.
+- Assemblies and catalog: optional input tax per resource and component.
+- Sustainability: add your own materials from the EPD picker, private to your organisation.
+- A five-country demo chooser, a design system for type, colour and controls, honeycomb learning paths on the courses page and an academy link in the help menu.
+- Resources and submittals: print the dispatch board, show crew phones and attach files.
+
+### Fixed
+
+- GAEB X84 bids with units such as "St" import into the bill they were exported from.
+- Optional positions (Bedarfspositionen) stay out of bid totals.
+- A project whose region names one country gets that country's VAT rate by default.
+- Earned value reads the schedule data date, and budget lines without a period spread over their activity in the cash flow curve.
+- The schedule header keeps its title readable when there are many buttons.
+- Every IANA time zone in regional settings, and access checks on tax recalculation and attachment downloads.
+
+## [19.3.1] - 2026-11-09
+
+### Added
+
+- Schedule: move an activity with everything under it up, down or into another section, from the table or with Alt+Up and Alt+Down.
+- Schedule: a Gantt bar dragged to a later date keeps that start when the plan is recalculated, shown as a start constraint you can clear.
+- Schedule from a bill of quantities: choose the level of detail, and deeper sections roll up into one activity each without changing the total duration.
+- Gantt table: pick the columns, including predecessors, resize them and drag the divider between table and chart.
+
+### Fixed
+
+- Dropdowns inside a card, such as the currency list, no longer open behind the next card.
+
+## [19.3.0] - 2026-11-08
+
+### Added
+
+- Courses page with four columns, a photo per course, the country each course is set in, and filters by country, topic, level, access and length.
+- Site sensors: calibrated concrete strength with a strike-ready signal, linked to the schedule, daily diary, inspections and safety.
+
+### Fixed
+
+- A contributor contact address in CONTRIBUTORS.md.
+
+## [19.2.0] - 2026-11-06
+
+### Added
+
+- Customer offers: turn a bill of quantities into a priced offer for the client, with selling prices, a text library for terms and conditions, optional and alternative positions, and a signed PDF. The BOQ export menu now separates the internal estimate PDF from the customer offer.
+- Voice input in the AI assistant: dictate into the chat dock and the full-page chat, and ask the assistant to shift a schedule activity.
+- Fresh videos and academy courses linked from the pages they teach, including the country playlists with real project cases.
+
+### Fixed
+
+- Packed static assets are unpacked once at startup instead of on every request, which removes the load spikes on small servers, and the wheel fits the PyPI size limit again.
+- The customer offer text and position role endpoints check that the project belongs to the caller.
+- Missing translations for the customer offer page title and the voice capture errors added in every language.
+
+## [19.1.0] - 2026-11-06
+
+### Added
+
+- Academy links in the app: a "Watch how" chip beside the section a lesson teaches, a Courses page, and courses and guides in the Help menu and the command palette. Paid training courses are marked in their own colour.
+- Capital plan module: set the yearly budget, spread each project's cost over its years and see where demand runs over the budget, with what-if scenarios that leave the baseline untouched.
+- Data feeds: read-only CSV, Parquet and JSON tables over projects, BOQ positions, invoices, purchase orders and schedule activities for Excel, Power Query and BI tools.
+- SCIM 2.0 provisioning for identity providers, enforced SSO domains, and scoped partner API keys with signed, retried webhooks.
+- New modules: dispatch board for crews, people and machines; haul tickets with weighbridge import; estimate checks before submission; win-loss ledger with hit rate; lessons learned across projects; bid-day board and go / no-go scorecard per tender; accounting sync with review before posting.
+- One photo archive for every module, with grid, timeline, map, albums and before/after, and linked photos on BOQ, schedule, punch, inspection, report and diary.
+- Budget ledger with transfers, plant cost board with a rent-or-return suggestion, foreman productivity and trade demand forecast, rate updates proposed from closed projects.
+- Estimating: Monte Carlo contingency, risk-register contingency as a percentage, review of Excel changes before they apply, owner bid schedule import, takeoff carried across revisions.
+- E-invoicing driven by country packs, with inbound UBL and CII, and a Peru country pack with IGV, detraccion and SUNAT UBL 2.1.
+- Offline capture of NCRs, safety observations and haul tickets; site survey captures with observed progress.
+- Appearance: a Classic interface style, style presets, high-contrast themes and project colours; saved list views; page x of y and a shared signature block in branded PDFs; profile photos.
+- Validation rule sets for NCR, inspections, safety, daily diary, HSE, change orders, cost recovery, claims, transmittals, commissioning and cost data, enforced where records are written.
+
+### Fixed
+
+- The person who completes an inspection is recorded as its inspector.
+- Payment, purchase order, claim and invoice amounts keep their exact decimal values through calculation and display.
+- Money totals use the currency's own number of decimals, and names sort in the language chosen in the app.
+- Reinstalling a country pack around midnight no longer adds a second demo diary entry.
+- Missing translations for supplier RFQ and the academy links added in every language.
+
+## [19.0.0] - 2026-11-02
+
+### Added
+
+- Solution packages: install a package for your kind of company in one step during onboarding or in Settings. The menu focuses on the package's modules, the rest stays one click away, and only administrators can add or remove packages.
+- Gulf real estate package: off-plan sales with escrow, the Saudi regulator shown as REGA, and a Riyadh off-plan demo project.
+- Leasing module: leases with deposit, yearly increase and VAT, a rent schedule that raises invoices in Finance, a rent roll and arrears. Leases export to a CSV with the columns an Ejar upload needs, with Gregorian and Hijri dates.
+- Service charges module: owners' associations, apportionment by floor area, yearly budget and approval, quarterly demands raised as invoices, and a year-end reconciliation.
+- Measurement Book: dated measurements per bill item, checked or disputed, with cumulative quantities and a running bill that feeds Progress and the interim payment claim.
+- Manual bar bending schedule beside the BVBS import, with BS 8666 and IS 2502 shape codes, cut lengths, weights per diameter and CSV export.
+- Tender premium or rebate on a schedule of rates, on the whole bill or a section, and the units rmt, cwt and job.
+- Hijri dates beside Gregorian dates, chosen in Settings, kept on the account and shown on project cards.
+- Procurement profiles with per-project confirmation of legal values, and federal and state procurement profiles for Germany.
+- Prefab supply chain: receive units by QR code with a delivery note.
+- One contact identity across tenders and the client portal.
+- Third-party module ZIPs can be installed from System Modules.
+
+### Fixed
+
+- Archived projects can be deleted permanently.
+- A project's address and map anchor stay in one reconciled location.
+- Onboarding keeps the language and progress on reload, adopts the market currency and installs the chosen demo.
+- Updated dependencies with known vulnerabilities in the web app and the desktop app.
+
 ## [18.9.0] - 2026-10-28
 
 ### Added

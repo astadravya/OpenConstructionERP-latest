@@ -29,10 +29,10 @@ import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { ExportEmbeddingPanel } from './ExportEmbeddingPanel';
+import { PdfDetailsPanel } from './PdfDetailsPanel';
 import { BOQColumnPicker } from './BOQColumnPicker';
 import {
   Plus,
-  Download,
   ArrowUpRight,
   Upload,
   ClipboardPaste,
@@ -45,10 +45,10 @@ import {
   Clock,
   Columns3,
   ListOrdered,
+  Repeat,
   Variable as VariableIcon,
   FileSpreadsheet,
   FileText,
-  FileDown,
   RefreshCw,
   AlertTriangle,
   SearchCheck,
@@ -65,12 +65,15 @@ import {
   ListCollapse,
   Ruler,
   FileSearch,
+  FileUp,
+  Download,
 } from 'lucide-react';
 import { Button } from '@/shared/ui';
 import { getNumberLocale } from '@/stores/usePreferencesStore';
 import { formatCurrency } from '@/shared/lib/money';
 import { useBoqDescDensityStore, type BoqDescDensity } from '@/stores/useBoqDescDensityStore';
 import { useModuleStore } from '@/stores/useModuleStore';
+import { useHasPermission } from '@/shared/lib/permissionGates';
 
 export interface BOQToolbarProps {
   t: (key: string, options?: Record<string, string | number>) => string;
@@ -149,6 +152,10 @@ export interface BOQToolbarProps {
   onManageVariables?: () => void;
   // Renumber positions (gap-of-10 scheme)
   onRenumber?: () => void;
+  /** Open the dialog that sets a level per row and rebuilds sections. */
+  onStructure?: () => void;
+  /** Open the recurring-lines panel (one rate per repeated line). */
+  onRecurringLines?: () => void;
   isRenumbering?: boolean;
   // Quality
   hasPositions: boolean;
@@ -259,6 +266,8 @@ export function BOQToolbar({
   customColumnCount,
   onManageVariables,
   onRenumber,
+  onStructure,
+  onRecurringLines,
   isRenumbering,
   hasPositions,
   qualityScoreRing,
@@ -272,7 +281,9 @@ export function BOQToolbar({
 }: BOQToolbarProps) {
   // Routes are registered per enabled module (ModuleRoutes filters on the same
   // flag), so linking to a module the operator switched off would dead-end.
+  const canImport = useHasPermission('boq.import');
   const gaebExchangeEnabled = useModuleStore((s) => s.isModuleEnabled('gaeb-exchange'));
+  const ownerScheduleEnabled = useModuleStore((s) => s.isModuleEnabled('owner_schedule'));
 
   /* ── Export dropdown (portaled so it floats above the grid) ────────── */
   const [showExportMenu, setShowExportMenu] = useState(false);
@@ -312,15 +323,15 @@ export function BOQToolbar({
 
   /* ── Description density (single line ↔ multi-line Langtext) ───────── */
   const descDensity = useBoqDescDensityStore((s) => s.density);
-  const cycleDescDensity = useBoqDescDensityStore((s) => s.cycleDensity);
+  const setDescDensity = useBoqDescDensityStore((s) => s.setDensity);
   const descDensityLabel: Record<BoqDescDensity, string> = {
-    compact: t('boq.desc_density_compact', { defaultValue: 'Compact' }),
-    comfortable: t('boq.desc_density_comfortable', { defaultValue: 'Comfortable' }),
-    tall: t('boq.desc_density_tall', { defaultValue: 'Langtext' }),
+    compact: t('boq.langtext_mode_off', { defaultValue: 'Off' }),
+    comfortable: t('boq.langtext_mode_preview', { defaultValue: '2 lines' }),
+    tall: t('boq.langtext_mode_full', { defaultValue: 'Full' }),
   };
 
   const scoreColor = (s: number) =>
-    s >= 80 ? 'text-emerald-600' : s >= 50 ? 'text-amber-600' : 'text-red-600';
+    s >= 80 ? 'text-semantic-success' : s >= 50 ? 'text-semantic-warning' : 'text-semantic-error';
 
   // Bug 7: stick BELOW the app header (52px / --oe-header-height) — using top-0 collides
   // with the sticky header (z-30), pushing the toolbar out of view when scrolling.
@@ -347,19 +358,19 @@ export function BOQToolbar({
             <Button
               variant="primary"
               size="sm"
-              icon={<Plus size={15} />}
+              icon={<Plus size={16} />}
               onClick={onAddPosition}
               data-testid="boq-add-position-button"
             >
               {t('boq.add_position')}
             </Button>
-            <Button variant="secondary" size="sm" icon={<Layers size={15} />} onClick={onAddSection} title={t('boq.add_section')}>
+            <Button variant="secondary" size="sm" icon={<Layers size={16} />} onClick={onAddSection} title={t('boq.add_section')}>
               <span className="hidden lg:inline">{t('boq.add_section')}</span>
             </Button>
             <Button
               variant="secondary"
               size="sm"
-              icon={<Database size={15} />}
+              icon={<Database size={16} />}
               onClick={onOpenCostDb}
               title={t('boq.add_from_database')}
             >
@@ -368,7 +379,7 @@ export function BOQToolbar({
             <Button
               variant="secondary"
               size="sm"
-              icon={<Layers size={15} />}
+              icon={<Layers size={16} />}
               onClick={onOpenAssembly}
               title={t('boq.from_assembly', { defaultValue: 'From Assembly' })}
             >
@@ -386,7 +397,7 @@ export function BOQToolbar({
               size="sm"
               icon={
                 <ShieldCheck
-                  size={15}
+                  size={16}
                   className={isValidating ? 'animate-pulse text-oe-blue' : undefined}
                 />
               }
@@ -401,7 +412,7 @@ export function BOQToolbar({
             >
               {isValidating ? t('boq.validating', { defaultValue: 'Checking...' }) : t('boq.validate', { defaultValue: 'Validate' })}
               {lastValidationScore != null && !isValidating && (
-                <span className={`ml-1 text-2xs font-bold tabular-nums ${scoreColor(lastValidationScore)}`}>
+                <span className={`ml-1 text-2xs font-semibold tabular-nums ${scoreColor(lastValidationScore)}`}>
                   {lastValidationScore}%
                 </span>
               )}
@@ -410,7 +421,7 @@ export function BOQToolbar({
               variant={aiChatOpen ? 'secondary' : 'ghost'}
               size="sm"
               aria-pressed={!!aiChatOpen}
-              icon={<Sparkles size={15} className={aiChatOpen ? 'text-violet-600' : 'text-violet-500'} />}
+              icon={<Sparkles size={16} className={aiChatOpen ? 'text-violet-600' : 'text-violet-500'} />}
               onClick={onToggleAiChat}
               title={t('boq.ai_assistant_tooltip', {
                 defaultValue:
@@ -449,12 +460,12 @@ export function BOQToolbar({
           className="flex flex-wrap items-center gap-1 border-t border-border-light/70 pt-2"
         >
           {/* History */}
-          <IconBtn icon={<Undo2 size={15} />} title={t('boq.undo', { defaultValue: 'Undo (Ctrl+Z)' })} onClick={onUndo} disabled={!canUndo} />
-          <IconBtn icon={<Redo2 size={15} />} title={t('boq.redo', { defaultValue: 'Redo (Ctrl+Y)' })} onClick={onRedo} disabled={!canRedo} />
-          <IconBtn icon={<Clock size={15} />} title={t('boq.version_history', { defaultValue: 'Version History' })} onClick={onShowVersionHistory} />
+          <IconBtn icon={<Undo2 size={16} />} title={t('boq.undo', { defaultValue: 'Undo (Ctrl+Z)' })} onClick={onUndo} disabled={!canUndo} />
+          <IconBtn icon={<Redo2 size={16} />} title={t('boq.redo', { defaultValue: 'Redo (Ctrl+Y)' })} onClick={onRedo} disabled={!canRedo} />
+          <IconBtn icon={<Clock size={16} />} title={t('boq.version_history', { defaultValue: 'Version History' })} onClick={onShowVersionHistory} />
           {onToggleCollapseAll && (
             <IconBtn
-              icon={allSectionsCollapsed ? <UnfoldVertical size={15} /> : <FoldVertical size={15} />}
+              icon={allSectionsCollapsed ? <UnfoldVertical size={16} /> : <FoldVertical size={16} />}
               title={
                 allSectionsCollapsed
                   ? t('boq.expand_all', { defaultValue: 'Expand all sections' })
@@ -467,7 +478,7 @@ export function BOQToolbar({
           )}
           {onToggleAllResources && (
             <IconBtn
-              icon={resourcesAllExpanded ? <ListCollapse size={15} /> : <ListTree size={15} />}
+              icon={resourcesAllExpanded ? <ListCollapse size={16} /> : <ListTree size={16} />}
               title={
                 expandableResourceCount === 0
                   ? t('boq.no_resources_to_expand', {
@@ -493,9 +504,9 @@ export function BOQToolbar({
           <span className="mx-0.5 h-5 w-px shrink-0 bg-border-light" />
 
           {/* File: import / export / paste / density / carbon */}
-          {!readOnly && (
+          {!readOnly && canImport && (
             <IconBtn
-              icon={isImporting ? <RefreshCw size={15} className="animate-spin" /> : <Upload size={15} />}
+              icon={isImporting ? <RefreshCw size={16} className="animate-spin" /> : <Download size={16} />}
               title={t('common.import')}
               onClick={onImportClick}
               disabled={isImporting}
@@ -504,7 +515,7 @@ export function BOQToolbar({
           <input ref={importInputRef as React.RefObject<HTMLInputElement>} type="file" accept=".xlsx,.xls,.csv,.pdf,.jpg,.jpeg,.png,.tiff,.rvt,.ifc,.dwg,.x81,.x83,.x84,.x85,.x86,.x31,.x89,.xml,.bc3,.xpwe,.pwe,.dcf,.ods,.json,.yaml,.yml" className="hidden" onChange={onImportInputChange} aria-label={t('common.import')} />
           {onOpenGaebSiteExchange && (
             <IconBtn
-              icon={<Ruler size={15} />}
+              icon={<Ruler size={16} />}
               title={t('boq.gaeb_site.toolbar', { defaultValue: 'GAEB X31 / X89: measured quantities and invoices' })}
               onClick={onOpenGaebSiteExchange}
               testId="boq-gaeb-site-exchange"
@@ -525,7 +536,7 @@ export function BOQToolbar({
                   : 'text-content-secondary hover:bg-surface-secondary hover:text-content-primary'
               }`}
             >
-              <Download size={15} />
+              <Upload size={16} />
             </button>
             {showExportMenu && exportMenuPos &&
               createPortal(
@@ -537,28 +548,29 @@ export function BOQToolbar({
                   data-portal="boq-export-menu"
                 >
                   <ExportEmbeddingPanel t={t} boqId={boqId} enabled={exportEmbedMarkups} currency={summary?.currencyCode} readOnly={readOnly} />
-                  <button role="menuitem" onClick={() => handleExportItem('excel')} className="flex w-full items-center gap-2.5 px-3 py-2.5 text-sm text-content-primary hover:bg-surface-secondary transition-colors">
-                    <FileSpreadsheet size={15} className="text-content-tertiary" />
+                  <PdfDetailsPanel t={t} projectId={projectId} readOnly={readOnly} />
+                  <button role="menuitem" onClick={() => handleExportItem('excel')} className="flex w-full items-center gap-2 px-3 py-2.5 text-sm text-content-primary hover:bg-surface-secondary transition-colors">
+                    <FileSpreadsheet size={16} className="text-content-tertiary" />
                     {t('boq.export_format_excel', { defaultValue: 'Excel (.xlsx)' })}
                   </button>
-                  <button role="menuitem" onClick={() => handleExportItem('csv')} className="flex w-full items-center gap-2.5 px-3 py-2.5 text-sm text-content-primary hover:bg-surface-secondary transition-colors">
-                    <FileText size={15} className="text-content-tertiary" />
+                  <button role="menuitem" onClick={() => handleExportItem('csv')} className="flex w-full items-center gap-2 px-3 py-2.5 text-sm text-content-primary hover:bg-surface-secondary transition-colors">
+                    <FileText size={16} className="text-content-tertiary" />
                     {t('boq.export_format_csv', { defaultValue: 'CSV (.csv)' })}
                   </button>
-                  <button role="menuitem" onClick={() => handleExportItem('pdf')} className="flex w-full items-center gap-2.5 px-3 py-2.5 text-sm text-content-primary hover:bg-surface-secondary transition-colors">
-                    <FileDown size={15} className="text-content-tertiary" />
-                    {t('boq.export_format_pdf', { defaultValue: 'PDF' })}
+                  <button role="menuitem" onClick={() => handleExportItem('pdf')} className="flex w-full items-center gap-2 px-3 py-2.5 text-sm text-content-primary hover:bg-surface-secondary transition-colors">
+                    <FileUp size={16} className="text-content-tertiary" />
+                    {t('offers.export_internal_pdf', { defaultValue: 'Internal estimate (PDF)' })}
                   </button>
-                  <button role="menuitem" onClick={() => handleExportItem('gaeb')} className="flex w-full items-center gap-2.5 px-3 py-2.5 text-sm text-content-primary hover:bg-surface-secondary transition-colors">
-                    <FileText size={15} className="text-content-tertiary" />
+                  <button role="menuitem" onClick={() => handleExportItem('gaeb')} className="flex w-full items-center gap-2 px-3 py-2.5 text-sm text-content-primary hover:bg-surface-secondary transition-colors">
+                    <FileText size={16} className="text-content-tertiary" />
                     {t('boq.export_format_gaeb', { defaultValue: 'GAEB XML (.x83)' })}
                   </button>
-                  <button role="menuitem" onClick={() => handleExportItem('gaeb_x84')} className="flex w-full items-center gap-2.5 px-3 py-2.5 text-sm text-content-primary hover:bg-surface-secondary transition-colors">
-                    <FileText size={15} className="text-content-tertiary" />
+                  <button role="menuitem" onClick={() => handleExportItem('gaeb_x84')} className="flex w-full items-center gap-2 px-3 py-2.5 text-sm text-content-primary hover:bg-surface-secondary transition-colors">
+                    <FileText size={16} className="text-content-tertiary" />
                     {t('boq.export_format_gaeb_x84', { defaultValue: 'GAEB XML (.x84) - with prices' })}
                   </button>
-                  <button role="menuitem" onClick={() => handleExportItem('bc3')} className={`flex w-full items-center gap-2.5 px-3 py-2.5 text-sm text-content-primary hover:bg-surface-secondary transition-colors ${gaebExchangeEnabled || onOpenExchangeReport ? '' : 'rounded-b-lg'}`}>
-                    <FileText size={15} className="text-content-tertiary" />
+                  <button role="menuitem" onClick={() => handleExportItem('bc3')} className={`flex w-full items-center gap-2 px-3 py-2.5 text-sm text-content-primary hover:bg-surface-secondary transition-colors ${gaebExchangeEnabled || onOpenExchangeReport ? '' : 'rounded-b-lg'}`}>
+                    <FileText size={16} className="text-content-tertiary" />
                     {t('boq.export_format_bc3', { defaultValue: 'FIEBDC-3 (.bc3)' })}
                   </button>
                   {onOpenExchangeReport && (
@@ -570,9 +582,9 @@ export function BOQToolbar({
                           setShowExportMenu(false);
                           onOpenExchangeReport();
                         }}
-                        className={`flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-sm text-content-primary hover:bg-surface-secondary transition-colors ${gaebExchangeEnabled ? '' : 'rounded-b-lg'}`}
+                        className={`flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-content-primary hover:bg-surface-secondary transition-colors ${gaebExchangeEnabled ? '' : 'rounded-b-lg'}`}
                       >
-                        <FileSearch size={15} className="shrink-0 text-content-tertiary" />
+                        <FileSearch size={16} className="shrink-0 text-content-tertiary" />
                         {t('boq.fidelity.menu_check', { defaultValue: 'Check what the file loses…' })}
                       </button>
                     </>
@@ -593,12 +605,34 @@ export function BOQToolbar({
                         role="menuitem"
                         to={`/gaeb-exchange?project_id=${encodeURIComponent(projectId)}&boq_id=${encodeURIComponent(boqId)}&tab=export`}
                         onClick={() => setShowExportMenu(false)}
-                        className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-sm leading-snug text-content-primary hover:bg-surface-secondary transition-colors rounded-b-lg"
+                        className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm leading-snug text-content-primary hover:bg-surface-secondary transition-colors rounded-b-lg"
                       >
-                        <ArrowUpRight size={15} className="shrink-0 text-content-tertiary" />
+                        <ArrowUpRight size={16} className="shrink-0 text-content-tertiary" />
                         {t('boq.export_gaeb_exchange', { defaultValue: 'GAEB Exchange (X81 / X83 / X84)' })}
                       </Link>
                     </>
+                  )}
+                  <Link
+                    role="menuitem"
+                    to={`/boq/${encodeURIComponent(boqId)}/offer?project=${encodeURIComponent(projectId)}`}
+                    onClick={() => setShowExportMenu(false)}
+                    className="flex w-full flex-col border-t border-border-light px-3 py-2.5 text-left text-sm leading-snug text-content-primary hover:bg-surface-secondary transition-colors"
+                  >
+                    <span>{t('offers.export_menu_item', { defaultValue: 'Customer offer...' })}</span>
+                    <span className="text-xs text-content-tertiary">
+                      {t('offers.export_menu_hint', { defaultValue: 'Selling prices, terms, signature' })}
+                    </span>
+                  </Link>
+                  {ownerScheduleEnabled && (
+                    <Link
+                      role="menuitem"
+                      to={`/boq/${encodeURIComponent(boqId)}/owner-schedule`}
+                      onClick={() => setShowExportMenu(false)}
+                      className="flex w-full items-center gap-2 border-t border-border-light px-3 py-2.5 text-left text-sm leading-snug text-content-primary hover:bg-surface-secondary transition-colors rounded-b-lg"
+                    >
+                      <ArrowUpRight size={16} className="shrink-0 text-content-tertiary" />
+                      {t('owner_schedule.menu', { defaultValue: 'Owner bid schedule (import / priced file)' })}
+                    </Link>
                   )}
                 </div>,
                 document.body,
@@ -606,7 +640,7 @@ export function BOQToolbar({
           </div>
           {onPasteFromExcel && !readOnly && (
             <IconBtn
-              icon={<ClipboardPaste size={15} />}
+              icon={<ClipboardPaste size={16} />}
               title={t('boq.paste_from_excel', { defaultValue: 'Paste from Excel' })}
               onClick={onPasteFromExcel}
             />
@@ -614,16 +648,36 @@ export function BOQToolbar({
 
           <span className="mx-0.5 h-5 w-px shrink-0 bg-border-light" />
 
-          <IconBtn
-            icon={<WrapText size={15} />}
-            title={`${t('boq.desc_density_tooltip', { defaultValue: 'Description height: switch between a single line and a multi-line Langtext view. Double-click a description to edit the full text.' })} (${descDensityLabel[descDensity]})`}
-            onClick={cycleDescDensity}
-            active={descDensity !== 'compact'}
-            testId="boq-desc-density-toggle"
-          />
+          {/* Langtext anzeigen: off / first two lines / full, remembered per browser. */}
+          <div
+            role="radiogroup"
+            aria-label={t('boq.langtext_mode', { defaultValue: 'Show Langtext' })}
+            title={t('boq.langtext_mode_tip', { defaultValue: 'How much of each Langtext the list shows under the Kurztext. Edit texts with the pencil, a double-click on the Langtext, or Alt+L.' })}
+            className="flex shrink-0 items-center gap-0.5 rounded-lg border border-border-light bg-surface-secondary p-0.5"
+            data-testid="boq-desc-density-toggle"
+          >
+            <WrapText size={14} className="mx-1 text-content-tertiary" aria-hidden />
+            {(['compact', 'comfortable', 'tall'] as BoqDescDensity[]).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                role="radio"
+                aria-checked={descDensity === mode}
+                onClick={() => setDescDensity(mode)}
+                data-testid={`boq-langtext-mode-${mode}`}
+                className={`h-6 rounded-md px-2 text-xs font-medium whitespace-nowrap transition-colors ${
+                  descDensity === mode
+                    ? 'bg-surface-elevated text-content-primary shadow-sm'
+                    : 'text-content-tertiary hover:text-content-primary'
+                }`}
+              >
+                {descDensityLabel[mode]}
+              </button>
+            ))}
+          </div>
           {onCarbonFootprint && (
             <IconBtn
-              icon={<Leaf size={15} className="text-emerald-600" />}
+              icon={<Leaf size={16} className="text-semantic-success" />}
               title={t('boq.carbon_footprint_tip', { defaultValue: 'Analyse the embodied carbon of this BOQ from EPD material factors' })}
               onClick={onCarbonFootprint}
             />
@@ -636,7 +690,7 @@ export function BOQToolbar({
           {/* Grid settings */}
           {onManageColumns && (
             <IconBtn
-              icon={<Columns3 size={15} />}
+              icon={<Columns3 size={16} />}
               title={t('boq.manage_columns', { defaultValue: 'Manage Columns' })}
               onClick={onManageColumns}
               badge={customColumnCount}
@@ -646,7 +700,7 @@ export function BOQToolbar({
           {onManageColumns && <BOQColumnPicker customColumns={customColumnList} />}
           {onManageVariables && (
             <IconBtn
-              icon={<VariableIcon size={15} />}
+              icon={<VariableIcon size={16} />}
               title={t('boq.manage_variables', { defaultValue: 'Manage Variables' })}
               onClick={onManageVariables}
               testId="boq-manage-variables-button"
@@ -654,11 +708,27 @@ export function BOQToolbar({
           )}
           {onRenumber && !readOnly && (
             <IconBtn
-              icon={<ListOrdered size={15} className={isRenumbering ? 'animate-pulse' : ''} />}
+              icon={<ListOrdered size={16} className={isRenumbering ? 'animate-pulse' : ''} />}
               title={t('boq.renumber', { defaultValue: 'Renumber Positions' })}
               onClick={onRenumber}
               disabled={isRenumbering}
               testId="boq-renumber-button"
+            />
+          )}
+          {onStructure && !readOnly && (
+            <IconBtn
+              icon={<ListTree size={16} />}
+              title={t('boq.structure_title', { defaultValue: 'Structure the bill' })}
+              onClick={onStructure}
+              testId="boq-structure-button"
+            />
+          )}
+          {onRecurringLines && (
+            <IconBtn
+              icon={<Repeat size={16} />}
+              title={t('boq.recurring_title', { defaultValue: 'Recurring lines' })}
+              onClick={onRecurringLines}
+              testId="boq-recurring-lines-button"
             />
           )}
           {/* Resource-split control: ONE button cycling three states so an
@@ -724,7 +794,7 @@ export function BOQToolbar({
         >
           {/* Label + display-currency selector */}
           <div className="flex items-center justify-between gap-3">
-            <span className="text-2xs font-semibold uppercase tracking-wider text-content-tertiary">
+            <span className="oe-overline">
               {t('boq.grand_total', { defaultValue: 'Grand Total' })}
             </span>
             {summary.fxRates.length > 0 && (
@@ -738,9 +808,7 @@ export function BOQToolbar({
                   aria-label={t('boq.display_currency_aria', {
                     defaultValue: 'Choose currency for grand total display',
                   })}
-                  className="bg-surface-elevated border border-border-light rounded px-1.5 py-0.5
-                             text-content-primary text-2xs cursor-pointer
-                             focus:outline-none focus:ring-1 focus:ring-oe-blue/40"
+                  className="oe-select-sm cursor-pointer"
                 >
                   <option value="">
                     {summary.currencyCode || t('boq.display_base', { defaultValue: 'Base' })}
@@ -758,7 +826,7 @@ export function BOQToolbar({
           {/* The number */}
           <span
             data-testid="boq-grand-total"
-            className="text-2xl font-bold leading-none text-content-primary"
+            className="text-2xl font-semibold leading-none text-content-primary"
             title={
               summary.displayRate != null && summary.displayCurrency
                 ? t('boq.grand_total_conversion_tooltip_v2', {
@@ -816,15 +884,15 @@ export function BOQToolbar({
             </span>
             {summary.errorCount > 0 && (
               <span className="inline-flex items-center whitespace-nowrap rounded-full
-                               bg-red-50 px-2 py-0.5 text-2xs font-semibold
-                               text-red-600 dark:bg-red-500/15 dark:text-red-400">
+                               bg-semantic-error-bg px-2 py-0.5 text-2xs font-semibold
+                               text-semantic-error dark:bg-red-500/15">
                 {summary.errorCount} {t('boq.errors', { defaultValue: 'errors' })}
               </span>
             )}
             {summary.warningCount > 0 && (
               <span className="inline-flex items-center whitespace-nowrap rounded-full
-                               bg-amber-50 px-2 py-0.5 text-2xs font-semibold
-                               text-amber-600 dark:bg-amber-500/15 dark:text-amber-400">
+                               bg-semantic-warning-bg px-2 py-0.5 text-2xs font-semibold
+                               text-semantic-warning dark:bg-amber-500/15">
                 {summary.warningCount} {t('boq.warnings', { defaultValue: 'warnings' })}
               </span>
             )}
@@ -966,9 +1034,9 @@ function QualityAiMenu(props: QualityAiMenuProps) {
         data-testid="boq-quality-ai-menu"
       >
         {isRecalculating ? (
-          <RefreshCw size={13} className="animate-spin text-oe-blue" />
+          <RefreshCw size={14} className="animate-spin text-oe-blue" />
         ) : (
-          <Sparkles size={13} className="text-violet-500" />
+          <Sparkles size={14} className="text-violet-500" />
         )}
         <span className="hidden lg:inline whitespace-nowrap">{t('boq.quality_ai_menu', { defaultValue: 'Quality & AI' })}</span>
         <ChevronDown size={11} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
@@ -985,7 +1053,7 @@ function QualityAiMenu(props: QualityAiMenuProps) {
           >
             {/* Quality section */}
             <div className="px-3 pt-2.5 pb-1 border-b border-border-light dark:border-border-dark bg-surface-secondary/30">
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-content-quaternary">
+              <span className="oe-overline">
                 {t('boq.toolbar_quality', { defaultValue: 'Quality' })}
               </span>
             </div>
@@ -999,7 +1067,7 @@ function QualityAiMenu(props: QualityAiMenuProps) {
               />
               {onCheckAnomalies && (
                 <MenuRow
-                  icon={<AlertTriangle size={14} className={anomalyCount ? 'text-amber-500' : isCheckingAnomalies ? 'animate-pulse text-amber-500' : 'text-content-tertiary'} />}
+                  icon={<AlertTriangle size={14} className={anomalyCount ? 'text-semantic-warning' : isCheckingAnomalies ? 'animate-pulse text-semantic-warning' : 'text-content-tertiary'} />}
                   label={isCheckingAnomalies
                     ? t('boq.checking_anomalies', { defaultValue: 'Checking...' })
                     : anomalyCount
@@ -1008,13 +1076,13 @@ function QualityAiMenu(props: QualityAiMenuProps) {
                   hint={t('boq.anomaly_tip', { defaultValue: 'Compares each unit rate against median market rates from the cost database. Flags overpriced and underpriced positions.' })}
                   onClick={isCheckingAnomalies && onCancelAnomalies ? fire(onCancelAnomalies) : fire(onCheckAnomalies ?? (() => {}))}
                   trailing={isCheckingAnomalies && onCancelAnomalies ? (
-                    <span className="text-2xs font-medium text-red-500">{t('common.cancel', { defaultValue: 'Cancel' })}</span>
+                    <span className="text-2xs font-medium text-semantic-error">{t('common.cancel', { defaultValue: 'Cancel' })}</span>
                   ) : null}
                 />
               )}
               {anomalyCount !== undefined && anomalyCount > 0 && onAcceptAllAnomalies && (
                 <MenuRow
-                  icon={<Check size={14} className="text-green-500" />}
+                  icon={<Check size={14} className="text-semantic-success" />}
                   label={t('boq.accept_all_anomaly_suggestions', { defaultValue: 'Accept All Suggested Rates ({{count}})', count: anomalyCount })}
                   onClick={fire(onAcceptAllAnomalies)}
                 />
@@ -1023,7 +1091,7 @@ function QualityAiMenu(props: QualityAiMenuProps) {
 
             {/* AI section */}
             <div className="px-3 pt-2.5 pb-1 border-b border-t border-border-light dark:border-border-dark bg-gradient-to-r from-violet-50/40 to-blue-50/40 dark:from-violet-950/20 dark:to-blue-950/20">
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-violet-700 dark:text-violet-300 inline-flex items-center gap-1">
+              <span className="oe-overline text-violet-700 dark:text-violet-300 inline-flex items-center gap-1">
                 <Sparkles size={10} /> AI
               </span>
             </div>
@@ -1067,7 +1135,7 @@ function MenuRow({ icon, label, hint, active, disabled, trailing, onClick }: Men
       role="menuitem"
       onClick={onClick}
       disabled={disabled}
-      className={`w-full text-left px-3 py-2 flex items-start gap-2.5 transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
+      className={`w-full text-left px-3 py-2 flex items-start gap-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
         active
           ? 'bg-violet-50 dark:bg-violet-950/30 hover:bg-violet-100 dark:hover:bg-violet-900/40'
           : 'hover:bg-surface-secondary'
@@ -1082,7 +1150,7 @@ function MenuRow({ icon, label, hint, active, disabled, trailing, onClick }: Men
           {trailing}
         </div>
         {hint && (
-          <div className="text-[10px] text-content-tertiary leading-snug mt-0.5 line-clamp-2">
+          <div className="text-2xs text-content-tertiary leading-snug mt-0.5 line-clamp-2">
             {hint}
           </div>
         )}
@@ -1131,7 +1199,7 @@ function IconBtn({
     >
       {icon}
       {badge != null && badge > 0 && (
-        <span className="absolute -right-1 -top-1 inline-flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-oe-blue px-0.5 text-[9px] font-bold leading-none text-white tabular-nums">
+        <span className="absolute -right-1 -top-1 inline-flex h-3.5 min-w-[14px] items-center justify-center rounded-full bg-oe-blue px-0.5 text-2xs font-semibold leading-none text-white tabular-nums">
           {badge > 99 ? '99+' : badge}
         </span>
       )}

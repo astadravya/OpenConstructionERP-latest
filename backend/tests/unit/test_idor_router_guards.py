@@ -482,6 +482,9 @@ ROUTER_HANDLERS: dict[str, list[str]] = {
         "issue_meeting_minutes",
         "list_attendance",
         "list_meeting_actions",
+        "list_minutes_revisions",
+        "preview_minutes_issue",
+        "revise_meeting_minutes",
         "materialize_meeting_series",
         "record_external_attendee",
         "series_action_register",
@@ -510,6 +513,7 @@ ROUTER_HANDLERS: dict[str, list[str]] = {
         "escalate_project_risks",
         "risk_similar",
         "simulate_risks",
+        "last_simulation",
         # Contingency position and drawdowns (18.4)
         "get_contingency_position",
         "confirm_contingency_drawdown",
@@ -586,6 +590,8 @@ ROUTER_HANDLERS: dict[str, list[str]] = {
         # Route census (test_object_scoped_routes_are_all_pinned)
         "add_submittal_attachment",
         "approve_submittal",
+        "close_submittal",
+        "download_submittal_attachment",
         "get_submittal_approval",
         "list_submittal_attachments",
         "remove_submittal_attachment",
@@ -696,6 +702,11 @@ ROUTER_HANDLERS: dict[str, list[str]] = {
         "upload_document_revision",
         # Route census (test_object_scoped_routes_are_all_pinned)
         "create_document_share_link",
+        "create_document_signed_link",
+        "create_folder_share_link",
+        "list_folder_share_links",
+        "list_share_link_events",
+        "revoke_share_link_by_id",
         "delete_bim_link",
         "delete_photo",
         "delete_sheet",
@@ -703,7 +714,12 @@ ROUTER_HANDLERS: dict[str, list[str]] = {
         "get_document_references",
         "get_photo",
         "get_sheet",
+        "get_sheet_thumbnail",
+        "confirm_sheet_extraction",
         "get_sheet_versions",
+        "get_revision_chain",
+        "make_current_revision",
+        "get_linked_records",
         "list_document_activity",
         "list_document_share_links",
         "revoke_document_share_link",
@@ -757,8 +773,39 @@ ROUTER_HANDLERS: dict[str, list[str]] = {
     # _verify_bid_access, and the addenda routes call verify_project_access on
     # the resolved package. The three public /bid-portal/{token}/ routes are
     # excluded in _NOT_ROUTER_GATED below.
+    "central_purchasing": [
+        "get_bundle",
+        "update_bundle",
+        "delete_bundle",
+        "preview",
+        "add_project",
+        "update_project",
+        "remove_project",
+        "add_line",
+        "update_line",
+        "delete_line",
+        "publish",
+        "award",
+        "call_off",
+        "catalogues",
+        "my_shares",
+        "cost_lines",
+    ],
     "tendering": [
         "get_package",
+        "file_award_documents",
+        "get_package_header",
+        "preview_rejections",
+        "put_package_header",
+        "send_rejections",
+        "validate_package_award",
+        "get_package_bill_source",
+        "export_package_gaeb_x86",
+        "list_package_bid_files",
+        "download_package_bid_file",
+        "list_package_documents",
+        "attach_package_documents",
+        "detach_package_document",
         "set_submission_mode",
         "get_sealed_status",
         "open_sealed_bids",
@@ -785,6 +832,11 @@ ROUTER_HANDLERS: dict[str, list[str]] = {
         "list_bid_invitations",
         "create_bid_link",
         "revoke_bid_invitation",
+        "get_package_preview",
+        "delete_package",
+        "cancel_package",
+        "put_buyer_prices",
+        "create_link_for_bid",
         "list_package_addenda",
         "create_package_addendum",
         "publish_package_addendum",
@@ -796,7 +848,9 @@ ROUTER_HANDLERS: dict[str, list[str]] = {
         "export_award_record_pdf",
         "export_tender_pdf",
         "export_award_letter_pdf",
+        "export_award_letter_pdf_with_text",
         "export_rejection_letter_pdf",
+        "export_rejection_letter_pdf_with_text",
         "link_invitation_party",
         "unlink_invitation_party",
         "link_bid_party",
@@ -804,6 +858,16 @@ ROUTER_HANDLERS: dict[str, list[str]] = {
         "validate_package_parties",
     ],
     "design_management": [
+        # Sheets and completeness: every service call is scoped by project_id (_get filters on it, 404 otherwise).
+        "completeness_gate",
+        "completeness_overview",
+        "release_completeness",
+        "sheets_add",
+        "sheets_delete",
+        "sheets_generate",
+        "sheets_import",
+        "sheets_list",
+        "sheets_patch",
         "get_setup",
         "put_setup",
         "patch_setup",
@@ -1249,6 +1313,9 @@ _GUARD_WRAPPERS = frozenset(
         # documents.router replaced raw verify_project_access with a strict
         # superset that *also* checks folder ACLs (v2.9.42 refactor).
         "_verify_project_membership_or_404",
+        # documents.router: project membership plus folder read (and folder
+        # write for mutations) in one helper, used by the revision routes.
+        "_readable_document",
         # Audit B5, takeoff document access helper (gates by owning project
         # or owner-user for standalone uploads).
         "_verify_takeoff_doc_access",
@@ -1275,6 +1342,9 @@ _GUARD_WRAPPERS = frozenset(
         # and the ``export.{ext}`` flavours. It resolves the set's owning
         # project and calls verify_project_access before reading any row.
         "_export_dispatch",
+        # central_purchasing.router: a bundle is opened only by its creator, an admin or someone who may
+        # open one of its projects (verify_project_access per project); anyone else gets 404.
+        "_open_bundle_or_404",
         # tendering.router: _verify_package_owner loads the package and calls
         # verify_project_access on its project; _verify_bid_access loads the
         # bid and delegates to _verify_package_owner for its package.
@@ -1295,6 +1365,9 @@ _GUARD_WRAPPERS = frozenset(
         # takeoff.router: _boq_project_for loads the bill and awaits verify_project_access on its
         # project before the drawing-ref handlers read or write a position.
         "_boq_project_for",
+        # documents.router: loads the share link and awaits verify_project_access on its project
+        # (404 when the link is unknown or has no project) before the handler touches it.
+        "_owned_link",
     }
 )
 
@@ -1554,6 +1627,14 @@ _NOT_ROUTER_GATED: dict[str, str] = {
         "project membership here would defeat the point of an external share link."
     ),
     "documents.serve_share_link_file": ("Public by design, serves the bytes behind a redeemed share token."),
+    "documents.list_folder_share": (
+        "Public by design, the folder share token is the capability. open_link checks the password, "
+        "expiry and revocation, and the listing is limited to the shared folder's subtree."
+    ),
+    "documents.serve_folder_share_file": (
+        "Public by design, serves one file behind a redeemed folder share token; folder_document "
+        "answers 404 for anything outside the shared subtree."
+    ),
     # teams.router gates one layer down instead. Every handler below hands
     # actor_id= to TeamService, which funnels through get_team_in_project /
     # _assert_team_access and answers 404 for a team in a project the caller
@@ -1583,6 +1664,10 @@ _NOT_ROUTER_GATED: dict[str, str] = {
         "Public by design, the bidder link token is the capability. Returns only the unpriced bill, "
         "the package facts and the bidder's own draft; unknown tokens 404, revoked or expired 410."
     ),
+    "tendering.bid_portal_logo": (
+        "Public by design, the bidder link token is the capability. Returns only the issuing company's document logo; "
+        "unknown tokens 404, revoked or expired 410."
+    ),
     "tendering.bid_portal_save_draft": (
         "Public by design, writes only the draft of the one invitation the token resolves to, "
         "after checking every line id belongs to that invitation's package."
@@ -1590,6 +1675,25 @@ _NOT_ROUTER_GATED: dict[str, str] = {
     "tendering.bid_portal_submit": (
         "Public by design, writes the bid of the one invitation the token resolves to through "
         "TenderingService.create_bid/update_bid; a second submit on the same link is refused."
+    ),
+    "tendering.bid_portal_x84_check": (
+        "Public by design, the bidder link token is the capability. Matches an uploaded X84 against the bill "
+        "of the token's own package and stores nothing."
+    ),
+    "tendering.bid_portal_x84_submit": (
+        "Public by design, submits the bid of the one invitation the token resolves to through the link's "
+        "regular submit path, only when every X84 line fits that package's bill."
+    ),
+    "tendering.bid_portal_upload_file": (
+        "Public by design, stores an offer file for the one invitation the token resolves to; extension, "
+        "signature, size and per-firm count are checked."
+    ),
+    "tendering.bid_portal_decline": (
+        "Public by design, records a decline on the one invitation the token resolves to; refused once submitted."
+    ),
+    "tendering.bid_portal_document": (
+        "Public by design, the bidder link token is the capability. Serves a document only when it is attached to "
+        "the token's own package and belongs to that package's project; any other id 404."
     ),
     # Tenant phase-model catalogues belong to a tenant, not a project. Every
     # route resolves the row through CatalogueStore.get(tenant, id), which

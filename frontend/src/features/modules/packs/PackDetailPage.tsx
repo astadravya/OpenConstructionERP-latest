@@ -64,7 +64,7 @@ function Section({
 }) {
   return (
     <section className="rounded-xl border border-border-light bg-surface-elevated p-4 sm:p-5" data-testid={testId}>
-      <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold text-content-primary">
+      <h3 className="oe-card-title mb-3 flex items-center gap-2">
         <Icon size={16} aria-hidden className="text-content-tertiary" />
         {title}
       </h3>
@@ -226,19 +226,19 @@ export function PackDetailPage() {
   if (canInstall && envPinned) {
     primaryAction = (
       <p className="inline-flex items-center gap-1.5 text-xs text-content-tertiary">
-        <Info size={13} aria-hidden />
+        <Info size={14} aria-hidden />
         {t('modules.pack_active_via_env', { defaultValue: 'Active via environment (OE_PACK)' })}
       </p>
     );
   } else if (canInstall) {
     primaryAction = isActive ? (
-      <Button variant="secondary" icon={<Power size={15} />} onClick={() => setDeactivateOpen(true)} data-testid="pack-detail-deactivate">
+      <Button variant="secondary" icon={<Power size={16} />} onClick={() => setDeactivateOpen(true)} data-testid="pack-detail-deactivate">
         {t('modules.pack_deactivate', { defaultValue: 'Deactivate' })}
       </Button>
     ) : (
       <Button
         variant="primary"
-        icon={<Power size={15} />}
+        icon={<Power size={16} />}
         onClick={() => {
           if (envPinned) {
             addToast({
@@ -269,7 +269,7 @@ export function PackDetailPage() {
         className="inline-flex items-center gap-1.5 text-sm font-medium text-content-secondary hover:text-content-primary"
         data-testid="pack-detail-back"
       >
-        <ArrowLeft size={15} aria-hidden className="rtl:rotate-180" />
+        <ArrowLeft size={16} aria-hidden className="rtl:rotate-180" />
         {t('packs.all_packs', { defaultValue: 'All packs' })}
       </Link>
 
@@ -281,7 +281,7 @@ export function PackDetailPage() {
           style={{ background: `linear-gradient(120deg, ${pack.branding.primary_color} 0%, ${accent} 50%, transparent 80%)` }}
         />
         <div className="relative flex flex-col gap-5 sm:flex-row sm:items-start">
-          <PackEmblem pack={pack} size={72} />
+          <PackEmblem pack={pack} size={72} bare glyph />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex h-6 items-center gap-1 rounded-md bg-surface-secondary px-2 text-2xs font-semibold uppercase tracking-wide text-content-secondary">
@@ -295,7 +295,7 @@ export function PackDetailPage() {
                 </span>
               )}
             </div>
-            <h1 className="mt-2 text-2xl font-bold tracking-tight text-content-primary">{entry.name}</h1>
+            <h1 className="mt-2 text-2xl font-semibold tracking-tight text-content-primary">{entry.name}</h1>
             <p className="mt-1 flex flex-wrap items-center gap-x-2 text-sm text-content-tertiary">
               {entry.country && <CountryFlag code={entry.country} size={18} className="rounded-sm" />}
               <span>{entry.countryName ? `${entry.countryName} · ${bandLabels[entry.region]}` : bandLabels[entry.region]}</span>
@@ -313,7 +313,7 @@ export function PackDetailPage() {
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
         {/* What changes */}
         <div className="min-w-0 space-y-4">
-          <h2 className="text-base font-semibold text-content-primary">
+          <h2 className="oe-card-title">
             {isActive
               ? t('packs.what_it_changed', { defaultValue: 'What this pack changed' })
               : t('packs.what_changes', { defaultValue: 'What activating changes' })}

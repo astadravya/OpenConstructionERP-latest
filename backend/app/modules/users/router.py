@@ -10,6 +10,7 @@ Endpoints:
     POST /auth/reset-password   - Reset password with token
     GET  /me                    - Current user profile
     PATCH /me                   - Update own profile
+    POST/GET/DELETE /me/avatar  - Upload, serve and remove own profile photo
     DELETE /me                  - Erase own account (GDPR Art. 17)
     POST /me/change-password    - Change own password
     GET  /me/sessions           - List own login sessions
@@ -37,8 +38,9 @@ Endpoints:
 import uuid
 from typing import Any, Literal
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, status
-from pydantic import BaseModel
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Query, Request, UploadFile, status
+from fastapi.responses import Response
+from pydantic import BaseModel, Field
 
 from app.core.demo_accounts import DEMO_ACCOUNT_EMAILS
 from app.core.demo_privacy import redact_model
@@ -51,11 +53,13 @@ from app.dependencies import (
     SessionDep,
     SettingsDep,
 )
+from app.modules.users import validators as key_rules
 from app.modules.users.schemas import (
     AdminUserCreate,
     APIKeyCreate,
     APIKeyCreatedResponse,
     APIKeyResponse,
+    APIScope,
     ChangePasswordRequest,
     DeleteAccountRequest,
     DeleteAccountResponse,
@@ -80,6 +84,7 @@ from app.modules.users.schemas import (
     UserUpdate,
 )
 from app.modules.users.service import UserService
+from app.modules.users.sidebar_layouts import SidebarLayoutError, read_layouts, validate_layouts
 
 
 class ModulePreferencesPayload(BaseModel):
@@ -97,6 +102,20 @@ class CustomUnitsPayload(BaseModel):
     """
 
     units: list[str]
+
+
+class SidebarLayoutItem(BaseModel):
+    """One named sidebar layout."""
+
+    id: str
+    name: str
+    data: dict[str, Any]
+
+
+class SidebarLayoutsPayload(BaseModel):
+    """The user's saved sidebar layouts."""
+
+    layouts: list[SidebarLayoutItem] = Field(default_factory=list)
 
 
 class SidebarPreferencesPayload(BaseModel):
@@ -689,6 +708,31 @@ async def reset_password(
     return await service.reset_password(data)
 
 
+class VerifyEmailRequest(BaseModel):
+    """Body of the sign-up confirmation call; the token comes from the emailed link."""
+
+    token: str = Field(..., min_length=1, max_length=4096)
+
+
+@router.post("/auth/verify-email/")
+@router.post("/auth/verify-email", include_in_schema=False)
+async def verify_email(
+    data: VerifyEmailRequest,
+    request: Request,
+    service: UserService = Depends(_get_service),
+) -> dict[str, Any]:
+    """Activate a self-registered account from its confirmation link. Rate-limited per IP."""
+    allowed, _remaining = login_limiter.is_allowed(f"verify_{client_identifier(request)}")
+    if not allowed:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many requests. Please wait a minute and try again.",
+            headers={"Retry-After": "60"},
+        )
+    user = await service.verify_email(data.token)
+    return {"verified": True, "email": user.email}
+
+
 # ── Current user ───────────────────────────────────────────────────────────
 
 
@@ -750,6 +794,51 @@ async def update_me(
         fields["metadata_"] = merged
 
     user = await service.update_profile(uuid.UUID(user_id), **fields)
+    return UserResponse.model_validate(user)
+
+
+@router.post("/me/avatar/", response_model=UserResponse)
+@router.put("/me/avatar/", response_model=UserResponse, include_in_schema=False)
+async def upload_my_avatar(
+    user_id: CurrentUserId,
+    file: UploadFile = File(...),
+    service: UserService = Depends(_get_service),
+) -> UserResponse:
+    """Upload or replace the caller's profile photo (PNG, JPEG or WebP, max 2 MB)."""
+    from app.modules.users.avatar import MAX_AVATAR_BYTES, AvatarValidationError
+
+    data = await file.read(MAX_AVATAR_BYTES + 1)
+    try:
+        user = await service.set_avatar(uuid.UUID(user_id), data, file.content_type)
+    except AvatarValidationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={"rule": exc.rule, "message": exc.message},
+        ) from exc
+    return UserResponse.model_validate(user)
+
+
+@router.get("/me/avatar/")
+async def get_my_avatar(
+    user_id: CurrentUserId,
+    service: UserService = Depends(_get_service),
+) -> Response:
+    """Serve the caller's profile photo as a 256 px PNG."""
+    data = await service.read_avatar(uuid.UUID(user_id))
+    return Response(
+        content=data,
+        media_type="image/png",
+        headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"},
+    )
+
+
+@router.delete("/me/avatar/", response_model=UserResponse)
+async def delete_my_avatar(
+    user_id: CurrentUserId,
+    service: UserService = Depends(_get_service),
+) -> UserResponse:
+    """Remove the caller's profile photo."""
+    user = await service.remove_avatar(uuid.UUID(user_id))
     return UserResponse.model_validate(user)
 
 
@@ -893,7 +982,22 @@ async def update_my_preferences(
 # ── API Keys ───────────────────────────────────────────────────────────────
 
 
-@router.get("/me/api-keys/", response_model=list[APIKeyResponse])
+@router.get(
+    "/me/api-keys/scopes/",
+    response_model=list[APIScope],
+    tags=["Partner API"],
+    summary="List the scopes an API key can carry",
+)
+async def list_api_key_scopes(user_id: CurrentUserId) -> list[APIScope]:
+    """Scope catalogue generated from the permission registry.
+
+    Each scope is a permission name. A key's scopes only narrow what its
+    owner's role already allows; an empty list keeps the owner's full authority.
+    """
+    return [APIScope(**row) for row in key_rules.scope_catalogue()]
+
+
+@router.get("/me/api-keys/", response_model=list[APIKeyResponse], tags=["Partner API"])
 async def list_my_api_keys(
     user_id: CurrentUserId,
     service: UserService = Depends(_get_service),
@@ -903,7 +1007,7 @@ async def list_my_api_keys(
     return [APIKeyResponse.model_validate(k) for k in keys]
 
 
-@router.post("/me/api-keys/", response_model=APIKeyCreatedResponse, status_code=201)
+@router.post("/me/api-keys/", response_model=APIKeyCreatedResponse, status_code=201, tags=["Partner API"])
 async def create_api_key(
     data: APIKeyCreate,
     user_id: CurrentUserId,
@@ -913,7 +1017,28 @@ async def create_api_key(
     return await service.create_api_key(uuid.UUID(user_id), data)
 
 
-@router.delete("/me/api-keys/{key_id}", status_code=204)
+@router.post(
+    "/me/api-keys/{key_id}/rotate/",
+    response_model=APIKeyCreatedResponse,
+    status_code=201,
+    tags=["Partner API"],
+    summary="Rotate an API key",
+)
+async def rotate_api_key(
+    key_id: uuid.UUID,
+    user_id: CurrentUserId,
+    service: UserService = Depends(_get_service),
+) -> APIKeyCreatedResponse:
+    """Issue a replacement key with the same name, scopes and limits.
+
+    The old key keeps working for 24 hours (or until its own earlier expiry)
+    so clients can switch over. The new key is returned once, in this response.
+    404 if the key is not yours, 409 if it is revoked, expired or already rotated.
+    """
+    return await service.rotate_api_key(uuid.UUID(user_id), key_id)
+
+
+@router.delete("/me/api-keys/{key_id}", status_code=204, tags=["Partner API"])
 async def revoke_api_key(
     key_id: uuid.UUID,
     user_id: CurrentUserId,
@@ -924,6 +1049,21 @@ async def revoke_api_key(
 
 
 # ── Module Preferences ────────────────────────────────────────────────────
+
+
+def _unblock_granted(metadata: dict[str, Any], modules: list[str]) -> dict[str, Any]:
+    """Switch on, in the solution-package state, modules an admin just granted.
+
+    Without this the package gate kept answering ``module_disabled`` for a module the
+    Modules or access screens showed as on, because they write different keys.
+    """
+    from app.core import module_guard
+    from app.core import solution_packages as sp
+
+    metadata, switched = sp.unblock(metadata, modules)
+    if switched:
+        module_guard.invalidate_all()
+    return metadata
 
 
 @router.get("/me/module-preferences/", response_model=ModulePreferencesPayload)
@@ -951,6 +1091,7 @@ async def save_module_preferences(
     user = await service.get_user(uuid.UUID(user_id))
     metadata: dict[str, Any] = dict(user.metadata_ or {})
     metadata["module_preferences"] = data.modules
+    metadata = _unblock_granted(metadata, [k for k, on in data.modules.items() if on])
     await service.update_profile(uuid.UUID(user_id), metadata_=metadata)
     return ModulePreferencesPayload(modules=data.modules)
 
@@ -1004,6 +1145,41 @@ async def save_sidebar_preferences(
     metadata["sidebar_hidden_modules"] = cleaned
     await service.update_profile(uuid.UUID(user_id), metadata_=metadata)
     return SidebarPreferencesPayload(hidden_modules=cleaned)
+
+
+@router.get("/me/sidebar-layouts/", response_model=SidebarLayoutsPayload)
+async def get_sidebar_layouts(
+    user_id: CurrentUserId,
+    service: UserService = Depends(_get_service),
+) -> SidebarLayoutsPayload:
+    """List the current user's named sidebar layouts."""
+    user = await service.get_user(uuid.UUID(user_id))
+    return SidebarLayoutsPayload.model_validate({"layouts": read_layouts(user.metadata_)})
+
+
+@router.put("/me/sidebar-layouts/", response_model=SidebarLayoutsPayload)
+async def save_sidebar_layouts(
+    data: SidebarLayoutsPayload,
+    user_id: CurrentUserId,
+    service: UserService = Depends(_get_service),
+) -> SidebarLayoutsPayload:
+    """Replace the current user's sidebar layouts.
+
+    Names are trimmed, non-empty, at most 60 characters and unique per user;
+    at most 20 layouts are kept. A broken rule answers 422 with a stable code.
+    """
+    try:
+        cleaned = validate_layouts([item.model_dump() for item in data.layouts])
+    except SidebarLayoutError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={"code": exc.code, "message": str(exc)},
+        ) from exc
+    user = await service.get_user(uuid.UUID(user_id))
+    metadata: dict[str, Any] = dict(user.metadata_ or {})
+    metadata["sidebar_layouts"] = cleaned
+    await service.update_profile(uuid.UUID(user_id), metadata_=metadata)
+    return SidebarLayoutsPayload.model_validate({"layouts": cleaned})
 
 
 # ── Dashboard Layout ──────────────────────────────────────────────────────
@@ -1467,7 +1643,15 @@ async def save_onboarding(
     # Also persist module preferences so the sidebar reflects the selection.
     # ``modules_for`` writes an explicit True/False for every known module and
     # forces core modules on, so a profile can never hide Projects/Settings/etc.
-    metadata["module_preferences"] = modules_for(effective_modules)
+    #
+    # Entries for modules the profiles do not govern (optional modules that bring
+    # their own switch, e.g. the design editor link) are not part of the chosen
+    # set. They keep the value the person gave them instead of being dropped.
+    from app.core import onboarding_presets as _presets
+
+    governed = set(_presets._ALL_MODULES)
+    kept = {k: v for k, v in (metadata.get("module_preferences") or {}).items() if k not in governed}
+    metadata["module_preferences"] = {**kept, **modules_for(effective_modules)}
 
     await service.update_profile(uuid.UUID(user_id), metadata_=metadata)
 
@@ -1583,6 +1767,19 @@ async def get_onboarding_core_modules() -> dict[str, Any]:
 # ── Admin: User management ─────────────────────────────────────────────────
 
 
+def _guard_admin_scope(payload: dict[str, Any], *roles: str | None) -> None:
+    """Only an administrator may create, promote, edit or erase an administrator.
+
+    ``users.*`` permissions can be lowered in the matrix; without this a manager
+    holding ``users.update`` could promote themselves to admin.
+    """
+    if "admin" in roles and str(payload.get("role", "")).lower() != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only an administrator can manage administrator accounts",
+        )
+
+
 @router.post(
     "/",
     response_model=UserResponse,
@@ -1598,6 +1795,7 @@ async def get_onboarding_core_modules() -> dict[str, Any]:
 )
 async def admin_create_user(
     data: AdminUserCreate,
+    payload: CurrentUserPayload,
     service: UserService = Depends(_get_service),
 ) -> UserResponse:
     """Admin-only: create a user with an arbitrary role and active state.
@@ -1614,6 +1812,7 @@ async def admin_create_user(
     Anything else (e.g. ``role="god"``) is rejected by Pydantic with 422
     *before* it can reach the service layer.
     """
+    _guard_admin_scope(payload, data.role)
     user = await service.admin_create(data)
     return UserResponse.model_validate(user)
 
@@ -1676,12 +1875,30 @@ async def update_user(
     user_id: uuid.UUID,
     data: UserAdminUpdate,
     viewer_id: CurrentUserId,
+    payload: CurrentUserPayload,
     service: UserService = Depends(_get_service),
 ) -> UserResponse:
     """Update user (admin only). The echoed record is redacted in demo mode."""
     fields = data.model_dump(exclude_unset=True)
+    target = await service.get_user(user_id)
+    _guard_admin_scope(payload, target.role, fields.get("role"))
     user = await service.update_profile(user_id, **fields)
     return redact_model(UserResponse.model_validate(user), subject_id=user.id, viewer_id=viewer_id)
+
+
+@router.get(
+    "/{user_id}/verification-link/",
+    dependencies=[Depends(RequirePermission("users.update")), Depends(RequireRole("admin"))],
+)
+async def get_verification_link(
+    user_id: uuid.UUID,
+    payload: CurrentUserPayload,
+    service: UserService = Depends(_get_service),
+) -> dict[str, object]:
+    """Admin-only: the confirmation link of a pending account, for when the email never arrived."""
+    target = await service.get_user(user_id)
+    _guard_admin_scope(payload, target.role)
+    return await service.verification_link(user_id)
 
 
 @router.delete(
@@ -1698,6 +1915,7 @@ async def update_user(
 async def admin_delete_user(
     user_id: uuid.UUID,
     actor_id: CurrentUserId,
+    payload: CurrentUserPayload,
     service: UserService = Depends(_get_service),
 ) -> None:
     """Admin-only: delete (erase) another user's account.
@@ -1715,6 +1933,7 @@ async def admin_delete_user(
     without an administrator. Declared after the ``/me`` routes so that literal
     path still resolves to self-deletion.
     """
+    _guard_admin_scope(payload, (await service.get_user(user_id)).role)
     await service.admin_erase_account(uuid.UUID(actor_id), user_id)
 
 
@@ -1763,6 +1982,7 @@ async def get_user_module_access(
 async def set_user_module_access(
     user_id: uuid.UUID,
     data: UserModuleAccessPayload,
+    payload: CurrentUserPayload,
     service: UserService = Depends(_get_service),
 ) -> UserModuleAccessPayload:
     """Set per-module access settings for a user (admin only).
@@ -1770,6 +1990,7 @@ async def set_user_module_access(
     Also syncs module_preferences for sidebar visibility.
     """
     user = await service.get_user(user_id)
+    _guard_admin_scope(payload, user.role)
     metadata = dict(user.metadata_ if hasattr(user, "metadata_") else (user.metadata or {}))
     # Store full access config
     access_data = {}
@@ -1779,6 +2000,8 @@ async def set_user_module_access(
         module_prefs[mod_id] = cfg.visible
     metadata["module_access"] = access_data
     metadata["module_preferences"] = module_prefs
+    granted = [m for m, cfg in data.modules.items() if cfg.visible and cfg.access != "none"]
+    metadata = _unblock_granted(metadata, granted)
     if data.custom_role_name is not None:
         metadata["custom_role_name"] = data.custom_role_name
     await service.update_profile(user_id, metadata_=metadata)

@@ -9,6 +9,7 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import { useHasPermission } from '@/shared/lib/permissionGates';
+import { roleAtLeast, useRoleReason } from '@/shared/lib/permissionReason';
 import clsx from 'clsx';
 import {
   Users,
@@ -38,6 +39,8 @@ import {
   Download,
   Filter,
 } from 'lucide-react';
+import { getIntlLocale } from '@/shared/lib/formatters';
+import { BOARD_PRINT_CSS, BOARD_PRINT_ID, BoardPhoneCell, BoardPrintButton } from './boardContact';
 import {
   Button,
   Card,
@@ -53,6 +56,7 @@ import {
   ConfirmDialog,
   ModuleGuideButton,
   SearchableSelect,
+  SideDrawer,
   type SearchableSelectOption,
 } from '@/shared/ui';
 import { DateDisplay } from '@/shared/ui/DateDisplay';
@@ -256,7 +260,7 @@ function resourceErrorMessage(err: unknown): string {
 }
 
 const inputCls =
-  'h-9 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue';
+  'oe-input';
 
 /**
  * Midnight on the first day of the current week, in the reader's locale.
@@ -541,7 +545,7 @@ export function ResourcesPage() {
   // are none the panel draws nothing rather than inventing rows to fill it.
   // Declared before the first return below so the hook order stays stable.
   const resourcesCurrency = allResources.find((r) => r.currency)?.currency || '';
-  const insights = useModuleInsights('resources', { defaultOpen: true });
+  const insights = useModuleInsights('resources');
   const { datasets: insightDatasets, builtins: insightBuiltins } = useMemo(
     () => buildResourcesInsights(allResources, resourcesCurrency, t),
     [allResources, resourcesCurrency, t],
@@ -833,7 +837,7 @@ export function ResourcesPage() {
             <select
               value={typeFilter}
               onChange={(e) => setTypeFilter(e.target.value as ResourceType | '')}
-              className={clsx(inputCls, 'max-w-[180px]')}
+              className={clsx('oe-select', 'max-w-[180px]')}
               aria-label={t('resources.filter_type', { defaultValue: 'Filter by type' })}
               data-testid="resources-type-filter"
             >
@@ -858,7 +862,7 @@ export function ResourcesPage() {
               onChange={(e) =>
                 setStatusFilter(e.target.value as ResourceStatus | '')
               }
-              className={clsx(inputCls, 'max-w-[180px]')}
+              className={clsx('oe-select', 'max-w-[180px]')}
               aria-label={t('resources.filter_status', {
                 defaultValue: 'Filter by status',
               })}
@@ -881,7 +885,7 @@ export function ResourcesPage() {
               <select
                 value={currencyFilter}
                 onChange={(e) => setCurrencyFilter(e.target.value)}
-                className={clsx(inputCls, 'max-w-[140px]')}
+                className={clsx('oe-select', 'max-w-[140px]')}
                 aria-label={t('resources.filter_currency', {
                   defaultValue: 'Filter by currency',
                 })}
@@ -1008,7 +1012,7 @@ export function ResourcesPage() {
                     <Button
                       size="sm"
                       variant="ghost"
-                      className="!text-rose-600 hover:!bg-rose-50"
+                      className="!text-semantic-error hover:!bg-semantic-error-bg"
                       icon={<Trash2 size={12} />}
                       onClick={() => setBulkDeleteOpen(true)}
                       data-testid="resources-bulk-delete"
@@ -1200,7 +1204,7 @@ function SortableHeader({
         data-testid={`resources-sort-${columnKey}`}
       >
         {label}
-        <Arrow size={11} className={clsx(!isActive && 'opacity-40')} aria-hidden="true" />
+        <Arrow size={12} className={clsx(!isActive && 'opacity-40')} aria-hidden="true" />
       </button>
     </th>
   );
@@ -1265,7 +1269,7 @@ function InlineRateCell({ resource, pending, onSave }: InlineRateCellProps) {
         }}
         // Stop the row-click handler firing while the user types.
         onClick={(e) => e.stopPropagation()}
-        className="w-24 rounded border border-oe-blue bg-surface-primary px-2 py-0.5 text-right text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-oe-blue/30"
+        className="oe-input w-24 text-right tabular-nums"
         aria-label={t('resources.edit_rate_aria', {
           defaultValue: 'Edit rate for {{name}}',
           name: resource.name,
@@ -1414,7 +1418,7 @@ function ResourceTable({
       {/* Inline how-to hint above the grid — makes the edit / delete /
           inline-rate-edit affordance discoverable without a dedicated tour. */}
       <div className="flex items-center gap-2 px-4 py-2 text-xs text-content-tertiary border-b border-border-light bg-surface-secondary/40">
-        <Pencil size={11} aria-hidden="true" />
+        <Pencil size={12} aria-hidden="true" />
         <span>
           {t('resources.row_hint_v2', {
             defaultValue:
@@ -1423,10 +1427,10 @@ function ResourceTable({
         </span>
       </div>
       <div className="overflow-x-auto">
-        <table className="w-full text-sm" data-testid="resources-table">
-          <thead className="bg-surface-secondary text-content-tertiary text-xs">
+        <table className="oe-table" data-testid="resources-table">
+          <thead>
             <tr>
-              <th className="px-3 py-2.5 text-left w-8" scope="col">
+              <th className="w-8" scope="col">
                 <input
                   type="checkbox"
                   aria-label={t('common.select_all', { defaultValue: 'Select all' })}
@@ -1475,7 +1479,7 @@ function ResourceTable({
                 onSort={onSort}
               />
               <th
-                className="px-4 py-2.5 text-right w-24 uppercase tracking-wide font-medium"
+                className="text-right w-24"
                 scope="col"
               >
                 {t('resources.actions', { defaultValue: 'Actions' })}
@@ -1503,7 +1507,7 @@ function ResourceTable({
                   data-testid={`resource-row-${r.id}`}
                   aria-selected={isSelected}
                 >
-                  <td className="px-3 py-2">
+                  <td>
                     <input
                       type="checkbox"
                       checked={isSelected}
@@ -1515,18 +1519,18 @@ function ResourceTable({
                       data-testid={`resource-select-${r.id}`}
                     />
                   </td>
-                  <td className="px-4 py-2 font-mono text-xs tabular-nums text-content-secondary">
+                  <td className="font-mono tabular-nums text-content-secondary">
                     {r.code}
                   </td>
-                  <td className="px-4 py-2 font-medium text-content-primary">
+                  <td>
                     {r.name}
                   </td>
-                  <td className="px-4 py-2">
+                  <td>
                     <Badge variant={TYPE_VARIANT[r.resource_type]} size="sm">
                       {resourceTypeLabel(t, r.resource_type)}
                     </Badge>
                   </td>
-                  <td className="px-4 py-2">
+                  <td>
                     <Badge
                       variant={
                         r.status === 'active'
@@ -1541,14 +1545,14 @@ function ResourceTable({
                       {resourceStatusLabel(t, r.status)}
                     </Badge>
                   </td>
-                  <td className="px-4 py-2 text-right">
+                  <td className="text-right">
                     <InlineRateCell
                       resource={r}
                       pending={pendingRateId === r.id}
                       onSave={onInlineRateSave}
                     />
                   </td>
-                  <td className="px-4 py-2 text-right">
+                  <td className="text-right">
                     <div className="inline-flex gap-1 opacity-60 group-hover:opacity-100 transition-opacity">
                       <button
                         type="button"
@@ -1567,7 +1571,7 @@ function ResourceTable({
                         })}
                         data-testid={`resource-edit-${r.id}`}
                       >
-                        <Pencil size={13} />
+                        <Pencil size={14} />
                       </button>
                       <button
                         type="button"
@@ -1576,7 +1580,7 @@ function ResourceTable({
                           e.stopPropagation();
                           onDelete(r);
                         }}
-                        className="rounded p-1 text-content-secondary hover:text-rose-600 hover:bg-rose-50"
+                        className="rounded p-1 text-content-secondary hover:text-semantic-error hover:bg-semantic-error-bg"
                         aria-label={t('resources.delete_aria', {
                           defaultValue: 'Delete {{name}}',
                           name: r.name,
@@ -1586,7 +1590,7 @@ function ResourceTable({
                         })}
                         data-testid={`resource-delete-${r.id}`}
                       >
-                        <Trash2 size={13} />
+                        <Trash2 size={14} />
                       </button>
                     </div>
                   </td>
@@ -1808,7 +1812,7 @@ function RequestsTab({
       <Card padding="md">
         <div className="flex flex-wrap items-end gap-3">
           <div className="flex-1 min-w-[240px]">
-            <label className="block text-xs font-medium text-content-secondary mb-1">
+            <label className="oe-label">
               {t('resources.requests_project_label', {
                 defaultValue: 'Project',
               })}
@@ -1820,7 +1824,7 @@ function RequestsTab({
                 const name = projects.find((p) => p.id === id)?.name || '';
                 onProjectChange(id, name);
               }}
-              className={inputCls}
+              className="oe-select"
               disabled={projectsQ.isLoading}
               data-testid="requests-project-select"
             >
@@ -1835,13 +1839,13 @@ function RequestsTab({
             </select>
           </div>
           <div className="min-w-[140px]">
-            <label className="block text-xs font-medium text-content-secondary mb-1">
+            <label className="oe-label">
               {t('resources.requests_status_label', { defaultValue: 'Status' })}
             </label>
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as RequestStatus | '')}
-              className={inputCls}
+              className="oe-select"
               data-testid="requests-status-filter"
             >
               <option value="">{t('resources.status_all', { defaultValue: 'All' })}</option>
@@ -1857,13 +1861,13 @@ function RequestsTab({
             </select>
           </div>
           <div className="min-w-[140px]">
-            <label className="block text-xs font-medium text-content-secondary mb-1">
+            <label className="oe-label">
               {t('resources.requests_priority_label', { defaultValue: 'Priority' })}
             </label>
             <select
               value={priorityFilter}
               onChange={(e) => setPriorityFilter(e.target.value as RequestPriority | '')}
-              className={inputCls}
+              className="oe-select"
               data-testid="requests-priority-filter"
             >
               <option value="">{t('resources.priority_all', { defaultValue: 'All priorities' })}</option>
@@ -1874,7 +1878,7 @@ function RequestsTab({
             </select>
           </div>
           <div className="min-w-[200px] flex-1">
-            <label className="block text-xs font-medium text-content-secondary mb-1">
+            <label className="oe-label">
               {t('common.search', { defaultValue: 'Search' })}
             </label>
             <div className="relative">
@@ -1931,7 +1935,7 @@ function RequestsTab({
               className={clsx(
                 'px-2 py-0.5 rounded-full border transition-colors',
                 statusFilter === 'open'
-                  ? 'border-amber-500 bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300'
+                  ? 'border-semantic-warning/60 bg-semantic-warning-bg text-semantic-warning'
                   : 'border-border-light text-content-secondary hover:bg-surface-secondary',
               )}
             >
@@ -1943,7 +1947,7 @@ function RequestsTab({
               className={clsx(
                 'px-2 py-0.5 rounded-full border transition-colors',
                 statusFilter === 'fulfilled'
-                  ? 'border-emerald-500 bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300'
+                  ? 'border-semantic-success/60 bg-semantic-success-bg text-semantic-success'
                   : 'border-border-light text-content-secondary hover:bg-surface-secondary',
               )}
             >
@@ -2196,10 +2200,10 @@ function RequestsTable({
 
   return (
     <div className="overflow-x-auto" data-testid="requests-table">
-      <table className="min-w-full text-sm">
-        <thead className="bg-surface-secondary/50 border-b border-border-light">
+      <table className="oe-table min-w-full">
+        <thead>
           <tr className="text-xs uppercase text-content-secondary">
-            <th className="text-left px-4 py-2 font-medium">
+            <th>
               <button
                 type="button"
                 onClick={() => onSort('priority')}
@@ -2209,10 +2213,10 @@ function RequestsTable({
                 <SortArrow active={sortKey === 'priority'} />
               </button>
             </th>
-            <th className="text-left px-4 py-2 font-medium">
+            <th>
               {t('resources.req_col_title', { defaultValue: 'Title' })}
             </th>
-            <th className="text-left px-4 py-2 font-medium">
+            <th>
               <button
                 type="button"
                 onClick={() => onSort('start_at')}
@@ -2222,7 +2226,7 @@ function RequestsTable({
                 <SortArrow active={sortKey === 'start_at'} />
               </button>
             </th>
-            <th className="text-left px-4 py-2 font-medium">
+            <th>
               <button
                 type="button"
                 onClick={() => onSort('quantity')}
@@ -2232,18 +2236,18 @@ function RequestsTable({
                 <SortArrow active={sortKey === 'quantity'} />
               </button>
             </th>
-            <th className="text-left px-4 py-2 font-medium">
+            <th>
               {t('resources.req_col_skills', { defaultValue: 'Skills' })}
             </th>
-            <th className="text-left px-4 py-2 font-medium">
+            <th>
               {t('common.status', { defaultValue: 'Status' })}
             </th>
-            <th className="text-right px-4 py-2 font-medium">
+            <th className="text-right">
               {t('resources.actions', { defaultValue: 'Actions' })}
             </th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-border-light">
+        <tbody>
           {rows.map((r) => (
             <RequestRow
               key={r.id}
@@ -2669,7 +2673,7 @@ function RequestFormFields({ form, setForm, skills }: RequestFormFieldsProps) {
           <textarea
             value={form.description}
             onChange={(e) => setForm({ ...form, description: e.target.value })}
-            className={clsx(inputCls, 'h-20 py-2 resize-y')}
+            className={clsx('oe-textarea', 'h-20 resize-y')}
             placeholder={t('resources.description_placeholder', {
               defaultValue: 'Optional notes for the dispatcher…',
             })}
@@ -2709,7 +2713,7 @@ function RequestFormFields({ form, setForm, skills }: RequestFormFieldsProps) {
           <select
             value={form.priority}
             onChange={(e) => setForm({ ...form, priority: e.target.value as RequestPriority })}
-            className={inputCls}
+            className="oe-select"
           >
             <option value="low">{t('resources.priority_low', { defaultValue: 'Low' })}</option>
             <option value="med">{t('resources.priority_med', { defaultValue: 'Medium' })}</option>
@@ -2939,7 +2943,7 @@ function FulfillRequestModal({
           <textarea
             value={form.notes}
             onChange={(e) => setForm({ ...form, notes: e.target.value })}
-            className={clsx(inputCls, 'h-16 py-2 resize-y')}
+            className={clsx('oe-textarea', 'h-16 resize-y')}
             placeholder={t('resources.fulfil_notes_placeholder', {
               defaultValue: 'Optional handoff notes for the assignee…',
             })}
@@ -2966,11 +2970,10 @@ function AssignmentsTab({
   const qc = useQueryClient();
   const addToast = useToastStore((s) => s.addToast);
   const userRole = useAuthStore((s) => s.userRole);
-  // Editor / manager / admin can mutate. Lower roles see a read-only view
-  // with the action buttons hidden (the backend RBAC will reject anyway,
-  // but we hide the affordance to keep the UI honest).
-  const canEdit =
-    userRole === 'admin' || userRole === 'manager' || userRole === 'editor';
+  // Editor / manager / admin can mutate. Lower roles see the same rows; the row
+  // actions stay, disabled with the reason (selection only feeds bulk delete).
+  const canEdit = roleAtLeast(userRole, 'editor');
+  const editReason = useRoleReason(canEdit, 'editor');
 
   const idToName = useMemo(() => {
     const m: Record<string, string> = {};
@@ -3018,6 +3021,14 @@ function AssignmentsTab({
     out.sort((a, b) => (a.start_at < b.start_at ? -1 : a.start_at > b.start_at ? 1 : 0));
     return out;
   }, [boardQ.data, idToName]);
+
+  const phoneByResource = useMemo(() => {
+    const m: Record<string, string> = {};
+    for (const entry of boardQ.data?.entries ?? []) {
+      if (entry.phone) m[entry.resource.id] = entry.phone;
+    }
+    return m;
+  }, [boardQ.data]);
 
   const [statusFilter, setStatusFilter] = useState<AssignmentStatus | ''>('');
   const filtered = useMemo(
@@ -3139,7 +3150,8 @@ function AssignmentsTab({
   return (
     <>
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        <div className="lg:col-span-2 space-y-3">
+        <div id={BOARD_PRINT_ID} className="lg:col-span-2 space-y-3">
+          <style>{BOARD_PRINT_CSS}</style>
           <Card padding="none">
             <div className="flex flex-wrap items-center gap-2 p-3 border-b border-border-light">
               <h3 className="text-sm font-semibold">
@@ -3148,13 +3160,14 @@ function AssignmentsTab({
               <span className="text-xs text-content-tertiary tabular-nums">
                 {filtered.length}
               </span>
-              <div className="ms-auto flex items-center gap-2">
+              <div className="ms-auto flex items-center gap-2 print:hidden">
+                <BoardPrintButton />
                 <select
                   value={statusFilter}
                   onChange={(e) =>
                     setStatusFilter(e.target.value as AssignmentStatus | '')
                   }
-                  className={clsx(inputCls, 'max-w-[160px]')}
+                  className={clsx('oe-select', 'max-w-[160px]')}
                   aria-label={t('resources.filter_status', {
                     defaultValue: 'Filter by status',
                   })}
@@ -3203,7 +3216,7 @@ function AssignmentsTab({
                 <Button
                   size="sm"
                   variant="ghost"
-                  className="ms-auto !text-rose-600 hover:!bg-rose-50"
+                  className="ms-auto !text-semantic-error hover:!bg-semantic-error-bg"
                   icon={<Trash2 size={12} />}
                   onClick={() => setBulkDeleteOpen(true)}
                   data-testid="assign-bulk-delete"
@@ -3231,12 +3244,14 @@ function AssignmentsTab({
               />
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead className="bg-surface-secondary text-content-tertiary text-xs uppercase tracking-wide">
+                <table className="oe-table-compact">
+                  <thead>
                     <tr>
-                      {canEdit && (
-                        <th className="px-3 py-2 text-left w-8">
+                      {(
+                        <th className="w-8 print:hidden">
                           <input
+                              disabled={!canEdit}
+                              title={editReason}
                             type="checkbox"
                             aria-label={t('common.select_all', {
                               defaultValue: 'Select all',
@@ -3254,27 +3269,30 @@ function AssignmentsTab({
                           />
                         </th>
                       )}
-                      <th className="px-3 py-2 text-left">
+                      <th>
                         {t('resources.col_resource', { defaultValue: 'Resource' })}
                       </th>
-                      <th className="px-3 py-2 text-left">
+                      <th>
+                        {t('resources.col_phone', { defaultValue: 'Phone' })}
+                      </th>
+                      <th>
                         {t('resources.col_project_task', {
                           defaultValue: 'Project / Task',
                         })}
                       </th>
-                      <th className="px-3 py-2 text-left">
+                      <th>
                         {t('resources.start', { defaultValue: 'Start' })}
                       </th>
-                      <th className="px-3 py-2 text-left">
+                      <th>
                         {t('resources.end', { defaultValue: 'End' })}
                       </th>
-                      <th className="px-3 py-2 text-right">
+                      <th className="text-right">
                         {t('resources.alloc', { defaultValue: 'Alloc' })}
                       </th>
-                      <th className="px-3 py-2 text-left">
+                      <th>
                         {t('resources.col_status', { defaultValue: 'Status' })}
                       </th>
-                      <th className="px-3 py-2 text-right">
+                      <th className="text-right print:hidden">
                         {t('resources.actions', { defaultValue: 'Actions' })}
                       </th>
                     </tr>
@@ -3302,9 +3320,11 @@ function AssignmentsTab({
                           )}
                           data-testid={`assign-row-${a.id}`}
                         >
-                          {canEdit && (
-                            <td className="px-3 py-1.5">
+                          {(
+                            <td className="print:hidden">
                               <input
+                                  disabled={!canEdit}
+                                  title={editReason}
                                 type="checkbox"
                                 checked={isSelected}
                                 onChange={() => toggleOne(a.id)}
@@ -3315,7 +3335,7 @@ function AssignmentsTab({
                               />
                             </td>
                           )}
-                          <td className="px-3 py-1.5">
+                          <td>
                             <button
                               type="button"
                               className="text-left font-medium text-content-primary hover:text-oe-blue"
@@ -3324,7 +3344,21 @@ function AssignmentsTab({
                               {a.resource_name}
                             </button>
                           </td>
-                          <td className="px-3 py-1.5 text-xs">
+                          <td className="text-xs">
+                            <BoardPhoneCell
+                              phone={phoneByResource[a.resource_id]}
+                              smsBody={t('resources.sms_body', {
+                                defaultValue:
+                                  '{{name}}, you are scheduled on {{project}} from {{date}}.',
+                                name: a.resource_name,
+                                project:
+                                  a.project_name ||
+                                  t('resources.untitled_project', { defaultValue: 'Project' }),
+                                date: new Date(a.start_at).toLocaleDateString(getIntlLocale()),
+                              })}
+                            />
+                          </td>
+                          <td className="text-xs">
                             <div className="flex flex-col gap-0.5">
                               {a.project_id ? (
                                 <button
@@ -3401,62 +3435,52 @@ function AssignmentsTab({
                               )}
                             </div>
                           </td>
-                          <td className="px-3 py-1.5 text-xs tabular-nums">
+                          <td className="tabular-nums">
                             <DateDisplay value={a.start_at} />
                           </td>
-                          <td className="px-3 py-1.5 text-xs tabular-nums">
+                          <td className="tabular-nums">
                             <DateDisplay value={a.end_at} />
                             {isPast && (
-                              <span className="ms-1 text-[10px] uppercase text-content-tertiary">
+                              <span className="ms-1 text-2xs uppercase text-content-tertiary">
                                 ({t('resources.past', { defaultValue: 'past' })})
                               </span>
                             )}
                           </td>
-                          <td className="px-3 py-1.5 text-xs tabular-nums text-right">
+                          <td className="tabular-nums text-right">
                             {a.allocation_percent}%
                           </td>
-                          <td className="px-3 py-1.5">
+                          <td>
                             <Badge variant={ASSIGN_VARIANT[a.status]} dot size="sm">
                               {assignmentStatusLabel(t, a.status)}
                             </Badge>
                           </td>
-                          <td className="px-3 py-1.5 text-right">
-                            {canEdit ? (
+                          <td className="text-right print:hidden">
                               <div className="inline-flex gap-1">
                                 <button
                                   type="button"
                                   onClick={() => setEditing(a)}
-                                  className="rounded p-1 text-content-secondary hover:text-oe-blue-text hover:bg-oe-blue-subtle"
+                                  className="rounded p-1 text-content-secondary hover:text-oe-blue-text hover:bg-oe-blue-subtle disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
                                   aria-label={t('common.edit', { defaultValue: 'Edit' })}
-                                  title={t('common.edit', { defaultValue: 'Edit' })}
+                                  title={editReason ?? t('common.edit', { defaultValue: 'Edit' })}
+                                  disabled={!canEdit}
                                   data-testid={`assign-edit-${a.id}`}
                                 >
-                                  <Pencil size={13} />
+                                  <Pencil size={14} />
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => setDeleteTarget(a)}
-                                  className="rounded p-1 text-content-secondary hover:text-rose-600 hover:bg-rose-50"
+                                  className="rounded p-1 text-content-secondary hover:text-semantic-error hover:bg-semantic-error-bg disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
                                   aria-label={t('common.delete', {
                                     defaultValue: 'Delete',
                                   })}
-                                  title={t('common.delete', { defaultValue: 'Delete' })}
+                                  title={editReason ?? t('common.delete', { defaultValue: 'Delete' })}
+                                  disabled={!canEdit}
                                   data-testid={`assign-delete-${a.id}`}
                                 >
-                                  <Trash2 size={13} />
+                                  <Trash2 size={14} />
                                 </button>
                               </div>
-                            ) : (
-                              <span
-                                className="text-xs text-content-tertiary"
-                                title={t('resources.readonly_hint', {
-                                  defaultValue:
-                                    'Read-only - ask a manager to edit assignments',
-                                })}
-                              >
-                                —
-                              </span>
-                            )}
                           </td>
                         </tr>
                       );
@@ -3737,7 +3761,7 @@ function EditAssignmentModal({
             onChange={(e) =>
               setForm({ ...form, status: e.target.value as AssignmentStatus })
             }
-            className={inputCls}
+            className="oe-select"
           >
             <option value="proposed">
               {t('resources.status_proposed', { defaultValue: 'Proposed' })}
@@ -3765,7 +3789,7 @@ function EditAssignmentModal({
             value={form.notes}
             onChange={(e) => setForm({ ...form, notes: e.target.value })}
             rows={3}
-            className={clsx(inputCls, 'h-auto py-2')}
+            className="oe-textarea"
           />
         </WideModalField>
       </WideModalSection>
@@ -3838,38 +3862,13 @@ function ResourceDrawer({
   const loadError = dashQ.isError ? dashQ.error : null;
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end" onClick={onClose}>
-      <div className="absolute inset-0 bg-black/30" />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={t('resources.resource_detail', {
-          defaultValue: 'Resource detail',
-        })}
-        className="relative h-full w-full max-w-xl overflow-y-auto bg-surface-elevated shadow-xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-border-light bg-surface-elevated px-5 py-3">
-          <div>
-            <h2 className="text-base font-semibold">
-              {data?.resource.name ?? t('common.loading', { defaultValue: 'Loading…' })}
-            </h2>
-            {data && (
-              <p className="text-xs text-content-tertiary font-mono">
-                {data.resource.code}
-              </p>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded p-1 hover:bg-surface-secondary"
-            aria-label={t('common.close', { defaultValue: 'Close' })}
-          >
-            <X size={16} />
-          </button>
-        </div>
-
+    <SideDrawer
+      open
+      onClose={onClose}
+      title={data?.resource.name ?? t('common.loading', { defaultValue: 'Loading…' })}
+      subtitle={data ? <span className="font-mono">{data.resource.code}</span> : undefined}
+      widthClass="max-w-xl"
+    >
         <div className="space-y-4 p-5">
           {dashQ.isLoading && <SkeletonTable rows={5} columns={2} />}
           {loadError && !dashQ.isLoading && (
@@ -4037,8 +4036,7 @@ function ResourceDrawer({
             </>
           )}
         </div>
-      </div>
-    </div>
+    </SideDrawer>
   );
 }
 
@@ -4053,7 +4051,7 @@ function Section({
 }) {
   return (
     <div>
-      <h3 className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-content-tertiary">
+      <h3 className="oe-overline mb-2 flex items-center gap-1.5">
         {icon}
         {title}
       </h3>
@@ -4063,7 +4061,7 @@ function Section({
 }
 
 function EmptyHint({ text }: { text: string }) {
-  return <p className="rounded-md bg-surface-secondary/60 p-3 text-xs text-content-tertiary">{text}</p>;
+  return <p className="rounded-lg bg-surface-secondary/60 p-3 text-xs text-content-tertiary">{text}</p>;
 }
 
 function AssignmentTable({
@@ -4083,72 +4081,70 @@ function AssignmentTable({
   // cancel which is resources.assign (EDITOR). Hide affordances the user
   // cannot exercise so they don't click a button that always 403s.
   const canConfirm = userRole === 'admin' || userRole === 'manager';
+  const canConfirmReason = useRoleReason(canConfirm, 'manager');
   const canDecline =
     userRole === 'admin' || userRole === 'manager' || userRole === 'editor';
+  const canDeclineReason = useRoleReason(canDecline, 'editor');
   return (
     <div className="overflow-x-auto rounded border border-border-light">
-      <table className="w-full text-sm">
-        <thead className="bg-surface-secondary text-content-tertiary text-xs uppercase tracking-wide">
+      <table className="oe-table-compact">
+        <thead>
           <tr>
-            <th className="px-3 py-2 text-left">
+            <th>
               {t('resources.start', { defaultValue: 'Start' })}
             </th>
-            <th className="px-3 py-2 text-left">
+            <th>
               {t('resources.end', { defaultValue: 'End' })}
             </th>
-            <th className="px-3 py-2 text-left">
+            <th>
               {t('resources.alloc', { defaultValue: 'Alloc' })}
             </th>
-            <th className="px-3 py-2 text-left">
+            <th>
               {t('resources.col_status', { defaultValue: 'Status' })}
             </th>
-            <th className="px-3 py-2 text-right">
+            <th className="text-right">
               {t('resources.actions', { defaultValue: 'Actions' })}
             </th>
           </tr>
         </thead>
         <tbody>
           {rows.map((a) => (
-            <tr key={a.id} className="border-t border-border-light">
-              <td className="px-3 py-1.5 text-xs">
+            <tr key={a.id}>
+              <td>
                 <DateDisplay value={a.start_at} />
               </td>
-              <td className="px-3 py-1.5 text-xs">
+              <td>
                 <DateDisplay value={a.end_at} />
               </td>
-              <td className="px-3 py-1.5 text-xs tabular-nums">
+              <td className="tabular-nums">
                 {a.allocation_percent}%
               </td>
-              <td className="px-3 py-1.5">
+              <td>
                 <Badge variant={ASSIGN_VARIANT[a.status]} dot size="sm">
                   {assignmentStatusLabel(t, a.status)}
                 </Badge>
               </td>
-              <td className="px-3 py-1.5 text-right">
+              <td className="text-right">
                 {a.status === 'proposed' && (canConfirm || canDecline) ? (
                   <div className="inline-flex gap-1">
-                    {canConfirm && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        icon={<CheckCircle2 size={12} />}
-                        onClick={() => onConfirm(a.id)}
-                        disabled={busy}
-                      >
-                        {t('resources.confirm', { defaultValue: 'Confirm' })}
-                      </Button>
-                    )}
-                    {canDecline && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        icon={<XCircle size={12} />}
-                        onClick={() => onDecline(a.id)}
-                        disabled={busy}
-                      >
-                        {t('resources.decline', { defaultValue: 'Decline' })}
-                      </Button>
-                    )}
+                    <Button disabledReason={canConfirmReason}
+                      size="sm"
+                      variant="ghost"
+                      icon={<CheckCircle2 size={12} />}
+                      onClick={() => onConfirm(a.id)}
+                      disabled={busy}
+                    >
+                      {t('resources.confirm', { defaultValue: 'Confirm' })}
+                    </Button>
+                    <Button disabledReason={canDeclineReason}
+                      size="sm"
+                      variant="ghost"
+                      icon={<XCircle size={12} />}
+                      onClick={() => onDecline(a.id)}
+                      disabled={busy}
+                    >
+                      {t('resources.decline', { defaultValue: 'Decline' })}
+                    </Button>
                   </div>
                 ) : null}
               </td>
@@ -4266,7 +4262,7 @@ function CreateResourceModal({ onClose }: { onClose: () => void }) {
             onChange={(e) =>
               setForm({ ...form, resource_type: e.target.value as ResourceType })
             }
-            className={inputCls}
+            className="oe-select"
           >
             <option value="person">{t('resources.type_person', { defaultValue: 'Person' })}</option>
             <option value="crew">{t('resources.type_crew', { defaultValue: 'Crew' })}</option>
@@ -4424,7 +4420,7 @@ function EditResourceModal({
             onChange={(e) =>
               setForm({ ...form, resource_type: e.target.value as ResourceType })
             }
-            className={inputCls}
+            className="oe-select"
           >
             <option value="person">
               {t('resources.type_person', { defaultValue: 'Person' })}
@@ -4446,7 +4442,7 @@ function EditResourceModal({
             onChange={(e) =>
               setForm({ ...form, status: e.target.value as ResourceStatus })
             }
-            className={inputCls}
+            className="oe-select"
           >
             <option value="active">
               {t('resources.status_active', { defaultValue: 'Active' })}
@@ -4487,7 +4483,7 @@ function EditResourceModal({
             value={form.notes}
             onChange={(e) => setForm({ ...form, notes: e.target.value })}
             rows={3}
-            className={clsx(inputCls, 'h-auto py-2 resize-y')}
+            className={clsx('oe-textarea', 'resize-y')}
             placeholder={t('resources.notes_placeholder', {
               defaultValue: 'Optional notes about this resource…',
             })}

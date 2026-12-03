@@ -25,12 +25,12 @@ import {
   CheckSquare,
   Square,
   Database,
-  Upload,
   Trash2,
   House,
   TrendingUp,
   AlertTriangle,
   type LucideIcon,
+  Download,
 } from 'lucide-react';
 import { Button, Card, Badge, ConfirmDialog, EmptyState, Skeleton, DismissibleInfo, IntroRichText, CountryFlag, CountryFlagBackdrop, Breadcrumb, ModuleGuideButton } from '@/shared/ui';
 import { CurrencyPicker } from '@/shared/ui/CurrencyPicker';
@@ -38,6 +38,10 @@ import { PageHeader } from '@/shared/ui/PageHeader';
 import { catalogGuide } from './catalogGuide';
 import { useConfirm } from '@/shared/hooks/useConfirm';
 import { apiGet, apiPost, apiPatch, apiDelete } from '@/shared/lib/api';
+import { ComponentTaxFields } from '@/features/assemblies/ComponentTaxFields';
+import type { TaxProfile } from '@/features/assemblies/api';
+import { projectsApi } from '@/features/projects/api';
+import { useProjectContextStore } from '@/stores/useProjectContextStore';
 import { fmtList, fmtPercent, getIntlLocale, fmtFixed } from '@/shared/lib/formatters';
 import { useToastStore } from '@/stores/useToastStore';
 import { usePreferencesStore } from '@/stores/usePreferencesStore';
@@ -51,9 +55,11 @@ import {
 import { getResourceTypeLabel } from '@/features/boq/boqResourceTypes';
 import { getUnitsForLocale } from '@/features/boq/boqHelpers';
 import { copyToClipboard } from '@/shared/lib/browser';
-import { currencyFractionDigits } from '@/shared/lib/money';
+import { useRoleGate } from '@/shared/lib/useRoleGate';
+import { currencyFractionDigits, formatCurrency } from '@/shared/lib/money';
 import { getNumberLocale } from '@/stores/usePreferencesStore';
 import { importToastTone } from '@/shared/lib/importToastTone';
+import { pickRegionForProject, convertedPrice, type CatalogFxView } from './catalogFx';
 
 // English fallbacks for the computed `catalog.assembly_cat_*` keys. The default used to be
 // the raw value, so until the key lands in a locale the screen shows the bare
@@ -209,6 +215,9 @@ function buildSearchUrl(
 ): string {
   const params = new URLSearchParams();
   if (q) params.set('q', q);
+  // Filters narrow in SQL first, then the subset is ranked by meaning (#563);
+  // the server falls back to text search when no vector index exists.
+  if (q.trim().length >= 2) params.set('semantic', 'true');
   if (resourceType) params.set('resource_type', resourceType);
   if (category) params.set('category', category);
   if (unit) params.set('unit', unit);
@@ -278,7 +287,7 @@ function RegionImportGrid({
   onImported,
 }: {
   loadedRegionIds: Set<string>;
-  onImported: () => void;
+  onImported: (regionId: string) => void;
 }) {
   const { t } = useTranslation();
   const addToast = useToastStore((s) => s.addToast);
@@ -293,10 +302,16 @@ function RegionImportGrid({
       addToast({
         type: importToastTone(result.imported),
         title: t('catalog.import_success', { defaultValue: 'Import complete' }),
-        message: `${result.imported} ${t('catalog.resources_imported', { defaultValue: 'resources imported' })}`,
+        message: t('catalog.import_counts', {
+          defaultValue: '{{imported}} imported, {{skipped}} skipped',
+          imported: result.imported,
+          skipped: result.skipped ?? 0,
+        }),
       });
       setImportingId(null);
-      onImported();
+      // Land on what was just imported: the list otherwise stays on the
+      // previously selected region and the new rows look as if they never arrived.
+      onImported(result.region);
     },
     onError: (err: Error) => {
       addToast({
@@ -321,10 +336,10 @@ function RegionImportGrid({
       <div className="p-5 border-b border-border-light">
         <div className="flex items-center gap-3 mb-1">
           <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-oe-blue-subtle text-oe-blue-text">
-            <Database size={18} />
+            <Database size={20} />
           </div>
           <div>
-            <h2 className="text-base font-semibold text-content-primary">
+            <h2 className="oe-section-title">
               {t('catalog.import_regions_title', { defaultValue: 'Import Resource Catalog' })}
             </h2>
             <p className="text-xs text-content-tertiary">
@@ -344,9 +359,9 @@ function RegionImportGrid({
           return (
             <div
               key={region.id}
-              className={`relative flex items-center gap-3 rounded-xl border p-3.5 transition-all ${
+              className={`relative flex items-center gap-3 rounded-xl border p-3 transition-all ${
                 isLoaded
-                  ? 'border-green-200 bg-green-50/50 dark:border-green-800 dark:bg-green-900/10'
+                  ? 'border-semantic-success/30 bg-semantic-success/10'
                   : 'border-border hover:border-oe-blue/40 hover:bg-surface-secondary/50'
               }`}
             >
@@ -367,7 +382,7 @@ function RegionImportGrid({
                     isImporting ? (
                       <Loader2 size={12} className="animate-spin" />
                     ) : (
-                      <Upload size={12} />
+                      <Download size={12} />
                     )
                   }
                   onClick={() => handleImport(region.id)}
@@ -658,7 +673,7 @@ function HoverTooltip({
         ? createPortal(
             <div
               role="tooltip"
-              className="pointer-events-none fixed z-[200] max-w-[640px] whitespace-normal rounded-md border border-border-light bg-surface-elevated px-3 py-2 text-xs font-normal text-content-primary shadow-xl"
+              className="pointer-events-none fixed z-tooltip max-w-[640px] whitespace-normal rounded-md border border-border-light bg-surface-elevated px-3 py-2 text-xs font-normal text-content-primary shadow-xl"
               style={{ top: pos.top, left: pos.left }}
             >
               {text}
@@ -680,6 +695,7 @@ function ResourceRow({
   onSelect,
   onCopy,
   copiedId,
+  fxView,
   t: translate,
 }: {
   resource: CatalogResource;
@@ -689,12 +705,14 @@ function ResourceRow({
   onSelect: () => void;
   onCopy: () => void;
   copiedId: string | null;
+  fxView?: CatalogFxView | null;
   t: ReturnType<typeof useTranslation>['t'];
 }) {
+  const converted = convertedPrice(Number(resource.base_price), resource.currency, fxView);
   const typeColors: Record<string, string> = {
     material: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400',
-    equipment: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400',
-    labor: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400',
+    equipment: 'bg-semantic-warning-bg text-semantic-warning',
+    labor: 'bg-semantic-success-bg text-semantic-success',
     operator: 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400',
   };
 
@@ -774,7 +792,36 @@ function ResourceRow({
 
         {/* Price (avg) */}
         <td className="px-3 py-3 text-right text-xs font-semibold text-content-primary tabular-nums whitespace-nowrap">
-          {fmt(Number(resource.base_price), resource.currency)}
+          <div>
+            {fmt(Number(resource.base_price), resource.currency)}
+            {resource.currency ? (
+              <span className="ml-1 text-2xs font-normal text-content-tertiary">{resource.currency}</span>
+            ) : null}
+          </div>
+          {converted.kind === 'converted' ? (
+            <div
+              className="text-2xs font-normal text-content-tertiary"
+              data-testid="catalog-converted-price"
+              title={translate('catalog.fx_rate_date', {
+                defaultValue: 'Rate of {{date}}',
+                date: converted.asOf ? new Date(converted.asOf).toLocaleDateString(getIntlLocale()) : '-',
+              })}
+            >
+              {'≈ '}
+              {formatCurrency(converted.amount, converted.currency)}
+            </div>
+          ) : converted.kind === 'unpriced' ? (
+            <div
+              className="text-2xs font-normal text-semantic-warning"
+              data-testid="catalog-no-rate"
+              title={translate('catalog.fx_no_rate_hint', {
+                defaultValue: 'No exchange rate to {{currency}} is on file. Add one in the project currency settings.',
+                currency: converted.currency,
+              })}
+            >
+              {translate('catalog.fx_no_rate', { defaultValue: 'Different currency, not converted' })}
+            </div>
+          ) : null}
         </td>
 
         {/* Price Range */}
@@ -918,7 +965,7 @@ function ResourceDetailPanel({
             so users can read disambiguating prefixes/suffixes without
             relying on the row's hover-tooltip. */}
         <div className="mb-3">
-          <h3 className="text-sm font-semibold text-content-primary leading-snug break-words">
+          <h3 className="oe-card-title break-words">
             {resource.name}
           </h3>
           <div className="mt-0.5 flex items-center gap-2 text-2xs text-content-tertiary">
@@ -932,17 +979,17 @@ function ResourceDetailPanel({
         <div className="flex gap-4 mb-4">
           {/* Price cards */}
           <div className="flex gap-2 shrink-0">
-            <div className="rounded-lg bg-green-50 dark:bg-green-500/10 border border-green-200/50 dark:border-green-500/20 px-3 py-2 text-center min-w-[80px]">
-              <div className="text-2xs text-green-600 dark:text-green-400 font-medium mb-0.5">{t('common.min', { defaultValue: 'Min' })}</div>
-              <div className="text-sm font-bold text-green-700 dark:text-green-300 tabular-nums">{fmt(minPrice, resource.currency)}</div>
+            <div className="rounded-lg bg-semantic-success-bg border border-semantic-success/30 px-3 py-2 text-center min-w-[80px]">
+              <div className="text-2xs text-semantic-success font-medium mb-0.5">{t('common.min', { defaultValue: 'Min' })}</div>
+              <div className="text-sm font-semibold text-semantic-success tabular-nums">{fmt(minPrice, resource.currency)}</div>
             </div>
-            <div className="rounded-lg bg-amber-50 dark:bg-amber-500/10 border border-amber-200/50 dark:border-amber-500/20 px-3 py-2 text-center min-w-[80px]">
-              <div className="text-2xs text-amber-600 dark:text-amber-400 font-medium mb-0.5">{t('common.avg', { defaultValue: 'Avg' })}</div>
-              <div className="text-sm font-bold text-amber-700 dark:text-amber-300 tabular-nums">{fmt(basePrice, resource.currency)}</div>
+            <div className="rounded-lg bg-semantic-warning-bg border border-semantic-warning/30 px-3 py-2 text-center min-w-[80px]">
+              <div className="text-2xs text-semantic-warning font-medium mb-0.5">{t('common.avg', { defaultValue: 'Avg' })}</div>
+              <div className="text-sm font-semibold text-semantic-warning tabular-nums">{fmt(basePrice, resource.currency)}</div>
             </div>
-            <div className="rounded-lg bg-red-50 dark:bg-red-500/10 border border-red-200/50 dark:border-red-500/20 px-3 py-2 text-center min-w-[80px]">
-              <div className="text-2xs text-red-600 dark:text-red-400 font-medium mb-0.5">{t('common.max', { defaultValue: 'Max' })}</div>
-              <div className="text-sm font-bold text-red-700 dark:text-red-300 tabular-nums">{fmt(maxPrice, resource.currency)}</div>
+            <div className="rounded-lg bg-semantic-error-bg border border-semantic-error/30 px-3 py-2 text-center min-w-[80px]">
+              <div className="text-2xs text-semantic-error font-medium mb-0.5">{t('common.max', { defaultValue: 'Max' })}</div>
+              <div className="text-sm font-semibold text-semantic-error tabular-nums">{fmt(maxPrice, resource.currency)}</div>
             </div>
           </div>
 
@@ -966,14 +1013,14 @@ function ResourceDetailPanel({
         {/* Info grid */}
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
           {/* Type + Category */}
-          <div className="rounded-lg bg-surface-primary border border-border-light p-2.5">
+          <div className="rounded-lg bg-surface-primary border border-border-light p-3">
             <div className="text-2xs text-content-quaternary uppercase tracking-wider mb-1">{t('catalog.type_label', { defaultValue: 'Type' })}</div>
             <div className="text-xs font-medium text-content-primary">{getResourceTypeLabel(resource.resource_type, t)}</div>
             <div className="text-2xs text-content-tertiary mt-0.5">{categoryLabel}</div>
           </div>
 
           {/* Usage */}
-          <div className="rounded-lg bg-surface-primary border border-border-light p-2.5">
+          <div className="rounded-lg bg-surface-primary border border-border-light p-3">
             <div className="text-2xs text-content-quaternary uppercase tracking-wider mb-1">{t('catalog.usage', { defaultValue: 'Usage' })}</div>
             <div className="text-xs font-medium text-content-primary">{resource.usage_count.toLocaleString(getNumberLocale())} {t('catalog.references', { defaultValue: 'references' })}</div>
             {specs.used_in_work_items ? (
@@ -982,7 +1029,7 @@ function ResourceDetailPanel({
           </div>
 
           {/* Region */}
-          <div className="rounded-lg bg-surface-primary border border-border-light p-2.5">
+          <div className="rounded-lg bg-surface-primary border border-border-light p-3">
             <div className="text-2xs text-content-quaternary uppercase tracking-wider mb-1">{t('catalog.region_label', { defaultValue: 'Region' })}</div>
             <div className="flex items-center gap-1.5">
               {regionInfo && <MiniFlag code={regionInfo.flag} size={12} />}
@@ -1191,7 +1238,7 @@ function BuildAssemblyModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 animate-fade-in"
+      className="fixed inset-0 z-modal flex items-center justify-center bg-black/40 animate-fade-in"
       onClick={onClose}
     >
       <div
@@ -1205,10 +1252,10 @@ function BuildAssemblyModal({
         <div className="flex items-center justify-between px-6 py-4 border-b border-border-light shrink-0">
           <div className="flex items-center gap-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-oe-blue-subtle text-oe-blue-text">
-              <Layers size={18} />
+              <Layers size={20} />
             </div>
             <div>
-              <h2 id="catalog-build-assembly-title" className="text-base font-semibold text-content-primary">
+              <h2 id="catalog-build-assembly-title" className="oe-section-title">
                 {t('catalog.build_assembly', { defaultValue: 'Build Assembly' })}
               </h2>
               <p className="text-xs text-content-tertiary">
@@ -1234,7 +1281,7 @@ function BuildAssemblyModal({
           {/* Assembly name */}
           <div className="grid grid-cols-3 gap-3">
             <div className="col-span-2">
-              <label className="text-xs font-medium text-content-secondary mb-1.5 block">
+              <label className="oe-label">
                 {t('catalog.assembly_name', { defaultValue: 'Assembly Name' })} *
               </label>
               <input
@@ -1246,18 +1293,18 @@ function BuildAssemblyModal({
                 placeholder={t('catalog.assembly_name_placeholder', {
                   defaultValue: 'e.g. Reinforced Concrete Wall C30/37',
                 })}
-                className="h-10 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm text-content-primary placeholder:text-content-tertiary focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent"
+                className="oe-input-lg w-full"
               />
             </div>
             <div>
-              <label className="text-xs font-medium text-content-secondary mb-1.5 block">
+              <label className="oe-label">
                 {t('boq.unit', { defaultValue: 'Unit' })}
               </label>
               <select
                 value={assemblyUnit}
                 onChange={(e) => setAssemblyUnit(e.target.value)}
                 aria-label={t('boq.unit', { defaultValue: 'Unit' })}
-                className="h-10 w-full appearance-none rounded-lg border border-border bg-surface-primary px-3 text-sm text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent"
+                className="oe-select-lg w-full"
               >
                 {unitOptions.map((u) => (
                   <option key={u} value={u}>
@@ -1269,14 +1316,14 @@ function BuildAssemblyModal({
           </div>
 
           <div>
-            <label className="text-xs font-medium text-content-secondary mb-1.5 block">
+            <label className="oe-label">
               {t('catalog.category', { defaultValue: 'Category' })}
             </label>
             <select
               value={assemblyCategory}
               onChange={(e) => setAssemblyCategory(e.target.value)}
               aria-label={t('catalog.category', { defaultValue: 'Category' })}
-              className="h-10 w-full appearance-none rounded-lg border border-border bg-surface-primary px-3 text-sm text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent sm:w-48"
+              className="oe-select-lg w-full sm:w-48"
             >
               {['general', 'concrete', 'masonry', 'steel', 'mep', 'earthwork', 'custom'].map(
                 (c) => (
@@ -1290,70 +1337,70 @@ function BuildAssemblyModal({
 
           {/* Resource table */}
           <div className="rounded-lg border border-border-light bg-surface-secondary/50 overflow-hidden">
-            <table className="w-full text-xs">
+            <table className="oe-table-compact w-full">
               <thead>
-                <tr className="bg-surface-tertiary text-content-secondary">
-                  <th className="px-3 py-2 text-left font-medium">
+                <tr className="bg-surface-tertiary">
+                  <th>
                     {t('catalog.resource_name', { defaultValue: 'Resource' })}
                   </th>
-                  <th className="px-3 py-2 text-center font-medium w-14">
+                  <th className="text-center w-14">
                     {t('boq.unit', { defaultValue: 'Unit' })}
                   </th>
-                  <th className="px-3 py-2 text-right font-medium w-24">
+                  <th className="text-right w-24">
                     {t('catalog.unit_rate', { defaultValue: 'Unit Rate' })}
                   </th>
-                  <th className="px-3 py-2 text-center font-medium w-16">
+                  <th className="text-center w-16">
                     {t('catalog.currency', { defaultValue: 'Currency' })}
                   </th>
-                  <th className="px-3 py-2 text-center font-medium w-20">
+                  <th className="text-center w-20">
                     {t('catalog.quantity', { defaultValue: 'Qty' })}
                   </th>
-                  <th className="px-3 py-2 text-right font-medium w-24">
+                  <th className="text-right w-24">
                     {t('catalog.subtotal', { defaultValue: 'Subtotal' })}
                   </th>
-                  <th className="px-1 py-2 w-8" />
+                  <th className="w-8" />
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border-light">
+              <tbody>
                 {entries.map((entry, idx) => (
                   <tr key={entry.resource.id}>
-                    <td className="px-3 py-2 text-content-primary truncate max-w-[220px]">
+                    <td className="truncate max-w-[220px]">
                       {entry.resource.name}
                     </td>
-                    <td className="px-3 py-2 text-center text-content-tertiary">
+                    <td className="text-center text-content-tertiary">
                       {entry.resource.unit}
                     </td>
-                    <td className="px-3 py-2 text-right tabular-nums font-medium text-content-primary">
+                    <td className="text-right tabular-nums font-medium">
                       {fmt(Number(entry.resource.base_price), entry.resource.currency || 'EUR')}
                     </td>
                     <td
                       className={`px-3 py-2 text-center font-medium tabular-nums ${
                         isMultiCurrency
-                          ? 'text-amber-600 dark:text-amber-400'
+                          ? 'text-semantic-warning'
                           : 'text-content-tertiary'
                       }`}
                     >
                       {entry.resource.currency || 'EUR'}
                     </td>
-                    <td className="px-3 py-2 text-center">
+                    <td className="text-center">
                       <input
                         type="number"
                         step="0.01"
                         min="0"
                         value={entry.quantity}
                         onChange={(e) => handleQuantityChange(idx, e.target.value)}
-                        className="h-7 w-16 rounded border border-border bg-surface-primary px-1.5 text-center text-xs tabular-nums focus:outline-none focus:ring-2 focus:ring-oe-blue"
+                        className="oe-input-sm w-16 text-center tabular-nums"
                         onClick={(e) => e.stopPropagation()}
                       />
                     </td>
-                    <td className="px-3 py-2 text-right tabular-nums font-medium text-content-primary">
+                    <td className="text-right tabular-nums font-medium">
                       {fmt(Number(entry.resource.base_price) * entry.quantity, entry.resource.currency || 'EUR')}
                     </td>
-                    <td className="px-1 py-2 text-center">
+                    <td className="text-center">
                       <button
                         onClick={() => handleRemoveEntry(idx)}
                         aria-label={t('catalog.remove_resource', { defaultValue: 'Remove resource' })}
-                        className="flex h-6 w-6 items-center justify-center rounded text-content-quaternary hover:text-red-500 hover:bg-red-50 transition-colors"
+                        className="flex h-6 w-6 items-center justify-center rounded text-content-quaternary hover:text-semantic-error hover:bg-semantic-error-bg transition-colors"
                       >
                         <X size={12} />
                       </button>
@@ -1364,22 +1411,22 @@ function BuildAssemblyModal({
               <tfoot>
                 {isMultiCurrency ? (
                   distinctCurrencies.map((code) => (
-                    <tr key={code} className="bg-surface-tertiary font-medium">
-                      <td colSpan={5} className="px-3 py-2 text-right text-sm text-content-primary">
+                    <tr key={code} className="bg-surface-tertiary">
+                      <td colSpan={5} className="text-right">
                         {t('catalog.total', { defaultValue: 'Total' })} ({code}):
                       </td>
-                      <td className="px-3 py-2 text-right text-sm tabular-nums text-content-primary">
+                      <td className="text-right tabular-nums">
                         {fmt(totalsByCurrency[code] ?? 0, code)} {code}
                       </td>
                       <td />
                     </tr>
                   ))
                 ) : (
-                  <tr className="bg-surface-tertiary font-medium">
-                    <td colSpan={5} className="px-3 py-2 text-right text-sm text-content-primary">
+                  <tr className="bg-surface-tertiary">
+                    <td colSpan={5} className="text-right">
                       {t('catalog.total', { defaultValue: 'Total' })}:
                     </td>
-                    <td className="px-3 py-2 text-right text-sm tabular-nums text-content-primary">
+                    <td className="text-right tabular-nums">
                       {fmt(total, currency)} {currency}
                     </td>
                     <td />
@@ -1393,13 +1440,13 @@ function BuildAssemblyModal({
               there is no rate table here to convert across currencies, so we
               block creation until the selection shares a single currency. */}
           {isMultiCurrency && (
-            <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-900/10 px-4 py-3">
-              <AlertTriangle size={16} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+            <div className="flex items-start gap-2 rounded-lg border border-semantic-warning/30 bg-semantic-warning-bg px-4 py-3">
+              <AlertTriangle size={16} className="text-semantic-warning shrink-0 mt-0.5" />
               <div>
-                <p className="text-xs font-medium text-amber-700 dark:text-amber-300">
+                <p className="text-xs font-medium text-semantic-warning">
                   {t('catalog.mixed_currency_title', { defaultValue: 'Mixed currencies' })}
                 </p>
-                <p className="text-xs text-amber-600 dark:text-amber-400 mt-0.5">
+                <p className="text-xs text-semantic-warning mt-0.5">
                   {t('catalog.mixed_currency_warning', {
                     defaultValue:
                       'Selected resources use {{codes}}. An assembly has a single currency, so amounts cannot be combined. Remove rows until one currency remains.',
@@ -1458,6 +1505,8 @@ function BuildAssemblyModal({
 
 export function CatalogPage() {
   const { t, i18n } = useTranslation();
+  const write = useRoleGate('editor');
+  const manage = useRoleGate('manager');
   const queryClient = useQueryClient();
   const addToast = useToastStore((s) => s.addToast);
   // Locale/imperial-aware unit list for the unit filter (same primitive the
@@ -1529,20 +1578,38 @@ export function CatalogPage() {
     retry: false,
   });
 
+  // Rates from every currency on screen into the active project's currency.
+  // Region currencies are included so the project currency is known before
+  // the first region is picked.
+  const activeProjectId = useProjectContextStore((s) => s.activeProjectId);
+  const regionCurrencies = (regionStats ?? [])
+    .map((r) => REGION_MAP[r.region]?.currency)
+    .filter((c): c is string => Boolean(c));
+
   // Auto-pick a region when no filter is active and rows exist somewhere.
-  // Mirrors the CostsPage fallback so a user landing on /catalog after
-  // /setup/databases doesn't see "0 resources" when the just-loaded region
-  // is sitting one click away.
+  // Inside a project the catalogue opens on a region quoted in the project's
+  // currency when one is loaded; otherwise on the first loaded region.
+  // Waits for the project currency so the list does not flash a foreign region.
+  const fxProbeKey = [...new Set(regionCurrencies)].sort().join(',');
+  const { data: probeView, isLoading: probeLoading } = useQuery({
+    queryKey: ['catalog', 'fx-view', activeProjectId, fxProbeKey],
+    queryFn: () =>
+      apiGet<CatalogFxView>(
+        `/v1/catalog/fx-view/?project_id=${encodeURIComponent(activeProjectId ?? '')}&currencies=${fxProbeKey}`,
+      ),
+    enabled: !!activeProjectId && fxProbeKey.length > 0,
+    retry: false,
+  });
   useEffect(() => {
     if (region) return;
     if (regionFromUrl) return;
-    const first = (regionStats ?? [])
-      .map((r) => r.region)
-      .find((r): r is string => Boolean(r));
+    if (activeProjectId && fxProbeKey && probeLoading) return;
+    const loaded = (regionStats ?? []).map((r) => r.region).filter((r): r is string => Boolean(r));
+    const first = pickRegionForProject(loaded, probeView?.project_currency);
     if (!first) return;
     setRegion(first);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [regionStats]);
+  }, [regionStats, probeLoading, probeView]);
 
   // Fetch resources
   const searchUrl = buildSearchUrl(debouncedQuery, resourceType, category, unit, region, offset);
@@ -1554,6 +1621,18 @@ export function CatalogPage() {
 
   const items = data?.items ?? [];
   const total = data?.total ?? 0;
+
+  // Rates for the currencies of the rows on screen, into the project currency.
+  const itemCurrencies = [...new Set(items.map((i) => (i.currency || '').toUpperCase()).filter(Boolean))].sort().join(',');
+  const { data: fxView } = useQuery({
+    queryKey: ['catalog', 'fx-view', activeProjectId, 'items', itemCurrencies],
+    queryFn: () =>
+      apiGet<CatalogFxView>(
+        `/v1/catalog/fx-view/?project_id=${encodeURIComponent(activeProjectId ?? '')}&currencies=${itemCurrencies}`,
+      ),
+    enabled: !!activeProjectId && itemCurrencies.length > 0,
+    retry: false,
+  });
 
   // Count per type for tabs
   const typeCountMap = new Map(
@@ -1667,6 +1746,14 @@ export function CatalogPage() {
     queryClient.invalidateQueries({ queryKey: ['catalog'] });
   }, [queryClient]);
 
+  const handleImported = useCallback(
+    (importedRegion: string) => {
+      invalidateAll();
+      if (importedRegion) handleRegionChange(importedRegion);
+    },
+    [invalidateAll, handleRegionChange],
+  );
+
   return (
     <div className="relative space-y-5 animate-fade-in">
       {/* Faint watermark of the selected resource-database country - reads
@@ -1701,7 +1788,7 @@ export function CatalogPage() {
                 value={region}
                 onChange={(e) => handleRegionChange(e.target.value)}
                 aria-label={t('catalog.filter_region', { defaultValue: 'Filter by region' })}
-                className="h-7 appearance-none rounded-lg border border-border bg-surface-primary ps-3 pe-8 text-sm text-content-primary transition-all focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent"
+                className="oe-select-sm ps-3"
               >
                 <option value="">
                   {t('catalog.all_regions', { defaultValue: 'All regions' })}
@@ -1727,6 +1814,7 @@ export function CatalogPage() {
               variant="secondary"
               size="sm"
               icon={<Trash2 size={14} />}
+              disabledReason={manage.reason}
               onClick={() => handleDeleteRegion(region)}
             >
               {t('catalog.delete_region', { defaultValue: 'Delete Region' })}
@@ -1739,6 +1827,7 @@ export function CatalogPage() {
               variant="secondary"
               size="sm"
               icon={<TrendingUp size={14} />}
+              disabledReason={write.reason}
               onClick={() => setShowPriceAdjust(true)}
             >
               {t('catalog.adjust_prices', { defaultValue: 'Adjust Prices' })}
@@ -1750,6 +1839,7 @@ export function CatalogPage() {
             variant="secondary"
             size="sm"
             icon={<Plus size={14} />}
+            disabledReason={write.reason}
             onClick={() => setShowCreateResource(true)}
             data-guide="catalog-add-resource"
           >
@@ -1760,7 +1850,8 @@ export function CatalogPage() {
           <Button
             variant="primary"
             size="sm"
-            icon={<Upload size={14} />}
+            icon={<Download size={14} />}
+            disabledReason={write.reason}
             onClick={() => setShowImportGrid(!showImportGrid)}
             data-guide="catalog-import"
           >
@@ -1790,7 +1881,7 @@ export function CatalogPage() {
 
       {/* Region Import Grid (expandable) */}
       {(showImportGrid || (!hasAnyRegions && totalCount === 0)) && (
-        <RegionImportGrid loadedRegionIds={loadedRegionIds} onImported={invalidateAll} />
+        <RegionImportGrid loadedRegionIds={loadedRegionIds} onImported={handleImported} />
       )}
 
       {/* Region Tab Bar */}
@@ -1893,7 +1984,7 @@ export function CatalogPage() {
                 value={category}
                 onChange={(e) => handleCategoryChange(e.target.value)}
                 aria-label={t('catalog.filter_category', { defaultValue: 'Filter by category' })}
-                className="h-10 w-full appearance-none rounded-lg border border-border bg-surface-primary ps-3 pe-9 text-sm text-content-primary transition-all duration-fast ease-oe focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent hover:border-content-tertiary sm:w-48"
+                className="oe-select-lg w-full ps-3 sm:w-48"
               >
                 <option value="">
                   {t('catalog.all_categories', { defaultValue: 'All categories' })}
@@ -1919,7 +2010,7 @@ export function CatalogPage() {
                 setUnit(e.target.value);
                 setOffset(0);
               }}
-              className="h-10 w-full appearance-none rounded-lg border border-border bg-surface-primary ps-3 pe-9 text-sm text-content-primary transition-all duration-fast ease-oe focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent hover:border-content-tertiary sm:w-32"
+              className="oe-select-lg w-full ps-3 sm:w-32"
             >
               <option value="">
                 {t('catalog.all_units', { defaultValue: 'All units' })}
@@ -2071,6 +2162,7 @@ export function CatalogPage() {
               <Button
                 variant="primary"
                 icon={<Plus size={16} />}
+                disabledReason={write.reason}
                 onClick={() => setShowCreateResource(true)}
               >
                 {t('catalog.add_resource', { defaultValue: 'Add Resource' })}
@@ -2079,7 +2171,8 @@ export function CatalogPage() {
               <div className="flex items-center gap-2">
                 <Button
                   variant="primary"
-                  icon={<Upload size={16} />}
+                  icon={<Download size={16} />}
+                  disabledReason={write.reason}
                   onClick={() => setShowImportGrid(true)}
                 >
                   {t('catalog.import_region', { defaultValue: 'Import Region' })}
@@ -2098,10 +2191,10 @@ export function CatalogPage() {
         <>
           <Card padding="none" className="overflow-hidden">
             <div className="overflow-x-auto" data-guide="catalog-table">
-              <table className="w-full text-sm">
+              <table className="oe-table w-full">
                 <thead>
-                  <tr className="border-b border-border-light bg-surface-tertiary text-left">
-                    <th className="px-3 py-3 w-10">
+                  <tr className="bg-surface-tertiary text-left">
+                    <th className="w-10">
                       <button
                         onClick={toggleSelectAll}
                         aria-label={t('catalog.select_all', { defaultValue: 'Select all' })}
@@ -2114,31 +2207,31 @@ export function CatalogPage() {
                         )}
                       </button>
                     </th>
-                    <th className="px-4 py-3 font-medium text-content-secondary">
+                    <th>
                       {t('catalog.name', { defaultValue: 'Name' })}
                     </th>
-                    <th className="px-4 py-3 font-medium text-content-secondary w-36">
+                    <th className="w-36">
                       {t('catalog.code', { defaultValue: 'Code' })}
                     </th>
-                    <th className="px-3 py-3 font-medium text-content-secondary w-28">
+                    <th className="w-28">
                       {t('catalog.category', { defaultValue: 'Category' })}
                     </th>
-                    <th className="px-4 py-3 font-medium text-content-secondary w-16 text-center">
+                    <th className="w-16 text-center">
                       {t('boq.unit', { defaultValue: 'Unit' })}
                     </th>
-                    <th className="px-4 py-3 font-medium text-content-secondary w-32 text-right">
+                    <th className="w-32 text-right">
                       {t('catalog.price_avg', { defaultValue: 'Price (avg)' })}
                     </th>
-                    <th className="px-4 py-3 font-medium text-content-secondary w-48">
+                    <th className="w-48">
                       {t('catalog.price_range', { defaultValue: 'Price Range' })}
                     </th>
-                    <th className="px-4 py-3 font-medium text-content-secondary w-16 text-center">
+                    <th className="w-16 text-center">
                       {t('catalog.usage', { defaultValue: 'Usage' })}
                     </th>
-                    <th className="px-2 py-3 w-16" />
+                    <th className="w-16" />
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-border-light">
+                <tbody>
                   {items.map((resource) => {
                     const isExpanded = expandedId === resource.id;
                     return (
@@ -2151,6 +2244,7 @@ export function CatalogPage() {
                         onSelect={() => toggleSelect(resource.id)}
                         onCopy={() => handleCopyRate(resource)}
                         copiedId={copiedId}
+                        fxView={fxView}
                         t={t}
                       />
                     );
@@ -2264,6 +2358,7 @@ export function CatalogPage() {
               variant="primary"
               size="sm"
               icon={<Layers size={14} />}
+              disabledReason={write.reason}
               onClick={() => setShowBuildAssembly(true)}
             >
               {t('catalog.build_assembly', { defaultValue: 'Build Assembly' })}
@@ -2449,7 +2544,7 @@ function PriceAdjustModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 animate-fade-in"
+      className="fixed inset-0 z-modal flex items-center justify-center bg-black/40 animate-fade-in"
       onClick={onClose}
     >
       <div
@@ -2462,11 +2557,11 @@ function PriceAdjustModal({
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-border-light">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-100 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400">
-              <TrendingUp size={18} />
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-semantic-warning-bg text-semantic-warning">
+              <TrendingUp size={20} />
             </div>
             <div>
-              <h2 id="catalog-adjust-prices-title" className="text-base font-semibold text-content-primary">
+              <h2 id="catalog-adjust-prices-title" className="oe-section-title">
                 {t('catalog.adjust_prices', { defaultValue: 'Adjust Prices' })}
               </h2>
               <p className="text-xs text-content-tertiary">
@@ -2505,27 +2600,27 @@ function PriceAdjustModal({
 
           {/* Published Index selector */}
           {useIndex && (
-            <div className="rounded-lg border border-amber-200 dark:border-amber-800/40 bg-amber-50/50 dark:bg-amber-900/10 p-4 space-y-3">
-              <div className="flex items-center gap-2 text-xs font-medium text-amber-700 dark:text-amber-300">
+            <div className="rounded-lg border border-semantic-warning/30 bg-semantic-warning/10 p-4 space-y-3">
+              <div className="flex items-center gap-2 text-xs font-medium text-semantic-warning">
                 <TrendingUp size={14} />
                 {t('catalog.inflation_index', { defaultValue: 'Published Construction Cost Indices' })}
               </div>
               <div className="grid grid-cols-3 gap-3">
                 <div>
                   <label className="text-2xs text-content-tertiary mb-1 block">{t('catalog.index_country', { defaultValue: 'Country / Source' })}</label>
-                  <select value={indexRegion} onChange={(e) => setIndexRegion(e.target.value)} className="h-8 w-full rounded-md border border-border bg-surface-primary px-2 text-xs focus:outline-none focus:ring-2 focus:ring-oe-blue/30">
+                  <select value={indexRegion} onChange={(e) => setIndexRegion(e.target.value)} className="oe-select w-full">
                     {Object.entries(PRICE_INDICES).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
                   </select>
                 </div>
                 <div>
                   <label className="text-2xs text-content-tertiary mb-1 block">{t('catalog.from_year', { defaultValue: 'From year' })}</label>
-                  <select value={baseYear} onChange={(e) => setBaseYear(Number(e.target.value))} className="h-8 w-full rounded-md border border-border bg-surface-primary px-2 text-xs focus:outline-none focus:ring-2 focus:ring-oe-blue/30">
+                  <select value={baseYear} onChange={(e) => setBaseYear(Number(e.target.value))} className="oe-select w-full">
                     {[2020,2021,2022,2023,2024,2025,2026].map(y => <option key={y} value={y}>{y}</option>)}
                   </select>
                 </div>
                 <div>
                   <label className="text-2xs text-content-tertiary mb-1 block">{t('catalog.to_year', { defaultValue: 'To year' })}</label>
-                  <select value={targetYear} onChange={(e) => setTargetYear(Number(e.target.value))} className="h-8 w-full rounded-md border border-border bg-surface-primary px-2 text-xs focus:outline-none focus:ring-2 focus:ring-oe-blue/30">
+                  <select value={targetYear} onChange={(e) => setTargetYear(Number(e.target.value))} className="oe-select w-full">
                     {[2020,2021,2022,2023,2024,2025,2026,2027,2028,2029,2030].map(y => <option key={y} value={y}>{y}</option>)}
                   </select>
                 </div>
@@ -2537,11 +2632,11 @@ function PriceAdjustModal({
                     const items = [];
                     for (let y = baseYear; y < targetYear; y++) {
                       const rate = idx?.rates[String(y)] ?? idx?.rates[String(Math.min(y, 2026))] ?? 3.0;
-                      items.push(<span key={y} className="inline-flex items-center gap-1 rounded bg-surface-secondary px-2 py-0.5 text-2xs"><span className="text-content-tertiary">{y}</span><span className="font-medium text-amber-600">+{fmtPercent(rate)}</span></span>);
+                      items.push(<span key={y} className="inline-flex items-center gap-1 rounded bg-surface-secondary px-2 py-0.5 text-2xs"><span className="text-content-tertiary">{y}</span><span className="font-medium text-semantic-warning">+{fmtPercent(rate)}</span></span>);
                     }
                     return items;
                   })()}
-                  <span className="inline-flex items-center gap-1 rounded bg-amber-100 dark:bg-amber-900/20 px-2 py-0.5 text-2xs font-bold text-amber-700 dark:text-amber-300">
+                  <span className="inline-flex items-center gap-1 rounded bg-semantic-warning-bg px-2 py-0.5 text-2xs font-semibold text-semantic-warning">
                     = ×{fmtFixed(factor, 4)} (+{percentage}%)
                   </span>
                 </div>
@@ -2554,7 +2649,7 @@ function PriceAdjustModal({
 
           {/* Factor input (manual or auto-filled from index) */}
           <div>
-            <label className="text-xs font-medium text-content-secondary mb-2 block">
+            <label className="oe-label mb-2">
               {useIndex
                 ? t('catalog.computed_factor', { defaultValue: 'Computed Factor (from index above)' })
                 : t('catalog.price_factor', { defaultValue: 'Price Factor' })}
@@ -2585,16 +2680,16 @@ function PriceAdjustModal({
                     setConfirmed(false);
                   }
                 }}
-                className="h-9 w-20 rounded-lg border border-border bg-surface-primary px-2 text-center text-sm font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-oe-blue"
+                className="oe-input w-20 text-center font-mono tabular-nums"
               />
             </div>
             <div className="mt-2 flex items-center gap-2">
               <span
                 className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold ${
                   isIncrease
-                    ? 'bg-red-100 text-red-700 dark:bg-red-900/20 dark:text-red-400'
+                    ? 'bg-semantic-error-bg text-semantic-error'
                     : isDecrease
-                      ? 'bg-green-100 text-green-700 dark:bg-green-900/20 dark:text-green-400'
+                      ? 'bg-semantic-success-bg text-semantic-success'
                       : 'bg-surface-secondary text-content-secondary'
                 }`}
               >
@@ -2613,7 +2708,7 @@ function PriceAdjustModal({
           {/* Filter selectors */}
           <div className="grid grid-cols-3 gap-3">
             <div>
-              <label className="text-xs font-medium text-content-secondary mb-1 block">
+              <label className="oe-label">
                 {t('catalog.type_label', { defaultValue: 'Type' })}
               </label>
               <select
@@ -2622,7 +2717,7 @@ function PriceAdjustModal({
                   setFilterType(e.target.value);
                   setConfirmed(false);
                 }}
-                className="h-9 w-full appearance-none rounded-lg border border-border bg-surface-primary px-2 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue"
+                className="oe-select w-full"
               >
                 <option value="">
                   {t('catalog.all_types', { defaultValue: 'All types' })}
@@ -2642,7 +2737,7 @@ function PriceAdjustModal({
               </select>
             </div>
             <div>
-              <label className="text-xs font-medium text-content-secondary mb-1 block">
+              <label className="oe-label">
                 {t('catalog.category', { defaultValue: 'Category' })}
               </label>
               <select
@@ -2651,7 +2746,7 @@ function PriceAdjustModal({
                   setFilterCategory(e.target.value);
                   setConfirmed(false);
                 }}
-                className="h-9 w-full appearance-none rounded-lg border border-border bg-surface-primary px-2 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue"
+                className="oe-select w-full"
               >
                 <option value="">
                   {t('catalog.all_categories', { defaultValue: 'All categories' })}
@@ -2664,7 +2759,7 @@ function PriceAdjustModal({
               </select>
             </div>
             <div>
-              <label className="text-xs font-medium text-content-secondary mb-1 block">
+              <label className="oe-label">
                 {t('catalog.region_label', { defaultValue: 'Region' })}
               </label>
               <select
@@ -2673,7 +2768,7 @@ function PriceAdjustModal({
                   setFilterRegion(e.target.value);
                   setConfirmed(false);
                 }}
-                className="h-9 w-full appearance-none rounded-lg border border-border bg-surface-primary px-2 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue"
+                className="oe-select w-full"
               >
                 <option value="">
                   {t('catalog.all_regions', { defaultValue: 'All regions' })}
@@ -2711,15 +2806,15 @@ function PriceAdjustModal({
 
           {/* Warning for large changes */}
           {isLargeChange && (
-            <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-900/10 px-4 py-3">
-              <AlertTriangle size={16} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+            <div className="flex items-start gap-2 rounded-lg border border-semantic-warning/30 bg-semantic-warning-bg px-4 py-3">
+              <AlertTriangle size={16} className="text-semantic-warning shrink-0 mt-0.5" />
               <div>
-                <p className="text-xs font-medium text-amber-700 dark:text-amber-300">
+                <p className="text-xs font-medium text-semantic-warning">
                   {t('catalog.large_change_warning', {
                     defaultValue: 'Large price change detected (>20%)',
                   })}
                 </p>
-                <p className="text-xs text-amber-600 dark:text-amber-400 mt-0.5">
+                <p className="text-xs text-semantic-warning mt-0.5">
                   {t('catalog.large_change_hint', {
                     defaultValue:
                       'Please confirm this is intentional. This operation cannot be undone.',
@@ -2814,6 +2909,16 @@ function CreateResourceModal({
     base_price: '',
     currency: preferredCurrency,
   });
+  // Optional input-tax profile (issue #559), offered only while the open project
+  // uses component tax; assemblies pick it up as the default of their components.
+  const activeProjectId = useProjectContextStore((s) => s.activeProjectId);
+  const { data: activeProject } = useQuery({
+    queryKey: ['project', activeProjectId],
+    queryFn: () => projectsApi.get(activeProjectId!),
+    enabled: !!activeProjectId,
+  });
+  const showTax = activeProject?.component_tax_enabled === true;
+  const [tax, setTax] = useState<TaxProfile>({});
 
   const TYPES = ['material', 'equipment', 'labor', 'operator'];
 
@@ -2835,6 +2940,9 @@ function CreateResourceModal({
         usage_count: 0,
         source: 'manual',
         region: 'CUSTOM',
+        ...(showTax
+          ? Object.fromEntries(Object.entries(tax).filter(([, v]) => v !== null && v !== undefined && v !== ''))
+          : {}),
       });
       addToast({ type: 'success', title: t('catalog.resource_created', { defaultValue: 'Resource created' }) });
       onCreated();
@@ -2843,10 +2951,10 @@ function CreateResourceModal({
     } finally {
       setSubmitting(false);
     }
-  }, [form, addToast, t, onCreated]);
+  }, [form, tax, showTax, addToast, t, onCreated]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={onClose}>
+    <div className="fixed inset-0 z-modal flex items-center justify-center bg-black/40" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
@@ -2856,7 +2964,7 @@ function CreateResourceModal({
       >
         <div className="flex items-center justify-between px-6 py-4 border-b border-border-light">
           <div>
-            <h2 id="catalog-create-resource-title" className="text-base font-semibold text-content-primary">
+            <h2 id="catalog-create-resource-title" className="oe-section-title">
               {t('catalog.create_resource', { defaultValue: 'Add Custom Resource' })}
             </h2>
             <p className="text-xs text-content-tertiary">
@@ -2870,22 +2978,22 @@ function CreateResourceModal({
 
         <div className="px-6 py-4 space-y-3">
           <div>
-            <label className="text-xs font-medium text-content-secondary mb-1 block">
+            <label className="oe-label">
               {t('catalog.name', { defaultValue: 'Name' })} *
             </label>
             <input
               autoFocus type="text" value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
               placeholder={t('catalog.resource_name_placeholder', { defaultValue: 'e.g. Reinforced concrete C30/37' })}
-              className="h-9 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue"
+              className="oe-input w-full"
             />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="text-xs font-medium text-content-secondary mb-1 block">{t('catalog.type_label', { defaultValue: 'Type' })}</label>
+              <label className="oe-label">{t('catalog.type_label', { defaultValue: 'Type' })}</label>
               <select value={form.resource_type} onChange={(e) => setForm({ ...form, resource_type: e.target.value })}
-                className="h-9 w-full rounded-lg border border-border bg-surface-primary px-2 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue">
+                className="oe-select w-full">
                 {TYPES.map((type) => (
                   <option key={type} value={type}>
                     {t(`catalog.type_${type}`, { defaultValue: type.charAt(0).toUpperCase() + type.slice(1) })}
@@ -2894,33 +3002,33 @@ function CreateResourceModal({
               </select>
             </div>
             <div>
-              <label className="text-xs font-medium text-content-secondary mb-1 block">{t('catalog.category', { defaultValue: 'Category' })}</label>
+              <label className="oe-label">{t('catalog.category', { defaultValue: 'Category' })}</label>
               <input type="text" value={form.category}
                 onChange={(e) => setForm({ ...form, category: e.target.value })}
                 placeholder={t('catalog.category_placeholder', { defaultValue: 'e.g. Concrete & Cement' })}
-                className="h-9 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue"
+                className="oe-input w-full"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-3 gap-3">
             <div>
-              <label className="text-xs font-medium text-content-secondary mb-1 block">{t('boq.unit', { defaultValue: 'Unit' })}</label>
+              <label className="oe-label">{t('boq.unit', { defaultValue: 'Unit' })}</label>
               <select value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })}
-                className="h-9 w-full rounded-lg border border-border bg-surface-primary px-2 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue">
+                className="oe-select w-full">
                 {unitOptions.map((u) => <option key={u} value={u}>{u}</option>)}
               </select>
             </div>
             <div>
-              <label className="text-xs font-medium text-content-secondary mb-1 block">{t('catalog.price', { defaultValue: 'Price' })}</label>
+              <label className="oe-label">{t('catalog.price', { defaultValue: 'Price' })}</label>
               <input type="number" step="0.01" value={form.base_price}
                 onChange={(e) => setForm({ ...form, base_price: e.target.value })}
                 placeholder="0.00"
-                className="h-9 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm text-right focus:outline-none focus:ring-2 focus:ring-oe-blue"
+                className="oe-input w-full text-right"
               />
             </div>
             <div>
-              <label htmlFor="catalog-resource-currency" className="text-xs font-medium text-content-secondary mb-1 block">{t('catalog.currency', { defaultValue: 'Currency' })}</label>
+              <label htmlFor="catalog-resource-currency" className="oe-label">{t('catalog.currency', { defaultValue: 'Currency' })}</label>
               <CurrencyPicker
                 id="catalog-resource-currency"
                 value={form.currency}
@@ -2929,6 +3037,17 @@ function CreateResourceModal({
               />
             </div>
           </div>
+
+          {showTax && (
+            <div data-testid="catalog-resource-tax">
+              <div className="text-xs font-medium text-content-secondary mb-1">
+                {t('assemblies.tax.title', { defaultValue: 'Input tax' })}
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <ComponentTaxFields profile={tax} onChange={(patch) => setTax((cur) => ({ ...cur, ...patch }))} />
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="flex items-center justify-end gap-2 px-6 py-3 border-t border-border-light bg-surface-secondary/30">

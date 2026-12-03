@@ -6,7 +6,6 @@ import { useTranslation } from 'react-i18next';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Leaf,
-  Download,
   Zap,
   CheckCircle2,
   AlertTriangle,
@@ -14,6 +13,9 @@ import {
   Info,
   ChevronDown,
   ChevronUp,
+  Plus,
+  Settings2,
+  Upload,
 } from 'lucide-react';
 import { Breadcrumb, Card, CardHeader, CardContent, Button, EmptyState, Skeleton, DismissibleInfo, IntroRichText, ModuleGuideButton } from '@/shared/ui';
 import { PageHeader } from '@/shared/ui/PageHeader';
@@ -29,6 +31,8 @@ import {
   enrichCO2,
   assignPositionCO2,
   fetchEPDMaterials,
+  createOwnMaterial,
+  isDecimalString,
   type SustainabilityData,
   type PositionCO2Detail,
   type EPDMaterial,
@@ -65,11 +69,11 @@ function ratingColor(rating: string): string {
 
 function complianceStyle(level: string, t: (key: string, opts?: Record<string, unknown>) => string) {
   switch (level) {
-    case 'excellent': return { bg: 'bg-emerald-50 dark:bg-emerald-950/30', text: 'text-emerald-700 dark:text-emerald-400', Icon: CheckCircle2, label: t('sustainability.compliance_excellent', { defaultValue: 'Excellent' }) };
-    case 'good': return { bg: 'bg-green-50 dark:bg-green-950/30', text: 'text-green-700 dark:text-green-400', Icon: CheckCircle2, label: t('sustainability.compliance_good', { defaultValue: 'Good' }) };
-    case 'acceptable': return { bg: 'bg-amber-50 dark:bg-amber-950/30', text: 'text-amber-700 dark:text-amber-400', Icon: AlertTriangle, label: t('sustainability.compliance_acceptable', { defaultValue: 'Acceptable' }) };
-    case 'non-compliant': return { bg: 'bg-red-50 dark:bg-red-950/30', text: 'text-red-700 dark:text-red-400', Icon: XCircle, label: t('sustainability.compliance_non_compliant', { defaultValue: 'Non-Compliant' }) };
-    default: return { bg: 'bg-gray-50 dark:bg-gray-950/30', text: 'text-gray-500', Icon: Info, label: t('sustainability.compliance_na', { defaultValue: 'N/A' }) };
+    case 'excellent': return { bg: 'bg-semantic-success-bg', text: 'text-semantic-success', Icon: CheckCircle2, label: t('sustainability.compliance_excellent', { defaultValue: 'Excellent' }) };
+    case 'good': return { bg: 'bg-semantic-success-bg', text: 'text-semantic-success', Icon: CheckCircle2, label: t('sustainability.compliance_good', { defaultValue: 'Good' }) };
+    case 'acceptable': return { bg: 'bg-semantic-warning-bg', text: 'text-semantic-warning', Icon: AlertTriangle, label: t('sustainability.compliance_acceptable', { defaultValue: 'Acceptable' }) };
+    case 'non-compliant': return { bg: 'bg-semantic-error-bg', text: 'text-semantic-error', Icon: XCircle, label: t('sustainability.compliance_non_compliant', { defaultValue: 'Non-Compliant' }) };
+    default: return { bg: 'bg-surface-secondary', text: 'text-content-secondary', Icon: Info, label: t('sustainability.compliance_na', { defaultValue: 'N/A' }) };
   }
 }
 
@@ -144,15 +148,123 @@ function EPDSelect({
       onChange={(e) => { if (e.target.value) onSelect(e.target.value); }}
       disabled={disabled}
       aria-label={t('sustainability.epd_material_select', { defaultValue: 'Select EPD material' })}
-      className="w-full max-w-[220px] rounded border border-border-light bg-surface-primary px-1.5 py-1 text-xs text-content-primary outline-none focus:border-oe-blue transition-colors truncate"
+      className="oe-select oe-input-sm max-w-[220px] truncate"
     >
       <option value="">{t('sustainability.epd_none', { defaultValue: '-- none --' })}</option>
-      {materials.map((m) => (
-        <option key={m.id} value={m.id}>
-          {m.name} ({m.gwp} kg/{m.unit})
-        </option>
-      ))}
+      {materials.some((m) => m.own) && (
+        <optgroup label={t('sustainability.own_materials_group', { defaultValue: 'My materials' })}>
+          {materials.filter((m) => m.own).map((m) => (
+            <option key={m.id} value={m.id}>{m.name} ({m.gwp} kg/{m.unit})</option>
+          ))}
+        </optgroup>
+      )}
+      <optgroup label={t('sustainability.reference_materials_group', { defaultValue: 'Reference library' })}>
+        {materials.filter((m) => !m.own).map((m) => (
+          <option key={m.id} value={m.id}>
+            {m.name} ({m.gwp} kg/{m.unit})
+          </option>
+        ))}
+      </optgroup>
     </select>
+  );
+}
+
+/* ── Own material: toolbar + quick form ────────────────────────────── */
+
+function OwnMaterialBar({
+  categories,
+  ownCount,
+  onManage,
+}: {
+  categories: { id: string; label: string }[];
+  ownCount: number;
+  onManage: () => void;
+}) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const addToast = useToastStore((s) => s.addToast);
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState('');
+  const [category, setCategory] = useState(categories[0]?.id ?? 'concrete');
+  const [unit, setUnit] = useState('m3');
+  const [gwp, setGwp] = useState('');
+  const gwpValid = isDecimalString(gwp);
+  const canSave = name.trim().length > 0 && unit.trim().length > 0 && gwpValid;
+
+  const saveMut = useMutation({
+    mutationFn: () => createOwnMaterial({ name: name.trim(), category, unit: unit.trim(), gwp: gwp.trim() }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['epd-materials'] });
+      addToast({ type: 'success', title: t('sustainability.own_saved', { defaultValue: 'Material added. Pick it in the EPD Material column.' }) });
+      setName('');
+      setGwp('');
+      setOpen(false);
+    },
+    onError: (err: Error) => {
+      addToast({ type: 'error', title: t('sustainability.own_save_failed', { defaultValue: 'Could not save the material' }), message: err.message });
+    },
+  });
+
+  return (
+    <div className="mb-3 rounded-lg border border-border-light bg-surface-secondary p-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="secondary" size="sm" icon={<Plus size={14} />} onClick={() => setOpen((v) => !v)}>
+          {t('sustainability.own_add', { defaultValue: 'Add own material' })}
+        </Button>
+        <Button variant="ghost" size="sm" icon={<Settings2 size={14} />} onClick={onManage}>
+          {t('sustainability.own_manage', { defaultValue: 'Manage materials' })}
+        </Button>
+        {ownCount === 0 && !open && (
+          <span className="text-xs text-content-tertiary">
+            {t('sustainability.own_empty_hint', {
+              defaultValue: 'Missing a product? Add it with its EPD value (kg CO2e per unit) and pick it for any position. Edit or delete it later under Carbon & ESG, EPDs.',
+            })}
+          </span>
+        )}
+      </div>
+      {open && (
+        <form
+          className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-5 sm:items-end"
+          onSubmit={(e) => { e.preventDefault(); if (canSave) saveMut.mutate(); }}
+        >
+          <label className="sm:col-span-2 text-xs text-content-secondary">
+            {t('sustainability.own_name', { defaultValue: 'Material name' })}
+            <input className="oe-input oe-input-sm mt-1 w-full" value={name} onChange={(e) => setName(e.target.value)} maxLength={500} required />
+          </label>
+          <label className="text-xs text-content-secondary">
+            {t('sustainability.col_category', { defaultValue: 'Category' })}
+            <select className="oe-select oe-input-sm mt-1 w-full" value={category} onChange={(e) => setCategory(e.target.value)}>
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>{t(`sustainability.cat_${c.id}`, { defaultValue: c.label })}</option>
+              ))}
+            </select>
+          </label>
+          <label className="text-xs text-content-secondary">
+            {t('sustainability.col_unit', { defaultValue: 'Unit' })}
+            <input className="oe-input oe-input-sm mt-1 w-full" value={unit} onChange={(e) => setUnit(e.target.value)} maxLength={20} required />
+          </label>
+          <label className="text-xs text-content-secondary">
+            {t('sustainability.own_gwp', { defaultValue: 'GWP A1-A3 (kg CO2e per unit)' })}
+            <input
+              className="oe-input oe-input-sm mt-1 w-full tabular-nums"
+              inputMode="decimal"
+              value={gwp}
+              onChange={(e) => setGwp(e.target.value.replace(',', '.'))}
+              aria-invalid={gwp !== '' && !gwpValid}
+              required
+            />
+          </label>
+          <div className="sm:col-span-5 flex gap-2">
+            <Button type="submit" variant="primary" size="sm" disabled={!canSave} loading={saveMut.isPending}>
+              {t('common.save', { defaultValue: 'Save' })}
+            </Button>
+            <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(false)}>
+              {t('common.cancel', { defaultValue: 'Cancel' })}
+            </Button>
+          </div>
+        </form>
+      )}
+    </div>
   );
 }
 
@@ -280,6 +392,8 @@ export function SustainabilityPage() {
     queryFn: () => fetchEPDMaterials(),
   });
   const epdMaterials = epdData?.materials || [];
+  const epdCategories = epdData?.categories || [];
+  const ownMaterialCount = epdMaterials.filter((m) => m.own).length;
 
   // Enrich mutation
   const enrichMut = useMutation({
@@ -440,7 +554,7 @@ export function SustainabilityPage() {
         <CardContent>
           <div className="flex flex-wrap items-end gap-4">
             <div className="flex-1 min-w-[200px]">
-              <label htmlFor="sust-project-select" className="block text-xs font-medium uppercase tracking-wider text-content-tertiary mb-1.5">
+              <label htmlFor="sust-project-select" className="oe-label tracking-wider">
                 {t('sustainability.project', 'Project')}
               </label>
               <select
@@ -448,14 +562,14 @@ export function SustainabilityPage() {
                 value={selectedProjectId}
                 onChange={(e) => { setSelectedProjectId(e.target.value); setSelectedBoqId(''); setCalculated(false); }}
                 disabled={projectsLoading}
-                className="w-full rounded-lg border border-border-light bg-surface-primary px-3 py-2 text-sm text-content-primary outline-none focus:border-oe-blue focus:ring-1 focus:ring-oe-blue transition-colors"
+                className="oe-select"
               >
                 <option value="">{projectsLoading ? t('common.loading', 'Loading...') : t('sustainability.select_project', '-- Select project --')}</option>
                 {projects?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
               </select>
             </div>
             <div className="flex-1 min-w-[200px]">
-              <label htmlFor="sust-boq-select" className="block text-xs font-medium uppercase tracking-wider text-content-tertiary mb-1.5">
+              <label htmlFor="sust-boq-select" className="oe-label tracking-wider">
                 {t('sustainability.boq', 'BOQ')}
               </label>
               <select
@@ -463,21 +577,21 @@ export function SustainabilityPage() {
                 value={selectedBoqId}
                 onChange={(e) => { setSelectedBoqId(e.target.value); setCalculated(false); }}
                 disabled={!selectedProjectId || boqsLoading}
-                className="w-full rounded-lg border border-border-light bg-surface-primary px-3 py-2 text-sm text-content-primary outline-none focus:border-oe-blue focus:ring-1 focus:ring-oe-blue transition-colors"
+                className="oe-select"
               >
                 <option value="">{boqsLoading ? t('common.loading', 'Loading...') : t('sustainability.select_boq', '-- Select BOQ --')}</option>
                 {boqs?.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
               </select>
             </div>
             <div className="min-w-[140px]">
-              <label htmlFor="sust-gfa-input" className="block text-xs font-medium uppercase tracking-wider text-content-tertiary mb-1.5">
+              <label htmlFor="sust-gfa-input" className="oe-label tracking-wider">
                 {t('sustainability.area', 'GFA (m2)')}
               </label>
               <input
                 id="sust-gfa-input"
                 type="number" value={areaM2} onChange={(e) => setAreaM2(Number(e.target.value) || 0)}
                 min={0} step={100}
-                className="w-full rounded-lg border border-border-light bg-surface-primary px-3 py-2 text-sm text-content-primary outline-none focus:border-oe-blue focus:ring-1 focus:ring-oe-blue transition-colors tabular-nums"
+                className="oe-input tabular-nums"
               />
             </div>
             <Button variant="secondary" size="md" icon={<Zap size={16} />}
@@ -513,7 +627,7 @@ export function SustainabilityPage() {
                   {t('sustainability.total_co2', 'Total Embodied Carbon')}
                 </div>
                 <div className="flex items-baseline gap-2 mb-2">
-                  <span className="text-3xl font-bold tabular-nums text-content-primary">
+                  <span className="text-3xl font-semibold tabular-nums text-content-primary">
                     {/* ABSOLUTE CO2 mass - kept in t CO2e (EN 15804 standard) */}
                     {data.total_co2_tons.toLocaleString(numberLocale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
                   </span>
@@ -521,7 +635,7 @@ export function SustainabilityPage() {
                 </div>
                 {data.rating && (
                   <div className="flex items-center gap-3 mb-2">
-                    <div className="flex h-11 w-11 items-center justify-center rounded-xl text-xl font-bold text-white"
+                    <div className="flex h-11 w-11 items-center justify-center rounded-xl text-xl font-semibold text-white"
                       style={{ backgroundColor: ratingColor(data.rating) }}>{data.rating}</div>
                     <div>
                       <div className="text-sm font-semibold text-content-primary">{data.rating_label}</div>
@@ -603,27 +717,27 @@ export function SustainabilityPage() {
                     data={data.breakdown.map((b) => ({ label: b.material, value: b.co2_kg, pct: b.percentage }))}
                   />
                   <div className="flex-1 min-w-0">
-                    <table className="w-full text-sm">
+                    <table className="oe-table">
                       <thead>
-                        <tr className="border-b border-border-light">
-                          <th className="py-2 pr-4 text-left text-xs font-medium uppercase tracking-wider text-content-tertiary">{t('sustainability.col_category', { defaultValue: 'Category' })}</th>
-                          <th className="py-2 px-4 text-right text-xs font-medium uppercase tracking-wider text-content-tertiary">{t('sustainability.col_positions', { defaultValue: 'Positions' })}</th>
-                          <th className="py-2 px-4 text-right text-xs font-medium uppercase tracking-wider text-content-tertiary">%</th>
-                          <th className="py-2 pl-4 text-right text-xs font-medium uppercase tracking-wider text-content-tertiary">{t('sustainability.col_co2', { defaultValue: 'CO2 (t)' })}</th>
+                        <tr>
+                          <th className="pr-4">{t('sustainability.col_category', { defaultValue: 'Category' })}</th>
+                          <th className="text-right">{t('sustainability.col_positions', { defaultValue: 'Positions' })}</th>
+                          <th className="text-right">%</th>
+                          <th className="pl-4 text-right">{t('sustainability.col_co2', { defaultValue: 'CO2 (t)' })}</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-border-light">
+                      <tbody>
                         {data.breakdown.map((item, i) => (
                           <tr key={item.category}>
-                            <td className="py-2.5 pr-4">
+                            <td className="pr-4">
                               <div className="flex items-center gap-2">
                                 <div className="h-3 w-3 rounded-sm shrink-0" style={{ backgroundColor: DONUT_COLORS[i % DONUT_COLORS.length] }} />
                                 <span className="text-content-primary font-medium">{item.material}</span>
                               </div>
                             </td>
-                            <td className="py-2.5 px-4 text-right tabular-nums text-content-secondary">{item.positions_count}</td>
-                            <td className="py-2.5 px-4 text-right tabular-nums text-content-secondary">{fmtPercent(item.percentage)}</td>
-                            <td className="py-2.5 pl-4 text-right tabular-nums font-medium text-content-primary">
+                            <td className="text-right tabular-nums text-content-secondary">{item.positions_count}</td>
+                            <td className="text-right tabular-nums text-content-secondary">{fmtPercent(item.percentage)}</td>
+                            <td className="pl-4 text-right tabular-nums">
                               {/* ABSOLUTE CO2 mass - kept in t CO2e (EN 15804 standard) */}
                               {(item.co2_kg / 1000).toLocaleString(numberLocale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} t
                             </td>
@@ -642,20 +756,25 @@ export function SustainabilityPage() {
             <Card>
               <CardHeader title={t('sustainability.positions_title', 'Position-Level CO2 Data')} />
               <CardContent>
+                <OwnMaterialBar
+                  categories={epdCategories}
+                  ownCount={ownMaterialCount}
+                  onManage={() => navigate('/carbon?tab=epds')}
+                />
                 <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
+                  <table className="oe-table">
                     <thead>
-                      <tr className="border-b border-border-light">
-                        <th className="py-2 pr-3 text-left text-xs font-medium uppercase tracking-wider text-content-tertiary w-[60px]">#</th>
-                        <th className="py-2 px-3 text-left text-xs font-medium uppercase tracking-wider text-content-tertiary">{t('sustainability.col_description', { defaultValue: 'Description' })}</th>
-                        <th className="py-2 px-3 text-right text-xs font-medium uppercase tracking-wider text-content-tertiary w-[80px]">{t('sustainability.col_qty', { defaultValue: 'Qty' })}</th>
-                        <th className="py-2 px-3 text-center text-xs font-medium uppercase tracking-wider text-content-tertiary w-[50px]">{t('sustainability.col_unit', { defaultValue: 'Unit' })}</th>
-                        <th className="py-2 px-3 text-left text-xs font-medium uppercase tracking-wider text-content-tertiary w-[220px]">{t('sustainability.col_epd_material', { defaultValue: 'EPD Material' })}</th>
-                        <th className="py-2 px-3 text-right text-xs font-medium uppercase tracking-wider text-content-tertiary w-[90px]">{t('sustainability.col_gwp_unit', { defaultValue: 'GWP/unit' })}</th>
-                        <th className="py-2 pl-3 text-right text-xs font-medium uppercase tracking-wider text-content-tertiary w-[100px]">{t('sustainability.col_gwp_total', { defaultValue: 'GWP Total' })}</th>
+                      <tr>
+                        <th className="pr-3 w-[60px]">#</th>
+                        <th>{t('sustainability.col_description', { defaultValue: 'Description' })}</th>
+                        <th className="text-right w-[80px]">{t('sustainability.col_qty', { defaultValue: 'Qty' })}</th>
+                        <th className="text-center w-[50px]">{t('sustainability.col_unit', { defaultValue: 'Unit' })}</th>
+                        <th className="w-[220px]">{t('sustainability.col_epd_material', { defaultValue: 'EPD Material' })}</th>
+                        <th className="text-right w-[90px]">{t('sustainability.col_gwp_unit', { defaultValue: 'GWP/unit' })}</th>
+                        <th className="pl-3 text-right w-[100px]">{t('sustainability.col_gwp_total', { defaultValue: 'GWP Total' })}</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-border-light">
+                    <tbody>
                       {visiblePositions.map((pos) => {
                         // ABSOLUTE quantity in the position's own unit (m2/m3/m/
                         // kg/pcs...). q.convert multiplies + relabels; unmapped
@@ -668,11 +787,11 @@ export function SustainabilityPage() {
                         const gwpPerUnit = pos.gwp_per_unit / unitFactor;
                         return (
                         <tr key={pos.position_id} className={pos.source === 'none' ? 'opacity-50' : ''}>
-                          <td className="py-2 pr-3 tabular-nums text-content-secondary text-xs">{pos.ordinal}</td>
-                          <td className="py-2 px-3 text-content-primary truncate max-w-[300px]" title={pos.description}>{pos.description}</td>
-                          <td className="py-2 px-3 text-right tabular-nums text-content-secondary">{pq.value.toLocaleString(numberLocale, { maximumFractionDigits: 2 })}</td>
-                          <td className="py-2 px-3 text-center text-content-tertiary">{pq.unit}</td>
-                          <td className="py-2 px-3">
+                          <td className="pr-3 tabular-nums text-content-secondary">{pos.ordinal}</td>
+                          <td className="truncate max-w-[300px]" title={pos.description}>{pos.description}</td>
+                          <td className="text-right tabular-nums text-content-secondary">{pq.value.toLocaleString(numberLocale, { maximumFractionDigits: 2 })}</td>
+                          <td className="text-center text-content-tertiary">{pq.unit}</td>
+                          <td>
                             <EPDSelect
                               currentId={pos.epd_id}
                               materials={epdMaterials}
@@ -680,13 +799,13 @@ export function SustainabilityPage() {
                               disabled={assignMut.isPending}
                             />
                           </td>
-                          <td className="py-2 px-3 text-right tabular-nums text-content-secondary text-xs">
+                          <td className="text-right tabular-nums text-content-secondary">
                             {/* RATE (reciprocal) per the displayed unit */}
                             {pos.gwp_per_unit ? `${gwpPerUnit.toLocaleString(numberLocale, { maximumFractionDigits: 4 })}` : '-'}
                           </td>
-                          <td className="py-2 pl-3 text-right tabular-nums font-medium text-content-primary">
+                          <td className="pl-3 text-right tabular-nums">
                             {pos.gwp_total ? (
-                              <span className={pos.gwp_total < 0 ? 'text-emerald-600' : ''}>
+                              <span className={pos.gwp_total < 0 ? 'text-semantic-success' : ''}>
                                 {/* ABSOLUTE CO2 mass - kept in kg CO2e */}
                                 {pos.gwp_total.toLocaleString(numberLocale, { maximumFractionDigits: 1 })} kg
                               </span>
@@ -751,7 +870,7 @@ export function SustainabilityPage() {
                 });
               })()}
             </div>
-            <Button variant="secondary" size="sm" icon={<Download size={14} />}
+            <Button variant="secondary" size="sm" icon={<Upload size={14} />}
               onClick={handleExportCsv}>
               {t('sustainability.export_csv', 'Export CO2 Report (CSV)')}
             </Button>

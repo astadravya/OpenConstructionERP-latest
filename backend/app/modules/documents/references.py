@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Artem Boiko / DataDrivenConstruction
 """What still points at a document, so a delete can say what it costs.
 
-Thirty-four columns across twenty-one modules hold a document id that no
+Thirty-five columns across twenty-one modules hold a document id that no
 foreign key constrains. ``delete_document`` removes the row unconditionally:
 it never asks whether anything still points at the id, and the three
 subscribers of ``documents.document.deleted`` (the module's own handler, the
@@ -19,7 +19,7 @@ not meant to be invisible.
 
 Why the list is curated rather than discovered
 ----------------------------------------------
-Matching column names at runtime finds the same thirty-four, and that
+Matching column names at runtime finds the same thirty-five, and that
 agreement is what the gate in ``tests/unit/test_document_reference_integrity``
 checks. It is not safe as the source of truth, because in this codebase a
 column called ``document_id`` does not always mean a document:
@@ -97,7 +97,15 @@ class DocumentReference:
 
 #: Every unconstrained document reference in the platform, by owning module.
 DOCUMENT_REFERENCES: tuple[DocumentReference, ...] = (
+    DocumentReference("boq", "BOQExchangeSource", "oe_boq_exchange_source", "document_id", "scalar", "unlinks"),
     DocumentReference("cde", "DocumentRevision", "oe_cde_revision", "document_id", "scalar", "unlinks"),
+    DocumentReference(
+        "central_purchasing", "AwardSplit", "oe_central_purchasing_split", "document_id", "scalar", "unlinks"
+    ),
+    DocumentReference("tendering", "TenderBidFile", "oe_tendering_bid_file", "document_id", "scalar", "unlinks"),
+    DocumentReference(
+        "tendering", "TenderPackageDocument", "oe_tendering_package_document", "document_id", "scalar", "strands"
+    ),
     DocumentReference("closeout", "CloseoutBinding", "oe_closeout_binding", "document_id", "scalar", "unlinks"),
     DocumentReference("closeout", "CloseoutDossier", "oe_closeout_dossier", "document_id", "scalar", "unlinks"),
     DocumentReference(
@@ -181,6 +189,35 @@ DOCUMENT_REFERENCES: tuple[DocumentReference, ...] = (
     DocumentReference("documents", "ProjectPhoto", "oe_documents_photo", "document_id", "scalar", "unlinks"),
     # NOT NULL: a sheet is a page OF the document, and cannot outlive it usefully.
     DocumentReference("documents", "Sheet", "oe_documents_sheet", "document_id", "scalar", "strands"),
+    # A seal keeps each file's name and hash, so the fingerprint survives the
+    # delete; what goes is the copy a reviewer would open to compare against it.
+    DocumentReference(
+        "estimate_archive",
+        "EstimateSealAttachment",
+        "oe_estimate_archive_attachment",
+        "document_id",
+        "scalar",
+        "unlinks",
+    ),
+    DocumentReference(
+        "estimate_archive",
+        "EstimateSealReceipt",
+        "oe_estimate_archive_receipt",
+        "receipt_document_id",
+        "scalar",
+        "unlinks",
+    ),
+    DocumentReference(
+        "estimate_archive",
+        "SealOpening",
+        "oe_estimate_archive_opening",
+        "minutes_document_id",
+        "scalar",
+        "unlinks",
+    ),
+    # Drawings an NCR was raised against. Deleting the drawing leaves the NCR and
+    # its disposition in place and drops only the pointer back to the sheet.
+    DocumentReference("ncr", "NCR", "oe_ncr_ncr", "linked_document_ids", "array", "unlinks"),
     DocumentReference("fieldreports", "FieldReport", "oe_fieldreports_report", "document_ids", "array", "unlinks"),
     DocumentReference("engineering_brief", "Study", "oe_engbrief_study", "document_id", "scalar", "unlinks"),
     DocumentReference(
@@ -314,6 +351,25 @@ DOCUMENT_REFERENCES: tuple[DocumentReference, ...] = (
         "scalar",
         "unlinks",
     ),
+    DocumentReference(
+        "document_tables", "DocumentTableSet", "oe_document_tables_set", "schedule_document_id", "scalar", "unlinks"
+    ),
+    DocumentReference(
+        "inspections", "QualityInspection", "oe_inspections_inspection", "anchor_document_id", "scalar", "unlinks"
+    ),
+    DocumentReference(
+        "locations", "ProjectLocation", "oe_locations_location", "sheet_document_id", "scalar", "unlinks"
+    ),
+    DocumentReference("meetings", "MeetingMinutes", "oe_meetings_minutes", "document_id", "scalar", "unlinks"),
+    DocumentReference("ncr", "NCR", "oe_ncr_ncr", "anchor_document_id", "scalar", "unlinks"),
+    DocumentReference("ncr", "NCR", "oe_ncr_ncr", "document_id", "scalar", "unlinks"),
+    DocumentReference("openings", "OpeningRequest", "oe_openings_request", "document_id", "scalar", "unlinks"),
+    DocumentReference("photos", "PhotoSiteWalk", "oe_photos_site_walk", "document_id", "scalar", "unlinks"),
+    DocumentReference("rfi", "RFI", "oe_rfi_rfi", "anchor_document_id", "scalar", "unlinks"),
+    DocumentReference("rfi", "RFI", "oe_rfi_rfi", "document_id", "scalar", "unlinks"),
+    DocumentReference("site_notices", "SiteNotice", "oe_site_notices_notice", "document_id", "scalar", "unlinks"),
+    DocumentReference("site_notices", "SiteNotice", "oe_site_notices_notice", "docx_document_id", "scalar", "unlinks"),
+    DocumentReference("tasks", "Task", "oe_tasks_task", "anchor_document_id", "scalar", "unlinks"),
 )
 
 
@@ -375,7 +431,7 @@ async def count_references(session: AsyncSession, document_id: uuid.UUID) -> dic
     """Count the rows still pointing at ``document_id``, keyed by reference.
 
     One round trip: the per-table counts are UNION ALL'd into a single
-    statement rather than issued as thirty-four queries. Only non-zero
+    statement rather than issued as thirty-five queries. Only non-zero
     counts come back, so the caller can treat an empty mapping as "nothing
     references this".
 
@@ -445,7 +501,7 @@ async def count_references_many(
     :func:`count_references` once per id would, and the tests hold it to that,
     but with one statement per reference and chunk instead of one per
     document: a batch delete of a few hundred drawings would otherwise be a
-    few hundred round trips, each a union of thirty-four mostly unindexed
+    few hundred round trips, each a union of thirty-five mostly unindexed
     scans.
 
     Scalar columns are grouped by value in SQL. The JSON array columns cannot

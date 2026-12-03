@@ -29,6 +29,7 @@ import { InsightsPanel, InsightsToggleButton, useModuleInsights } from '@/featur
 import { useProjectContextStore } from '@/stores/useProjectContextStore';
 import { fetchDeadlines, type DeadlineItem, type DeadlineStatusFilter } from './api';
 import { buildDeadlinesInsights } from './deadlinesInsights';
+import { PageHeader } from '@/shared/ui/PageHeader';
 
 const FILTERS: DeadlineStatusFilter[] = ['all', 'overdue', 'approaching'];
 
@@ -61,6 +62,7 @@ const MODULE_LABELS: Record<string, { key: string; def: string }> = {
     key: 'deadlines.module.contracts_payment_plan',
     def: 'Payment instalments',
   },
+  site_notices: { key: 'deadlines.module.site_notices', def: 'Site notice remarks' },
 };
 
 // Explainer chips, one per collector, in _COLLECTORS order.
@@ -94,6 +96,7 @@ const PULLS_FROM: { key: string; def: string; to: string }[] = [
   // owes: two collectors, both answered on the contract's payment plan.
   { key: 'deadlines.mod_contracts_payment_plan_claim', def: 'Instalment claims', to: '/contracts' },
   { key: 'deadlines.mod_contracts_payment_plan', def: 'Payment plans', to: '/contracts' },
+  { key: 'deadlines.mod_site_notices', def: 'Site notices', to: '/site-notices' },
 ];
 
 // Where an overdue date ends up: the sweeper writes deadline_overdue and
@@ -182,7 +185,7 @@ function HowDeadlinesWork() {
   return (
     <CollapsibleSection
       storageKey="deadlines.how"
-      icon={<Hourglass size={15} className="text-oe-blue" />}
+      icon={<Hourglass size={16} className="text-oe-blue" />}
       title={t('deadlines.flow_title', {
         defaultValue: 'How the Deadline register fits together',
       })}
@@ -194,12 +197,12 @@ function HowDeadlinesWork() {
         })}
       </p>
 
-      <ol className="mt-3 flex flex-col gap-2 lg:flex-row lg:items-stretch">
+      <ol className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 2xl:flex 2xl:flex-row 2xl:items-stretch">
         {steps.map((s, i) => (
           <Fragment key={s.title}>
             <li className="flex-1 rounded-lg border border-border-light bg-surface-secondary/40 p-3">
               <div className="flex items-center gap-2">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-oe-blue-subtle text-2xs font-bold text-oe-blue-text">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-oe-blue-subtle text-2xs font-semibold text-oe-blue-text">
                   {i + 1}
                 </span>
                 <span className="flex items-center gap-1 text-xs font-semibold text-content-primary">
@@ -212,7 +215,7 @@ function HowDeadlinesWork() {
             {i < steps.length - 1 && (
               <li
                 aria-hidden="true"
-                className="hidden shrink-0 items-center self-center text-content-quaternary lg:flex"
+                className="hidden shrink-0 items-center self-center text-content-quaternary 2xl:flex"
               >
                 <ArrowRight size={16} />
               </li>
@@ -276,7 +279,7 @@ export function DeadlinesPage() {
   const overdueCount = query.data?.overdue_count ?? 0;
   const approachingCount = query.data?.approaching_count ?? 0;
 
-  const insights = useModuleInsights('deadlines', { defaultOpen: true });
+  const insights = useModuleInsights('deadlines');
   const { datasets: insightDatasets, builtins: insightBuiltins } = useMemo(
     () => buildDeadlinesInsights(query.data?.items ?? [], t),
     [query.data, t],
@@ -315,33 +318,26 @@ export function DeadlinesPage() {
   }
 
   return (
-    <div className="w-full">
+    <div className="space-y-5 animate-fade-in">
       {/* Header */}
-      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
-        <div className="flex items-start gap-3">
-          <CalendarClock size={22} className="mt-0.5 shrink-0 text-oe-blue" />
-          <div>
-            <h1 className="text-xl font-semibold text-content-primary">
-              {t('deadlines.register_title', { defaultValue: 'Deadline register' })}
-            </h1>
-            <p className="mt-0.5 text-sm text-content-secondary">
-              {t('deadlines.subtitle', {
-                defaultValue: 'Overdue and upcoming items across every module, in one place.',
-              })}
-            </p>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <InsightsToggleButton open={insights.open} onClick={insights.toggle} />
-          <Link
-            to="/notifications"
-            className="inline-flex items-center gap-1 text-sm font-medium text-oe-blue hover:underline"
-          >
-            {t('deadlines.settings_link', { defaultValue: 'Notification settings' })}
-            <ArrowRight size={14} />
-          </Link>
-        </div>
-      </div>
+      <PageHeader
+        srTitle={t('deadlines.register_title', { defaultValue: 'Deadline register' })}
+        subtitle={t('deadlines.subtitle', {
+          defaultValue: 'Overdue and upcoming items across every module, in one place.',
+        })}
+        actions={
+          <>
+            <InsightsToggleButton open={insights.open} onClick={insights.toggle} />
+            <Link
+              to="/notifications"
+              className="inline-flex items-center gap-1 text-sm font-medium text-oe-blue hover:underline"
+            >
+              {t('deadlines.settings_link', { defaultValue: 'Notification settings' })}
+              <ArrowRight size={14} />
+            </Link>
+          </>
+        }
+      />
 
       <div className="mb-4">
         <HowDeadlinesWork />
@@ -436,22 +432,22 @@ export function DeadlinesPage() {
         </div>
       ) : (
         <div className="overflow-x-auto rounded-xl border border-border-light bg-surface-elevated">
-          <table className="w-full min-w-[720px] text-sm">
+          <table className="oe-table w-full min-w-[720px]">
             <thead>
-              <tr className="border-b border-border-light text-start text-xs uppercase tracking-wide text-content-tertiary">
-                <th className="px-4 py-2.5 text-start font-medium">
+              <tr className="text-start">
+                <th>
                   {t('deadlines.col.title', { defaultValue: 'Item' })}
                 </th>
-                <th className="px-4 py-2.5 text-start font-medium">
+                <th>
                   {t('deadlines.col.due', { defaultValue: 'Due' })}
                 </th>
-                <th className="px-4 py-2.5 text-start font-medium">
+                <th>
                   {t('deadlines.col.days', { defaultValue: 'Days' })}
                 </th>
-                <th className="px-4 py-2.5 text-start font-medium">
+                <th>
                   {t('deadlines.col.owner', { defaultValue: 'Owner' })}
                 </th>
-                <th className="px-4 py-2.5 text-start font-medium">
+                <th>
                   {t('deadlines.col.status', { defaultValue: 'Status' })}
                 </th>
               </tr>
@@ -461,10 +457,10 @@ export function DeadlinesPage() {
                 const label = MODULE_LABELS[moduleKey] ?? { key: `deadlines.module.${moduleKey}`, def: moduleKey };
                 return (
                   <Fragment key={`grp-${moduleKey}`}>
-                    <tr className="bg-surface-secondary/60">
+                    <tr>
                       <td
                         colSpan={5}
-                        className="px-4 py-1.5 text-xs font-semibold uppercase tracking-wide text-content-secondary"
+                        className="font-semibold text-content-secondary"
                       >
                         {t(label.key, { defaultValue: label.def })}
                         <span className="ms-2 font-normal text-content-tertiary">({items.length})</span>
@@ -480,13 +476,13 @@ export function DeadlinesPage() {
                             if (e.key === 'Enter') navigate(it.action_url);
                           }}
                           tabIndex={0}
-                          className="cursor-pointer border-b border-border-light/60 last:border-0 hover:bg-surface-secondary/40 focus:bg-surface-secondary/40 focus:outline-none"
+                          className="cursor-pointer last:border-0 focus:bg-surface-secondary/40 focus:outline-none"
                         >
-                          <td className="px-4 py-2.5 text-content-primary">{it.title}</td>
-                          <td className="whitespace-nowrap px-4 py-2.5 text-content-secondary">
+                          <td>{it.title}</td>
+                          <td className="whitespace-nowrap text-content-secondary">
                             {it.due_date ? it.due_date.slice(0, 10) : '-'}
                           </td>
-                          <td className="whitespace-nowrap px-4 py-2.5">
+                          <td className="whitespace-nowrap">
                             <span
                               className={clsx(
                                 'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium',
@@ -495,18 +491,18 @@ export function DeadlinesPage() {
                                   : 'bg-semantic-warning/10 text-semantic-warning',
                               )}
                             >
-                              <AlarmClock size={11} />
+                              <AlarmClock size={12} />
                               {chip.text}
                             </span>
                           </td>
-                          <td className="whitespace-nowrap px-4 py-2.5 text-content-secondary">
+                          <td className="whitespace-nowrap text-content-secondary">
                             {it.owner_name ?? (
                               <span className="italic text-content-tertiary">
                                 {t('deadlines.no_owner', { defaultValue: 'Unassigned' })}
                               </span>
                             )}
                           </td>
-                          <td className="whitespace-nowrap px-4 py-2.5 text-content-secondary">
+                          <td className="whitespace-nowrap text-content-secondary">
                             {humaniseStatus(it.status)}
                           </td>
                         </tr>

@@ -1,7 +1,15 @@
 // DDC-CWICR-OE: DataDrivenConstruction · OpenConstructionERP​‌‍⁠​‌‍⁠​‌‍⁠​‌‍⁠
 // Copyright (c) 2026 Artem Boiko / DataDrivenConstruction
-import { type ReactNode } from 'react';
+import { Children, Fragment, isValidElement, type ReactElement, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { MoreHorizontal } from 'lucide-react';
 import clsx from 'clsx';
+
+import { Button, ButtonSizeOverrideContext } from './Button';
+import { usePageHeaderSlot } from './pageHeaderSlot';
+import { ModuleGuideButton } from './ModuleGuideButton';
+import { DataPathsButton } from './DataPaths/DataPathsButton';
+import { DataPathsSlotContext } from './DataPaths/slot';
 
 /**
  * Canonical module page top block (MODULE_STYLE_GUIDE.md section 2).
@@ -41,6 +49,102 @@ export interface PageHeaderProps {
   className?: string;
 }
 
+function HeaderSlot() {
+  const setEl = usePageHeaderSlot((s) => s.setEl);
+  const ref = useCallback((node: HTMLSpanElement | null) => setEl(node), [setEl]);
+  // `contents`: portalled children join the action row's flex flow and gap.
+  return <span ref={ref} className="contents" data-oe-header-slot />;
+}
+
+/** Header row holds at most this many page actions before the rest go to "...". */
+const MAX_VISIBLE_ACTIONS = 4;
+
+function flattenActions(actions: ReactNode): ReactElement[] {
+  const out: ReactElement[] = [];
+  Children.toArray(actions).forEach((c) => {
+    if (!isValidElement(c)) return;
+    if (c.type === Fragment) out.push(...flattenActions((c.props as { children?: ReactNode }).children));
+    else out.push(c);
+  });
+  return out;
+}
+
+function isPrimary(el: ReactElement): boolean {
+  return (el.props as { variant?: string }).variant === 'primary';
+}
+
+function OverflowMenu({ items }: { items: ReactElement[] }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const boxRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const onDown = (e: MouseEvent) => {
+      if (!boxRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+  return (
+    <div ref={boxRef} className="relative" data-testid="page-header-overflow">
+      <Button
+        variant="secondary"
+        size="md"
+        icon={<MoreHorizontal size={16} />}
+        aria-label={t('common.more_actions', { defaultValue: 'More actions' })}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+      />
+      {/* Stays mounted while closed: an action that owns a dialog or a running
+          export must not lose its state when the menu closes. */}
+      <div
+          role="menu"
+          aria-hidden={!open}
+          className={`absolute end-0 top-full z-dropdown mt-1 ${open ? 'flex' : 'hidden'} min-w-48 flex-col gap-1 rounded-xl border border-border-light bg-surface-primary p-1.5 shadow-md [&_[data-oe-button]]:w-full [&_[data-oe-button]]:justify-start`}
+          onClick={(e) => {
+            // Plain actions close the menu; ones that open their own popup keep it.
+            if (!(e.target as HTMLElement).closest('[aria-haspopup],[aria-expanded]')) setOpen(false);
+          }}
+        >
+          <ButtonSizeOverrideContext.Provider value="md">{items}</ButtonSizeOverrideContext.Provider>
+        </div>
+    </div>
+  );
+}
+
+function HeaderActions({ actions }: { actions: ReactNode }) {
+  const all = flattenActions(actions);
+  if (all.length <= MAX_VISIBLE_ACTIONS + 1) {
+    return <ButtonSizeOverrideContext.Provider value="md">{all}</ButtonSizeOverrideContext.Provider>;
+  }
+  // Primaries always stay in the row; the first secondaries fill the rest.
+  const primaries = all.filter(isPrimary);
+  let room = Math.max(0, MAX_VISIBLE_ACTIONS - primaries.length);
+  const visible: ReactElement[] = [];
+  const hidden: ReactElement[] = [];
+  all.forEach((el) => {
+    if (isPrimary(el)) visible.push(el);
+    else if (room > 0) {
+      visible.push(el);
+      room -= 1;
+    } else hidden.push(el);
+  });
+  return (
+    <ButtonSizeOverrideContext.Provider value="md">
+      {visible}
+      <OverflowMenu items={hidden} />
+    </ButtonSizeOverrideContext.Provider>
+  );
+}
+
 export function PageHeader({ subtitle, actions, srTitle, className }: PageHeaderProps) {
   if (!subtitle && !actions) {
     // srTitle-only pages (chat / full-bleed surfaces) still need the a11y
@@ -48,6 +152,7 @@ export function PageHeader({ subtitle, actions, srTitle, className }: PageHeader
     // midline above the content (uniformity sweep, shared issue).
     return srTitle ? <h1 className="sr-only">{srTitle}</h1> : null;
   }
+  const guideInActions = flattenActions(actions).some((el) => el.type === ModuleGuideButton);
   return (
     // items-center: the (usually single-line) subtitle sits on the same
     // vertical midline as the h-8/h-9 action buttons. Top-aligning them
@@ -56,7 +161,7 @@ export function PageHeader({ subtitle, actions, srTitle, className }: PageHeader
     // NO own margin (audit fix S1): the page root's space-y-5 is the ONLY
     // vertical rhythm - a built-in mb-4 stacked on top of it produced the
     // double gaps the founder flagged.
-    <div className={clsx('flex min-h-9 flex-wrap items-center justify-between gap-x-4 gap-y-2', className)}>
+    <div data-oe-page-header className={clsx('flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-2', className)}>
       {srTitle && <h1 className="sr-only">{srTitle}</h1>}
       {subtitle ? (
         <p className="min-w-0 flex-1 basis-64 text-sm leading-relaxed text-content-tertiary">
@@ -71,9 +176,18 @@ export function PageHeader({ subtitle, actions, srTitle, className }: PageHeader
           390px viewport the seven action buttons laid out in one 668px line and
           scrolled the whole page sideways. The cap is inert whenever the row
           fits, so wide layouts are unchanged. */}
-      {actions && (
-        <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">{actions}</div>
-      )}
+      <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2 empty:hidden">
+        <DataPathsSlotContext.Provider value={guideInActions ? 'guide' : 'header'}>
+          {actions && <HeaderActions actions={actions} />}
+          {/* No guide button among the actions: the header carries Data paths itself. */}
+          {!guideInActions && (
+            <ButtonSizeOverrideContext.Provider value="md">
+              <DataPathsButton />
+            </ButtonSizeOverrideContext.Provider>
+          )}
+        </DataPathsSlotContext.Provider>
+        <HeaderSlot />
+      </div>
     </div>
   );
 }

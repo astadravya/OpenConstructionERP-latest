@@ -49,6 +49,9 @@ export interface CvrLine {
   accruals: string;
   forecast_cost: string;
   forecast_value: string;
+  /** Cost budget and open commitment, filled from the cost spine (0 on a hand-built line). */
+  budget_cost?: string;
+  committed_cost?: string;
   sort_order: number;
   margin_to_date: string;
   forecast_margin: string;
@@ -71,6 +74,8 @@ export interface CvrSummary {
   total_accruals: string;
   total_forecast_cost: string;
   total_forecast_value: string;
+  total_budget_cost?: string;
+  total_committed_cost?: string;
   margin_to_date: string;
   forecast_margin: string;
   margin_to_date_pct: string;
@@ -234,6 +239,146 @@ export async function createCvrLine(
 }
 
 /** Add or refresh the labour cost head from the month's approved field timesheets. */
+/** A failed commercial control rule, already translated by the server. */
+export interface CommercialFinding {
+  rule_id: string;
+  severity: 'error' | 'warning' | 'info' | string;
+  element_ref: string | null;
+  message: string;
+  suggestion: string | null;
+  details: Record<string, unknown>;
+}
+
+export interface CvrSpineRefresh {
+  report_id: string;
+  currency: string;
+  created: number;
+  updated: number;
+  kept_overrides: number;
+  lines: CvrLine[];
+  totals: Record<string, string>;
+  findings: CommercialFinding[];
+}
+
+/** Fill or refresh the report by WBS from the bill, commitments and actual cost. */
+export async function populateCvrFromSpine(reportId: string): Promise<CvrSpineRefresh> {
+  return apiPost<CvrSpineRefresh>(`/v1/cvr/reports/${reportId}/lines/from-cost-spine/`, {});
+}
+
+/** Rolled figures of one WBS node. Money is Decimal-as-string. */
+export interface CvrWbsFigures {
+  budget_cost: string;
+  committed_cost: string;
+  cost_to_date: string;
+  value_to_date: string;
+  forecast_cost: string;
+  forecast_value: string;
+  margin_to_date: string;
+  forecast_margin: string;
+  forecast_margin_pct: string;
+}
+
+/** One WBS element of the rollup; parents come before their children. */
+export interface CvrWbsNode {
+  id: string;
+  parent_id: string | null;
+  code: string;
+  name: string;
+  depth: number;
+  child_count: number;
+  /** Report lines booked directly to this element. */
+  line_ids: string[];
+  line_count: number;
+  positions: number;
+  own: CvrWbsFigures;
+  total: CvrWbsFigures;
+}
+
+export interface CvrWbsRollup {
+  report_id: string;
+  project_id: string;
+  period: string;
+  currency: string;
+  line_count: number;
+  wbs_count: number;
+  nodes: CvrWbsNode[];
+  unallocated: CvrWbsNode;
+  totals: CvrWbsFigures;
+  findings: CommercialFinding[];
+}
+
+/** The report rolled up the project's WBS tree, with the lines behind each node. */
+export async function fetchCvrWbsRollup(reportId: string): Promise<CvrWbsRollup> {
+  return apiGet<CvrWbsRollup>(`/v1/cvr/reports/${reportId}/wbs-rollup/`);
+}
+
+/** One priced bill line: budget, committed, remaining, received. Money and quantities are strings. */
+export interface CommitmentGridRow {
+  boq_position_id: string;
+  boq_id: string | null;
+  ordinal: string;
+  description: string;
+  unit: string;
+  wbs_id: string | null;
+  cost_line_id: string | null;
+  budget_basis: 'target' | 'unit_rate';
+  budget_rate: string;
+  budget_qty: string;
+  budget_value: string;
+  po_committed_qty: string;
+  po_committed_value: string;
+  subcontract_committed_qty: string;
+  subcontract_committed_value: string;
+  committed_qty: string;
+  committed_value: string;
+  remaining_qty: string;
+  remaining_value: string;
+  received_qty: string;
+  received_value: string;
+  on_cost_spine: boolean;
+  over_committed_qty: boolean;
+  over_committed_value: boolean;
+}
+
+export interface CommitmentGridResponse {
+  currency: string;
+  rows: CommitmentGridRow[];
+  totals: Record<string, string>;
+  findings: CommercialFinding[];
+}
+
+/** One order item or subcontract line behind a grid row, in project currency, cut to the row's cost line. */
+export interface CommitmentSource {
+  kind: 'purchase_order' | 'subcontract';
+  document_id: string;
+  document_number: string;
+  document_title: string;
+  status: string;
+  line_id: string;
+  description: string;
+  committed_qty: string;
+  committed_value: string;
+  received_qty: string;
+  received_value: string;
+}
+
+export interface CommitmentSourcesResponse {
+  currency: string;
+  boq_position_id: string;
+  cost_line_id: string | null;
+  sources: CommitmentSource[];
+}
+
+export async function fetchCommitmentSources(projectId: string, positionId: string): Promise<CommitmentSourcesResponse> {
+  return apiGet<CommitmentSourcesResponse>(
+    `/v1/costmodel/projects/${projectId}/spine/commitment-grid/${positionId}/sources/`,
+  );
+}
+
+export async function fetchCommitmentGrid(projectId: string): Promise<CommitmentGridResponse> {
+  return apiGet<CommitmentGridResponse>(`/v1/costmodel/projects/${projectId}/spine/commitment-grid/`);
+}
+
 export async function importFieldLabourLine(reportId: string): Promise<CvrLine> {
   return apiPost<CvrLine>(`/v1/cvr/reports/${reportId}/lines/from-field-time/`, {});
 }

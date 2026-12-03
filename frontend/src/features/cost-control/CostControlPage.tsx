@@ -42,6 +42,7 @@ import { SnapshotDrawer } from './SnapshotDrawer';
 import { CostControlTable } from './CostControlTable';
 import { ForecastHistory } from './ForecastHistory';
 import { AssignDrawer } from './AssignDrawer';
+import { BudgetLedgerPanel } from './BudgetLedgerPanel';
 import { ChainPanel } from './ChainPanel';
 import { LineDrawer } from './LineDrawer';
 import { PaymentsPanel } from './PaymentsPanel';
@@ -89,7 +90,7 @@ function Findings({
               >
                 <Icon
                   size={16}
-                  className={`mt-0.5 shrink-0 ${f.severity === 'warning' ? 'text-amber-500' : 'text-sky-500'}`}
+                  className={`mt-0.5 shrink-0 ${f.severity === 'warning' ? 'text-semantic-warning' : 'text-semantic-info'}`}
                 />
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm text-content-primary">{findingTitle(t, f)}</span>
@@ -392,7 +393,7 @@ export function CostControlPage() {
           />
 
           <Card>
-            <h2 className="mb-3 text-sm font-semibold text-content-primary">
+            <h2 className="oe-card-title mb-3">
               {t('cost_control.findings_title', { defaultValue: 'Worth a look' })}
             </h2>
             <Findings
@@ -418,6 +419,10 @@ export function CostControlPage() {
             <ChainPanel projectId={projectId} currency={currency} canEdit={canEdit} />
           </Card>
 
+          <Card className="p-0">
+            <BudgetLedgerPanel projectId={projectId} currency={currency} canEdit={canEdit} canManage={canManage} />
+          </Card>
+
           <div className="flex flex-wrap items-center gap-3">
             <TabBar
               variant="segmented"
@@ -439,7 +444,7 @@ export function CostControlPage() {
             <label className="relative ms-auto flex items-center">
               <Search size={14} className="pointer-events-none absolute start-2.5 text-content-quaternary" />
               <input
-                className="h-8 w-56 rounded-lg border border-border bg-surface-primary ps-8 pe-3 text-sm"
+                className="oe-input w-56 ps-8 pe-3"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder={t('cost_control.search', { defaultValue: 'Find a code or name' })}
@@ -478,7 +483,7 @@ export function CostControlPage() {
           </Card>
 
           <Card>
-            <h2 className="mb-3 text-sm font-semibold text-content-primary">
+            <h2 className="oe-card-title mb-3">
               {t('cost_control.history_section', { defaultValue: 'Saved forecasts' })}
             </h2>
             <ForecastHistory
@@ -491,7 +496,7 @@ export function CostControlPage() {
           </Card>
 
           <Card>
-            <h2 className="mb-3 text-sm font-semibold text-content-primary">
+            <h2 className="oe-card-title mb-3">
               {t('cost_control.compare_section', { defaultValue: 'How the forecast moved' })}
             </h2>
             <SnapshotCompare projectId={projectId} snapshots={snapshots.data?.items ?? []} currency={currency} />

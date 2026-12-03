@@ -104,6 +104,7 @@ def _to_response(item: object, names: dict[str, str] | None = None) -> Inspectio
         checklist_data=item.checklist_data or [],  # type: ignore[attr-defined]
         version=getattr(item, "version", None) or 1,
         created_by=item.created_by,  # type: ignore[attr-defined]
+        validation_warnings=getattr(item, "validation_warnings", []),
         metadata=getattr(item, "metadata_", {}),
         created_at=item.created_at,  # type: ignore[attr-defined]
         updated_at=item.updated_at,  # type: ignore[attr-defined]
@@ -119,6 +120,7 @@ async def list_inspections(
     limit: int = Query(default=50, ge=1, le=100),
     type_filter: str | None = Query(default=None, alias="type"),
     status_filter: str | None = Query(default=None, alias="status"),
+    location_id: uuid.UUID | None = Query(default=None),
     service: InspectionService = Depends(_get_service),
 ) -> InspectionListResponse:
     """List inspections for a project with optional filters.
@@ -134,6 +136,7 @@ async def list_inspections(
         limit=limit,
         inspection_type=type_filter,
         status_filter=status_filter,
+        location_id=location_id,
     )
     return InspectionListResponse(
         items=await _to_response_many(session, inspections),
@@ -330,6 +333,7 @@ async def merge_inspection(
         actor_id=str(user_id) if user_id else None,
         project_id=inspection.project_id,
         current_payload=(await _to_response_many(session, [inspection]))[0].model_dump(mode="json"),
+        guard=lambda changes: service.check_merge(inspection, changes),
     )
     return OfflineMergeResponse(
         version=version,
@@ -632,7 +636,7 @@ async def complete_inspection(
     await verify_project_access(existing.project_id, str(user_id), session)
 
     result = body.result if body else "pass"
-    inspection = await service.complete_inspection(inspection_id, result=result)
+    inspection = await service.complete_inspection(inspection_id, result=result, completed_by=str(user_id))
     bump(inspection)
     await session.flush()
     return (await _to_response_many(session, [inspection]))[0]

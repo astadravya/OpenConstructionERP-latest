@@ -27,7 +27,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { Plus, Trash2, Lock, TrendingUp, TrendingDown, AlertTriangle, Pencil, Download, HardHat } from 'lucide-react';
+import { Plus, Trash2, Lock, TrendingUp, TrendingDown, AlertTriangle, Pencil, HardHat, GitMerge, Upload } from 'lucide-react';
 import {
   Button,
   Card,
@@ -37,6 +37,7 @@ import {
   SkeletonTable,
   ConfirmDialog,
   SideDrawer,
+  Breadcrumb,
 } from '@/shared/ui';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { TruncationNotice } from '@/shared/ui/TruncationNotice';
@@ -55,6 +56,7 @@ import {
   fetchCvrLines,
   createCvrLine,
   importFieldLabourLine,
+  populateCvrFromSpine,
   updateCvrLine,
   deleteCvrLine,
   fetchCashflowSeries,
@@ -74,22 +76,24 @@ import {
   type CashflowPoint,
   type PaymentApplication,
   type PaymentApplicationStatus,
+  type CommercialFinding,
 } from './api';
+import { CommercialFindings } from './CommercialFindings';
+import { CommitmentGridCard } from './CommitmentGridCard';
+import { WbsRollupCard } from './WbsRollupCard';
 import { InsightsPanel, InsightsToggleButton, useModuleInsights } from '@/features/insights';
 import { buildCvrInsights } from './cvrInsights';
 import { payappDraftFromClaim, progressClaimLabel } from './payappFromClaim';
 import { fmtList, fmtPercent } from '@/shared/lib/formatters';
 import { toDecimalPayloadString } from '@/shared/lib/parseDecimal';
+import { useRoleReason } from '@/shared/lib/permissionReason';
 
 interface Project {
   id: string;
   name: string;
 }
 
-const INPUT_CLS =
-  'w-full rounded-lg border border-border-light bg-surface-primary px-3 py-2 text-sm ' +
-  'text-content-primary placeholder:text-content-tertiary focus:border-oe-blue focus:outline-none ' +
-  'focus:ring-2 focus:ring-oe-blue/30 dark:focus:ring-oe-blue/40';
+const INPUT_CLS = 'oe-input';
 
 /** Current month as YYYY-MM, the natural default for a new CVR / cash point. */
 function currentPeriod(): string {
@@ -106,8 +110,8 @@ function fmtPct(pct: string): string {
 const PAYAPP_STATUS_TONE: Record<PaymentApplicationStatus, string> = {
   draft: 'bg-surface-secondary text-content-secondary',
   submitted: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300',
-  certified: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300',
-  paid: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300',
+  certified: 'bg-semantic-warning-bg text-semantic-warning',
+  paid: 'bg-semantic-success-bg text-semantic-success',
 };
 
 /** Payment-application lifecycle in order: draft -> submitted -> certified -> paid. */
@@ -146,11 +150,11 @@ function SummaryStrip({ summary, currency }: { summary: CvrSummary; currency: st
   return (
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       {tiles.map((tile) => (
-        <Card key={tile.label} padding="sm">
+        <Card key={tile.label} padding="none" className="px-4 py-3">
           <div className="text-2xs uppercase tracking-wide text-content-tertiary">{tile.label}</div>
           <div
             className={
-              'mt-1 text-lg font-bold tabular-nums ' +
+              'mt-1 text-xl font-semibold tabular-nums ' +
               (tile.tone === 'good'
                 ? 'text-semantic-success'
                 : tile.tone === 'bad'
@@ -258,7 +262,11 @@ function LinesTable({
   onDelete: (lineId: string) => void;
   onEdit: (line: CvrLine) => void;
 }) {
+  const canEditReason = useRoleReason(canEdit, 'editor');
   const { t } = useTranslation();
+
+  // Budget and committed columns appear once a line carries them (filled from the cost spine).
+  const showSpine = lines.some((l) => toNum(l.budget_cost ?? '0') !== 0 || toNum(l.committed_cost ?? '0') !== 0);
 
   if (lines.length === 0) {
     return (
@@ -273,80 +281,84 @@ function LinesTable({
 
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[720px] text-sm">
+      <table className="oe-table w-full min-w-[720px]">
         <thead>
-          <tr className="border-b border-border-light text-left text-2xs uppercase tracking-wide text-content-tertiary">
-            <th className="py-2 pr-3 font-medium">{t('cvr.col_code', { defaultValue: 'Code' })}</th>
-            <th className="py-2 pr-3 font-medium">{t('cvr.col_description', { defaultValue: 'Description' })}</th>
-            <th className="py-2 pr-3 text-right font-medium">{t('cvr.col_cost_to_date', { defaultValue: 'Cost to date' })}</th>
-            <th className="py-2 pr-3 text-right font-medium">{t('cvr.col_value_to_date', { defaultValue: 'Value to date' })}</th>
-            <th className="py-2 pr-3 text-right font-medium">{t('cvr.col_forecast_cost', { defaultValue: 'Forecast cost' })}</th>
-            <th className="py-2 pr-3 text-right font-medium">{t('cvr.col_forecast_value', { defaultValue: 'Forecast value' })}</th>
-            <th className="py-2 pr-3 text-right font-medium">{t('cvr.col_margin', { defaultValue: 'Margin' })}</th>
-            {canEdit && <th className="py-2 pl-1" />}
+          <tr className="text-left text-2xs">
+            <th className="pr-3">{t('cvr.col_code', { defaultValue: 'Code' })}</th>
+            <th className="pr-3">{t('cvr.col_description', { defaultValue: 'Description' })}</th>
+            {showSpine && <th className="pr-3 text-right">{t('commercial_control.col_budget', { defaultValue: 'Budget' })}</th>}
+            {showSpine && <th className="pr-3 text-right">{t('commercial_control.col_committed', { defaultValue: 'Committed' })}</th>}
+            <th className="pr-3 text-right">{t('cvr.col_cost_to_date', { defaultValue: 'Cost to date' })}</th>
+            <th className="pr-3 text-right">{t('cvr.col_value_to_date', { defaultValue: 'Value to date' })}</th>
+            <th className="pr-3 text-right">{t('cvr.col_forecast_cost', { defaultValue: 'Forecast cost' })}</th>
+            <th className="pr-3 text-right">{t('cvr.col_forecast_value', { defaultValue: 'Forecast value' })}</th>
+            <th className="pr-3 text-right">{t('cvr.col_margin', { defaultValue: 'Margin' })}</th>
+            <th className="pl-1" />
           </tr>
         </thead>
         <tbody>
           {lines.map((line) => {
             const marginPositive = toNum(line.margin_to_date) >= 0;
             return (
-              <tr key={line.id} className="border-b border-border-light/60 hover:bg-surface-secondary/40">
-                <td className="py-2 pr-3 font-medium text-content-primary">{line.cost_code || '-'}</td>
-                <td className="py-2 pr-3 text-content-secondary">
+              <tr key={line.id}>
+                <td className="pr-3 font-medium">{line.cost_code || '-'}</td>
+                <td className="pr-3 text-content-secondary">
                   <span className="inline-flex items-center gap-1.5">
                     {line.description || '-'}
                     {line.flags.length > 0 && (
                       <span title={fmtList(line.flags)}>
-                        <AlertTriangle size={13} className="text-amber-500" />
+                        <AlertTriangle size={14} className="text-semantic-warning" />
                       </span>
                     )}
                   </span>
                 </td>
-                <td className="py-2 pr-3 text-right tabular-nums text-content-secondary">{formatCurrency(line.cost_to_date, currency)}</td>
-                <td className="py-2 pr-3 text-right tabular-nums text-content-secondary">{formatCurrency(line.value_to_date, currency)}</td>
-                <td className="py-2 pr-3 text-right tabular-nums text-content-tertiary">{formatCurrency(line.forecast_cost, currency)}</td>
-                <td className="py-2 pr-3 text-right tabular-nums text-content-tertiary">{formatCurrency(line.forecast_value, currency)}</td>
-                <td className={'py-2 pr-3 text-right font-semibold tabular-nums ' + (marginPositive ? 'text-semantic-success' : 'text-semantic-error')}>
+                {showSpine && <td className="pr-3 text-right tabular-nums text-content-tertiary">{formatCurrency(line.budget_cost ?? '0', currency)}</td>}
+                {showSpine && <td className="pr-3 text-right tabular-nums text-content-tertiary">{formatCurrency(line.committed_cost ?? '0', currency)}</td>}
+                <td className="pr-3 text-right tabular-nums text-content-secondary">{formatCurrency(line.cost_to_date, currency)}</td>
+                <td className="pr-3 text-right tabular-nums text-content-secondary">{formatCurrency(line.value_to_date, currency)}</td>
+                <td className="pr-3 text-right tabular-nums text-content-tertiary">{formatCurrency(line.forecast_cost, currency)}</td>
+                <td className="pr-3 text-right tabular-nums text-content-tertiary">{formatCurrency(line.forecast_value, currency)}</td>
+                <td className={'pr-3 text-right font-semibold tabular-nums ' + (marginPositive ? 'text-semantic-success' : 'text-semantic-error')}>
                   {formatCurrency(line.margin_to_date, currency)}
                 </td>
-                {canEdit && (
-                  <td className="py-2 pl-1 text-right">
-                    <div className="flex items-center justify-end gap-1">
-                      <button
-                        type="button"
-                        onClick={() => onEdit(line)}
-                        className="rounded p-1 text-content-tertiary hover:bg-surface-secondary hover:text-content-primary"
-                        aria-label={t('cvr.edit_line', { defaultValue: 'Edit cost head' })}
-                      >
-                        <Pencil size={14} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onDelete(line.id)}
-                        className="rounded p-1 text-content-tertiary hover:bg-red-50 hover:text-semantic-error dark:hover:bg-red-900/20"
-                        aria-label={t('cvr.delete_line', { defaultValue: 'Delete cost head' })}
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  </td>
-                )}
+                <td className="pl-1 text-right">
+                  <div className="flex items-center justify-end gap-1">
+                    <button disabled={!canEdit} title={canEditReason}
+                      type="button"
+                      onClick={() => onEdit(line)}
+                      className="rounded p-1 text-content-tertiary hover:bg-surface-secondary hover:text-content-primary"
+                      aria-label={t('cvr.edit_line', { defaultValue: 'Edit cost head' })}
+                    >
+                      <Pencil size={14} />
+                    </button>
+                    <button disabled={!canEdit} title={canEditReason}
+                      type="button"
+                      onClick={() => onDelete(line.id)}
+                      className="rounded p-1 text-content-tertiary hover:bg-semantic-error-bg hover:text-semantic-error"
+                      aria-label={t('cvr.delete_line', { defaultValue: 'Delete cost head' })}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                </td>
               </tr>
             );
           })}
         </tbody>
         {summary && (
           <tfoot>
-            <tr className="border-t-2 border-border-light font-semibold text-content-primary">
-              <td className="py-2 pr-3" colSpan={2}>{t('cvr.totals', { defaultValue: 'Totals' })}</td>
-              <td className="py-2 pr-3 text-right tabular-nums">{formatCurrency(summary.total_cost_to_date, currency)}</td>
-              <td className="py-2 pr-3 text-right tabular-nums">{formatCurrency(summary.total_value_to_date, currency)}</td>
-              <td className="py-2 pr-3 text-right tabular-nums">{formatCurrency(summary.total_forecast_cost, currency)}</td>
-              <td className="py-2 pr-3 text-right tabular-nums">{formatCurrency(summary.total_forecast_value, currency)}</td>
-              <td className={'py-2 pr-3 text-right tabular-nums ' + (toNum(summary.margin_to_date) >= 0 ? 'text-semantic-success' : 'text-semantic-error')}>
+            <tr>
+              <td className="pr-3" colSpan={2}>{t('cvr.totals', { defaultValue: 'Totals' })}</td>
+              {showSpine && <td className="pr-3 text-right tabular-nums">{formatCurrency(summary.total_budget_cost ?? '0', currency)}</td>}
+              {showSpine && <td className="pr-3 text-right tabular-nums">{formatCurrency(summary.total_committed_cost ?? '0', currency)}</td>}
+              <td className="pr-3 text-right tabular-nums">{formatCurrency(summary.total_cost_to_date, currency)}</td>
+              <td className="pr-3 text-right tabular-nums">{formatCurrency(summary.total_value_to_date, currency)}</td>
+              <td className="pr-3 text-right tabular-nums">{formatCurrency(summary.total_forecast_cost, currency)}</td>
+              <td className="pr-3 text-right tabular-nums">{formatCurrency(summary.total_forecast_value, currency)}</td>
+              <td className={'pr-3 text-right tabular-nums ' + (toNum(summary.margin_to_date) >= 0 ? 'text-semantic-success' : 'text-semantic-error')}>
                 {formatCurrency(summary.margin_to_date, currency)}
               </td>
-              {canEdit && <td />}
+              <td />
             </tr>
           </tfoot>
         )}
@@ -490,6 +502,7 @@ export function CvrPage() {
   );
   const reportCurrency = selectedReport?.currency ?? '';
   const canEdit = selectedReport?.status !== 'final';
+  const canEditReason = useRoleReason(canEdit, 'editor');
 
   // Selected report detail
   const { data: summary } = useQuery({
@@ -585,6 +598,27 @@ export function CvrPage() {
       addToast({ type: 'error', title: t('cvr.field_labour_import_failed', { defaultValue: 'Could not import field labour' }), message: getErrorMessage(err) }),
   });
 
+  // Budget, commitments, actuals and forecast by WBS from the bill and the
+  // cost records; hand-edited figures on those lines are kept by the server.
+  const [spineFindings, setSpineFindings] = useState<CommercialFinding[]>([]);
+  const spineMut = useMutation({
+    mutationFn: () => populateCvrFromSpine(selectedReportId),
+    onSuccess: (res) => {
+      invalidateReport();
+      setSpineFindings(res.findings);
+      addToast({
+        type: 'success',
+        title: t('cvr.spine_filled', {
+          defaultValue: '{{created}} cost heads added, {{updated}} refreshed from the cost spine',
+          created: res.created,
+          updated: res.updated,
+        }),
+      });
+    },
+    onError: (err) =>
+      addToast({ type: 'error', title: t('cvr.spine_fill_failed', { defaultValue: 'Could not fill the report from the cost spine' }), message: getErrorMessage(err) }),
+  });
+
   const deleteLineMut = useMutation({
     mutationFn: (lineId: string) => deleteCvrLine(lineId),
     onSuccess: () => invalidateReport(),
@@ -660,18 +694,26 @@ export function CvrPage() {
   // fill it. Open state and any user-built charts persist per module via
   // useModuleInsights. Declared above the no-project early return below so the
   // hook order stays stable.
-  const insights = useModuleInsights('cvr', { defaultOpen: true });
+  const insights = useModuleInsights('cvr');
   const { datasets: insightDatasets, builtins: insightBuiltins } = useMemo(
     () => buildCvrInsights(payapps, reportCurrency || payapps[0]?.currency || '', t),
     [payapps, reportCurrency, t],
   );
+
+  const projectName = projects.find((p) => p.id === projectId)?.name ?? '';
 
   if (!projectId) {
     return <RequiresProject>{null}</RequiresProject>;
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      <Breadcrumb
+        items={[
+          ...(projectName ? [{ label: projectName, to: `/projects/${projectId}` }] : []),
+          { label: t('cvr.title', { defaultValue: 'Cost-Value Reconciliation' }) },
+        ]}
+      />
       <PageHeader
         srTitle={t('cvr.title', { defaultValue: 'Cost-Value Reconciliation' })}
         subtitle={t('cvr.subtitle', {
@@ -710,11 +752,11 @@ export function CvrPage() {
         <Card padding="md">
           <div className="flex flex-wrap items-end gap-3">
             <div>
-              <label className="mb-1 block text-xs font-medium text-content-secondary">{t('cvr.period', { defaultValue: 'Period (YYYY-MM)' })}</label>
+              <label className="oe-label">{t('cvr.period', { defaultValue: 'Period (YYYY-MM)' })}</label>
               <input className={INPUT_CLS} value={newPeriod} onChange={(e) => setNewPeriod(e.target.value)} placeholder="2026-06" />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-content-secondary">{t('cvr.currency', { defaultValue: 'Currency' })}</label>
+              <label className="oe-label">{t('cvr.currency', { defaultValue: 'Currency' })}</label>
               <input className={INPUT_CLS} value={newCurrency} onChange={(e) => setNewCurrency(e.target.value.toUpperCase())} placeholder="USD" maxLength={3} />
             </div>
             <Button variant="primary" size="sm" disabled={createReportMut.isPending || !/^\d{4}-\d{2}$/.test(newPeriod)} onClick={() => createReportMut.mutate()}>
@@ -741,12 +783,12 @@ export function CvrPage() {
       ) : (
         <>
           {/* Report picker + report-level actions */}
-          <Card padding="md">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+          <Card padding="sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <label className="text-sm text-content-secondary">{t('cvr.report', { defaultValue: 'Report' })}</label>
                 <select
-                  className={INPUT_CLS + ' w-auto'}
+                  className="oe-select w-auto min-w-32"
                   value={selectedReportId}
                   onChange={(e) => setSelectedReportId(e.target.value)}
                   aria-label={t('cvr.select_report', { defaultValue: 'Select CVR report' })}
@@ -771,17 +813,16 @@ export function CvrPage() {
                 {reportList && <TruncationNotice page={reportList} />}
               </div>
               <div className="flex items-center gap-2">
-                {canEdit && (
-                  <Button variant="secondary" size="sm" disabled={finalizeMut.isPending} onClick={() => finalizeMut.mutate()}>
-                    <Lock size={14} className="mr-1 shrink-0" />
-                    {t('cvr.finalize', { defaultValue: 'Finalize' })}
-                  </Button>
-                )}
+                <Button disabledReason={canEditReason} variant="secondary" size="sm" disabled={finalizeMut.isPending} onClick={() => finalizeMut.mutate()}>
+                  <Lock size={14} className="mr-1 shrink-0" />
+                  {t('cvr.finalize', { defaultValue: 'Finalize' })}
+                </Button>
                 <button
                   type="button"
                   onClick={() => deleteReportMut.mutate()}
-                  disabled={deleteReportMut.isPending}
-                  className="rounded p-1.5 text-content-tertiary hover:bg-red-50 hover:text-semantic-error dark:hover:bg-red-900/20"
+                  disabled={deleteReportMut.isPending || !canEdit}
+                  title={canEditReason}
+                  className="rounded-lg p-1.5 text-content-tertiary hover:bg-semantic-error-bg hover:text-semantic-error"
                   aria-label={t('cvr.delete_report', { defaultValue: 'Delete report' })}
                 >
                   <Trash2 size={16} />
@@ -796,7 +837,7 @@ export function CvrPage() {
           {/* Advisory warnings */}
           {summary && summary.warnings.length > 0 && (
             <Card padding="sm">
-              <div className="flex items-start gap-2 text-sm text-amber-700 dark:text-amber-300">
+              <div className="flex items-start gap-2 text-sm text-semantic-warning">
                 <AlertTriangle size={16} className="mt-0.5 shrink-0" />
                 <div>
                   <div className="font-medium">{t('cvr.forecast_warnings', { defaultValue: 'Forecast checks' })}</div>
@@ -813,10 +854,22 @@ export function CvrPage() {
           {/* CVR table */}
           <Card padding="md">
             <div className="mb-3 flex items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold text-content-primary">
+              <h2 className="oe-card-title">
                 {t('cvr.cost_heads', { defaultValue: 'Cost heads' })}
               </h2>
               <div className="flex flex-wrap items-center gap-1">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => spineMut.mutate()}
+                  disabled={!canEdit || !selectedReportId || spineMut.isPending}
+                  title={t('cvr.spine_fill_hint', {
+                    defaultValue: 'One cost head per WBS element: budget at target cost, orders and subcontracts, actual cost and claimed value. Your own edits are kept.',
+                  })}
+                >
+                  <GitMerge size={14} className="mr-1 shrink-0" />
+                  {t('cvr.spine_fill', { defaultValue: 'Fill from cost spine' })}
+                </Button>
                 <Button
                   variant="ghost"
                   size="sm"
@@ -833,11 +886,16 @@ export function CvrPage() {
                   onClick={handleExportCsv}
                   disabled={lines.length === 0}
                 >
-                  <Download size={14} className="mr-1 shrink-0" />
+                  <Upload size={14} className="mr-1 shrink-0" />
                   {t('cvr.export_csv', { defaultValue: 'Export CSV' })}
                 </Button>
               </div>
             </div>
+            {spineFindings.length > 0 && (
+              <div className="mb-3">
+                <CommercialFindings findings={spineFindings} />
+              </div>
+            )}
             <LinesTable
               lines={lines}
               summary={summary}
@@ -855,10 +913,14 @@ export function CvrPage() {
         </>
       )}
 
+      {selectedReportId && <WbsRollupCard reportId={selectedReportId} lines={lines} />}
+
+      {projectId && <CommitmentGridCard projectId={projectId} />}
+
       {/* Cashflow S-curve (project-scoped) */}
       <Card padding="md">
         <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-content-primary">{t('cvr.cashflow', { defaultValue: 'Cashflow forecast' })}</h2>
+          <h2 className="oe-card-title">{t('cvr.cashflow', { defaultValue: 'Cashflow forecast' })}</h2>
           {cashflow && (
             <div className="text-xs text-content-tertiary">
               {t('cvr.net_position', { defaultValue: 'Net position' })}:{' '}
@@ -875,7 +937,7 @@ export function CvrPage() {
 
       {/* Payment applications (project-scoped) */}
       <Card padding="md">
-        <h2 className="mb-3 text-sm font-semibold text-content-primary">
+        <h2 className="oe-card-title mb-3">
           {t('cvr.payment_applications', { defaultValue: 'Payment applications' })}
         </h2>
         <PaymentApplicationsSection
@@ -957,7 +1019,7 @@ function EditLineDrawer({
 
   const field = (label: string, key: keyof typeof form, decimal = false) => (
     <div>
-      <label className="mb-1 block text-xs font-medium text-content-secondary">{label}</label>
+      <label className="oe-label">{label}</label>
       <input
         className={INPUT_CLS}
         inputMode={decimal ? 'decimal' : undefined}
@@ -1104,18 +1166,18 @@ function CashflowPointsTable({
 
   return (
     <div className="mt-4">
-      <div className="mb-2 text-2xs font-medium uppercase tracking-wide text-content-tertiary">
+      <div className="oe-overline mb-2">
         {t('cvr.cashflow_points', { defaultValue: 'Recorded points' })}
       </div>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[520px] text-sm">
+        <table className="oe-table w-full min-w-[520px]">
           <thead>
-            <tr className="border-b border-border-light text-left text-2xs uppercase tracking-wide text-content-tertiary">
-              <th className="py-2 pr-3 font-medium">{t('cvr.col_period', { defaultValue: 'Period' })}</th>
-              <th className="py-2 pr-3 text-right font-medium">{t('cvr.cash_in', { defaultValue: 'Cash in' })}</th>
-              <th className="py-2 pr-3 text-right font-medium">{t('cvr.cash_out', { defaultValue: 'Cash out' })}</th>
-              <th className="py-2 pr-3 text-right font-medium">{t('cvr.point_net', { defaultValue: 'Net' })}</th>
-              <th className="py-2 pl-1" />
+            <tr className="text-left text-2xs">
+              <th className="pr-3">{t('cvr.col_period', { defaultValue: 'Period' })}</th>
+              <th className="pr-3 text-right">{t('cvr.cash_in', { defaultValue: 'Cash in' })}</th>
+              <th className="pr-3 text-right">{t('cvr.cash_out', { defaultValue: 'Cash out' })}</th>
+              <th className="pr-3 text-right">{t('cvr.point_net', { defaultValue: 'Net' })}</th>
+              <th className="pl-1" />
             </tr>
           </thead>
           <tbody>
@@ -1125,11 +1187,11 @@ function CashflowPointsTable({
                 ? toNum(draft.cash_in) - toNum(draft.cash_out)
                 : toNum(p.net);
               return (
-                <tr key={p.id} className="border-b border-border-light/60">
-                  <td className="py-2 pr-3 text-content-secondary">{p.period}</td>
+                <tr key={p.id}>
+                  <td className="pr-3 text-content-secondary">{p.period}</td>
                   {editing ? (
                     <>
-                      <td className="py-1 pr-3">
+                      <td className="pr-3">
                         <input
                           className={INPUT_CLS + ' text-right'}
                           inputMode="decimal"
@@ -1138,7 +1200,7 @@ function CashflowPointsTable({
                           aria-label={t('cvr.cash_in', { defaultValue: 'Cash in' })}
                         />
                       </td>
-                      <td className="py-1 pr-3">
+                      <td className="pr-3">
                         <input
                           className={INPUT_CLS + ' text-right'}
                           inputMode="decimal"
@@ -1150,14 +1212,14 @@ function CashflowPointsTable({
                     </>
                   ) : (
                     <>
-                      <td className="py-2 pr-3 text-right tabular-nums text-semantic-success">{formatCurrency(p.cash_in, p.currency)}</td>
-                      <td className="py-2 pr-3 text-right tabular-nums text-semantic-error">{formatCurrency(p.cash_out, p.currency)}</td>
+                      <td className="pr-3 text-right tabular-nums text-semantic-success">{formatCurrency(p.cash_in, p.currency)}</td>
+                      <td className="pr-3 text-right tabular-nums text-semantic-error">{formatCurrency(p.cash_out, p.currency)}</td>
                     </>
                   )}
-                  <td className={'py-2 pr-3 text-right font-semibold tabular-nums ' + (netPreview >= 0 ? 'text-content-primary' : 'text-semantic-error')}>
+                  <td className={'pr-3 text-right font-semibold tabular-nums ' + (netPreview >= 0 ? '' : 'text-semantic-error')}>
                     {formatCurrency(netPreview, p.currency)}
                   </td>
-                  <td className="py-2 pl-1 text-right">
+                  <td className="pl-1 text-right">
                     {editing ? (
                       <div className="flex items-center justify-end gap-1">
                         <Button
@@ -1185,7 +1247,7 @@ function CashflowPointsTable({
                         <button
                           type="button"
                           onClick={() => setDeleteTarget(p)}
-                          className="rounded p-1 text-content-tertiary hover:bg-red-50 hover:text-semantic-error dark:hover:bg-red-900/20"
+                          className="rounded p-1 text-content-tertiary hover:bg-semantic-error-bg hover:text-semantic-error"
                           aria-label={t('cvr.delete_point', { defaultValue: 'Delete cashflow point' })}
                         >
                           <Trash2 size={14} />
@@ -1322,22 +1384,22 @@ function PaymentApplicationsSection({
         />
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[620px] text-sm">
+          <table className="oe-table w-full min-w-[620px]">
             <thead>
-              <tr className="border-b border-border-light text-left text-2xs uppercase tracking-wide text-content-tertiary">
-                <th className="py-2 pr-3 font-medium">{t('cvr.col_application', { defaultValue: 'Application' })}</th>
-                <th className="py-2 pr-3 font-medium">{t('cvr.col_period', { defaultValue: 'Period' })}</th>
-                <th className="py-2 pr-3 text-right font-medium">{t('cvr.col_gross', { defaultValue: 'Gross' })}</th>
-                <th className="py-2 pr-3 text-right font-medium">{t('cvr.col_retention', { defaultValue: 'Retention' })}</th>
-                <th className="py-2 pr-3 text-right font-medium">{t('cvr.col_net', { defaultValue: 'Net due' })}</th>
-                <th className="py-2 pr-3 font-medium">{t('cvr.col_status', { defaultValue: 'Status' })}</th>
-                <th className="py-2 pl-1" />
+              <tr className="text-left text-2xs">
+                <th className="pr-3">{t('cvr.col_application', { defaultValue: 'Application' })}</th>
+                <th className="pr-3">{t('cvr.col_period', { defaultValue: 'Period' })}</th>
+                <th className="pr-3 text-right">{t('cvr.col_gross', { defaultValue: 'Gross' })}</th>
+                <th className="pr-3 text-right">{t('cvr.col_retention', { defaultValue: 'Retention' })}</th>
+                <th className="pr-3 text-right">{t('cvr.col_net', { defaultValue: 'Net due' })}</th>
+                <th className="pr-3">{t('cvr.col_status', { defaultValue: 'Status' })}</th>
+                <th className="pl-1" />
               </tr>
             </thead>
             <tbody>
               {applications.map((app) => (
-                <tr key={app.id} className="border-b border-border-light/60">
-                  <td className="py-2 pr-3 font-medium text-content-primary">
+                <tr key={app.id}>
+                  <td className="pr-3 font-medium">
                     {app.application_number || '-'}
                     {app.progress_claim_id && claimLabelById.has(app.progress_claim_id) && (
                       <div className="text-2xs font-normal text-content-tertiary">
@@ -1348,19 +1410,18 @@ function PaymentApplicationsSection({
                       </div>
                     )}
                   </td>
-                  <td className="py-2 pr-3 text-content-secondary">{app.period}</td>
-                  <td className="py-2 pr-3 text-right tabular-nums text-content-secondary">{formatCurrency(app.gross_value, app.currency)}</td>
-                  <td className="py-2 pr-3 text-right tabular-nums text-content-tertiary">{formatCurrency(app.retention, app.currency)}</td>
-                  <td className="py-2 pr-3 text-right font-semibold tabular-nums text-content-primary">{formatCurrency(app.net_value, app.currency)}</td>
-                  <td className="py-2 pr-3">
+                  <td className="pr-3 text-content-secondary">{app.period}</td>
+                  <td className="pr-3 text-right tabular-nums text-content-secondary">{formatCurrency(app.gross_value, app.currency)}</td>
+                  <td className="pr-3 text-right tabular-nums text-content-tertiary">{formatCurrency(app.retention, app.currency)}</td>
+                  <td className="pr-3 text-right font-semibold tabular-nums">{formatCurrency(app.net_value, app.currency)}</td>
+                  <td className="pr-3">
                     <select
                       value={app.status}
                       disabled={statusMut.isPending}
                       onChange={(e) => statusMut.mutate({ id: app.id, status: e.target.value as PaymentApplicationStatus })}
                       aria-label={t('cvr.payapp_status_label', { defaultValue: 'Payment application status' })}
                       className={
-                        'cursor-pointer rounded-full border-0 px-2 py-1 text-2xs font-semibold ' +
-                        'focus:outline-none focus:ring-2 focus:ring-oe-blue/30 disabled:opacity-50 ' +
+                        'cursor-pointer ' +
                         PAYAPP_STATUS_TONE[app.status]
                       }
                     >
@@ -1371,11 +1432,11 @@ function PaymentApplicationsSection({
                       ))}
                     </select>
                   </td>
-                  <td className="py-2 pl-1 text-right">
+                  <td className="pl-1 text-right">
                     <button
                       type="button"
                       onClick={() => setDeleteTarget(app)}
-                      className="rounded p-1 text-content-tertiary hover:bg-red-50 hover:text-semantic-error dark:hover:bg-red-900/20"
+                      className="rounded p-1 text-content-tertiary hover:bg-semantic-error-bg hover:text-semantic-error"
                       aria-label={t('cvr.delete_payapp', { defaultValue: 'Delete payment application' })}
                     >
                       <Trash2 size={14} />
@@ -1390,7 +1451,7 @@ function PaymentApplicationsSection({
 
       <div className="grid grid-cols-2 items-end gap-2 rounded-lg border border-dashed border-border-light p-3 sm:grid-cols-6">
         <select
-          className={INPUT_CLS}
+          className="oe-select"
           value={claimId}
           onChange={(e) => pickClaim(e.target.value)}
           aria-label={t('cvr.payapp_claim_picker', { defaultValue: 'Raise from progress claim' })}
@@ -1445,7 +1506,7 @@ function RollupTile({
   return (
     <Card padding="sm">
       <div className="text-2xs uppercase tracking-wide text-content-tertiary">{label}</div>
-      <div className={'mt-1 text-base font-bold tabular-nums ' + (emphasize ? 'text-content-primary' : 'text-content-secondary')}>
+      <div className={'mt-1 text-base font-semibold tabular-nums ' + (emphasize ? 'text-content-primary' : 'text-content-secondary')}>
         {value}
       </div>
       {sub && <div className="mt-0.5 text-2xs text-content-tertiary">{sub}</div>}
@@ -1488,7 +1549,7 @@ function PayappRollup({ applications }: { applications: PaymentApplication[] }) 
         return (
           <div key={g.currency || 'na'} className="space-y-2">
             {groups.length > 1 && (
-              <div className="text-2xs font-semibold uppercase tracking-wide text-content-tertiary">
+              <div className="oe-overline">
                 {g.currency || t('cvr.currency', { defaultValue: 'Currency' })}
               </div>
             )}

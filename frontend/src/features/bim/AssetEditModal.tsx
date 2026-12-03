@@ -24,6 +24,7 @@ import { Button, Input } from '@/shared/ui';
 import { useToastStore } from '@/stores/useToastStore';
 
 import { updateElementAssetInfo, type AssetInfoPayload, type AssetSummary } from './api';
+import { useDismiss } from '@/shared/hooks/useDismiss';
 
 /** Operational-status vocabulary shared with ``AssetsPage`` filter chips. */
 export const OPERATIONAL_STATUS_OPTIONS = [
@@ -164,16 +165,17 @@ export function AssetEditModal({ asset, onClose, onSaved }: AssetEditModalProps)
     mutation.mutate(payload);
   };
 
+  const dismiss = useDismiss({ onClose });
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+    <div {...dismiss}
+      className="fixed inset-0 z-modal flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
       onClick={onClose}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="asset-edit-modal-title"
-        className="w-full max-w-lg overflow-hidden rounded-lg border border-border-light bg-surface-primary shadow-2xl"
+        className="w-full max-w-lg overflow-hidden rounded-2xl border border-border-light bg-surface-primary shadow-xl"
         onClick={(e) => e.stopPropagation()}
         data-testid="asset-edit-modal"
       >
@@ -191,7 +193,7 @@ export function AssetEditModal({ asset, onClose, onSaved }: AssetEditModalProps)
             className="rounded-md p-1 text-content-tertiary hover:bg-surface-secondary hover:text-content-primary"
             aria-label={t('common.close', { defaultValue: 'Close' })}
           >
-            <X size={18} />
+            <X size={20} />
           </button>
         </div>
 
@@ -235,7 +237,7 @@ export function AssetEditModal({ asset, onClose, onSaved }: AssetEditModalProps)
             <select
               value={form.operational_status ?? ''}
               onChange={(e) => patch('operational_status', e.target.value)}
-              className="rounded-md border border-border-light bg-surface-primary px-2 py-1 text-sm text-content-primary focus:border-oe-blue focus:outline-none"
+              className="oe-select-sm"
               data-testid="asset-field-status"
             >
               <option value="">—</option>
@@ -261,7 +263,7 @@ export function AssetEditModal({ asset, onClose, onSaved }: AssetEditModalProps)
               value={form.notes ?? ''}
               onChange={(e) => patch('notes', e.target.value)}
               rows={3}
-              className="rounded-md border border-border-light bg-surface-primary px-2 py-1 text-sm text-content-primary focus:border-oe-blue focus:outline-none"
+              className="oe-textarea-sm"
               data-testid="asset-field-notes"
             />
           </div>
@@ -274,7 +276,7 @@ export function AssetEditModal({ asset, onClose, onSaved }: AssetEditModalProps)
               <span className="text-xs font-medium text-content-secondary">
                 {t('assets.custom.title', { defaultValue: 'Custom fields' })}
               </span>
-              <span className="text-[10px] text-content-tertiary">
+              <span className="text-2xs text-content-tertiary">
                 {t('assets.custom.hint', {
                   defaultValue: 'Stored in asset_info - snake_case keys.',
                 })}
@@ -293,7 +295,7 @@ export function AssetEditModal({ asset, onClose, onSaved }: AssetEditModalProps)
                 <button
                   type="button"
                   onClick={() => removeCustomField(k)}
-                  className="mb-1 rounded p-1 text-content-tertiary hover:bg-surface-secondary hover:text-rose-600"
+                  className="mb-1 rounded p-1 text-content-tertiary hover:bg-surface-secondary hover:text-semantic-error"
                   aria-label={t('assets.custom.remove', {
                     defaultValue: 'Remove {{key}}',
                     key: k,
@@ -335,7 +337,7 @@ export function AssetEditModal({ asset, onClose, onSaved }: AssetEditModalProps)
             </div>
             {suggestions.length > 0 && (
               <div className="flex flex-wrap gap-1">
-                <span className="text-[10px] text-content-tertiary mr-1">
+                <span className="text-2xs text-content-tertiary mr-1">
                   {t('assets.custom.suggestions', { defaultValue: 'Recently used:' })}
                 </span>
                 {suggestions
@@ -348,7 +350,7 @@ export function AssetEditModal({ asset, onClose, onSaved }: AssetEditModalProps)
                       onClick={() => {
                         setForm((prev) => ({ ...prev, [k]: '' }));
                       }}
-                      className="inline-flex items-center gap-0.5 rounded-full border border-border-light bg-surface-secondary px-2 py-0.5 text-[10px] text-content-secondary hover:bg-surface-tertiary hover:text-content-primary"
+                      className="inline-flex items-center gap-0.5 rounded-full border border-border-light bg-surface-secondary px-2 py-0.5 text-2xs text-content-secondary hover:bg-surface-tertiary hover:text-content-primary"
                     >
                       <Plus size={9} />
                       {k.replace(/_/g, ' ')}

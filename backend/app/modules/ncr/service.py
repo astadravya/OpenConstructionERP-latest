@@ -4,6 +4,7 @@
 
 import logging
 import uuid
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import HTTPException, status
@@ -12,10 +13,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 # event_bus stays importable here: tests/unit/test_ncr.py patches
 # app.modules.ncr.service.event_bus.publish.
 from app.core.events import event_bus, publish_after_commit  # noqa: F401
+from app.core.i18n import get_locale
 from app.core.json_merge import merge_metadata
+from app.core.validation.engine import ValidationReport, validation_engine
+from app.core.validation.failure import introduced_errors
+from app.core.validation.quality_rules import rule_errors_detail, warning_findings
+from app.modules.issues.linkage import resolve_file_version_id
 from app.modules.ncr.models import NCR
 from app.modules.ncr.repository import NCRRepository
 from app.modules.ncr.schemas import NCRCreate, NCRUpdate
+from app.modules.ncr.validators import NCR_RULE_SET
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +45,43 @@ class NCRService:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
         self.repo = NCRRepository(session)
+
+    async def _check_documents(self, project_id: uuid.UUID, document_ids: list[str]) -> list[str]:
+        """Return *document_ids* normalised and de-duplicated, or 400 unless all are documents of the project."""
+        from sqlalchemy import select  # noqa: PLC0415
+
+        from app.modules.documents.models import Document  # noqa: PLC0415
+
+        wanted: list[str] = []
+        for raw in document_ids:
+            try:
+                value = str(uuid.UUID(str(raw).strip()))
+            except ValueError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="linked_document_ids holds a value that is not a document id",
+                ) from exc
+            if value not in wanted:
+                wanted.append(value)
+        if not wanted:
+            return []
+        found = (
+            (
+                await self.session.execute(
+                    select(Document.id).where(
+                        Document.project_id == project_id, Document.id.in_([uuid.UUID(w) for w in wanted])
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        if len(found) != len(wanted):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="linked_document_ids names a document that is not in this project",
+            )
+        return wanted
 
     async def _check_change_order(self, project_id: uuid.UUID, change_order_id: str) -> str:
         """Return *change_order_id* normalised, or 400 unless it is a change order of the project.
@@ -87,6 +131,59 @@ class NCRService:
             )
         return str(order_uuid)
 
+    async def _run(self, state: dict[str, Any], ncr_id: str, project_id: uuid.UUID, operation: str) -> ValidationReport:
+        return await validation_engine.validate(
+            data={"ncr": {**state, "id": ncr_id}},
+            rule_sets=[NCR_RULE_SET],
+            target_type="ncr",
+            target_id=ncr_id,
+            project_id=str(project_id),
+            metadata={"locale": get_locale(), "operation": operation},
+        )
+
+    async def _check_rules(
+        self,
+        state: dict[str, Any],
+        *,
+        ncr_id: str,
+        project_id: uuid.UUID,
+        operation: str,
+        before: dict[str, Any] | None = None,
+    ) -> ValidationReport:
+        """Run the ``ncr`` rule set over the record as it will be stored; ERROR findings answer 422.
+
+        WARNING findings do not block: the caller attaches them to the response.
+        """
+        report = await self._run(state, ncr_id, project_id, operation)
+
+        async def stored() -> ValidationReport:
+            return await self._run(before or {}, ncr_id, project_id, operation)
+
+        blocking = await introduced_errors(report, stored if before is not None else None)
+        if blocking:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=rule_errors_detail(
+                    report,
+                    f"This NCR cannot be saved ({operation}) until the errors listed below are corrected.",
+                    blocking,
+                ),
+            )
+        return report
+
+    @staticmethod
+    def _state_of(ncr: NCR) -> dict[str, Any]:
+        return {
+            "status": ncr.status,
+            "severity": ncr.severity,
+            "description": ncr.description,
+            "root_cause": ncr.root_cause,
+            "corrective_action": ncr.corrective_action,
+            "verified_by": ncr.verified_by,
+            "cost_impact": ncr.cost_impact,
+            "due_date": ncr.due_date,
+        }
+
     async def create_ncr(
         self,
         data: NCRCreate,
@@ -96,8 +193,24 @@ class NCRService:
         change_order_id = data.change_order_id or None
         if change_order_id:
             change_order_id = await self._check_change_order(data.project_id, change_order_id)
+        state = {
+            "status": data.status,
+            "severity": data.severity,
+            "description": data.description,
+            "root_cause": data.root_cause,
+            "corrective_action": data.corrective_action,
+            "verified_by": None,
+            "cost_impact": data.cost_impact,
+            "due_date": data.due_date,
+        }
+        report = await self._check_rules(state, ncr_id="", project_id=data.project_id, operation="create")
+        if data.location_id is not None:
+            from app.modules.locations.service import ensure_location_in_project  # noqa: PLC0415
+
+            await ensure_location_in_project(self.session, data.project_id, data.location_id)
         ncr = NCR(
             project_id=data.project_id,
+            location_id=data.location_id,
             title=data.title,
             description=data.description,
             ncr_type=data.ncr_type,
@@ -114,12 +227,19 @@ class NCRService:
             location_lon=data.location_lon,
             location_accuracy_m=data.location_accuracy_m,
             linked_inspection_id=data.linked_inspection_id,
+            linked_document_ids=await self._check_documents(data.project_id, data.linked_document_ids or []),
             package_ref=data.package_ref,
             change_order_id=change_order_id,
+            document_id=data.document_id,
+            file_version_id=await resolve_file_version_id(
+                self.session, document_id=data.document_id, explicit=data.file_version_id
+            ),
+            due_date=data.due_date,
             created_by=user_id,
             metadata_=data.metadata,
         )
         ncr = await self.repo.create(ncr)
+        ncr.validation_warnings = warning_findings(report)  # type: ignore[attr-defined]
         # The repository assigns ncr_number (with a collision retry) at insert
         # time, so read the committed value back for logging and notifications.
         ncr_number = ncr.ncr_number
@@ -229,6 +349,7 @@ class NCRService:
         ncr_type: str | None = None,
         status_filter: str | None = None,
         severity: str | None = None,
+        location_id: uuid.UUID | None = None,
     ) -> tuple[list[NCR], int]:
         return await self.repo.list_for_project(
             project_id,
@@ -237,12 +358,14 @@ class NCRService:
             ncr_type=ncr_type,
             status=status_filter,
             severity=severity,
+            **({"location_id": location_id} if location_id is not None else {}),
         )
 
     async def update_ncr(
         self,
         ncr_id: uuid.UUID,
         data: NCRUpdate,
+        user_id: str | None = None,
     ) -> NCR:
         ncr = await self.get_ncr(ncr_id)
 
@@ -253,8 +376,16 @@ class NCRService:
             )
 
         fields: dict[str, Any] = data.model_dump(exclude_unset=True)
+        if fields.get("location_id") is not None:
+            from app.modules.locations.service import ensure_location_in_project  # noqa: PLC0415
+
+            await ensure_location_in_project(self.session, ncr.project_id, fields["location_id"])
         # Checked only when it changes: a row written before the check may hold
         # a free string, and echoing it back on an unrelated edit must not fail.
+        if "linked_document_ids" in fields:
+            fields["linked_document_ids"] = await self._check_documents(
+                ncr.project_id, fields["linked_document_ids"] or []
+            )
         if fields.get("change_order_id") and fields["change_order_id"] != ncr.change_order_id:
             fields["change_order_id"] = await self._check_change_order(ncr.project_id, fields["change_order_id"])
         # Merge a partial metadata patch into the existing column instead of
@@ -298,6 +429,17 @@ class NCRService:
         if not fields:
             return ncr
 
+        # Closing through a status patch is a verification too: the caller is the verifier.
+        if new_status == "closed" and user_id and not ncr.verified_by:
+            fields["verified_by"] = user_id
+            fields["verified_at"] = datetime.now(UTC)
+
+        prior = self._state_of(ncr)
+        state = {**prior, **{k: v for k, v in fields.items() if k in prior}}
+        report = await self._check_rules(
+            state, ncr_id=str(ncr_id), project_id=ncr.project_id, operation="update", before=prior
+        )
+
         await self.repo.update_fields(ncr_id, **fields)
         await self.session.refresh(ncr)
 
@@ -321,6 +463,7 @@ class NCRService:
                 logger.debug("FSM audit log skipped for NCR %s update", ncr_id)
 
         logger.info("NCR updated: %s (fields=%s)", ncr_id, list(fields.keys()))
+        ncr.validation_warnings = warning_findings(report)  # type: ignore[attr-defined]
         return ncr
 
     async def delete_ncr(self, ncr_id: uuid.UUID) -> None:
@@ -337,7 +480,7 @@ class NCRService:
         await self.repo.delete(ncr_id)
         logger.info("NCR deleted: %s", ncr_id)
 
-    async def close_ncr(self, ncr_id: uuid.UUID) -> NCR:
+    async def close_ncr(self, ncr_id: uuid.UUID, verified_by: str | None = None) -> NCR:
         """Close an NCR after verification.
 
         Closing requires a corrective action to be recorded.  When the NCR
@@ -372,8 +515,15 @@ class NCRService:
                 detail="Cannot close an NCR without a corrective action",
             )
 
+        verifier = verified_by or ncr.verified_by
+        state = {**self._state_of(ncr), "status": "closed", "verified_by": verifier}
+        report = await self._check_rules(state, ncr_id=str(ncr_id), project_id=ncr.project_id, operation="close")
+
         prior_status = ncr.status
-        await self.repo.update_fields(ncr_id, status="closed")
+        closing: dict[str, Any] = {"status": "closed"}
+        if verified_by:
+            closing.update(verified_by=verified_by, verified_at=datetime.now(UTC))
+        await self.repo.update_fields(ncr_id, **closing)
         await self.session.refresh(ncr)
 
         try:
@@ -394,6 +544,7 @@ class NCRService:
             logger.debug("FSM audit log skipped for NCR %s close", ncr_id)
 
         logger.info("NCR closed: %s", ncr_id)
+        ncr.validation_warnings = warning_findings(report)  # type: ignore[attr-defined]
 
         # Emit event for variation creation when cost impact exists. Deferred
         # to the commit: the change orders subscriber reads this NCR from its

@@ -63,13 +63,19 @@ import {
   ArrowUpToLine,
   ArrowDownToLine,
   GripVertical,
+  MoreHorizontal,
+  SlidersHorizontal,
+  ArrowRight,
 } from 'lucide-react';
 import clsx from 'clsx';
 import { useToastStore } from '../../stores/useToastStore';
 import { useProjectContextStore } from '../../stores/useProjectContextStore';
 import { useAuthStore } from '../../stores/useAuthStore';
+import { uploadTakeoffPdf } from './uploadTakeoffPdf';
 import { usePreferencesStore } from '../../stores/usePreferencesStore';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { ErrorState } from '@/shared/ui/ErrorState';
+import { Skeleton } from '@/shared/ui/Skeleton';
 import { boqApi, type CreatePositionData, type Position } from '../../features/boq/api';
 import { takeoffApi, type MeasurementResponse } from '../../features/takeoff/api';
 import {
@@ -253,22 +259,30 @@ type AnnotationToolType = 'cloud' | 'arrow' | 'text' | 'rectangle' | 'highlight'
 const ANNOTATION_TOOLS: AnnotationToolType[] = ['cloud', 'arrow', 'text', 'rectangle', 'highlight'];
 
 // --- Takeoff toolbar styling primitives ---------------------------------
-// Kept together so every control in the two-row toolbar shares one rhythm:
-// 28px (h-7) hit targets, soft "segmented" group tracks (a faint surface
-// pill behind related buttons, in place of hairline dividers) and a single
-// clear active treatment per category. `tbBtn` returns the className for a
-// toolbar button given its on/off state and which accent its active state
-// uses (blue = measure, orange = markup, purple = scale, neutral = view).
-const TB_GROUP = 'inline-flex items-center gap-0.5 rounded-lg bg-surface-secondary/70 p-0.5';
+// One toolbar row: 28px (h-7) hit targets inside segmented tracks, and one
+// calm active treatment (raised chip) whose icon colour names the category
+// (blue = measure, orange = markup, purple = scale, neutral = view).
+const TB_GROUP = 'inline-flex shrink-0 items-center gap-0.5 rounded-lg bg-surface-secondary p-0.5';
+const TB_SEP = 'mx-0.5 h-5 w-px shrink-0 bg-border-light';
+/** Popover panel under a toolbar `<details data-tb-menu>` trigger. */
+const TB_MENU =
+  'absolute top-full z-dropdown mt-1 min-w-[13rem] rounded-xl border border-border-light bg-surface-elevated p-1 shadow-md';
+const TB_MENU_ITEM =
+  'flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm text-content-primary transition-colors hover:bg-surface-secondary disabled:opacity-40 disabled:pointer-events-none';
 type TbAccent = 'blue' | 'orange' | 'purple' | 'neutral';
 function tbBtn(active: boolean, accent: TbAccent = 'neutral'): string {
   const base =
-    'inline-flex h-7 items-center justify-center gap-1.5 rounded-md px-1.5 text-xs font-medium transition-colors disabled:opacity-30 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue/40';
-  if (!active) return `${base} text-content-secondary hover:bg-surface-primary hover:text-content-primary`;
-  if (accent === 'blue') return `${base} bg-oe-blue text-white shadow-sm`;
-  if (accent === 'orange') return `${base} bg-orange-500 text-white shadow-sm`;
-  if (accent === 'purple') return `${base} bg-purple-500 text-white shadow-sm`;
-  return `${base} bg-surface-primary text-content-primary shadow-xs`;
+    'inline-flex h-7 min-w-7 items-center justify-center gap-1.5 rounded-sm px-1.5 text-xs font-medium transition-colors disabled:opacity-40 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue/40';
+  if (!active) return `${base} text-content-secondary hover:bg-surface-elevated/70 hover:text-content-primary`;
+  const raised = `${base} bg-surface-elevated shadow-sm ring-1 ring-border-light`;
+  if (accent === 'blue') return `${raised} text-oe-blue-text`;
+  if (accent === 'orange') return `${raised} text-orange-600 dark:text-orange-400`;
+  if (accent === 'purple') return `${raised} text-purple-600 dark:text-purple-400`;
+  return `${raised} text-content-primary`;
+}
+/** Close the toolbar menu that contains the clicked item. */
+function closeTbMenu(el: HTMLElement): void {
+  (el.closest('details') as HTMLDetailsElement | null)?.removeAttribute('open');
 }
 
 /** Check if a tool is an annotation tool */
@@ -341,9 +355,9 @@ const DIMENSION_LABELS: Readonly<Record<MeasureDimension, { key: string; fallbac
  *  Recognize path proposes geometry without scoring it, and painting that as
  *  low confidence would invent a judgement nothing made. */
 const CONFIDENCE_BAND_CLASSES: Record<ConfidenceBand, string> = {
-  high: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300',
-  medium: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300',
-  low: 'bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-300',
+  high: 'bg-semantic-success-bg text-semantic-success',
+  medium: 'bg-semantic-warning-bg text-semantic-warning',
+  low: 'bg-semantic-error-bg text-semantic-error',
   unknown: 'bg-violet-100 text-violet-700 dark:bg-violet-900/40 dark:text-violet-300',
 };
 
@@ -641,6 +655,8 @@ interface TakeoffViewerModuleProps {
   recentDocuments?: RecentTakeoffDocument[];
   /** Open one of the recent documents in the viewer (parent owns navigation). */
   onOpenRecentDocument?: (docId: string) => void;
+  /** Rendered first in the toolbar: the parent's document switcher. */
+  documentSwitcher?: React.ReactNode;
 }
 
 /** localStorage key for the dragged legend position (#358). A workspace
@@ -657,6 +673,7 @@ export default function TakeoffViewerModule({
   onPageChange,
   recentDocuments,
   onOpenRecentDocument,
+  documentSwitcher,
 }: TakeoffViewerModuleProps = {}) {
   const { t, i18n } = useTranslation();
 
@@ -666,6 +683,9 @@ export default function TakeoffViewerModule({
   const [totalPages, setTotalPages] = useState(0);
   const [zoom, setZoom] = useState(1.0);
   const [isLoading, setIsLoading] = useState(false);
+  /** Why the last URL load failed; drives the retry state instead of a blank viewer. */
+  const [pdfLoadError, setPdfLoadError] = useState<string | null>(null);
+  const [pdfReloadNonce, setPdfReloadNonce] = useState(0);
 
   /* ── Page thumbnails sidebar ──────────────────────────────────────────
    * A left strip of small page previews for multi-page sets (click to jump,
@@ -1256,17 +1276,34 @@ export default function TakeoffViewerModule({
     const file = e.target.files?.[0];
     if (!file) return;
     setIsLoading(true);
+    const projectId = activeProjectId || docProjectId;
     try {
-      const arrayBuffer = await file.arrayBuffer();
+      // With a project, the file becomes a server document before the first
+      // measurement, so measurements sync instead of living in one browser.
+      const [arrayBuffer, uploaded] = await Promise.all([
+        file.arrayBuffer(),
+        projectId
+          ? uploadTakeoffPdf(file, projectId).catch((err: unknown) => {
+              addToast({
+                type: 'warning',
+                title: t('takeoff_viewer.upload_kept_local', { defaultValue: 'Not uploaded: this PDF and its measurements stay in this browser' }),
+                message: err instanceof Error ? err.message : undefined,
+              });
+              return null;
+            })
+          : Promise.resolve(null),
+      ]);
       const doc = await openPdf(arrayBuffer).promise;
       setPdfDoc(doc);
       setTotalPages(doc.numPages);
       setCurrentPage(1);
       setFileName(file.name); // Triggers persistence hook to load saved measurements
-      // A freshly dropped local file has no server document UUID yet (issue
-      // #238): clear the id so the persistence hook keeps it local-only and
-      // never syncs filename-keyed rows to the server.
-      setDocumentId(null);
+      // Without a server document the id stays null (issue #238), so the
+      // persistence hook keeps filename-keyed rows local-only.
+      setDocumentId(uploaded?.id ?? null);
+      if (uploaded) {
+        void queryClient.invalidateQueries({ queryKey: ['takeoff-documents'] });
+      }
       setActivePoints([]);
       undoStackRef.current = [];
       redoStackRef.current = [];
@@ -1289,7 +1326,7 @@ export default function TakeoffViewerModule({
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [activeProjectId, docProjectId, queryClient, addToast, t]);
 
   /* ── Reset cross-page in-progress state on page change ───────────
    * Without this, an in-progress drawing (one click placed) on page 1,
@@ -1355,6 +1392,7 @@ export default function TakeoffViewerModule({
     if (!initialPdfUrl) return;
     let cancelled = false;
     setIsLoading(true);
+    setPdfLoadError(null);
     (async () => {
       try {
         const token = useAuthStore.getState().accessToken;
@@ -1397,6 +1435,11 @@ export default function TakeoffViewerModule({
       } catch (err) {
         if (cancelled) return;
         console.error('Failed to load PDF from URL:', err);
+        setPdfLoadError(
+          err instanceof Error
+            ? err.message
+            : t('takeoff_viewer.pdf_load_error_hint', { defaultValue: 'The file may be corrupted or not a valid PDF.' }),
+        );
         addToast({
           type: 'error',
           title: t('takeoff_viewer.pdf_load_failed', { defaultValue: 'Failed to load PDF' }),
@@ -1408,7 +1451,7 @@ export default function TakeoffViewerModule({
     })();
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialPdfUrl, initialPdfName]);
+  }, [initialPdfUrl, initialPdfName, pdfReloadNonce]);
 
   /* ── Fetch server-side document metadata (text-layer audit) ───────── */
   // When a PDF is opened from the server (filmstrip / deep link) we pull the
@@ -6062,6 +6105,57 @@ export default function TakeoffViewerModule({
         : null,
     [selectedMeasurement, selectedLinkedBoq.data, measurements],
   );
+  // Panel summary: linked / differs / unlinked across every page. The drift
+  // check reads the same per-BOQ cache the selected row uses, one query per BOQ.
+  const linkedBoqIds = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          measurements
+            .filter((m) => m.linkedPositionId && m.linkedBoqId)
+            .map((m) => m.linkedBoqId as string),
+        ),
+      ),
+    [measurements],
+  );
+  const linkedBoqQueries = useQueries({
+    queries: linkedBoqIds.map((id) => ({
+      queryKey: ['takeoff-linked-boq', id],
+      queryFn: () => apiGet<{ positions: Position[] }>(`/v1/boq/boqs/${id}`),
+      staleTime: 30_000,
+    })),
+  });
+  // Plain computation, not a memo: the query list changes length with the BOQ set.
+  const linkSummary = (() => {
+    const linkedBoqData = linkedBoqQueries.map((q) => q.data);
+    const positionsByBoq = new Map<string, Position[]>();
+    linkedBoqIds.forEach((id, i) => {
+      const data = linkedBoqData[i];
+      if (data) positionsByBoq.set(id, data.positions ?? []);
+    });
+    const quantifiable = measurements.filter((m) => !isAnnotationType(m.type) && !m.suggested);
+    let linked = 0;
+    let differs = 0;
+    for (const m of quantifiable) {
+      if (!m.linkedPositionId) continue;
+      linked += 1;
+      const positions = m.linkedBoqId ? positionsByBoq.get(m.linkedBoqId) : undefined;
+      if (positions && linkedQuantityDrift(m, positions, measurements)) differs += 1;
+    }
+    return { total: quantifiable.length, linked, differs, unlinked: quantifiable.length - linked };
+  })();
+
+  // Toolbar menus are <details>: close an open one on any press outside it.
+  useEffect(() => {
+    const onDown = (e: MouseEvent) => {
+      document.querySelectorAll<HTMLDetailsElement>('details[data-tb-menu][open]').forEach((d) => {
+        if (!d.contains(e.target as Node)) d.removeAttribute('open');
+      });
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, []);
+
   const handleUpdateLinkedQuantity = useCallback(async () => {
     if (!selectedMeasurement || !selectedLinkedDrift) return;
     // The link path refreshes ['takeoff-linked-boq'], which clears the proposal.
@@ -7100,398 +7194,1110 @@ export default function TakeoffViewerModule({
   const landingFeatures = [
     {
       icon: Crosshair,
-      color: 'bg-blue-50 dark:bg-blue-950/20 border-blue-100 dark:border-blue-800',
-      ic: 'text-blue-500',
       title: t('takeoff.landing_feat_click_title', { defaultValue: 'Click-to-measure' }),
       desc: t('takeoff.landing_feat_click_desc', { defaultValue: 'Distance, area, polyline and count tools - click directly on the PDF to capture quantities.' }),
     },
     {
       icon: Scan,
-      color: 'bg-emerald-50 dark:bg-emerald-950/20 border-emerald-100 dark:border-emerald-800',
-      ic: 'text-emerald-500',
       title: t('takeoff.landing_feat_extract_title', { defaultValue: 'AI text & table extraction' }),
       desc: t('takeoff.landing_feat_extract_desc', { defaultValue: 'Pull schedules and BOQ tables straight out of the PDF text - each row comes back with a confidence score to review.' }),
     },
     {
       icon: Ruler,
-      color: 'bg-violet-50 dark:bg-violet-950/20 border-violet-100 dark:border-violet-800',
-      ic: 'text-violet-500',
       title: t('takeoff.landing_feat_scale_title', { defaultValue: 'Scale calibration' }),
       desc: t('takeoff.landing_feat_scale_desc', { defaultValue: 'Two-point calibration or preset scales (1:50, 1:100) - every measurement stays accurate.' }),
     },
     {
       icon: Layers,
-      color: 'bg-orange-50 dark:bg-orange-950/20 border-orange-100 dark:border-orange-800',
-      ic: 'text-orange-500',
       title: t('takeoff.landing_feat_units_title', { defaultValue: 'Area · length · count' }),
       desc: t('takeoff.landing_feat_units_desc', { defaultValue: 'Switch freely between m, m², m³, pcs - grouped by trade with hide/show per layer.' }),
     },
     {
       icon: Sparkles,
-      color: 'bg-pink-50 dark:bg-pink-950/20 border-pink-100 dark:border-pink-800',
-      ic: 'text-pink-500',
       title: t('takeoff.landing_feat_ai_title', { defaultValue: 'AI-assisted quantities' }),
       desc: t('takeoff.landing_feat_ai_desc', { defaultValue: 'Let the AI extract walls, slabs and rooms from a drawing - you review and confirm before committing.' }),
     },
     {
       icon: Link2,
-      color: 'bg-cyan-50 dark:bg-cyan-950/20 border-cyan-100 dark:border-cyan-800',
-      ic: 'text-cyan-500',
       title: t('takeoff.landing_feat_export_title', { defaultValue: 'Export to BOQ' }),
       desc: t('takeoff.landing_feat_export_desc', { defaultValue: 'Send measurements straight into your Bill of Quantities - with links back to the source drawing.' }),
     },
   ];
 
-  const landingFormats = [
-    { ext: 'PDF', label: t('takeoff.landing_fmt_pdf', { defaultValue: 'Vector drawings, floor plans, sections' }), icon: FileText, primary: true, muted: false },
-    { ext: 'DWG', label: t('takeoff.landing_fmt_dwg', { defaultValue: 'Use DWG Takeoff module instead' }), icon: Box, primary: false, muted: true },
-  ];
 
-  return (
-    <div className="relative flex flex-1 min-h-0 flex-col space-y-4">
-      {/* Decorative field-surveyor geometry — rectangles and polylines
-          like what an estimator drags across a drawing to measure
-          area or perimeter.  Very low opacity, behind everything,
-          pointer-events disabled so it never interferes. */}
-      <svg
-        aria-hidden
-        className="pointer-events-none fixed inset-0 -z-10 w-full h-full text-slate-500 dark:text-slate-400"
-        preserveAspectRatio="xMidYMid slice"
-        viewBox="0 0 1600 1000"
-      >
-        <defs>
-          <linearGradient id="tkoFade" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="white" stopOpacity="0.3" />
-            <stop offset="40%" stopColor="white" stopOpacity="1" />
-            <stop offset="100%" stopColor="white" stopOpacity="0.15" />
-          </linearGradient>
-          <mask id="tkoMask">
-            <rect width="1600" height="1000" fill="url(#tkoFade)" />
-          </mask>
-        </defs>
-        <g mask="url(#tkoMask)" opacity="0.07" fill="none" stroke="currentColor" strokeWidth="1.1">
-          {/* Rectangle A — top-left, dashed outline w/ vertex handles */}
-          <rect x="110" y="90" width="280" height="170" strokeDasharray="8 6" />
-          <circle cx="110" cy="90" r="4" fill="currentColor" />
-          <circle cx="390" cy="90" r="4" fill="currentColor" />
-          <circle cx="390" cy="260" r="4" fill="currentColor" />
-          <circle cx="110" cy="260" r="4" fill="currentColor" />
-          <text x="250" y="180" textAnchor="middle" fill="currentColor" stroke="none" fontSize="14" fontFamily="ui-monospace,monospace" opacity="0.6">47.6 m²</text>
+  /** Selected measurement shown as a row of the grouped list on this page. */
+  const selectedShownInline =
+    !!selectedMeasurement &&
+    !isAnnotationType(selectedMeasurement.type) &&
+    !collapsedGroups.has(selectedMeasurement.group || 'General') &&
+    pageMeasurements.some((m) => m.id === selectedMeasurement.id);
 
-          {/* Polygon B — irregular room outline with vertex handles */}
-          <polygon points="820,120 1080,140 1180,260 1140,390 940,430 820,340 760,230" strokeDasharray="6 4" />
-          {([
-            [820, 120], [1080, 140], [1180, 260], [1140, 390], [940, 430], [820, 340], [760, 230],
-          ] as [number, number][]).map(([x, y], i) => <circle key={i} cx={x} cy={y} r="3.5" fill="currentColor" />)}
-          <text x="960" y="290" textAnchor="middle" fill="currentColor" stroke="none" fontSize="13" fontFamily="ui-monospace,monospace" opacity="0.55">83.2 m²</text>
-
-          {/* Distance line C — two endpoints + dimension text */}
-          <g strokeDasharray="3 3">
-            <line x1="1280" y1="130" x2="1540" y2="200" />
-            <line x1="1275" y1="120" x2="1285" y2="140" strokeDasharray="0" strokeWidth="2" />
-            <line x1="1535" y1="190" x2="1545" y2="210" strokeDasharray="0" strokeWidth="2" />
-          </g>
-          <text x="1410" y="155" textAnchor="middle" fill="currentColor" stroke="none" fontSize="12" fontFamily="ui-monospace,monospace" opacity="0.55">12.43 m</text>
-
-          {/* Polyline D — open path like a wall run with vertex handles */}
-          <polyline points="140,620 260,560 380,620 520,560 640,640" />
-          {([
-            [140, 620], [260, 560], [380, 620], [520, 560], [640, 640],
-          ] as [number, number][]).map(([x, y], i) => <rect key={i} x={x - 3} y={y - 3} width="6" height="6" fill="currentColor" />)}
-
-          {/* Rectangle E — bottom right, solid dashed outline */}
-          <rect x="1080" y="620" width="360" height="220" strokeDasharray="8 6" />
-          {([[1080, 620], [1440, 620], [1440, 840], [1080, 840]] as [number, number][]).map(([x, y], i) => (
-            <circle key={i} cx={x} cy={y} r="4" fill="currentColor" />
-          ))}
-          <text x="1260" y="740" textAnchor="middle" fill="currentColor" stroke="none" fontSize="14" fontFamily="ui-monospace,monospace" opacity="0.55">79.2 m²</text>
-
-          {/* Polygon F — low-angle quad on mid-left */}
-          <polygon points="60,440 270,460 320,640 90,630" strokeDasharray="4 4" />
-          {([[60, 440], [270, 460], [320, 640], [90, 630]] as [number, number][]).map(([x, y], i) => (
-            <circle key={i} cx={x} cy={y} r="3" fill="currentColor" />
-          ))}
-
-          {/* Scale tick ruler bottom-center (stylised) */}
-          <g>
-            <line x1="660" y1="920" x2="940" y2="920" strokeWidth="1" />
-            {Array.from({ length: 11 }).map((_, i) => (
-              <line
-                key={i}
-                x1={660 + i * 28}
-                y1={i % 2 === 0 ? 912 : 916}
-                x2={660 + i * 28}
-                y2="928"
-                strokeWidth="1"
-              />
-            ))}
-          </g>
-
-          {/* Tiny vertex-count pins scattered — estimator's clicked points */}
-          {([
-            [480, 200], [540, 260], [700, 360], [1240, 500], [960, 820], [200, 780], [1500, 520],
-          ] as [number, number][]).map(([x, y], i) => (
-            <g key={i}>
-              <circle cx={x} cy={y} r="4" fill="currentColor" opacity="0.45" />
-              <circle cx={x} cy={y} r="9" stroke="currentColor" strokeWidth="0.6" />
-            </g>
-          ))}
-        </g>
-      </svg>
-
-      {/* Header removed — the parent TakeoffPage already shows the page
-          title / subtitle, so the duplicate is pure noise. */}
-
-      {/* Landing (BIM-style) — when no PDF loaded */}
-      {!pdfDoc && (
-        <div className="-mx-4 sm:-mx-7 -mt-6 -mb-6 min-h-full bg-gradient-to-br from-slate-50 via-white to-blue-50/50 dark:from-gray-900 dark:via-gray-900 dark:to-blue-950/20">
-          <div className="max-w-7xl mx-auto px-6 pt-8 pb-6">
-
-            {/* Row 1: Upload card (left) + Hero text (right) */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch mb-5">
-
-              {/* LEFT — Upload card */}
-              <div className="flex flex-col">
-                <div className="rounded-2xl bg-white dark:bg-gray-800/60 border border-border-light shadow-lg shadow-black/5 dark:shadow-black/20 p-4 flex flex-col h-full">
-                  <label
-                    aria-label={t('takeoff.landing_dropzone_aria', { defaultValue: 'Drop a PDF here or click to browse.' })}
-                    onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); e.currentTarget.classList.add('ring-2', 'ring-oe-blue/40'); }}
-                    onDragLeave={(e) => { e.preventDefault(); e.stopPropagation(); e.currentTarget.classList.remove('ring-2', 'ring-oe-blue/40'); }}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      e.currentTarget.classList.remove('ring-2', 'ring-oe-blue/40');
-                      const dropped = Array.from(e.dataTransfer.files);
-                      if (dropped.length === 0) return;
-                      const pdf = dropped.find((f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'));
-                      if (pdf) {
-                        const fakeEvent = { target: { files: [pdf] } } as unknown as React.ChangeEvent<HTMLInputElement>;
-                        handleFileUpload(fakeEvent);
-                      } else {
-                        // Visible feedback so the user isn't left wondering why a non-PDF drop did nothing.
-                        addToast({
-                          type: 'warning',
-                          title: t('takeoff.landing_drop_pdf_only_title', { defaultValue: 'PDF only' }),
-                          message: t('takeoff.landing_drop_pdf_only_msg', { defaultValue: 'This viewer measures PDF drawings. Drop a PDF file to get started.' }),
-                        });
-                      }
-                    }}
-                    className="group/drop flex flex-col items-center justify-center gap-3 rounded-xl p-6 text-center cursor-pointer transition-all flex-1 border-2 border-dashed border-border-medium bg-gradient-to-br from-blue-50/60 via-white to-violet-50/40 dark:from-blue-950/20 dark:via-gray-800/40 dark:to-violet-950/20 hover:border-oe-blue/50 hover:shadow-md"
+  const propertiesPanel = selectedMeasurement ? (
+              <div
+                className="mt-1.5 cursor-default space-y-2 rounded-xl border border-border-light bg-surface-primary p-3 animate-fade-in"
+                data-testid="properties-panel"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-center justify-between">
+                  <p className="oe-overline">
+                    {t('takeoff_viewer.properties', { defaultValue: 'Properties' })}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedMeasurementId(null)}
+                    className="text-content-tertiary hover:text-content-primary transition-colors"
+                    aria-label={t('takeoff_viewer.close_properties', { defaultValue: 'Close properties' })}
                   >
-                    <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-oe-blue/10 to-violet-500/10 flex items-center justify-center group-hover/drop:scale-110 transition-transform">
-                      <FileUp size={26} className="text-oe-blue" />
-                    </div>
-                    <div>
-                      <p className="text-sm font-semibold text-content-primary">
-                        {t('takeoff.landing_drop_here', { defaultValue: 'Drop a PDF here or click to browse' })}
-                      </p>
-                      <p className="text-xs text-content-tertiary mt-1">
-                        {t('takeoff.landing_size_hint', { defaultValue: 'Vector or scanned PDF drawings' })}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2 flex-wrap justify-center">
-                      <span className="text-[10px] font-mono px-2 py-1 rounded-md bg-oe-blue/10 text-oe-blue border border-oe-blue/15 font-semibold">.pdf</span>
-                    </div>
-                    <p className="text-[10px] text-content-quaternary leading-relaxed mt-1 text-center">
-                      {t('takeoff.landing_dropzone_hint', { defaultValue: 'Architectural drawings \u00B7 floor plans \u00B7 sections \u00B7 scans' })}
-                    </p>
-                    <input type="file" accept="application/pdf" onChange={handleFileUpload} className="hidden" />
-                  </label>
+                    <X size={12} />
+                  </button>
                 </div>
 
-                {/* Recent drawings — previously uploaded PDFs for this
-                    project, so the estimator can reopen one in a click
-                    instead of re-uploading the same file. */}
-                {recentDocuments && recentDocuments.length > 0 && (
-                  <div className="mt-4">
-                    <h2 className="text-[10px] font-bold text-content-tertiary uppercase tracking-widest mb-2">
-                      {t('takeoff.landing_recent_drawings', { defaultValue: 'Recent drawings' })}
-                    </h2>
-                    <ul className="space-y-1.5">
-                      {recentDocuments.slice(0, 5).map((doc) => (
-                        <li key={doc.id}>
+                {/* Linked in - cross-module references for this measurement.
+                    Read-only chips; self-hides when the measurement has never
+                    synced (no serverId) or carries no links yet. */}
+                {selectedMeasurement.serverId && (
+                  <ReferencedInPanel
+                    projectId={activeProjectId || selectedProjectId || ''}
+                    fileKind="takeoff"
+                    fileId={selectedMeasurement.serverId}
+                    onChipClick={(ref) => {
+                      const openTab = (path: string) => openLink(path);
+                      switch (ref.target_type) {
+                        case 'rfi':
+                          openTab(`/rfi/${ref.target_id}`);
+                          break;
+                        case 'punch_item':
+                          openTab(`/punchlist?highlight=${ref.target_id}`);
+                          break;
+                        case 'task':
+                          openTab('/tasks');
+                          break;
+                        case 'boq_position':
+                          // The reference carries the position id, not the
+                          // owning BOQ id, so land on the BOQ list with the
+                          // position highlighted instead of guessing a boqId.
+                          openTab(`/boq?highlight=${ref.target_id}`);
+                          break;
+                        case 'ncr':
+                          openTab(`/ncr?highlight=${ref.target_id}`);
+                          break;
+                        default:
+                          break;
+                      }
+                    }}
+                  />
+                )}
+
+                {/* Group dropdown */}
+                <div>
+                  <label className="text-2xs font-semibold text-content-tertiary block mb-0.5">
+                    {t('takeoff_viewer.prop_group', { defaultValue: 'Group' })}
+                  </label>
+                  <select
+                    value={selectedMeasurement.group}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === '__new__') {
+                        const name = prompt(t('takeoff_viewer.new_group_prompt', { defaultValue: 'New group name' }));
+                        if (name && name.trim()) {
+                          updateSelectedMeasurement({ group: name.trim() });
+                        }
+                        return;
+                      }
+                      updateSelectedMeasurement({ group: val });
+                    }}
+                    className="oe-select-sm w-full"
+                    data-testid="prop-group-select"
+                  >
+                    {availableGroups.map((g) => (
+                      <option key={g} value={g}>{displayGroupName(g)}</option>
+                    ))}
+                    <option value="__new__">{t('takeoff_viewer.new_group', { defaultValue: '+ New group' })}</option>
+                  </select>
+                </div>
+
+                {/* Color: 6 quick swatches plus a native picker for any hex, so
+                    a busy sheet with many measurement types is not limited to
+                    six colors (#310). The chosen color persists round-trip and
+                    both renderers honor it over the group color. */}
+                <div>
+                  <label className="text-2xs font-semibold text-content-tertiary block mb-0.5">
+                    {t('takeoff_viewer.prop_color', { defaultValue: 'Color' })}
+                  </label>
+                  <div className="flex items-center gap-1.5">
+                    {ANNOTATION_COLORS.map((c) => (
+                      <button
+                        key={c.value}
+                        type="button"
+                        onClick={() => updateSelectedMeasurement({ color: c.value })}
+                        className={clsx(
+                          'h-5 w-5 rounded-full border-2 transition-all',
+                          (selectedMeasurement.color ?? '') === c.value
+                            ? 'border-content-primary scale-110'
+                            : 'border-transparent hover:scale-105',
+                        )}
+                        style={{ backgroundColor: c.value }}
+                        title={c.name}
+                        aria-label={c.name}
+                        data-testid={`prop-color-${c.name.toLowerCase()}`}
+                      />
+                    ))}
+                    <input
+                      type="color"
+                      value={resolveMeasurementColor(selectedMeasurement, groupColorMap)}
+                      onChange={(e) => updateSelectedMeasurement({ color: e.target.value })}
+                      className="h-5 w-6 cursor-pointer rounded border border-border bg-transparent p-0"
+                      title={t('takeoff_viewer.prop_color_custom', { defaultValue: 'Custom color' })}
+                      aria-label={t('takeoff_viewer.prop_color_custom', { defaultValue: 'Custom color' })}
+                      data-testid="prop-color-custom"
+                    />
+                  </div>
+                  {/* Un-pin the override (issue #396). Every control above SETS
+                      a colour and none of them unsets one, so picking a colour
+                      for a single measurement used to be a one-way door: the
+                      row stopped following its group and could never be put
+                      back, because hand-matching the group's current hex pins
+                      that hex instead of restoring following. "No override" is
+                      a real stored state (group_color NULL), which is where
+                      every new measurement starts. A checkbox rather than a
+                      clear button, because the state is binary and the box also
+                      shows at a glance whether this row is pinned.
+                      Annotations (arrow, rectangle, highlight, cloud, text) are
+                      created with an explicit colour by design, so they are not
+                      offered the choice. */}
+                  {!isAnnotationType(selectedMeasurement.type) && (
+                    <label
+                      className="mt-1.5 flex cursor-pointer items-center gap-1.5"
+                      data-testid="prop-use-group-color"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={!selectedMeasurement.color}
+                        onChange={(e) =>
+                          updateSelectedMeasurement(
+                            e.target.checked
+                              ? { color: undefined }
+                              : {
+                                  // Un-checking pins whatever is on screen right
+                                  // now, so the control is symmetric with the
+                                  // swatches: both land on an explicit colour.
+                                  color: resolveMeasurementColor(
+                                    selectedMeasurement,
+                                    groupColorMap,
+                                  ),
+                                },
+                          )
+                        }
+                        className="h-3.5 w-3.5 accent-oe-blue"
+                      />
+                      <span className="text-2xs text-content-secondary">
+                        {t('takeoff_viewer.prop_use_group_color', {
+                          defaultValue: 'Use group color',
+                        })}
+                      </span>
+                    </label>
+                  )}
+                </div>
+
+                {/* Fill opacity (issue #311): area, volume and count carry a
+                    tinted fill; let the estimator raise it when hatching under an
+                    area hides the tint, or lower it to read overlapping areas.
+                    Unset uses the per-type default (15% area/volume, 30% count). */}
+                {(selectedMeasurement.type === 'area' ||
+                  selectedMeasurement.type === 'volume' ||
+                  selectedMeasurement.type === 'count') && (
+                  <div>
+                    <label className="text-2xs font-semibold text-content-tertiary flex items-center justify-between mb-0.5">
+                      <span>{t('takeoff_viewer.prop_fill_opacity', { defaultValue: 'Fill opacity' })}</span>
+                      <span className="tabular-nums">
+                        {Math.round(
+                          (selectedMeasurement.fillAlpha ??
+                            (selectedMeasurement.type === 'count' ? 0.3 : 0.15)) * 100,
+                        )}
+                        %
+                      </span>
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        step={5}
+                        value={Math.round(
+                          (selectedMeasurement.fillAlpha ??
+                            (selectedMeasurement.type === 'count' ? 0.3 : 0.15)) * 100,
+                        )}
+                        onChange={(e) =>
+                          updateSelectedMeasurement({ fillAlpha: Number(e.target.value) / 100 })
+                        }
+                        className="flex-1"
+                        data-testid="prop-fill-opacity"
+                      />
+                      {selectedMeasurement.fillAlpha != null && (
+                        <button
+                          type="button"
+                          onClick={() => updateSelectedMeasurement({ fillAlpha: undefined })}
+                          className="text-2xs text-content-tertiary hover:text-content-primary underline"
+                          data-testid="prop-fill-opacity-reset"
+                        >
+                          {t('takeoff_viewer.reset', { defaultValue: 'Reset' })}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* Line width (issues #312/#339): distance and polyline runs render
+                    at a 2px hairline; raise it so two near-identical lines (a footing
+                    and the stem wall above it) can be told apart. The unit select
+                    switches between screen pixels and the drawing's real-world unit
+                    (issue #339): a real width (metres, or feet + decimal inches) makes
+                    the band render at the element's TRUE width and stay consistent
+                    across pages calibrated at different scales. Unset = 2px. */}
+                {(selectedMeasurement.type === 'distance' ||
+                  selectedMeasurement.type === 'polyline') && (
+                  <div>
+                    <label className="text-2xs font-semibold text-content-tertiary flex items-center justify-between mb-0.5">
+                      <span>{t('takeoff_viewer.prop_stroke_width', { defaultValue: 'Line width' })}</span>
+                      <select
+                        value={widthMode}
+                        onChange={(e) => handleWidthUnitChange(e.target.value as 'px' | 'real')}
+                        className="oe-select-sm"
+                        data-testid="prop-width-unit"
+                      >
+                        <option value="px">{t('takeoff_viewer.width_unit_px', { defaultValue: 'px' })}</option>
+                        <option value="real">
+                          {measurementSystem === 'imperial'
+                            ? t('takeoff_viewer.width_unit_ftin', { defaultValue: 'ft + in' })
+                            : t('takeoff_viewer.width_unit_m', { defaultValue: 'm' })}
+                        </option>
+                      </select>
+                    </label>
+                    {widthMode === 'px' ? (
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="range"
+                          min={1}
+                          max={50}
+                          step={1}
+                          value={Math.min(selectedMeasurement.strokeWidth ?? 2, 50)}
+                          onChange={(e) =>
+                            updateSelectedMeasurement({
+                              strokeWidth: Number(e.target.value),
+                              strokeWidthReal: undefined,
+                            })
+                          }
+                          className="flex-1"
+                          data-testid="prop-stroke-width"
+                        />
+                        {/* Numeric field so a width beyond the 50px slider can be typed
+                            for very wide elements like a continuous footing (issue #338);
+                            clamped to 1-100px. The slider value above is capped at its own
+                            max so the thumb stays valid when a larger width is typed here. */}
+                        <input
+                          type="number"
+                          min={1}
+                          max={100}
+                          step={1}
+                          value={selectedMeasurement.strokeWidth ?? 2}
+                          onChange={(e) => {
+                            const v = Number(e.target.value);
+                            if (!Number.isFinite(v) || v < 1) return;
+                            updateSelectedMeasurement({
+                              strokeWidth: Math.min(100, Math.round(v)),
+                              strokeWidthReal: undefined,
+                            });
+                          }}
+                          className="oe-input-sm w-16 tabular-nums"
+                          data-testid="prop-stroke-width-num"
+                        />
+                        {selectedMeasurement.strokeWidth != null && (
                           <button
                             type="button"
-                            onClick={() => onOpenRecentDocument?.(doc.id)}
-                            className="group/recent flex w-full items-center gap-2.5 rounded-lg border border-border-light/60 bg-white dark:bg-gray-800/40 px-2.5 py-2 text-left transition-all hover:border-oe-blue/40 hover:shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue/40"
+                            onClick={() => updateSelectedMeasurement({ strokeWidth: undefined })}
+                            className="text-2xs text-content-tertiary hover:text-content-primary underline"
+                            data-testid="prop-stroke-width-reset"
                           >
-                            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border-light bg-surface-secondary text-content-tertiary group-hover/recent:text-oe-blue">
-                              <FileText size={13} />
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <p className="truncate text-[11px] font-semibold text-content-primary">
-                                {doc.filename}
-                              </p>
-                              <p className="text-[10px] text-content-tertiary">
-                                {doc.pages > 0
-                                  ? `${doc.pages} ${t('takeoff.pages_short', { defaultValue: 'p' })} · `
-                                  : ''}
-                                {formatFileSize(doc.size_bytes)}
-                              </p>
-                            </div>
-                            <ChevronRight
-                              size={13}
-                              className="shrink-0 text-content-quaternary group-hover/recent:text-oe-blue"
-                            />
+                            {t('takeoff_viewer.reset', { defaultValue: 'Reset' })}
                           </button>
-                        </li>
-                      ))}
-                    </ul>
+                        )}
+                      </div>
+                    ) : (
+                      <div>
+                        <div className="flex items-center gap-2">
+                          {measurementSystem === 'imperial' ? (
+                            <>
+                              <input
+                                type="text"
+                                inputMode="decimal"
+                                value={widthDraft.ft}
+                                onChange={(e) => {
+                                  const nextDraft = { ...widthDraft, ft: e.target.value };
+                                  setWidthDraft(nextDraft);
+                                  applyRealWidthFromDraft(nextDraft);
+                                }}
+                                className="oe-input-sm w-14 tabular-nums"
+                                data-testid="prop-stroke-width-ft"
+                              />
+                              <span className="text-2xs text-content-tertiary">
+                                {t('takeoff_viewer.width_unit_ft', { defaultValue: 'ft' })}
+                              </span>
+                              <input
+                                type="text"
+                                inputMode="decimal"
+                                value={widthDraft.in}
+                                onChange={(e) => {
+                                  const nextDraft = { ...widthDraft, in: e.target.value };
+                                  setWidthDraft(nextDraft);
+                                  applyRealWidthFromDraft(nextDraft);
+                                }}
+                                className="oe-input-sm w-16 tabular-nums"
+                                data-testid="prop-stroke-width-in"
+                              />
+                              <span className="text-2xs text-content-tertiary">
+                                {t('takeoff_viewer.width_unit_in', { defaultValue: 'in' })}
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              <input
+                                type="text"
+                                inputMode="decimal"
+                                value={widthDraft.m}
+                                onChange={(e) => {
+                                  const nextDraft = { ...widthDraft, m: e.target.value };
+                                  setWidthDraft(nextDraft);
+                                  applyRealWidthFromDraft(nextDraft);
+                                }}
+                                className="oe-input-sm w-20 tabular-nums"
+                                data-testid="prop-stroke-width-m"
+                              />
+                              <span className="text-2xs text-content-tertiary">
+                                {t('takeoff_viewer.width_unit_m', { defaultValue: 'm' })}
+                              </span>
+                            </>
+                          )}
+                          {selectedMeasurement.strokeWidthReal != null && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setWidthDraft({ m: '', ft: '', in: '' });
+                                updateSelectedMeasurement({ strokeWidthReal: undefined });
+                              }}
+                              className="text-2xs text-content-tertiary hover:text-content-primary underline"
+                              data-testid="prop-stroke-width-real-reset"
+                            >
+                              {t('takeoff_viewer.reset', { defaultValue: 'Reset' })}
+                            </button>
+                          )}
+                        </div>
+                        {/* A real width only renders correctly once the page has a
+                            true scale; on an uncalibrated sheet pixelsPerUnit is the
+                            placeholder default, so warn the user to calibrate. */}
+                        {!pageIsCalibrated(pageScales, selectedMeasurement.page) && (
+                          <p
+                            className="mt-1 text-2xs leading-tight text-semantic-warning"
+                            data-testid="prop-width-not-calibrated"
+                          >
+                            {t('takeoff_viewer.width_not_calibrated', {
+                              defaultValue: 'Calibrate this page to size the line in real-world units.',
+                            })}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Line opacity (issue #332): distance + polyline runs draw fully
+                    opaque; let the estimator fade a reference / underlay run so a
+                    busy sheet reads. Mirrors the #311 fill-opacity slider. Unset =
+                    fully opaque (100%), so lines are unchanged until touched. */}
+                {(selectedMeasurement.type === 'distance' ||
+                  selectedMeasurement.type === 'polyline') && (
+                  <div>
+                    <label className="text-2xs font-semibold text-content-tertiary flex items-center justify-between mb-0.5">
+                      <span>{t('takeoff_viewer.prop_stroke_opacity', { defaultValue: 'Line opacity' })}</span>
+                      <span className="tabular-nums">
+                        {Math.round((selectedMeasurement.strokeAlpha ?? 1) * 100)}%
+                      </span>
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        step={5}
+                        value={Math.round((selectedMeasurement.strokeAlpha ?? 1) * 100)}
+                        onChange={(e) =>
+                          updateSelectedMeasurement({ strokeAlpha: Number(e.target.value) / 100 })
+                        }
+                        className="flex-1"
+                        data-testid="prop-stroke-opacity"
+                      />
+                      {selectedMeasurement.strokeAlpha != null && (
+                        <button
+                          type="button"
+                          onClick={() => updateSelectedMeasurement({ strokeAlpha: undefined })}
+                          className="text-2xs text-content-tertiary hover:text-content-primary underline"
+                          data-testid="prop-stroke-opacity-reset"
+                        >
+                          {t('takeoff_viewer.reset', { defaultValue: 'Reset' })}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* Value + Unit (read-only for computed types) */}
+                <div className="grid grid-cols-[1fr_auto] gap-2">
+                  <div>
+                    <label className="text-2xs font-semibold text-content-tertiary block mb-0.5">
+                      {t('takeoff_viewer.prop_value', { defaultValue: 'Value' })}
+                    </label>
+                    <div
+                      className="w-full rounded border border-border/60 bg-surface-secondary/60 px-2 py-1 text-xs text-content-primary font-mono tabular-nums"
+                      data-testid="prop-value"
+                    >
+                      {selectedMeasurement.value
+                        ? (() => {
+                            const v = convertQuantity(
+                              selectedMeasurement.value,
+                              selectedMeasurement.unit || '',
+                              measurementSystem,
+                            ).value;
+                            // Counts are whole pieces (K-14); measured values
+                            // keep 3 digits, locale-rendered (K-15).
+                            return selectedMeasurement.type === 'count'
+                              ? formatCountQuantity(v)
+                              : formatFixedDigits(v, 3);
+                          })()
+                        : '—'}
+                    </div>
+                  </div>
+                  <div>
+                    <label className="text-2xs font-semibold text-content-tertiary block mb-0.5">
+                      {t('takeoff_viewer.prop_unit', { defaultValue: 'Unit' })}
+                    </label>
+                    <div
+                      className="min-w-[44px] rounded border border-border/60 bg-surface-secondary/60 px-2 py-1 text-xs text-content-primary text-center"
+                      data-testid="prop-unit"
+                    >
+                      {localizedUnitCode(
+                        displayUnitFor(selectedMeasurement.unit || '', measurementSystem),
+                        i18n.language,
+                      ) || '—'}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Where the ratio behind that quantity came from. Read-only:
+                    it is recorded at capture, not chosen here. Shown for every
+                    measurement, including the ones with no source stored, so a
+                    sheet found to be mis-scaled can be narrowed to the rows
+                    that actually inherited the bad calibration instead of
+                    re-checking the whole document by hand. */}
+                {!isAnnotationType(selectedMeasurement.type) && (
+                  <div>
+                    <label className="text-2xs font-semibold text-content-tertiary block mb-0.5">
+                      {t('takeoff_viewer.prop_scale_source', { defaultValue: 'Scale from' })}
+                    </label>
+                    <div
+                      className="w-full rounded border border-border/60 bg-surface-secondary/60 px-2 py-1 text-xs text-content-secondary"
+                      data-testid="prop-scale-source"
+                      data-scale-source={selectedMeasurement.scaleSource ?? 'unknown'}
+                    >
+                      {(() => {
+                        const stored = selectedMeasurement.scaleSource;
+                        const entry = stored ? SCALE_SOURCE_TEXT[stored] : undefined;
+                        if (entry) return t(entry.key, { defaultValue: entry.fallback });
+                        return t('takeoff_viewer.scale_source_unknown', {
+                          defaultValue: 'Unknown',
+                        });
+                      })()}
+                    </div>
+                  </div>
+                )}
+
+                {/* Opening deduction toggle - area measurements only. A
+                    deduction (door / window / cut-out) is subtracted from the
+                    group's gross area so a net area = gross - openings. */}
+                {selectedMeasurement.type === 'area' && (
+                  <label
+                    className="flex items-center gap-2 rounded border border-border/60 bg-surface-secondary/40 px-2 py-1.5 cursor-pointer"
+                    data-testid="prop-deduction-toggle"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={Boolean(selectedMeasurement.isDeduction)}
+                      onChange={(e) => updateSelectedMeasurement({ isDeduction: e.target.checked })}
+                      className="h-3.5 w-3.5 accent-semantic-error"
+                    />
+                    <span className="text-2xs text-content-secondary">
+                      {t('takeoff_viewer.prop_deduction', {
+                        defaultValue: 'Opening / deduction (subtract from net area)',
+                      })}
+                    </span>
+                  </label>
+                )}
+
+                {/* The linked bill position holds another figure than this
+                    measurement reports now. A question, never an overwrite. */}
+                {selectedLinkedDrift && (
+                  <div
+                    className="space-y-1.5 rounded border border-semantic-warning/70 bg-semantic-warning-bg p-2"
+                    data-testid="prop-linked-drift"
+                  >
+                    <p className="oe-overline flex items-center gap-1 text-semantic-warning">
+                      <AlertTriangle size={12} className="shrink-0" />
+                      {t('takeoff_drift.title', { defaultValue: 'Bill differs from the drawing' })}
+                    </p>
+                    <p className="text-xs text-content-primary tabular-nums">
+                      {t('takeoff_drift.msg', {
+                        defaultValue: 'Bill {{bill}} {{unit}}, measured {{measured}} {{unit}}.',
+                        bill: formatMaxDigits(selectedLinkedDrift.billQuantity, 4),
+                        measured: formatMaxDigits(selectedLinkedDrift.measuredQuantity, 4),
+                        unit: selectedLinkedDrift.unit,
+                      })}
+                    </p>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void handleUpdateLinkedQuantity()}
+                        disabled={linkingInProgress}
+                        className="rounded bg-semantic-warning px-2 py-1 text-2xs font-semibold text-white hover:bg-semantic-warning disabled:opacity-50"
+                        data-testid="prop-linked-drift-update"
+                      >
+                        {t('takeoff_drift.update', { defaultValue: 'Update bill' })}
+                      </button>
+                      <span className="min-w-0 text-2xs text-content-tertiary">
+                        {t('takeoff_drift.hint', {
+                          defaultValue: 'Writes the measured quantity into position {{posOrdinal}}. Nothing changes until you confirm.',
+                          posOrdinal: selectedMeasurement.linkedPositionOrdinal ?? '',
+                        })}
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                {/* Reported-quantity adjustments (issue #332 wave): slope /
+                    pitch (area only), wastage %, and a typical multiplier. Each
+                    defaults to its identity value, so an untouched measurement
+                    reports its raw geometry. Shown for measurable types only. */}
+                {(selectedMeasurement.type === 'distance' ||
+                  selectedMeasurement.type === 'polyline' ||
+                  selectedMeasurement.type === 'area' ||
+                  selectedMeasurement.type === 'volume' ||
+                  selectedMeasurement.type === 'count') && (
+                  <div
+                    className="space-y-2 rounded border border-border/60 bg-surface-secondary/30 p-2"
+                    data-testid="prop-adjustments"
+                  >
+                    <p className="oe-overline">
+                      {t('takeoff_viewer.prop_adjustments', { defaultValue: 'Quantity adjustments' })}
+                    </p>
+
+                    {/* Wall area (linear only): a height turns the run into
+                        wall area, openings are deducted from it. */}
+                    {isLinearMeasurement(selectedMeasurement) && (
+                      <WallAreaPanel
+                        measurement={selectedMeasurement}
+                        measurementSystem={measurementSystem}
+                        onChange={(patch) => updateSelectedMeasurement(patch)}
+                      />
+                    )}
+
+                    {/* Slope / pitch (area only): true surface = plan x factor.
+                        Accepts either a factor (>=1) or a pitch in degrees
+                        (factor = 1 / cos(deg)); editing one syncs the other. */}
+                    {selectedMeasurement.type === 'area' && (
+                      <div>
+                        <label className="text-2xs font-semibold text-content-tertiary flex items-center justify-between mb-0.5">
+                          <span>{t('takeoff_viewer.prop_slope', { defaultValue: 'Slope / pitch (roof, ramp)' })}</span>
+                          {selectedMeasurement.slopeFactor != null && (
+                            <button
+                              type="button"
+                              onClick={() => updateSelectedMeasurement({ slopeFactor: undefined })}
+                              className="text-2xs text-content-tertiary hover:text-content-primary underline"
+                              data-testid="prop-slope-reset"
+                            >
+                              {t('takeoff_viewer.reset', { defaultValue: 'Reset' })}
+                            </button>
+                          )}
+                        </label>
+                        <div className="flex items-end gap-1.5">
+                          <label className="flex-1 flex flex-col gap-0.5">
+                            <input
+                              type="number"
+                              min={1}
+                              step={0.01}
+                              value={selectedMeasurement.slopeFactor ?? 1}
+                              onChange={(e) => {
+                                const v = Number(e.target.value);
+                                updateSelectedMeasurement({
+                                  slopeFactor: Number.isFinite(v) && v > 1 ? v : undefined,
+                                });
+                              }}
+                              className="oe-input-sm w-full tabular-nums"
+                              data-testid="prop-slope-factor"
+                            />
+                            <span className="text-2xs text-content-quaternary">
+                              {t('takeoff_viewer.prop_slope_factor', { defaultValue: 'factor' })}
+                            </span>
+                          </label>
+                          <label className="flex-1 flex flex-col gap-0.5">
+                            <input
+                              type="number"
+                              min={0}
+                              max={89}
+                              step={0.5}
+                              // Rounded for the field without going through a
+                              // display formatter: a reader whose decimal mark
+                              // is a comma got "26,6" back, `Number` read that
+                              // as NaN and the pitch box came up empty (#466).
+                              value={fmtNumberForInput(
+                                degreesFromSlopeFactor(selectedMeasurement.slopeFactor ?? 1),
+                                1,
+                              )}
+                              onChange={(e) => {
+                                const deg = Number(e.target.value);
+                                const f = slopeFactorFromDegrees(deg);
+                                updateSelectedMeasurement({ slopeFactor: f > 1 ? f : undefined });
+                              }}
+                              className="oe-input-sm w-full tabular-nums"
+                              data-testid="prop-slope-degrees"
+                            />
+                            <span className="text-2xs text-content-quaternary">
+                              {t('takeoff_viewer.prop_slope_degrees', { defaultValue: 'pitch °' })}
+                            </span>
+                          </label>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Wastage / allowance % (all measurable types). */}
+                    <div>
+                      <label className="text-2xs font-semibold text-content-tertiary flex items-center justify-between mb-0.5">
+                        <span>{t('takeoff_viewer.prop_wastage', { defaultValue: 'Wastage / allowance %' })}</span>
+                        {selectedMeasurement.wastagePct != null && (
+                          <button
+                            type="button"
+                            onClick={() => updateSelectedMeasurement({ wastagePct: undefined })}
+                            className="text-2xs text-content-tertiary hover:text-content-primary underline"
+                            data-testid="prop-wastage-reset"
+                          >
+                            {t('takeoff_viewer.reset', { defaultValue: 'Reset' })}
+                          </button>
+                        )}
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        step={1}
+                        value={selectedMeasurement.wastagePct ?? 0}
+                        onChange={(e) => {
+                          const v = Number(e.target.value);
+                          updateSelectedMeasurement({
+                            wastagePct: Number.isFinite(v) && v > 0 ? v : undefined,
+                          });
+                        }}
+                        className="oe-input-sm w-full tabular-nums"
+                        data-testid="prop-wastage"
+                      />
+                    </div>
+
+                    {/* Typical multiplier (all measurable types): this shape
+                        stands for N identical repeats (typical floors / bays). */}
+                    <div>
+                      <label className="text-2xs font-semibold text-content-tertiary flex items-center justify-between mb-0.5">
+                        <span>{t('takeoff_viewer.prop_multiplier', { defaultValue: 'Typical multiplier (x)' })}</span>
+                        {selectedMeasurement.multiplier != null && (
+                          <button
+                            type="button"
+                            onClick={() => updateSelectedMeasurement({ multiplier: undefined })}
+                            className="text-2xs text-content-tertiary hover:text-content-primary underline"
+                            data-testid="prop-multiplier-reset"
+                          >
+                            {t('takeoff_viewer.reset', { defaultValue: 'Reset' })}
+                          </button>
+                        )}
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        step={1}
+                        value={selectedMeasurement.multiplier ?? 1}
+                        onChange={(e) => {
+                          const v = Math.floor(Number(e.target.value));
+                          updateSelectedMeasurement({
+                            multiplier: Number.isFinite(v) && v > 1 ? v : undefined,
+                          });
+                        }}
+                        className="oe-input-sm w-full tabular-nums"
+                        data-testid="prop-multiplier"
+                      />
+                    </div>
+
+                    {/* Effective (reported) quantity - shown only when a factor
+                        is active so an unadjusted measurement stays uncluttered. */}
+                    {hasQuantityFactor(selectedMeasurement) && (
+                      <div className="flex items-center justify-between text-2xs pt-0.5 border-t border-border/50">
+                        <span className="text-content-tertiary">
+                          {t('takeoff_viewer.prop_effective_qty', { defaultValue: 'Effective qty' })}
+                        </span>
+                        <span
+                          className="font-mono tabular-nums text-oe-blue font-semibold"
+                          data-testid="prop-effective-qty"
+                        >
+                          {(() => {
+                            const eff = convertQuantity(
+                              Math.abs(effectiveQuantity(selectedMeasurement)),
+                              effectiveUnit(selectedMeasurement) || '',
+                              measurementSystem,
+                            );
+                            // Same decimal ladder as the wall-area readout above, so
+                            // 71.35 m2 is not shown again as 71.350 m2.
+                            return `${formatFixedDigits(eff.value, quantityDigits(eff.value))} ${localizedUnitCode(eff.unit, i18n.language)}`;
+                          })()}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Annotation / label */}
+                <div>
+                  <label className="text-2xs font-semibold text-content-tertiary block mb-0.5">
+                    {t('takeoff_viewer.prop_annotation', { defaultValue: 'Annotation' })}
+                  </label>
+                  <input
+                    type="text"
+                    value={selectedMeasurement.annotation}
+                    onChange={(e) => updateSelectedMeasurement({ annotation: e.target.value })}
+                    placeholder={t('takeoff_viewer.prop_annotation_placeholder', { defaultValue: 'Label for this measurement' })}
+                    className="oe-input-sm w-full"
+                    data-testid="prop-annotation-input"
+                  />
+                </div>
+
+                {/* Notes */}
+                <div>
+                  <label className="text-2xs font-semibold text-content-tertiary block mb-0.5">
+                    {t('takeoff_viewer.prop_notes', { defaultValue: 'Notes' })}
+                  </label>
+                  <textarea
+                    value={selectedMeasurement.notes ?? ''}
+                    onChange={(e) => updateSelectedMeasurement({ notes: e.target.value })}
+                    placeholder={t('takeoff_viewer.prop_notes_placeholder', { defaultValue: 'Additional details...' })}
+                    rows={3}
+                    className="oe-textarea-sm w-full resize-none"
+                    data-testid="prop-notes-input"
+                  />
+                </div>
+
+                {/* Copy to pages (issue #332 wave): the "typical floor"
+                    shortcut - replicate this measurement, or its whole group on
+                    this page, onto other selected sheets as fresh unlinked
+                    measurements. Hidden for a single-page document. */}
+                {totalPages > 1 && (
+                  <div
+                    className="space-y-1.5 rounded border border-border/60 bg-surface-secondary/30 p-2"
+                    data-testid="prop-copy-to-pages"
+                  >
+                    <p className="oe-overline">
+                      {t('takeoff_viewer.prop_copy_to_pages', { defaultValue: 'Copy to pages' })}
+                    </p>
+                    <div className="flex flex-wrap gap-1 max-h-24 overflow-auto">
+                      {Array.from({ length: totalPages }, (_, i) => i + 1)
+                        .filter((p) => p !== selectedMeasurement.page)
+                        .map((p) => {
+                          const on = copyTargetPages.has(p);
+                          return (
+                            <button
+                              key={p}
+                              type="button"
+                              onClick={() =>
+                                setCopyTargetPages((prev) => {
+                                  const next = new Set(prev);
+                                  if (next.has(p)) next.delete(p);
+                                  else next.add(p);
+                                  return next;
+                                })
+                              }
+                              className={clsx(
+                                'px-1.5 py-0.5 rounded text-2xs border tabular-nums transition-colors',
+                                on
+                                  ? 'bg-oe-blue/15 text-oe-blue border-oe-blue/30'
+                                  : 'bg-surface-primary text-content-secondary border-border hover:border-oe-blue/40',
+                              )}
+                              data-testid="copy-page-chip"
+                              data-page={p}
+                              data-active={on}
+                            >
+                              {p}
+                            </button>
+                          );
+                        })}
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={copyTargetPages.size === 0}
+                        onClick={() =>
+                          copyMeasurementsToPages([selectedMeasurement], Array.from(copyTargetPages))
+                        }
+                        className="flex-1 rounded bg-oe-blue/10 text-oe-blue border border-oe-blue/30 hover:bg-oe-blue/20 disabled:opacity-40 disabled:pointer-events-none px-2 py-1 text-2xs font-semibold transition-colors"
+                        data-testid="copy-measurement-btn"
+                      >
+                        {t('takeoff_viewer.copy_measurement', { defaultValue: 'This measurement' })}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={copyTargetPages.size === 0}
+                        onClick={() => {
+                          const groupHere = measurements.filter(
+                            (mm) =>
+                              mm.page === selectedMeasurement.page &&
+                              mm.group === selectedMeasurement.group &&
+                              !mm.suggested,
+                          );
+                          copyMeasurementsToPages(groupHere, Array.from(copyTargetPages));
+                        }}
+                        className="flex-1 rounded bg-surface-primary text-content-secondary border border-border hover:border-oe-blue/40 disabled:opacity-40 disabled:pointer-events-none px-2 py-1 text-2xs font-semibold transition-colors"
+                        data-testid="copy-group-btn"
+                        title={t('takeoff_viewer.copy_group_hint', {
+                          defaultValue: 'Copy every measurement in this group on this page',
+                        })}
+                      >
+                        {t('takeoff_viewer.copy_group', { defaultValue: 'Whole group' })}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Delete button */}
+                <button
+                  type="button"
+                  onClick={() => deleteMeasurement(selectedMeasurement.id)}
+                  className="w-full flex items-center justify-center gap-1.5 rounded-lg bg-semantic-error-bg text-semantic-error hover:bg-semantic-error hover:text-white px-2 py-1.5 text-xs font-semibold transition-colors border border-semantic-error/30"
+                  data-testid="prop-delete-button"
+                >
+                  <Trash2 size={12} />
+                  {t('takeoff_viewer.prop_delete', { defaultValue: 'Delete measurement' })}
+                </button>
+
+                {/* Match to a cost position - search every loaded cost catalogue by
+                    this measurement's type/size and apply a priced BOQ position to it. */}
+                {activeProjectId && (
+                  <div className="pt-2 border-t border-oe-blue/20">
+                    <p className="text-2xs font-semibold uppercase tracking-widest text-oe-blue mb-1.5">
+                      {t('match.apply_section_title', { defaultValue: 'Find a cost position' })}
+                    </p>
+                    <div className="h-96 rounded-md border border-border-light overflow-hidden bg-surface-primary">
+                      <ElementCostMatchPanel
+                        key={selectedMeasurement.id}
+                        source="pdf"
+                        projectId={activeProjectId}
+                        elementKey={selectedMeasurement.id}
+                        compact
+                        rawElementData={{
+                          source: 'pdf',
+                          id: selectedMeasurement.id,
+                          label: selectedMeasurement.label ?? selectedMeasurement.annotation ?? '',
+                          measurementType: selectedMeasurement.type,
+                          value: selectedMeasurement.value,
+                          unit: selectedMeasurement.unit,
+                          properties: selectedMeasurement.annotation
+                            ? { note: selectedMeasurement.annotation }
+                            : {},
+                        }}
+                        envelope={{
+                          category: selectedMeasurement.type,
+                          description:
+                            selectedMeasurement.label ||
+                            selectedMeasurement.annotation ||
+                            selectedMeasurement.type,
+                          quantities: pdfMeasurementQuantities(selectedMeasurement),
+                          unitHint: effectiveUnit(selectedMeasurement) || null,
+                        }}
+                        // The reported quantity (wall area, wastage, multiplier),
+                        // the same figure the ledger shows and the link writes.
+                        quantityOverride={
+                          Number.isFinite(selectedMeasurement.value)
+                            ? reportedMagnitude(selectedMeasurement)
+                            : null
+                        }
+                        onApplied={async (result) => {
+                          // Native back-link: bind the created position to this measurement
+                          // so the takeoff row shows as linked. Only synced measurements
+                          // (with a serverId) can be linked; unsynced ones still got a
+                          // priced position created in the BOQ.
+                          if (selectedMeasurement.serverId) {
+                            await takeoffApi.linkToBoq(selectedMeasurement.serverId, result.position_id, {
+                              pushQuantity: false,
+                            });
+                          }
+                        }}
+                      />
+                    </div>
                   </div>
                 )}
               </div>
+  ) : null;
 
-              {/* RIGHT — Hero text + supported formats cards */}
-              <div className="flex flex-col justify-center gap-4">
-                <div>
-                  <h2 className="text-2xl font-bold text-content-primary tracking-tight leading-tight">
-                    {t('takeoff.landing_hero_title', { defaultValue: 'PDF Takeoff' })}
-                  </h2>
-                  <p className="text-base text-content-secondary mt-3 leading-relaxed">
-                    {t('takeoff.landing_hero_subtitle', {
-                      defaultValue: 'Click-to-measure on any drawing \u2014 lengths, areas, counts \u2014 with AI that suggests quantities and sends them straight into your BOQ.',
-                    })}
-                  </p>
-                </div>
-
-                {/* Supported formats — compact cards tucked right under the
-                    hero subtitle.  Used to live in its own full-width row
-                    below; pulling it up here keeps the formats-at-a-glance
-                    without the redundant textual line. */}
-                <div>
-                  <h2 className="text-[10px] font-bold text-content-tertiary uppercase tracking-widest mb-2">
-                    {t('takeoff.landing_supported_formats', { defaultValue: 'Supported formats' })}
-                  </h2>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                    {landingFormats.map((f, i) => (
-                      <div
-                        key={i}
-                        className={`flex items-start gap-2 rounded-lg p-2 bg-white dark:bg-gray-800/40 border transition-all ${
-                          f.primary
-                            ? 'border-oe-blue/30 shadow-sm ring-1 ring-oe-blue/10'
-                            : f.muted
-                              ? 'border-border-light/60 opacity-70'
-                              : 'border-border-light/60 hover:border-border-light hover:shadow-sm'
-                        }`}
-                      >
-                        <div
-                          className={`w-7 h-7 rounded-md border flex items-center justify-center shrink-0 ${
-                            f.primary
-                              ? 'bg-oe-blue/10 border-oe-blue/20 text-oe-blue'
-                              : 'bg-surface-secondary border-border-light text-content-tertiary'
-                          }`}
-                        >
-                          <f.icon size={13} />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1">
-                            <span className={`text-[11px] font-mono font-bold ${f.primary ? 'text-oe-blue' : 'text-content-primary'}`}>
-                              .{f.ext.toLowerCase()}
-                            </span>
-                            {f.primary && (
-                              <span className="text-[8px] font-semibold uppercase tracking-wider text-oe-blue">
-                                {t('takeoff.landing_fmt_primary', { defaultValue: 'Primary' })}
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-[10px] text-content-tertiary leading-snug mt-0.5 truncate">{f.label}</p>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
+  return (
+    <div className="relative flex flex-1 min-h-0 flex-col">
+      {/* Opening a document: a skeleton in the shape of the workspace
+          (toolbar, sheet, panel) so nothing jumps when it arrives. */}
+      {!pdfDoc && isLoading && (
+        <div
+          className="flex flex-1 min-h-[320px] flex-col overflow-hidden rounded-xl border border-border-light bg-surface-primary"
+          data-testid="takeoff-viewer-loading"
+          aria-busy="true"
+          aria-label={t('takeoff_viewer.opening', { defaultValue: 'Opening drawing...' })}
+        >
+          <div className="flex h-11 items-center gap-2 border-b border-border-light px-2">
+            <Skeleton height={28} className="w-48" rounded="md" />
+            <Skeleton height={28} className="w-52" rounded="md" />
+            <Skeleton height={28} className="w-36" rounded="md" />
+            <span className="flex-1" />
+            <Skeleton height={28} className="w-40" rounded="md" />
+          </div>
+          <div className="flex flex-1 min-h-0">
+            <div className="flex flex-1 items-center justify-center bg-surface-secondary">
+              <Skeleton height={0} className="aspect-[1.414/1] w-3/5 max-w-2xl" rounded="sm" />
             </div>
-
-            {/* Row 2: Feature cards */}
-            <div>
-              <h2 className="text-xs font-bold text-content-tertiary uppercase tracking-widest mb-2">
-                {t('takeoff.landing_what_you_get', { defaultValue: 'What you get' })}
-              </h2>
-              <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
-                {landingFeatures.map((f, i) => (
-                  <div
-                    key={i}
-                    className="flex items-start gap-3 rounded-xl p-3 bg-white dark:bg-gray-800/40 border border-border-light/60 hover:border-border-light hover:shadow-sm transition-all"
-                  >
-                    <div className={`w-8 h-8 rounded-lg ${f.color} border flex items-center justify-center shrink-0`}>
-                      <f.icon size={15} className={f.ic} />
-                    </div>
-                    <div className="min-w-0">
-                      <h3 className="text-xs font-semibold text-content-primary leading-tight">{f.title}</h3>
-                      <p className="text-[11px] text-content-tertiary leading-snug mt-1">{f.desc}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
+            <div className="hidden w-[340px] shrink-0 space-y-2 border-l border-border-light p-3 lg:block">
+              <Skeleton height={32} className="w-full" rounded="md" />
+              <Skeleton height={20} className="w-2/3" rounded="md" />
+              {Array.from({ length: 6 }, (_, i) => (
+                <Skeleton key={i} height={40} className="w-full" rounded="md" />
+              ))}
             </div>
-
           </div>
         </div>
       )}
 
-      {isLoading && (
-        <div className="flex items-center justify-center py-20">
-          <div className="h-8 w-8 animate-spin rounded-full border-2 border-oe-blue border-t-transparent" />
+      {/* The drawing could not be read: say why and offer the retry. */}
+      {!pdfDoc && !isLoading && pdfLoadError && initialPdfUrl && (
+        <div className="flex flex-1 min-h-[320px] items-center justify-center rounded-xl border border-border-light bg-surface-primary p-6">
+          <div className="w-full max-w-md">
+            <ErrorState
+              title={t('takeoff_viewer.pdf_load_failed', { defaultValue: 'Failed to load PDF' })}
+              hint={pdfLoadError}
+              onRetry={() => setPdfReloadNonce((n) => n + 1)}
+            />
+          </div>
         </div>
       )}
 
-      {/* Viewer + Sidebar (PDF on the left, Measurements panel on the right) */}
-      {pdfDoc && (
-        <div className="flex flex-1 min-h-0 gap-4 min-w-0">
-          {/* Page thumbnails strip - only for multi-page sets and when toggled
-              on. Click a thumbnail to jump; the current page is ringed; a badge
-              shows that page's measurement count. */}
-          {totalPages > 1 && showThumbnails && (
-            <div
-              className="w-32 shrink-0 min-h-0 overflow-y-auto rounded-lg border border-border bg-surface-primary p-2 space-y-2"
-              data-testid="thumbnail-strip"
+      {/* No drawing open yet: one calm start card, drop zone first, then the
+          drawings already in this project. */}
+      {!pdfDoc && !isLoading && !(pdfLoadError && initialPdfUrl) && (
+        <div className="flex flex-1 min-h-0 items-start justify-center overflow-y-auto rounded-xl border border-border-light bg-surface-secondary/60 px-4 py-6 sm:items-center">
+          <div className="w-full max-w-2xl space-y-4">
+            <label
+              aria-label={t('takeoff.landing_dropzone_aria', { defaultValue: 'Drop a PDF here or click to browse.' })}
+              onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); e.currentTarget.dataset.dragover = 'true'; }}
+              onDragLeave={(e) => { e.preventDefault(); e.stopPropagation(); delete e.currentTarget.dataset.dragover; }}
+              onDrop={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                delete e.currentTarget.dataset.dragover;
+                const dropped = Array.from(e.dataTransfer.files);
+                if (dropped.length === 0) return;
+                const pdf = dropped.find((f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'));
+                if (pdf) {
+                  const fakeEvent = { target: { files: [pdf] } } as unknown as React.ChangeEvent<HTMLInputElement>;
+                  handleFileUpload(fakeEvent);
+                } else {
+                  // Visible feedback so the user isn't left wondering why a non-PDF drop did nothing.
+                  addToast({
+                    type: 'warning',
+                    title: t('takeoff.landing_drop_pdf_only_title', { defaultValue: 'PDF only' }),
+                    message: t('takeoff.landing_drop_pdf_only_msg', { defaultValue: 'This viewer measures PDF drawings. Drop a PDF file to get started.' }),
+                  });
+                }
+              }}
+              className="group/drop flex cursor-pointer flex-col items-center gap-3 rounded-2xl border-2 border-dashed border-border bg-surface-primary px-6 py-8 text-center transition-colors hover:border-oe-blue/60 data-[dragover=true]:border-oe-blue data-[dragover=true]:bg-oe-blue-subtle"
+              data-testid="takeoff-landing-dropzone"
             >
-              {Array.from({ length: totalPages }, (_, i) => i + 1).map((n) => (
-                <button
-                  key={n}
-                  type="button"
-                  onClick={() => setCurrentPage(n)}
-                  data-testid="thumbnail-item"
-                  data-page={n}
-                  data-current={n === currentPage}
-                  aria-current={n === currentPage ? 'page' : undefined}
-                  className={clsx(
-                    'group block w-full overflow-hidden rounded border bg-white transition-colors',
-                    n === currentPage
-                      ? 'ring-2 ring-oe-blue border-oe-blue'
-                      : 'border-border hover:border-oe-blue/60',
-                  )}
-                  title={t('takeoff_viewer.thumb_page', { defaultValue: 'Page {{n}}', n })}
-                >
-                  {thumbs[n] ? (
-                    <img src={thumbs[n]} alt={t('takeoff_viewer.thumb_page', { defaultValue: 'Page {{n}}', n })} className="block w-full" />
-                  ) : (
-                    <div className="flex aspect-[1/1.4] items-center justify-center text-content-tertiary">
-                      <Loader2 size={16} className="animate-spin" />
-                    </div>
-                  )}
-                  <span className="flex items-center justify-between gap-1 px-1 py-0.5 text-[10px] text-content-secondary">
-                    <span className="tabular-nums">{n}</span>
-                    {countsByPage[n] ? (
-                      <span className="tabular-nums rounded-full bg-purple-500/15 px-1 text-purple-500" data-testid="thumbnail-badge">
-                        {countsByPage[n]}
-                      </span>
-                    ) : null}
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-oe-blue-subtle text-oe-blue-text" aria-hidden>
+                <FileUp size={20} />
+              </span>
+              <span className="text-base font-semibold text-content-primary">
+                {t('takeoff.landing_drop_here', { defaultValue: 'Drop a PDF here or click to browse' })}
+              </span>
+              <span className="text-sm text-content-tertiary">
+                {t('takeoff.landing_dropzone_hint', { defaultValue: 'Architectural drawings · floor plans · sections · scans' })}
+              </span>
+              <span className="text-xs text-content-quaternary">
+                {t('takeoff.landing_fmt_dwg_line', { defaultValue: 'DWG drawings open in the DWG Takeoff module.' })}
+              </span>
+              <input type="file" accept="application/pdf" onChange={handleFileUpload} className="hidden" />
+            </label>
+
+            {/* Recent drawings: previously uploaded PDFs for this project, so the
+                estimator reopens one in a click instead of re-uploading it. */}
+            {recentDocuments && recentDocuments.length > 0 && (
+              <section aria-labelledby="takeoff-recent-heading">
+                <h2 id="takeoff-recent-heading" className="oe-overline mb-2">
+                  {t('takeoff.landing_recent_drawings', { defaultValue: 'Recent drawings' })}
+                </h2>
+                <ul className="space-y-1">
+                  {recentDocuments.slice(0, 5).map((doc) => (
+                    <li key={doc.id}>
+                      <button
+                        type="button"
+                        onClick={() => onOpenRecentDocument?.(doc.id)}
+                        className="group/recent flex w-full items-center gap-3 rounded-lg border border-border-light bg-surface-primary px-3 py-2 text-left transition-colors hover:bg-surface-secondary focus:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue/40"
+                      >
+                        <FileText size={16} className="shrink-0 text-content-tertiary group-hover/recent:text-oe-blue-text" />
+                        <span className="min-w-0 flex-1 truncate text-sm text-content-primary">{doc.filename}</span>
+                        <span className="shrink-0 text-xs tabular-nums text-content-tertiary">
+                          {doc.pages > 0
+                            ? `${doc.pages} ${t('takeoff.pages_short', { defaultValue: 'p' })} · `
+                            : ''}
+                          {formatFileSize(doc.size_bytes)}
+                        </span>
+                        <ChevronRight size={14} className="shrink-0 text-content-quaternary group-hover/recent:text-oe-blue-text" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
+            {/* What the workspace does, in one glance. */}
+            <ul className="grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
+              {landingFeatures.map((f, i) => (
+                <li key={i} className="flex items-start gap-2" title={f.desc}>
+                  <f.icon size={14} className="mt-0.5 shrink-0 text-content-tertiary" aria-hidden />
+                  <span className="min-w-0">
+                    <span className="block text-xs font-medium text-content-primary">{f.title}</span>
+                    <span className="line-clamp-2 text-xs text-content-tertiary">{f.desc}</span>
                   </span>
-                </button>
+                </li>
               ))}
-            </div>
-          )}
-          {/* Left: PDF + Toolbar */}
-          <div className="flex flex-1 min-w-0 min-h-0 flex-col space-y-2">
-            {/* Toolbar - two grouped rows so every control stays visible
-                without a horizontal scrollbar. Row 1 = navigate + view +
-                document actions; row 2 = scale + drawing tools. Related
-                controls sit in soft "segmented" tracks instead of being
-                separated by hairline dividers. */}
-            <div className="takeoff-toolbar flex shrink-0 flex-col gap-1.5 rounded-lg border border-border bg-surface-primary p-1.5 shadow-xs">
-              <div className="flex items-center gap-1 flex-wrap">
+            </ul>
+          </div>
+        </div>
+      )}
+
+      {/* Workspace card: one toolbar row across the top, then sheet and panel. */}
+      {pdfDoc && (
+        <div className="flex flex-1 min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-border-light bg-surface-primary">
+            {/* Toolbar: one row (it wraps only when the window is narrow).
+                Left to right: document, measure and markup tools, drawing
+                aids; then scale, AI, history, find, zoom and view menus. */}
+            <div
+              className="takeoff-toolbar relative z-raised flex min-h-11 shrink-0 flex-wrap items-center gap-1 border-b border-border-light px-2 py-1.5"
+              role="toolbar"
+              aria-label={t('takeoff_viewer.toolbar_aria', { defaultValue: 'Takeoff toolbar' })}
+            >
+              {documentSwitcher}
+              {totalPages > 1 && (
+                <>
               {/* Page nav - prev / jump / next in one segmented track. */}
               <div className={TB_GROUP}>
                 <button onClick={prevPage} disabled={currentPage <= 1} className={tbBtn(false)} aria-label={t('takeoff_viewer.prev_page', { defaultValue: 'Previous page' })}>
@@ -7502,7 +8308,7 @@ export default function TakeoffViewerModule({
                     {currentPage}/{totalPages}
                   </summary>
                   {totalPages > 1 && (
-                    <div className="absolute left-0 top-full mt-1 z-30 max-h-72 w-44 overflow-y-auto rounded-lg border border-border bg-surface-elevated shadow-lg p-1">
+                    <div className="absolute left-0 top-full mt-1 z-dropdown max-h-72 w-44 overflow-y-auto rounded-lg border border-border bg-surface-elevated shadow-md p-1">
                       {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => {
                         const cnt = countsByPage[p] ?? 0;
                         return (
@@ -7513,11 +8319,11 @@ export default function TakeoffViewerModule({
                               setCurrentPage(p);
                               (e.currentTarget.closest('details') as HTMLDetailsElement | null)?.removeAttribute('open');
                             }}
-                            className={`flex w-full items-center justify-between gap-2 rounded px-2 py-1 text-xs ${p === currentPage ? 'bg-oe-blue text-white' : 'text-content-secondary hover:bg-surface-secondary'}`}
+                            className={`flex w-full items-center justify-between gap-2 rounded px-2 py-1 text-xs ${p === currentPage ? 'bg-oe-blue text-content-inverse' : 'text-content-secondary hover:bg-surface-secondary'}`}
                           >
                             <span className="tabular-nums">{t('takeoff_viewer.page_label', { defaultValue: 'Page' })} {p}</span>
                             {cnt > 0 && (
-                              <span className={`tabular-nums rounded-full px-1.5 py-0.5 text-[10px] ${p === currentPage ? 'bg-white/20' : 'bg-purple-500/15 text-purple-500'}`}>
+                              <span className={`tabular-nums rounded-full px-1.5 py-0.5 text-2xs ${p === currentPage ? 'bg-white/20' : 'bg-oe-blue-subtle text-oe-blue-text'}`}>
                                 {cnt}
                               </span>
                             )}
@@ -7532,380 +8338,9 @@ export default function TakeoffViewerModule({
                 </button>
               </div>
 
-              {/* Find on sheet - text search over the document's text layer.
-                  The toggle opens an anchored panel; matches list by page and
-                  click to jump+zoom+highlight. Client-only (pdf.js text). */}
-              <div className="relative shrink-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSearchOpen((v) => {
-                      const next = !v;
-                      if (next) {
-                        // Focus the input on the next frame (after it mounts).
-                        requestAnimationFrame(() => searchInputRef.current?.focus());
-                      }
-                      return next;
-                    });
-                  }}
-                  className={tbBtn(searchOpen, 'blue')}
-                  title={t('takeoff_viewer.find_hint', { defaultValue: 'Find text on this drawing' })}
-                  aria-label={t('takeoff_viewer.find_aria', { defaultValue: 'Find on sheet' })}
-                  aria-expanded={searchOpen}
-                  data-testid="find-on-sheet-toggle"
-                >
-                  <Search size={15} />
-                  <span className="takeoff-toolbar-label">{t('takeoff_viewer.find', { defaultValue: 'Find' })}</span>
-                </button>
-                {searchOpen && (
-                  <div
-                    className="absolute left-0 top-full mt-1 z-40 w-72 rounded-lg border border-border bg-surface-elevated shadow-xl p-2 space-y-2"
-                    data-testid="find-on-sheet-panel"
-                  >
-                    <div className="flex items-center gap-1">
-                      <div className="relative flex-1">
-                        <Search size={13} className="absolute left-2 top-1/2 -translate-y-1/2 text-content-tertiary pointer-events-none" />
-                        <input
-                          ref={searchInputRef}
-                          type="text"
-                          value={searchQuery}
-                          onChange={(e) => setSearchQuery(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault();
-                              stepMatch(e.shiftKey ? -1 : 1);
-                            } else if (e.key === 'Escape') {
-                              e.preventDefault();
-                              setSearchOpen(false);
-                            }
-                          }}
-                          placeholder={t('takeoff_viewer.find_placeholder', { defaultValue: 'Find text on sheet…' })}
-                          className="w-full rounded border border-border bg-surface-primary pl-7 pr-2 py-1 text-xs text-content-primary placeholder:text-content-tertiary focus:border-oe-blue focus:outline-none"
-                          data-testid="find-on-sheet-input"
-                          autoComplete="off"
-                          spellCheck={false}
-                        />
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => stepMatch(-1)}
-                        disabled={searchMatches.length === 0}
-                        className="p-1 rounded hover:bg-surface-secondary text-content-secondary disabled:opacity-30 disabled:pointer-events-none"
-                        title={t('takeoff_viewer.find_prev', { defaultValue: 'Previous match (Shift+Enter)' })}
-                        aria-label={t('takeoff_viewer.find_prev', { defaultValue: 'Previous match' })}
-                        data-testid="find-prev"
-                      >
-                        <ChevronUp size={14} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => stepMatch(1)}
-                        disabled={searchMatches.length === 0}
-                        className="p-1 rounded hover:bg-surface-secondary text-content-secondary disabled:opacity-30 disabled:pointer-events-none"
-                        title={t('takeoff_viewer.find_next', { defaultValue: 'Next match (Enter)' })}
-                        aria-label={t('takeoff_viewer.find_next', { defaultValue: 'Next match' })}
-                        data-testid="find-next"
-                      >
-                        <ChevronDown size={14} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSearchOpen(false)}
-                        className="p-1 rounded hover:bg-surface-secondary text-content-tertiary"
-                        aria-label={t('takeoff_viewer.find_close', { defaultValue: 'Close find' })}
-                        data-testid="find-close"
-                      >
-                        <X size={14} />
-                      </button>
-                    </div>
-                    {/* Status line: match count / busy / empty. */}
-                    <div className="flex items-center justify-between px-0.5 text-[11px] text-content-tertiary" data-testid="find-match-count">
-                      {searchBusy ? (
-                        <span className="flex items-center gap-1"><Loader2 size={11} className="animate-spin" />{t('takeoff_viewer.find_searching', { defaultValue: 'Searching…' })}</span>
-                      ) : searchQuery.trim().length === 0 ? (
-                        <span>{t('takeoff_viewer.find_type_hint', { defaultValue: 'Type to search the text on this drawing' })}</span>
-                      ) : searchMatches.length === 0 ? (
-                        <span data-testid="find-no-matches">{t('takeoff_viewer.find_no_matches', { defaultValue: 'No matches on this document' })}</span>
-                      ) : (
-                        <span className="tabular-nums">
-                          {t('takeoff_viewer.find_count', {
-                            defaultValue: '{{current}} of {{total}}',
-                            current: activeMatchIdx >= 0 ? activeMatchIdx + 1 : 0,
-                            total: searchMatches.length,
-                          })}
-                        </span>
-                      )}
-                    </div>
-                    {/* Results list. */}
-                    {searchMatches.length > 0 && (
-                      <div className="max-h-56 overflow-y-auto rounded border border-border divide-y divide-border">
-                        {searchMatches.map((m, i) => (
-                          <button
-                            key={`${m.page}-${m.index}`}
-                            type="button"
-                            onClick={() => goToMatch(i)}
-                            data-testid="find-result"
-                            data-page={m.page}
-                            data-index={m.index}
-                            data-active={i === activeMatchIdx}
-                            className={`flex w-full items-start gap-2 px-2 py-1.5 text-left text-[11px] transition-colors ${
-                              i === activeMatchIdx ? 'bg-oe-blue/10' : 'hover:bg-surface-secondary'
-                            }`}
-                          >
-                            <span className="shrink-0 rounded bg-surface-secondary px-1 py-0.5 font-mono text-[10px] text-content-secondary tabular-nums">
-                              {t('takeoff_viewer.find_page_chip', { defaultValue: 'p{{n}}', n: m.page })}
-                            </span>
-                            <span className="min-w-0 flex-1 truncate text-content-primary">{m.snippet}</span>
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              {/* Zoom - out / level / in / fit-width / fit-page / fit-selection. */}
-              <div className={TB_GROUP}>
-                <button onClick={zoomOut} className={tbBtn(false)} title={t('takeoff_viewer.zoom_out', { defaultValue: 'Zoom out' })} aria-label={t('takeoff_viewer.zoom_out', { defaultValue: 'Zoom out' })}>
-                  <ZoomOut size={16} />
-                </button>
-                <span className="inline-flex h-7 min-w-[2.75rem] items-center justify-center px-1 text-xs tabular-nums text-content-tertiary">{fmtPercent(zoom * 100, 0)}</span>
-                <button onClick={zoomIn} className={tbBtn(false)} title={t('takeoff_viewer.zoom_in', { defaultValue: 'Zoom in' })} aria-label={t('takeoff_viewer.zoom_in', { defaultValue: 'Zoom in' })}>
-                  <ZoomIn size={16} />
-                </button>
-                <button onClick={() => fitToViewport('width')} className={tbBtn(false)} title={t('takeoff_viewer.fit_width_hint', { defaultValue: 'Fit the page to the viewport width (Shift+1)' })} aria-label={t('takeoff_viewer.fit_width', { defaultValue: 'Fit width' })}>
-                  <MoveHorizontal size={16} />
-                </button>
-                <button onClick={zoomFit} className={tbBtn(false)} title={t('takeoff_viewer.fit_page_hint', { defaultValue: 'Fit the whole page in view (Shift+2)' })} aria-label={t('takeoff_viewer.fit_page', { defaultValue: 'Fit page' })}>
-                  <Maximize size={16} />
-                </button>
-                <button onClick={zoomToSelection} disabled={!selectedMeasurementId} className={tbBtn(false)} title={t('takeoff_viewer.zoom_selection_hint', { defaultValue: 'Zoom to the selected measurement (Shift+3)' })} aria-label={t('takeoff_viewer.zoom_selection', { defaultValue: 'Zoom to selection' })}>
-                  <Focus size={16} />
-                </button>
-              </div>
-
-              {/* Ortho lock + pan affordance. Ortho also engages while Shift is
-                  physically held (CAD-standard); pan engages on Space or
-                  middle-mouse, so the pan glyph is an indicator + hint. */}
-              <div className={TB_GROUP}>
-                <button
-                  onClick={() => setOrthoLock((v) => !v)}
-                  className={tbBtn(orthoLock, 'blue')}
-                  title={t('takeoff_viewer.ortho_lock_hint', { defaultValue: 'Constrain new segments to 0, 45 or 90 degrees (hold Shift, or toggle here)' })}
-                  aria-label={t('takeoff_viewer.ortho_lock', { defaultValue: 'Ortho lock' })}
-                  aria-pressed={orthoLock}
-                  data-testid="ortho-lock-toggle"
-                >
-                  <Spline size={16} />
-                </button>
-                <button
-                  onClick={() => { setVertexSnap((v) => !v); setSnapPoint(null); }}
-                  className={tbBtn(vertexSnap, 'blue')}
-                  title={t('takeoff_viewer.vertex_snap_hint', { defaultValue: 'Snap new points to the corners of existing measurements' })}
-                  aria-label={t('takeoff_viewer.vertex_snap', { defaultValue: 'Snap to vertices' })}
-                  aria-pressed={vertexSnap}
-                  data-testid="vertex-snap-toggle"
-                >
-                  <Magnet size={16} />
-                </button>
-                <button
-                  onClick={() => setPanLock((v) => !v)}
-                  className={tbBtn(panLock || spaceHeld || panning, 'blue')}
-                  title={t('takeoff_viewer.pan_hint', { defaultValue: 'Hand tool: click to pan by dragging. You can also hold Space or use the middle mouse button. Click again or press Esc to leave.' })}
-                  aria-label={t('takeoff_viewer.pan', { defaultValue: 'Pan' })}
-                  aria-pressed={panLock}
-                  data-testid="pan-toggle"
-                >
-                  <Hand size={16} />
-                </button>
-              </div>
-
-              {/* Right cluster - view toggles, history and document actions,
-                  pushed to the right so row 1 reads navigate -> view -> act. */}
-              <div className="ml-auto flex items-center gap-1.5">
-                {/* View toggles */}
-                <div className={TB_GROUP}>
-                  {totalPages > 1 && (
-                    <button
-                      onClick={() => setShowThumbnails((v) => !v)}
-                      className={tbBtn(showThumbnails)}
-                      title={t('takeoff_viewer.toggle_thumbnails', { defaultValue: 'Toggle page thumbnails' })}
-                      aria-label={t('takeoff_viewer.toggle_thumbnails', { defaultValue: 'Toggle page thumbnails' })}
-                      aria-pressed={showThumbnails}
-                      data-testid="thumbnails-toggle"
-                    >
-                      <Layers size={15} />
-                      <span className="takeoff-toolbar-label">{t('takeoff_viewer.thumbnails', { defaultValue: 'Pages' })}</span>
-                    </button>
-                  )}
-                  <button
-                    onClick={() => setShowLegend((v) => !v)}
-                    className={tbBtn(showLegend)}
-                    title={t('takeoff_viewer.toggle_legend', { defaultValue: 'Toggle legend' })}
-                    aria-label={t('takeoff_viewer.toggle_legend', { defaultValue: 'Toggle legend' })}
-                    aria-pressed={showLegend}
-                    data-testid="legend-toggle"
-                  >
-                    <List size={15} />
-                    <span className="takeoff-toolbar-label">{t('takeoff_viewer.legend', { defaultValue: 'Legend' })}</span>
-                  </button>
-                  {/* Declutter toggles: hide the on-canvas name badges and the
-                      dimension values independently; geometry stays visible and
-                      the numbers stay in the Ledger and hover tooltip (#314). */}
-                  <button
-                    onClick={() => setShowLabels((v) => !v)}
-                    className={tbBtn(showLabels)}
-                    title={t('takeoff_viewer.toggle_names', { defaultValue: 'Show measurement names' })}
-                    aria-label={t('takeoff_viewer.toggle_names', { defaultValue: 'Show measurement names' })}
-                    aria-pressed={showLabels}
-                    data-testid="names-toggle"
-                  >
-                    <Type size={15} />
-                    <span className="takeoff-toolbar-label">{t('takeoff_viewer.names', { defaultValue: 'Names' })}</span>
-                  </button>
-                  <button
-                    onClick={() => setShowDimensions((v) => !v)}
-                    className={tbBtn(showDimensions)}
-                    title={t('takeoff_viewer.toggle_values', { defaultValue: 'Show dimension values' })}
-                    aria-label={t('takeoff_viewer.toggle_values', { defaultValue: 'Show dimension values' })}
-                    aria-pressed={showDimensions}
-                    data-testid="values-toggle"
-                  >
-                    <Hash size={15} />
-                    <span className="takeoff-toolbar-label">{t('takeoff_viewer.values', { defaultValue: 'Values' })}</span>
-                  </button>
-                  {/* Collapse the right sidebar for a larger drawing viewport (#315). */}
-                  <button
-                    onClick={() => setShowSidebar((v) => !v)}
-                    className={tbBtn(showSidebar)}
-                    title={t('takeoff_viewer.toggle_sidebar', { defaultValue: 'Toggle the properties panel' })}
-                    aria-label={t('takeoff_viewer.toggle_sidebar', { defaultValue: 'Toggle the properties panel' })}
-                    aria-pressed={showSidebar}
-                    data-testid="sidebar-toggle"
-                  >
-                    <PanelRight size={15} />
-                    <span className="takeoff-toolbar-label">{t('takeoff_viewer.panel', { defaultValue: 'Panel' })}</span>
-                  </button>
-                </div>
-
-                {/* History - undo / redo / clear */}
-                <div className={TB_GROUP}>
-                  <button
-                    onClick={handleUndo}
-                    disabled={undoCount === 0}
-                    className={tbBtn(false)}
-                    title={t('takeoff.undo', { defaultValue: 'Undo' }) + ' (Ctrl+Z)'}
-                    aria-label={t('takeoff.undo', { defaultValue: 'Undo' })}
-                    data-testid="undo-button"
-                  >
-                    <Undo2 size={15} />
-                  </button>
-                  <button
-                    onClick={handleRedo}
-                    disabled={redoCount === 0}
-                    className={tbBtn(false)}
-                    title={t('takeoff.redo', { defaultValue: 'Redo' }) + ' (Ctrl+Y)'}
-                    aria-label={t('takeoff.redo', { defaultValue: 'Redo' })}
-                    data-testid="redo-button"
-                  >
-                    <Redo2 size={15} />
-                  </button>
-                  <button
-                    onClick={() => measurements.length > 0 ? setShowClearConfirm(true) : undefined}
-                    className={tbBtn(false)}
-                    title={t('takeoff_viewer.clear_all', { defaultValue: 'Clear all' })}
-                    aria-label={t('takeoff_viewer.clear_all', { defaultValue: 'Clear all' })}
-                  >
-                    <Trash2 size={15} />
-                  </button>
-                </div>
-
-                {/* Save PDF - the document's hero action. */}
-                <button
-                  onClick={handleExportPdf}
-                  disabled={isExportingPdf || !pdfDoc}
-                  className="inline-flex h-7 items-center gap-1.5 rounded-md bg-emerald-600 px-2.5 text-xs font-semibold text-white shadow-xs transition-all hover:bg-emerald-700 hover:shadow-sm disabled:opacity-50 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/50"
-                  title={t('takeoff_viewer.save_pdf_hint', { defaultValue: 'Save this drawing as a PDF with your measurements and markups' })}
-                  aria-label={t('takeoff_viewer.save_pdf', { defaultValue: 'Save PDF' })}
-                  data-testid="toolbar-export-pdf-button"
-                >
-                  {isExportingPdf ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
-                  <span className="takeoff-toolbar-label">{t('takeoff_viewer.save_pdf', { defaultValue: 'Save PDF' })}</span>
-                </button>
-
-                {/* New file */}
-                <label className={`${tbBtn(false)} cursor-pointer`} title={t('takeoff_viewer.load_new_pdf', { defaultValue: 'Load new PDF' })} aria-label={t('takeoff_viewer.load_new_pdf', { defaultValue: 'Load new PDF' })}>
-                  <Upload size={15} />
-                  <input type="file" accept="application/pdf" onChange={handleFileUpload} className="hidden" />
-                </label>
-              </div>
-              </div>
-
-              {/* Row 2: scale and the drawing tools. Scale controls lead, then
-                  the measure tools, then the markup tools; the AI-assist
-                  actions (Recognize / Read-with-AI) sit at the right. */}
-              <div className="flex items-center gap-1 flex-wrap">
-              {/* Scale + calibration controls, grouped in one segmented track. */}
-              <div className={TB_GROUP}>
-                {/* Scale */}
-                <button
-                  onClick={() => { setCalibrationMode(false); setSettingScale(true); setScalePoints([]); setLiveCursor(null); setSnapPoint(null); }}
-                  className={tbBtn(settingScale && !calibrationMode, 'purple')}
-                  title={t('takeoff_viewer.set_scale', { defaultValue: 'Set scale' })}
-                  aria-label={t('takeoff_viewer.set_scale', { defaultValue: 'Set scale' })}
-                  aria-pressed={settingScale && !calibrationMode}
-                >
-                  <Settings2 size={15} />
-                  <span className="hidden sm:inline">{t('takeoff_viewer.scale', { defaultValue: 'Scale' })}</span>
-                </button>
-                {/* Calibrate - two-click with multi-unit dialog */}
-                <button
-                  onClick={handleStartCalibration}
-                  className={tbBtn(calibrationMode, 'purple')}
-                  title={t('takeoff_viewer.calibrate', { defaultValue: 'Calibrate scale (two-click)' })}
-                  aria-label={t('takeoff_viewer.calibrate', { defaultValue: 'Calibrate scale' })}
-                  aria-pressed={calibrationMode}
-                  data-testid="calibrate-button"
-                >
-                  <Ruler size={15} />
-                  <span className="hidden sm:inline">{t('takeoff_viewer.calibrate_short', { defaultValue: 'Calibrate' })}</span>
-                </button>
-              </div>
-
-              {/* Calibration status chip - ratio + length when calibrated, an
-                  amber "Not calibrated" warning otherwise. Click to (re)calibrate.
-                  Reuses the scale purple so it reads as part of the scale group. */}
-              {isCalibrated && !calibrationMode && !settingScale && (
-                <button
-                  onClick={handleStartCalibration}
-                  className="inline-flex h-7 items-center gap-1.5 rounded-md border border-purple-300/60 bg-purple-50 px-2 text-[11px] font-medium text-purple-700 transition-colors hover:bg-purple-100 dark:border-purple-700/50 dark:bg-purple-900/25 dark:text-purple-300 dark:hover:bg-purple-900/40"
-                  title={t('takeoff_viewer.calibrated_tooltip', {
-                    defaultValue: 'Calibrated · {{ratio}}{{atLen}} - click to recalibrate',
-                    ratio: formatScaleRatio(scale),
-                    atLen: lastCalibration
-                      ? ` @ ${lastCalibration.realLength} ${lastCalibration.unit}`
-                      : '',
-                  })}
-                  data-testid="calibration-badge"
-                >
-                  <Check size={13} className="shrink-0 text-purple-500" />
-                  <span className="font-mono tabular-nums">{formatScaleRatio(scale)}</span>
-                  {lastCalibration && (
-                    <span className="font-mono tabular-nums text-purple-500/80">· {lastCalibration.realLength} {lastCalibration.unit}</span>
-                  )}
-                </button>
+                </>
               )}
-              {!isCalibrated && !calibrationMode && !settingScale && (
-                <button
-                  onClick={handleStartCalibration}
-                  className="inline-flex h-7 items-center gap-1.5 rounded-md border border-amber-300/60 bg-amber-50 px-2 text-[11px] font-medium text-amber-700 transition-colors hover:bg-amber-100 dark:border-amber-700/50 dark:bg-amber-900/25 dark:text-amber-300 dark:hover:bg-amber-900/40"
-                  title={t('takeoff_viewer.uncalibrated_hint', { defaultValue: 'Drawing is not calibrated - measurements may be inaccurate. Click to calibrate.' })}
-                  data-testid="uncalibrated-badge"
-                >
-                  <AlertTriangle size={13} className="shrink-0 text-amber-500" />
-                  <span>{t('takeoff_viewer.not_calibrated', { defaultValue: 'Not calibrated' })}</span>
-                </button>
-              )}
+              {documentSwitcher && <span className={TB_SEP} aria-hidden />}
 
               {/* Measure tools - one segmented track, icon-only with tooltips
                   + shortcut letters; the armed tool gets the blue accent. */}
@@ -7959,65 +8394,536 @@ export default function TakeoffViewerModule({
                 ))}
               </div>
 
-              {/* AI assist - offline Recognize (issue #194) + optional vision
-                  Read-with-AI. Pushed right as the two hero actions of the row. */}
-              <button
-                onClick={handleRecognize}
-                disabled={recognizeBusy}
-                className="ml-auto inline-flex h-7 items-center gap-1.5 rounded-md bg-gradient-to-r from-violet-500 to-indigo-500 px-2.5 text-xs font-semibold text-white shadow-xs transition-all hover:from-violet-600 hover:to-indigo-600 hover:shadow-sm disabled:opacity-50 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400/50"
-                title={t('takeoff_viewer.recognize_hint', { defaultValue: 'Scan this page and suggest measurements (AI proposes, you confirm)' })}
-                aria-label={t('takeoff_viewer.recognize', { defaultValue: 'Recognize' })}
-                data-testid="recognize-button"
-              >
-                {recognizeBusy ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
-                <span className="hidden sm:inline">{t('takeoff_viewer.recognize', { defaultValue: 'Recognize' })}</span>
-              </button>
-
-              {/* Count similar - seeded count-by-example. Click one symbol and
-                  the server counts every matching symbol on the page (#194). */}
-              <button
-                onClick={toggleCountSimilar}
-                disabled={countSimilarBusy}
-                aria-pressed={armCountSimilar}
-                className={`inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold shadow-xs transition-all disabled:opacity-50 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/50 ${
-                  armCountSimilar
-                    ? 'bg-emerald-600 text-white ring-2 ring-emerald-300'
-                    : 'bg-gradient-to-r from-emerald-500 to-teal-500 text-white hover:from-emerald-600 hover:to-teal-600 hover:shadow-sm'
-                }`}
-                title={t('takeoff_viewer.count_similar.hint', {
-                  defaultValue:
-                    'Click one symbol and count every matching symbol on this page (AI proposes, you confirm)',
-                })}
-                aria-label={t('takeoff_viewer.count_similar.action', { defaultValue: 'Count similar' })}
-                data-testid="count-similar-button"
-              >
-                {countSimilarBusy ? <Loader2 size={14} className="animate-spin" /> : <Boxes size={14} />}
-                <span className="hidden sm:inline">
-                  {t('takeoff_viewer.count_similar.action', { defaultValue: 'Count similar' })}
-                </span>
-              </button>
-
-              {planReadVision?.available && (
+              {/* Ortho lock + pan affordance. Ortho also engages while Shift is
+                  physically held (CAD-standard); pan engages on Space or
+                  middle-mouse, so the pan glyph is an indicator + hint. */}
+              <div className={TB_GROUP}>
                 <button
-                  onClick={handleReadWithAi}
-                  disabled={planReadBusy}
-                  className="inline-flex h-7 items-center gap-1.5 rounded-md bg-gradient-to-r from-fuchsia-500 to-purple-600 px-2.5 text-xs font-semibold text-white shadow-xs transition-all hover:from-fuchsia-600 hover:to-purple-700 hover:shadow-sm disabled:opacity-50 disabled:pointer-events-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fuchsia-400/50"
-                  title={t('takeoff_viewer.plan_read.hint', {
-                    defaultValue: 'Read this page with a vision AI: room names and scale (AI proposes, you confirm)',
-                  })}
-                  aria-label={t('takeoff_viewer.plan_read.action', { defaultValue: 'Read plan with AI' })}
-                  data-testid="plan-read-ai-button"
+                  onClick={() => setOrthoLock((v) => !v)}
+                  className={tbBtn(orthoLock, 'blue')}
+                  title={t('takeoff_viewer.ortho_lock_hint', { defaultValue: 'Constrain new segments to 0, 45 or 90 degrees (hold Shift, or toggle here)' })}
+                  aria-label={t('takeoff_viewer.ortho_lock', { defaultValue: 'Ortho lock' })}
+                  aria-pressed={orthoLock}
+                  data-testid="ortho-lock-toggle"
                 >
-                  {planReadBusy ? <Loader2 size={14} className="animate-spin" /> : <Scan size={14} />}
-                  <span className="hidden sm:inline">
-                    {t('takeoff_viewer.plan_read.action', { defaultValue: 'Read plan with AI' })}
-                  </span>
+                  <Spline size={16} />
+                </button>
+                <button
+                  onClick={() => { setVertexSnap((v) => !v); setSnapPoint(null); }}
+                  className={tbBtn(vertexSnap, 'blue')}
+                  title={t('takeoff_viewer.vertex_snap_hint', { defaultValue: 'Snap new points to the corners of existing measurements' })}
+                  aria-label={t('takeoff_viewer.vertex_snap', { defaultValue: 'Snap to vertices' })}
+                  aria-pressed={vertexSnap}
+                  data-testid="vertex-snap-toggle"
+                >
+                  <Magnet size={16} />
+                </button>
+                <button
+                  onClick={() => setPanLock((v) => !v)}
+                  className={tbBtn(panLock || spaceHeld || panning, 'blue')}
+                  title={t('takeoff_viewer.pan_hint', { defaultValue: 'Hand tool: click to pan by dragging. You can also hold Space or use the middle mouse button. Click again or press Esc to leave.' })}
+                  aria-label={t('takeoff_viewer.pan', { defaultValue: 'Pan' })}
+                  aria-pressed={panLock}
+                  data-testid="pan-toggle"
+                >
+                  <Hand size={16} />
+                </button>
+              </div>
+
+              <span className="flex-1" aria-hidden />
+
+              {/* Scale: set / calibrate, the page's status chip, presets. */}
+              <div className={TB_GROUP}>
+                <button
+                  onClick={() => { setCalibrationMode(false); setSettingScale(true); setScalePoints([]); setLiveCursor(null); setSnapPoint(null); }}
+                  className={tbBtn(settingScale && !calibrationMode, 'purple')}
+                  title={t('takeoff_viewer.set_scale', { defaultValue: 'Set scale' })}
+                  aria-label={t('takeoff_viewer.set_scale', { defaultValue: 'Set scale' })}
+                  aria-pressed={settingScale && !calibrationMode}
+                >
+                  <Settings2 size={16} />
+                </button>
+                <button
+                  onClick={handleStartCalibration}
+                  className={tbBtn(calibrationMode, 'purple')}
+                  title={t('takeoff_viewer.calibrate', { defaultValue: 'Calibrate scale (two-click)' })}
+                  aria-label={t('takeoff_viewer.calibrate', { defaultValue: 'Calibrate scale' })}
+                  aria-pressed={calibrationMode}
+                  data-testid="calibrate-button"
+                >
+                  <Ruler size={16} />
+                </button>
+              </div>
+              {isCalibrated && !calibrationMode && !settingScale && (
+                <button
+                  onClick={handleStartCalibration}
+                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-border-light px-2.5 text-xs font-medium text-content-primary transition-colors hover:bg-surface-secondary"
+                  title={t('takeoff_viewer.calibrated_tooltip', {
+                    defaultValue: 'Calibrated · {{ratio}}{{atLen}} - click to recalibrate',
+                    ratio: formatScaleRatio(scale),
+                    atLen: lastCalibration
+                      ? ` @ ${lastCalibration.realLength} ${lastCalibration.unit}`
+                      : '',
+                  })}
+                  data-testid="calibration-badge"
+                >
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-semantic-success" aria-hidden />
+                  {t('takeoff_viewer.scale', { defaultValue: 'Scale' })}
+                  <span className="font-semibold tabular-nums">{formatScaleRatio(scale)}</span>
+                  {lastCalibration && (
+                    <span className="tabular-nums text-content-tertiary">{lastCalibration.realLength} {lastCalibration.unit}</span>
+                  )}
                 </button>
               )}
+              {!isCalibrated && !calibrationMode && !settingScale && (
+                <button
+                  onClick={handleStartCalibration}
+                  className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-semantic-warning/30 bg-semantic-warning-bg px-2.5 text-xs font-medium text-semantic-warning transition-colors hover:border-semantic-warning/60"
+                  title={t('takeoff_viewer.uncalibrated_hint', { defaultValue: 'Drawing is not calibrated - measurements may be inaccurate. Click to calibrate.' })}
+                  data-testid="uncalibrated-badge"
+                >
+                  <AlertTriangle size={14} className="shrink-0" />
+                  <span>{t('takeoff_viewer.not_calibrated', { defaultValue: 'Not calibrated' })}</span>
+                </button>
+              )}
+              <details className="relative shrink-0" data-tb-menu data-testid="scale-presets-menu">
+                <summary
+                  className={`${tbBtn(false)} cursor-pointer list-none`}
+                  title={t('takeoff_viewer.scale_presets', { defaultValue: 'Preset scales' })}
+                  aria-label={t('takeoff_viewer.scale_presets', { defaultValue: 'Preset scales' })}
+                >
+                  <ChevronDown size={14} />
+                </summary>
+                <div className={`${TB_MENU} right-0`}>
+                  <p className="oe-overline px-2 pb-1 pt-1.5">
+                    {t('takeoff_viewer.scale_presets', { defaultValue: 'Preset scales' })}
+                  </p>
+                  <div className="grid grid-cols-3 gap-1 px-1 pb-1">
+                    {COMMON_SCALES.map((sc) => (
+                      <button
+                        key={sc.label}
+                        type="button"
+                        onClick={(e) => { setScale(presetScale(sc.ratio)); closeTbMenu(e.currentTarget); }}
+                        className="h-7 rounded-sm bg-surface-secondary px-1.5 text-xs font-medium tabular-nums text-content-secondary transition-colors hover:bg-oe-blue hover:text-content-inverse"
+                      >
+                        {sc.label}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="border-t border-border-light px-2 pb-1 pt-1.5 text-xs tabular-nums text-content-tertiary">
+                    {(() => {
+                      // Stored scale is pixels-per-metre (D-TKC-016); show the
+                      // per-pixel length in the user's measurement system.
+                      const perPixel = convertQuantity(
+                        1 / scale.pixelsPerUnit,
+                        scale.unitLabel,
+                        measurementSystem,
+                      );
+                      return `1px = ${formatFixedDigits(perPixel.value, 4)} ${perPixel.unit}`;
+                    })()}
+                  </p>
+                </div>
+              </details>
 
+              {/* AI assist: offline Recognize (#194), count-by-example and the
+                  optional vision read. AI proposes, the estimator confirms. */}
+              <details className="relative shrink-0" data-tb-menu data-testid="ai-menu">
+                <summary
+                  className={`${tbBtn(armCountSimilar, 'blue')} cursor-pointer list-none px-2`}
+                  aria-label={t('takeoff_viewer.ai_menu', { defaultValue: 'AI assist' })}
+                  title={t('takeoff_viewer.ai_menu', { defaultValue: 'AI assist' })}
+                >
+                  {recognizeBusy || countSimilarBusy || planReadBusy
+                    ? <Loader2 size={14} className="animate-spin" />
+                    : <Sparkles size={14} className="text-violet-500" />}
+                  <span>{t('takeoff_viewer.ai_short', { defaultValue: 'AI' })}</span>
+                  <ChevronDown size={12} />
+                </summary>
+                <div className={`${TB_MENU} right-0 w-72`}>
+                  <button
+                    type="button"
+                    onClick={(e) => { closeTbMenu(e.currentTarget); void handleRecognize(); }}
+                    disabled={recognizeBusy}
+                    className={TB_MENU_ITEM}
+                    title={t('takeoff_viewer.recognize_hint', { defaultValue: 'Scan this page and suggest measurements (AI proposes, you confirm)' })}
+                    data-testid="recognize-button"
+                  >
+                    {recognizeBusy ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} className="text-violet-500" />}
+                    <span className="min-w-0 flex-1">
+                      <span className="block">{t('takeoff_viewer.recognize', { defaultValue: 'Recognize' })}</span>
+                      <span className="block text-xs text-content-tertiary">{t('takeoff_viewer.recognize_hint', { defaultValue: 'Scan this page and suggest measurements (AI proposes, you confirm)' })}</span>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => { closeTbMenu(e.currentTarget); toggleCountSimilar(); }}
+                    disabled={countSimilarBusy}
+                    aria-pressed={armCountSimilar}
+                    className={clsx(TB_MENU_ITEM, armCountSimilar && 'bg-semantic-success-bg')}
+                    data-testid="count-similar-button"
+                  >
+                    {countSimilarBusy ? <Loader2 size={14} className="animate-spin" /> : <Boxes size={14} className="text-semantic-success" />}
+                    <span className="min-w-0 flex-1">
+                      <span className="block">{t('takeoff_viewer.count_similar.action', { defaultValue: 'Count similar' })}</span>
+                      <span className="block text-xs text-content-tertiary">
+                        {t('takeoff_viewer.count_similar.hint', {
+                          defaultValue:
+                            'Click one symbol and count every matching symbol on this page (AI proposes, you confirm)',
+                        })}
+                      </span>
+                    </span>
+                  </button>
+                  {planReadVision?.available && (
+                    <button
+                      type="button"
+                      onClick={(e) => { closeTbMenu(e.currentTarget); void handleReadWithAi(); }}
+                      disabled={planReadBusy}
+                      className={TB_MENU_ITEM}
+                      data-testid="plan-read-ai-button"
+                    >
+                      {planReadBusy ? <Loader2 size={14} className="animate-spin" /> : <Scan size={14} className="text-fuchsia-500" />}
+                      <span className="min-w-0 flex-1">
+                        <span className="block">{t('takeoff_viewer.plan_read.action', { defaultValue: 'Read plan with AI' })}</span>
+                        <span className="block text-xs text-content-tertiary">
+                          {t('takeoff_viewer.plan_read.hint', {
+                            defaultValue: 'Read this page with a vision AI: room names and scale (AI proposes, you confirm)',
+                          })}
+                        </span>
+                      </span>
+                    </button>
+                  )}
+                </div>
+              </details>
+
+              <span className={TB_SEP} aria-hidden />
+
+              {/* History */}
+              <button
+                onClick={handleUndo}
+                disabled={undoCount === 0}
+                className={tbBtn(false)}
+                title={t('takeoff.undo', { defaultValue: 'Undo' }) + ' (Ctrl+Z)'}
+                aria-label={t('takeoff.undo', { defaultValue: 'Undo' })}
+                data-testid="undo-button"
+              >
+                <Undo2 size={16} />
+              </button>
+              <button
+                onClick={handleRedo}
+                disabled={redoCount === 0}
+                className={tbBtn(false)}
+                title={t('takeoff.redo', { defaultValue: 'Redo' }) + ' (Ctrl+Y)'}
+                aria-label={t('takeoff.redo', { defaultValue: 'Redo' })}
+                data-testid="redo-button"
+              >
+                <Redo2 size={16} />
+              </button>
+
+              <span className={TB_SEP} aria-hidden />
+
+              {/* Find on sheet - text search over the document's text layer.
+                  The toggle opens an anchored panel; matches list by page and
+                  click to jump+zoom+highlight. Client-only (pdf.js text). */}
+              <div className="relative shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchOpen((v) => {
+                      const next = !v;
+                      if (next) {
+                        // Focus the input on the next frame (after it mounts).
+                        requestAnimationFrame(() => searchInputRef.current?.focus());
+                      }
+                      return next;
+                    });
+                  }}
+                  className={tbBtn(searchOpen, 'blue')}
+                  title={t('takeoff_viewer.find_hint', { defaultValue: 'Find text on this drawing' })}
+                  aria-label={t('takeoff_viewer.find_aria', { defaultValue: 'Find on sheet' })}
+                  aria-expanded={searchOpen}
+                  data-testid="find-on-sheet-toggle"
+                >
+                  <Search size={16} />
+                </button>
+                {searchOpen && (
+                  <div
+                    className="absolute left-0 top-full mt-1 z-dropdown w-72 rounded-xl border border-border-light bg-surface-elevated shadow-md p-2 space-y-2"
+                    data-testid="find-on-sheet-panel"
+                  >
+                    <div className="flex items-center gap-1">
+                      <div className="relative flex-1">
+                        <Search size={14} className="absolute left-2 top-1/2 -translate-y-1/2 text-content-tertiary pointer-events-none" />
+                        <input
+                          ref={searchInputRef}
+                          type="text"
+                          value={searchQuery}
+                          onChange={(e) => setSearchQuery(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              stepMatch(e.shiftKey ? -1 : 1);
+                            } else if (e.key === 'Escape') {
+                              e.preventDefault();
+                              setSearchOpen(false);
+                            }
+                          }}
+                          placeholder={t('takeoff_viewer.find_placeholder', { defaultValue: 'Find text on sheet…' })}
+                          className="oe-input-sm w-full pl-7 pr-2"
+                          data-testid="find-on-sheet-input"
+                          autoComplete="off"
+                          spellCheck={false}
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => stepMatch(-1)}
+                        disabled={searchMatches.length === 0}
+                        className="p-1 rounded hover:bg-surface-secondary text-content-secondary disabled:opacity-30 disabled:pointer-events-none"
+                        title={t('takeoff_viewer.find_prev', { defaultValue: 'Previous match (Shift+Enter)' })}
+                        aria-label={t('takeoff_viewer.find_prev', { defaultValue: 'Previous match' })}
+                        data-testid="find-prev"
+                      >
+                        <ChevronUp size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => stepMatch(1)}
+                        disabled={searchMatches.length === 0}
+                        className="p-1 rounded hover:bg-surface-secondary text-content-secondary disabled:opacity-30 disabled:pointer-events-none"
+                        title={t('takeoff_viewer.find_next', { defaultValue: 'Next match (Enter)' })}
+                        aria-label={t('takeoff_viewer.find_next', { defaultValue: 'Next match' })}
+                        data-testid="find-next"
+                      >
+                        <ChevronDown size={14} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSearchOpen(false)}
+                        className="p-1 rounded hover:bg-surface-secondary text-content-tertiary"
+                        aria-label={t('takeoff_viewer.find_close', { defaultValue: 'Close find' })}
+                        data-testid="find-close"
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
+                    {/* Status line: match count / busy / empty. */}
+                    <div className="flex items-center justify-between px-0.5 text-2xs text-content-tertiary" data-testid="find-match-count">
+                      {searchBusy ? (
+                        <span className="flex items-center gap-1"><Loader2 size={12} className="animate-spin" />{t('takeoff_viewer.find_searching', { defaultValue: 'Searching…' })}</span>
+                      ) : searchQuery.trim().length === 0 ? (
+                        <span>{t('takeoff_viewer.find_type_hint', { defaultValue: 'Type to search the text on this drawing' })}</span>
+                      ) : searchMatches.length === 0 ? (
+                        <span data-testid="find-no-matches">{t('takeoff_viewer.find_no_matches', { defaultValue: 'No matches on this document' })}</span>
+                      ) : (
+                        <span className="tabular-nums">
+                          {t('takeoff_viewer.find_count', {
+                            defaultValue: '{{current}} of {{total}}',
+                            current: activeMatchIdx >= 0 ? activeMatchIdx + 1 : 0,
+                            total: searchMatches.length,
+                          })}
+                        </span>
+                      )}
+                    </div>
+                    {/* Results list. */}
+                    {searchMatches.length > 0 && (
+                      <div className="max-h-56 overflow-y-auto rounded border border-border divide-y divide-border">
+                        {searchMatches.map((m, i) => (
+                          <button
+                            key={`${m.page}-${m.index}`}
+                            type="button"
+                            onClick={() => goToMatch(i)}
+                            data-testid="find-result"
+                            data-page={m.page}
+                            data-index={m.index}
+                            data-active={i === activeMatchIdx}
+                            className={`flex w-full items-start gap-2 px-2 py-1.5 text-left text-2xs transition-colors ${
+                              i === activeMatchIdx ? 'bg-oe-blue/10' : 'hover:bg-surface-secondary'
+                            }`}
+                          >
+                            <span className="shrink-0 rounded bg-surface-secondary px-1 py-0.5 font-mono text-2xs text-content-secondary tabular-nums">
+                              {t('takeoff_viewer.find_page_chip', { defaultValue: 'p{{n}}', n: m.page })}
+                            </span>
+                            <span className="min-w-0 flex-1 truncate text-content-primary">{m.snippet}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
+
+              {/* Zoom: the level as a menu (wheel, +/- and Shift+1..3 still work). */}
+              <details className="relative shrink-0" data-tb-menu data-testid="zoom-menu">
+                <summary
+                  className={`${tbBtn(false)} cursor-pointer list-none px-2 text-xs tabular-nums`}
+                  title={t('takeoff_viewer.zoom_menu', { defaultValue: 'Zoom' })}
+                  aria-label={t('takeoff_viewer.zoom_menu', { defaultValue: 'Zoom' })}
+                >
+                  <span className="min-w-[2.25rem] text-center">{fmtPercent(zoom * 100, 0)}</span>
+                  <ChevronDown size={12} />
+                </summary>
+                <div className={`${TB_MENU} right-0 w-56`}>
+                  <button type="button" onClick={zoomIn} className={TB_MENU_ITEM} aria-label={t('takeoff_viewer.zoom_in', { defaultValue: 'Zoom in' })}>
+                    <ZoomIn size={14} className="text-content-tertiary" />
+                    <span className="flex-1">{t('takeoff_viewer.zoom_in', { defaultValue: 'Zoom in' })}</span>
+                  </button>
+                  <button type="button" onClick={zoomOut} className={TB_MENU_ITEM} aria-label={t('takeoff_viewer.zoom_out', { defaultValue: 'Zoom out' })}>
+                    <ZoomOut size={14} className="text-content-tertiary" />
+                    <span className="flex-1">{t('takeoff_viewer.zoom_out', { defaultValue: 'Zoom out' })}</span>
+                  </button>
+                  <div className="my-1 h-px bg-border-light" />
+                  <button type="button" onClick={(e) => { closeTbMenu(e.currentTarget); zoomFit(); }} className={TB_MENU_ITEM} title={t('takeoff_viewer.fit_page_hint', { defaultValue: 'Fit the whole page in view (Shift+2)' })}>
+                    <Maximize size={14} className="text-content-tertiary" />
+                    <span className="flex-1">{t('takeoff_viewer.fit_page', { defaultValue: 'Fit page' })}</span>
+                    <kbd className="text-2xs text-content-tertiary">Shift+2</kbd>
+                  </button>
+                  <button type="button" onClick={(e) => { closeTbMenu(e.currentTarget); fitToViewport('width'); }} className={TB_MENU_ITEM} title={t('takeoff_viewer.fit_width_hint', { defaultValue: 'Fit the page to the viewport width (Shift+1)' })}>
+                    <MoveHorizontal size={14} className="text-content-tertiary" />
+                    <span className="flex-1">{t('takeoff_viewer.fit_width', { defaultValue: 'Fit width' })}</span>
+                    <kbd className="text-2xs text-content-tertiary">Shift+1</kbd>
+                  </button>
+                </div>
+              </details>
+
+              {/* View: what the sheet and the workspace show. */}
+              <details className="relative shrink-0" data-tb-menu data-testid="view-menu">
+                <summary
+                  className={`${tbBtn(false)} cursor-pointer list-none`}
+                  title={t('takeoff_viewer.view_menu', { defaultValue: 'View options' })}
+                  aria-label={t('takeoff_viewer.view_menu', { defaultValue: 'View options' })}
+                >
+                  <SlidersHorizontal size={16} />
+                </summary>
+                <div className={`${TB_MENU} right-0 w-60`}>
+                  {([
+                    ...(totalPages > 1
+                      ? [{ on: showThumbnails, set: setShowThumbnails, icon: Layers, label: t('takeoff_viewer.toggle_thumbnails', { defaultValue: 'Toggle page thumbnails' }), short: t('takeoff_viewer.thumbnails', { defaultValue: 'Pages' }), testId: 'thumbnails-toggle' }]
+                      : []),
+                    { on: showLegend, set: setShowLegend, icon: List, label: t('takeoff_viewer.toggle_legend', { defaultValue: 'Toggle legend' }), short: t('takeoff_viewer.legend', { defaultValue: 'Legend' }), testId: 'legend-toggle' },
+                    // Declutter toggles: names and dimension values hide
+                    // independently; the numbers stay in the Ledger (#314).
+                    { on: showLabels, set: setShowLabels, icon: Type, label: t('takeoff_viewer.toggle_names', { defaultValue: 'Show measurement names' }), short: t('takeoff_viewer.names', { defaultValue: 'Names' }), testId: 'names-toggle' },
+                    { on: showDimensions, set: setShowDimensions, icon: Hash, label: t('takeoff_viewer.toggle_values', { defaultValue: 'Show dimension values' }), short: t('takeoff_viewer.values', { defaultValue: 'Values' }), testId: 'values-toggle' },
+                    // Collapse the right panel for a larger drawing viewport (#315).
+                    { on: showSidebar, set: setShowSidebar, icon: PanelRight, label: t('takeoff_viewer.toggle_sidebar', { defaultValue: 'Toggle the properties panel' }), short: t('takeoff_viewer.panel', { defaultValue: 'Panel' }), testId: 'sidebar-toggle' },
+                  ] as const).map(({ on, set, icon: Icon, label, short, testId }) => (
+                    <button
+                      key={testId}
+                      type="button"
+                      onClick={() => set((v: boolean) => !v)}
+                      className={TB_MENU_ITEM}
+                      title={label}
+                      aria-label={label}
+                      aria-pressed={on}
+                      data-testid={testId}
+                    >
+                      <Icon size={14} className="text-content-tertiary" />
+                      <span className="flex-1">{short}</span>
+                      {on && <Check size={14} className="text-oe-blue-text" />}
+                    </button>
+                  ))}
+                  <div className="my-1 h-px bg-border-light" />
+                  <button type="button" onClick={(e) => { closeTbMenu(e.currentTarget); zoomToSelection(); }} disabled={!selectedMeasurementId} className={TB_MENU_ITEM} title={t('takeoff_viewer.zoom_selection_hint', { defaultValue: 'Zoom to the selected measurement (Shift+3)' })}>
+                    <Focus size={14} className="text-content-tertiary" />
+                    <span className="flex-1">{t('takeoff_viewer.zoom_selection', { defaultValue: 'Zoom to selection' })}</span>
+                    <kbd className="text-2xs text-content-tertiary">Shift+3</kbd>
+                  </button>
+                </div>
+              </details>
+
+              {/* Document actions */}
+              <details className="relative shrink-0" data-tb-menu data-testid="more-menu">
+                <summary
+                  className={`${tbBtn(false)} cursor-pointer list-none`}
+                  title={t('common.more_actions', { defaultValue: 'More actions' })}
+                  aria-label={t('common.more_actions', { defaultValue: 'More actions' })}
+                >
+                  <MoreHorizontal size={16} />
+                </summary>
+                <div className={`${TB_MENU} right-0 w-60`}>
+                  <button
+                    type="button"
+                    onClick={(e) => { closeTbMenu(e.currentTarget); void handleExportPdf(); }}
+                    disabled={isExportingPdf || !pdfDoc}
+                    className={TB_MENU_ITEM}
+                    title={t('takeoff_viewer.save_pdf_hint', { defaultValue: 'Save this drawing as a PDF with your measurements and markups' })}
+                    data-testid="toolbar-export-pdf-button"
+                  >
+                    {isExportingPdf ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} className="text-content-tertiary" />}
+                    {t('takeoff_viewer.save_pdf', { defaultValue: 'Save PDF' })}
+                  </button>
+                  <label className={`${TB_MENU_ITEM} cursor-pointer`} title={t('takeoff_viewer.load_new_pdf', { defaultValue: 'Load new PDF' })}>
+                    <Upload size={14} className="text-content-tertiary" />
+                    {t('takeoff_viewer.load_new_pdf', { defaultValue: 'Load new PDF' })}
+                    <input
+                      type="file"
+                      accept="application/pdf"
+                      onChange={(e) => { closeTbMenu(e.currentTarget); void handleFileUpload(e); }}
+                      className="hidden"
+                    />
+                  </label>
+                  <div className="my-1 h-px bg-border-light" />
+                  <button
+                    type="button"
+                    onClick={(e) => { closeTbMenu(e.currentTarget); if (measurements.length > 0) setShowClearConfirm(true); }}
+                    disabled={measurements.length === 0}
+                    className={clsx(TB_MENU_ITEM, 'text-semantic-error hover:bg-semantic-error-bg')}
+                  >
+                    <Trash2 size={14} />
+                    {t('takeoff_viewer.clear_all', { defaultValue: 'Clear all' })}
+                  </button>
+                </div>
+              </details>
             </div>
 
+          <div className="flex flex-1 min-h-0 min-w-0 flex-col md:flex-row">
+          {/* Page thumbnails strip - only for multi-page sets and when toggled
+              on. Click a thumbnail to jump; the current page is ringed; a badge
+              shows that page's measurement count. */}
+          {totalPages > 1 && showThumbnails && (
+            <div
+              className="w-32 shrink-0 min-h-0 overflow-y-auto border-r border-border-light bg-surface-primary p-2 space-y-2"
+              data-testid="thumbnail-strip"
+            >
+              {Array.from({ length: totalPages }, (_, i) => i + 1).map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  onClick={() => setCurrentPage(n)}
+                  data-testid="thumbnail-item"
+                  data-page={n}
+                  data-current={n === currentPage}
+                  aria-current={n === currentPage ? 'page' : undefined}
+                  className={clsx(
+                    'group block w-full overflow-hidden rounded border bg-white transition-colors',
+                    n === currentPage
+                      ? 'ring-2 ring-oe-blue border-oe-blue'
+                      : 'border-border hover:border-oe-blue/60',
+                  )}
+                  title={t('takeoff_viewer.thumb_page', { defaultValue: 'Page {{n}}', n })}
+                >
+                  {thumbs[n] ? (
+                    <img src={thumbs[n]} alt={t('takeoff_viewer.thumb_page', { defaultValue: 'Page {{n}}', n })} className="block w-full" />
+                  ) : (
+                    <div className="flex aspect-[1/1.4] items-center justify-center text-content-tertiary">
+                      <Loader2 size={16} className="animate-spin" />
+                    </div>
+                  )}
+                  <span className="flex items-center justify-between gap-1 px-1 py-0.5 text-2xs text-content-secondary">
+                    <span className="tabular-nums">{n}</span>
+                    {countsByPage[n] ? (
+                      <span className="tabular-nums rounded-full bg-oe-blue-subtle px-1 text-oe-blue-text" data-testid="thumbnail-badge">
+                        {countsByPage[n]}
+                      </span>
+                    ) : null}
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Sheet column: banners, then the canvas. */}
+          <div className="flex flex-1 min-w-0 min-h-0 flex-col">
             {/* Scale auto-detect suggestion - kept on its own slim strip
                 directly below the toolbar so the two toolbar rows stay clean.
                 Only for server-side documents (it needs a document id to scan)
@@ -8042,11 +8948,11 @@ export default function TakeoffViewerModule({
                 silently treated as empty. Dismissible per opened document. */}
             {noTextLayer && noTextLayer.count > 0 && !noTextBannerDismissed && (
               <div
-                className="mb-2 flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-[12px] text-amber-800 dark:border-amber-700/60 dark:bg-amber-900/20 dark:text-amber-200"
+                className="mb-2 flex items-start gap-2 rounded-md border border-semantic-warning/30 bg-semantic-warning-bg px-3 py-2 text-xs text-semantic-warning"
                 role="status"
                 data-testid="takeoff-needs-ocr-banner"
               >
-                <Scan size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
+                <Scan size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
                 <div className="flex-1">
                   <span className="font-semibold">
                     {totalPages > 0 && noTextLayer.count >= totalPages
@@ -8083,7 +8989,7 @@ export default function TakeoffViewerModule({
                       }
                     }
                   }}
-                  className="shrink-0 rounded p-0.5 text-amber-700 hover:bg-amber-100 dark:text-amber-300 dark:hover:bg-amber-900/40"
+                  className="shrink-0 rounded p-0.5 text-semantic-warning hover:bg-semantic-warning-bg"
                   aria-label={t('takeoff.needs_ocr_banner_dismiss', { defaultValue: 'Dismiss' })}
                 >
                   <X size={14} />
@@ -8123,7 +9029,7 @@ export default function TakeoffViewerModule({
                 short viewports. */}
             <div
               ref={containerRef}
-              className="relative flex-1 min-h-[320px] max-w-full rounded-lg border border-border overflow-auto bg-gray-100 dark:bg-gray-900"
+              className="relative flex-1 min-h-[320px] max-w-full overflow-auto bg-surface-secondary"
             >
               <canvas ref={canvasRef} className="block" />
               <canvas
@@ -8159,7 +9065,7 @@ export default function TakeoffViewerModule({
                   never eats the click. */}
               {hoverInfo && hoverMeasurement && (
                 <div
-                  className="absolute z-20 max-w-[220px] rounded-md border border-border bg-surface-primary/95 dark:bg-gray-800/95 backdrop-blur-sm shadow-lg px-2.5 py-1.5 text-[11px] pointer-events-none"
+                  className="absolute z-20 max-w-[220px] rounded-md border border-border bg-surface-primary/95 backdrop-blur-sm shadow-lg px-2.5 py-1.5 text-2xs pointer-events-none"
                   style={{ left: `${hoverInfo.x + 14}px`, top: `${hoverInfo.y + 14}px` }}
                   data-testid="measurement-hover-tooltip"
                 >
@@ -8175,14 +9081,14 @@ export default function TakeoffViewerModule({
                     </div>
                   )}
                   <div className="mt-0.5 flex items-center gap-1 text-content-tertiary">
-                    <span className="uppercase tracking-wide text-[10px]">
+                    <span className="uppercase tracking-wide text-2xs">
                       {t('takeoff_viewer.tooltip_group', { defaultValue: 'Group' })}
                     </span>
                     <span>{displayGroupName(hoverMeasurement.group || 'General')}</span>
                   </div>
-                  <div className="mt-0.5 text-[10px]">
+                  <div className="mt-0.5 text-2xs">
                     {hoverMeasurement.linkedPositionOrdinal ? (
-                      <span className="text-emerald-600 dark:text-emerald-400 font-mono">
+                      <span className="text-semantic-success font-mono">
                         {t('takeoff_viewer.tooltip_linked', {
                           defaultValue: 'Linked to {{pos}}',
                           pos: hoverMeasurement.linkedPositionOrdinal,
@@ -8226,7 +9132,7 @@ export default function TakeoffViewerModule({
                     }}
                     autoFocus
                     placeholder={t('takeoff_viewer.text_placeholder', { defaultValue: 'Type annotation text...' })}
-                    className="rounded border-2 bg-white/95 dark:bg-gray-800/95 px-2 py-1 text-sm font-medium outline-none shadow-lg min-w-[150px]"
+                    className="oe-input-sm bg-white/95 min-w-[150px]"
                     style={{ borderColor: annotationColor, color: annotationColor }}
                   />
                 </div>
@@ -8240,7 +9146,7 @@ export default function TakeoffViewerModule({
                   scale (the helper returns null) so we never show "0 m". */}
               {drawReadout && (
                 <div
-                  className="absolute bottom-2 right-2 z-10 rounded-lg border border-border bg-surface-primary/95 dark:bg-gray-800/95 backdrop-blur-sm shadow-lg px-3 py-2 text-[11px] font-mono text-content-secondary pointer-events-none space-y-0.5"
+                  className="absolute bottom-2 right-2 z-10 rounded-lg border border-border bg-surface-primary/95 backdrop-blur-sm shadow-lg px-3 py-2 text-2xs font-mono text-content-secondary pointer-events-none space-y-0.5"
                   data-testid="draw-readout"
                 >
                   <div className="flex items-center gap-2">
@@ -8310,7 +9216,7 @@ export default function TakeoffViewerModule({
                       informed decision rather than a gamble. */}
                   {suggestionBands.low > 0 && (
                     <span
-                      className="rounded-full bg-rose-100 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700 dark:bg-rose-900/40 dark:text-rose-300 whitespace-nowrap"
+                      className="rounded-full bg-semantic-error-bg px-1.5 py-0.5 text-2xs font-semibold text-semantic-error whitespace-nowrap"
                       title={t('takeoff_viewer.suggestions_low_hint', {
                         defaultValue: 'Accept all confirms these too. Check them first.',
                       })}
@@ -8325,7 +9231,7 @@ export default function TakeoffViewerModule({
                   <button
                     onClick={() => void acceptAllSuggestions()}
                     disabled={reviewBusy}
-                    className="rounded-full bg-emerald-500 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-600 transition-colors disabled:opacity-60 disabled:cursor-wait"
+                    className="rounded-full bg-semantic-success px-2.5 py-1 text-2xs font-semibold text-white hover:bg-semantic-success transition-colors disabled:opacity-60 disabled:cursor-wait"
                     data-testid="accept-all-suggestions"
                   >
                     {t('takeoff_viewer.accept_all', { defaultValue: 'Accept all' })}
@@ -8333,7 +9239,7 @@ export default function TakeoffViewerModule({
                   <button
                     onClick={() => void dismissAllSuggestions()}
                     disabled={reviewBusy}
-                    className="rounded-full bg-surface-secondary px-2.5 py-1 text-[11px] font-semibold text-content-secondary hover:bg-surface-tertiary transition-colors disabled:opacity-60 disabled:cursor-wait"
+                    className="rounded-full bg-surface-secondary px-2.5 py-1 text-2xs font-semibold text-content-secondary hover:bg-surface-tertiary transition-colors disabled:opacity-60 disabled:cursor-wait"
                     data-testid="dismiss-all-suggestions"
                   >
                     {t('takeoff_viewer.dismiss_all', { defaultValue: 'Dismiss all' })}
@@ -8347,7 +9253,7 @@ export default function TakeoffViewerModule({
                   so this branch only fires for measure/annotation tools. */}
               {!settingScale && activeTool !== 'select' && (
                 <div
-                  className="absolute top-2 left-1/2 -translate-x-1/2 bg-oe-blue/90 text-white px-3 py-1 rounded-md text-[11px] font-medium shadow-lg pointer-events-none flex items-center gap-2"
+                  className="absolute top-2 left-1/2 -translate-x-1/2 bg-oe-blue/90 text-white px-3 py-1 rounded-md text-2xs font-medium shadow-lg pointer-events-none flex items-center gap-2"
                   data-testid="active-tool-hint"
                 >
                   <span>
@@ -8392,7 +9298,7 @@ export default function TakeoffViewerModule({
                     // Height cap (#358): flex column so the header stays pinned and
                     // the rows scroll inside it, and the box can never grow its
                     // header (the drag handle + close button) off the top.
-                    'absolute max-w-[240px] rounded-lg border border-border bg-surface-primary/95 dark:bg-gray-800/95 backdrop-blur-sm shadow-lg overflow-hidden flex flex-col max-h-[calc(50%-1rem)]',
+                    'absolute max-w-[240px] rounded-lg border border-border bg-surface-primary/95 backdrop-blur-sm shadow-lg overflow-hidden flex flex-col max-h-[calc(50%-1rem)]',
                     // Default corner when there is no dragged position (#358).
                     legendPos === null && 'bottom-2 left-2',
                     // When a measurement/annotation tool is armed, let clicks pass through to the
@@ -8411,7 +9317,7 @@ export default function TakeoffViewerModule({
                     data-testid="legend-drag-handle"
                     title={t('takeoff_viewer.legend_drag_hint', { defaultValue: 'Drag to move, double-click to reset' })}
                   >
-                    <span className="text-[10px] font-bold uppercase tracking-widest text-content-tertiary">
+                    <span className="oe-overline">
                       {t('takeoff_viewer.legend', { defaultValue: 'Legend' })}
                     </span>
                     <button
@@ -8491,13 +9397,13 @@ export default function TakeoffViewerModule({
                             className="h-3 w-3 rounded-full shrink-0 ring-1 ring-white/40"
                             style={{ backgroundColor: row.color }}
                           />
-                          <span className="flex-1 text-[11px] font-semibold text-content-primary truncate">
+                          <span className="flex-1 text-2xs font-semibold text-content-primary truncate">
                             {displayGroupName(row.name)}
                           </span>
-                          <span className="text-[10px] font-mono text-content-tertiary tabular-nums">
+                          <span className="text-2xs font-mono text-content-tertiary tabular-nums">
                             {row.count}
                           </span>
-                          <span className="text-[10px] font-mono text-content-secondary tabular-nums min-w-0">
+                          <span className="text-2xs font-mono text-content-secondary tabular-nums min-w-0">
                             {(() => {
                               const d = convertQuantity(row.total, row.unit, measurementSystem);
                               // Count-only groups render whole pieces (K-14);
@@ -8528,43 +9434,56 @@ export default function TakeoffViewerModule({
               take the full width (#315). Stretches to the definite-height
               viewer row (#341), so it scrolls internally with `overflow-y-auto`
               + `min-h-0` rather than clipping a long measurement list. */}
-          <div className={clsx('w-72 shrink-0 space-y-2 overflow-y-auto min-h-0', !showSidebar && 'hidden')}>
-            {/* Scale info */}
-            <div className="rounded-md border border-border/80 bg-surface-primary/80 backdrop-blur-sm p-3 shadow-sm">
-              <p className="text-[10px] font-bold uppercase tracking-widest text-content-tertiary mb-1">
-                {t('takeoff_viewer.scale', { defaultValue: 'Scale' })}
-              </p>
-              <p className="text-sm font-semibold text-content-primary tabular-nums">
-                {(() => {
-                  // Stored scale is pixels-per-metre (D-TKC-016); show the
-                  // per-pixel length in the user's measurement system.
-                  const perPixel = convertQuantity(
-                    1 / scale.pixelsPerUnit,
-                    scale.unitLabel,
-                    measurementSystem,
-                  );
-                  return `1px = ${formatFixedDigits(perPixel.value, 4)} ${perPixel.unit}`;
-                })()}
-              </p>
-              <div className="mt-2 flex gap-1 flex-wrap">
-                {COMMON_SCALES.slice(0, 4).map((s) => (
-                  <button
-                    key={s.label}
-                    onClick={() => setScale(presetScale(s.ratio))}
-                    className="text-[10px] px-1.5 py-0.5 rounded-sm bg-surface-secondary hover:bg-oe-blue hover:text-white text-content-secondary transition-all font-medium"
-                  >
-                    {s.label}
-                  </button>
-                ))}
-              </div>
-            </div>
+          <aside
+            className={clsx('flex h-[45%] w-full shrink-0 min-h-0 flex-col border-t border-border-light bg-surface-primary md:h-auto md:w-[340px] md:border-l md:border-t-0', !showSidebar && 'hidden')}
+            aria-label={t('takeoff_viewer.panel_aria', { defaultValue: 'Measurements panel' })}
+          >
+            <div className="shrink-0 space-y-2 border-b border-border-light p-3">
+            {/* Segmented tab: Properties | Ledger */}
+            <div
+              className="flex h-8 rounded-lg border border-border-light bg-surface-secondary p-0.5"
+              role="tablist"
+              data-testid="sidebar-tab-toggle"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={sidebarTab === 'properties'}
+                onClick={() => setSidebarTab('properties')}
+                className={clsx(
+                  'flex-1 rounded-sm px-2 text-xs font-medium transition-colors',
+                  sidebarTab === 'properties'
+                    ? 'bg-surface-elevated text-content-primary shadow-sm'
+                    : 'text-content-tertiary hover:text-content-primary',
+                )}
+                data-testid="sidebar-tab-properties"
+              >
+                {t('takeoff_viewer.tab_measurements', { defaultValue: 'Measurements' })}
+                <span className="ml-1 tabular-nums text-content-tertiary">{linkSummary.total}</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={sidebarTab === 'ledger'}
+                onClick={() => setSidebarTab('ledger')}
+                className={clsx(
+                  'flex-1 rounded-sm px-2 text-xs font-medium transition-colors',
+                  sidebarTab === 'ledger'
+                    ? 'bg-surface-elevated text-content-primary shadow-sm'
+                    : 'text-content-tertiary hover:text-content-primary',
+                )}
+                data-testid="sidebar-tab-ledger"
+              >
+                {t('takeoff_viewer.tab_ledger', { defaultValue: 'Ledger' })}
 
+              </button>
+            </div>
             {/* Active group selector */}
-            <div className="rounded-md border border-border/80 bg-surface-primary/80 backdrop-blur-sm p-3 shadow-sm">
-              <label className="text-[10px] font-bold uppercase tracking-widest text-content-tertiary block mb-1">
+            <div className="flex items-center gap-2">
+              <label className="oe-overline shrink-0" htmlFor="takeoff-active-group">
                 {t('takeoff_viewer.active_group', { defaultValue: 'Active Group' })}
               </label>
-              <div className="flex items-center gap-2">
+              <div className="flex min-w-0 flex-1 items-center gap-2">
                 {/* Editable group colour (issue #313): the swatch is a colour
                     input, so a custom or preset group can be recoloured and the
                     change flows to the canvas, legend and exports. */}
@@ -8594,7 +9513,8 @@ export default function TakeoffViewerModule({
                     }
                     setActiveGroup(val);
                   }}
-                  className="flex-1 rounded-sm border border-border bg-surface-secondary px-2 py-1 text-xs text-content-primary"
+                  id="takeoff-active-group"
+                  className="oe-select-sm min-w-0 flex-1"
                   data-testid="active-group-select"
                 >
                   {Array.from(new Set([...availableGroups, activeGroup])).map((g) => (
@@ -8618,11 +9538,57 @@ export default function TakeoffViewerModule({
                 )}
               </div>
             </div>
+            </div>
+            {/* Bill status at a glance: how much of this drawing feeds the BOQ. */}
+            <div className="flex shrink-0 items-center gap-3 border-b border-border-light px-3 py-2 text-xs tabular-nums" data-testid="takeoff-link-summary">
+              <span className="flex items-center gap-1 text-semantic-success" title={t('takeoff_viewer.summary_linked_hint', { defaultValue: 'Measurements linked to a BOQ position' })}>
+                <Link2 size={12} aria-hidden />
+                {linkSummary.linked} {t('takeoff_viewer.summary_linked', { defaultValue: 'linked' })}
+              </span>
+              {linkSummary.differs > 0 && (
+                <span className="flex items-center gap-1 text-semantic-warning" title={t('takeoff_viewer.summary_differs_hint', { defaultValue: 'BOQ quantity differs from the drawing' })} data-testid="takeoff-link-summary-differs">
+                  <AlertTriangle size={12} aria-hidden />
+                  {linkSummary.differs} {t('takeoff_viewer.summary_differs', { defaultValue: 'differ' })}
+                </span>
+              )}
+              <span className="text-content-tertiary">
+                {linkSummary.unlinked} {t('takeoff_viewer.summary_unlinked', { defaultValue: 'unlinked' })}
+              </span>
+              {fileName && (
+                <span className="ml-auto flex items-center gap-1.5">
+                  {syncing ? (
+                    <span className="flex items-center gap-1 text-oe-blue-text">
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                      {t('takeoff_viewer.syncing', { defaultValue: 'Syncing...' })}
+                    </span>
+                  ) : syncedToServer ? (
+                    <span className="flex items-center gap-1 text-content-tertiary">
+                      <span className="h-1.5 w-1.5 rounded-full bg-semantic-success" aria-hidden />
+                      {t('takeoff_viewer.synced', { defaultValue: 'Synced' })}
+                    </span>
+                  ) : hasPersistedData ? (
+                    <span className="flex items-center gap-1 text-semantic-warning">
+                      <HardDriveDownload className="h-3 w-3" />
+                      {t('takeoff_viewer.local_only', { defaultValue: 'Local' })}
+                    </span>
+                  ) : null}
+                  <button
+                    onClick={saveNow}
+                    className="flex h-6 w-6 items-center justify-center rounded-sm text-content-tertiary transition-colors hover:bg-surface-secondary hover:text-content-primary"
+                    title={t('takeoff_viewer.save_measurements', { defaultValue: 'Save measurements' })}
+                    aria-label={t('takeoff_viewer.save_measurements', { defaultValue: 'Save measurements' })}
+                  >
+                    <Save className="h-3.5 w-3.5" />
+                  </button>
+                </span>
+              )}
+            </div>
 
+            <div className="flex-1 min-h-0 space-y-2 overflow-y-auto p-2">
             {/* Count label (when count tool active) */}
             {activeTool === 'count' && (
-              <div className="rounded-md border border-border/80 bg-surface-primary/80 backdrop-blur-sm p-3 shadow-sm">
-                <label className="text-[10px] font-bold uppercase tracking-widest text-content-tertiary block mb-1">
+              <div className="rounded-lg bg-surface-secondary p-2.5">
+                <label className="text-2xs font-semibold uppercase tracking-widest text-content-tertiary block mb-1">
                   {t('takeoff_viewer.count_label', { defaultValue: 'Count Label' })}
                 </label>
                 <input
@@ -8630,15 +9596,15 @@ export default function TakeoffViewerModule({
                   type="text"
                   value={countLabel}
                   onChange={(e) => setCountLabel(e.target.value)}
-                  className="w-full rounded-sm border border-border bg-surface-secondary px-2 py-1 text-xs text-content-primary"
+                  className="oe-input-sm w-full"
                 />
               </div>
             )}
 
             {/* Annotation color picker (when annotation tool active) */}
             {isAnnotationTool(activeTool) && (
-              <div className="rounded-md border border-border/80 bg-surface-primary/80 backdrop-blur-sm p-3 shadow-sm">
-                <label className="text-[10px] font-bold uppercase tracking-widest text-content-tertiary block mb-1.5">
+              <div className="rounded-lg bg-surface-secondary p-2.5">
+                <label className="text-2xs font-semibold uppercase tracking-widest text-content-tertiary block mb-1.5">
                   {t('takeoff_viewer.annotation_color', { defaultValue: 'Annotation Color' })}
                 </label>
                 <div className="flex items-center gap-1.5">
@@ -8660,58 +9626,17 @@ export default function TakeoffViewerModule({
               </div>
             )}
 
-            {/* Segmented tab: Properties | Ledger */}
-            <div
-              className="flex rounded-md border border-border/80 bg-surface-primary/80 backdrop-blur-sm p-1 shadow-sm"
-              role="tablist"
-              data-testid="sidebar-tab-toggle"
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={sidebarTab === 'properties'}
-                onClick={() => setSidebarTab('properties')}
-                className={clsx(
-                  'flex-1 px-2 py-1 rounded text-[11px] font-semibold transition-colors',
-                  sidebarTab === 'properties'
-                    ? 'bg-oe-blue text-white shadow-sm'
-                    : 'text-content-secondary hover:bg-surface-secondary',
-                )}
-                data-testid="sidebar-tab-properties"
-              >
-                {t('takeoff_viewer.tab_properties', { defaultValue: 'Properties' })}
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={sidebarTab === 'ledger'}
-                onClick={() => setSidebarTab('ledger')}
-                className={clsx(
-                  'flex-1 px-2 py-1 rounded text-[11px] font-semibold transition-colors',
-                  sidebarTab === 'ledger'
-                    ? 'bg-oe-blue text-white shadow-sm'
-                    : 'text-content-secondary hover:bg-surface-secondary',
-                )}
-                data-testid="sidebar-tab-ledger"
-              >
-                {t('takeoff_viewer.tab_ledger', { defaultValue: 'Ledger' })}
-                <span className="ml-1 text-[9px] opacity-70">
-                  ({measurements.length})
-                </span>
-              </button>
-            </div>
-
             {/* Ledger view — all measurements, sortable + filterable. */}
             {sidebarTab === 'ledger' && (
               <div className="space-y-2">
                 {/* Bulk "Add all to BOQ" target picker. */}
                 {bulkAddMeasurements && (
                   <div
-                    className="rounded-md border border-oe-blue/40 bg-oe-blue/5 backdrop-blur-sm p-2.5 shadow-sm animate-fade-in"
+                    className="rounded-md border border-oe-blue/40 bg-oe-blue/5 backdrop-blur-sm p-3 shadow-sm animate-fade-in"
                     data-testid="ledger-bulk-add-panel"
                   >
                     <div className="flex items-center justify-between mb-1.5">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-oe-blue">
+                      <span className="text-2xs font-semibold uppercase tracking-wider text-oe-blue">
                         {t('takeoff.bulk_add_title', {
                           defaultValue: 'Add {{count}} measurements to BOQ',
                           count: bulkAddMeasurements.length,
@@ -8726,7 +9651,7 @@ export default function TakeoffViewerModule({
                         <X size={10} />
                       </button>
                     </div>
-                    <p className="text-[10px] text-content-tertiary mb-1.5">
+                    <p className="text-2xs text-content-tertiary mb-1.5">
                       {t('takeoff.bulk_add_desc', {
                         defaultValue:
                           'Each measurement becomes a new position carrying its measured quantity, unit and label.',
@@ -8736,7 +9661,7 @@ export default function TakeoffViewerModule({
                       <select
                         value={linkPickerProjectId}
                         onChange={(e) => handlePickerProjectChange(e.target.value)}
-                        className="text-[10px] rounded border border-border-light bg-surface-primary px-1 py-0.5 text-content-primary"
+                        className="oe-select-sm"
                         aria-label={t('takeoff.bulk_add_target_project', {
                           defaultValue: 'Target project',
                         })}
@@ -8750,7 +9675,7 @@ export default function TakeoffViewerModule({
                         value={linkPickerBoqId}
                         onChange={(e) => handlePickerBoqChange(e.target.value)}
                         disabled={!linkPickerProjectId || linkBoqsLoading}
-                        className="text-[10px] rounded border border-border-light bg-surface-primary px-1 py-0.5 text-content-primary disabled:opacity-60"
+                        className="oe-select-sm"
                         aria-label={t('takeoff.bulk_add_target_boq', {
                           defaultValue: 'Target BOQ',
                         })}
@@ -8769,7 +9694,7 @@ export default function TakeoffViewerModule({
                       type="button"
                       onClick={handleBulkAddConfirm}
                       disabled={linkingInProgress || !linkPickerBoqId}
-                      className="w-full flex items-center justify-center gap-1.5 px-2 py-1 rounded text-[10px] font-semibold bg-oe-blue text-white hover:bg-oe-blue/90 disabled:opacity-50 transition-colors"
+                      className="w-full flex items-center justify-center gap-1.5 px-2 py-1 rounded text-2xs font-semibold bg-oe-blue text-white hover:bg-oe-blue/90 disabled:opacity-50 transition-colors"
                       data-testid="ledger-bulk-add-confirm"
                     >
                       {linkingInProgress && <Loader2 size={10} className="animate-spin" />}
@@ -8792,971 +9717,29 @@ export default function TakeoffViewerModule({
               </div>
             )}
 
-            {/* Properties panel — shown when a measurement is selected in the list */}
-            {sidebarTab === 'properties' && selectedMeasurement && (
-              <div
-                className="rounded-md border border-oe-blue/40 bg-oe-blue/5 backdrop-blur-sm p-3 shadow-sm space-y-2.5 animate-fade-in"
-                data-testid="properties-panel"
-              >
-                <div className="flex items-center justify-between">
-                  <p className="text-[10px] font-bold uppercase tracking-widest text-oe-blue">
-                    {t('takeoff_viewer.properties', { defaultValue: 'Properties' })}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedMeasurementId(null)}
-                    className="text-content-tertiary hover:text-content-primary transition-colors"
-                    aria-label={t('takeoff_viewer.close_properties', { defaultValue: 'Close properties' })}
-                  >
-                    <X size={12} />
-                  </button>
-                </div>
-
-                {/* Linked in - cross-module references for this measurement.
-                    Read-only chips; self-hides when the measurement has never
-                    synced (no serverId) or carries no links yet. */}
-                {selectedMeasurement.serverId && (
-                  <ReferencedInPanel
-                    projectId={activeProjectId || selectedProjectId || ''}
-                    fileKind="takeoff"
-                    fileId={selectedMeasurement.serverId}
-                    onChipClick={(ref) => {
-                      const openTab = (path: string) => openLink(path);
-                      switch (ref.target_type) {
-                        case 'rfi':
-                          openTab(`/rfi/${ref.target_id}`);
-                          break;
-                        case 'punch_item':
-                          openTab(`/punchlist?highlight=${ref.target_id}`);
-                          break;
-                        case 'task':
-                          openTab('/tasks');
-                          break;
-                        case 'boq_position':
-                          // The reference carries the position id, not the
-                          // owning BOQ id, so land on the BOQ list with the
-                          // position highlighted instead of guessing a boqId.
-                          openTab(`/boq?highlight=${ref.target_id}`);
-                          break;
-                        case 'ncr':
-                          openTab(`/ncr?highlight=${ref.target_id}`);
-                          break;
-                        default:
-                          break;
-                      }
-                    }}
-                  />
-                )}
-
-                {/* Group dropdown */}
-                <div>
-                  <label className="text-[10px] font-semibold text-content-tertiary block mb-0.5">
-                    {t('takeoff_viewer.prop_group', { defaultValue: 'Group' })}
-                  </label>
-                  <select
-                    value={selectedMeasurement.group}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      if (val === '__new__') {
-                        const name = prompt(t('takeoff_viewer.new_group_prompt', { defaultValue: 'New group name' }));
-                        if (name && name.trim()) {
-                          updateSelectedMeasurement({ group: name.trim() });
-                        }
-                        return;
-                      }
-                      updateSelectedMeasurement({ group: val });
-                    }}
-                    className="w-full rounded border border-border bg-surface-primary px-2 py-1 text-xs text-content-primary"
-                    data-testid="prop-group-select"
-                  >
-                    {availableGroups.map((g) => (
-                      <option key={g} value={g}>{displayGroupName(g)}</option>
-                    ))}
-                    <option value="__new__">{t('takeoff_viewer.new_group', { defaultValue: '+ New group' })}</option>
-                  </select>
-                </div>
-
-                {/* Color: 6 quick swatches plus a native picker for any hex, so
-                    a busy sheet with many measurement types is not limited to
-                    six colors (#310). The chosen color persists round-trip and
-                    both renderers honor it over the group color. */}
-                <div>
-                  <label className="text-[10px] font-semibold text-content-tertiary block mb-0.5">
-                    {t('takeoff_viewer.prop_color', { defaultValue: 'Color' })}
-                  </label>
-                  <div className="flex items-center gap-1.5">
-                    {ANNOTATION_COLORS.map((c) => (
-                      <button
-                        key={c.value}
-                        type="button"
-                        onClick={() => updateSelectedMeasurement({ color: c.value })}
-                        className={clsx(
-                          'h-5 w-5 rounded-full border-2 transition-all',
-                          (selectedMeasurement.color ?? '') === c.value
-                            ? 'border-content-primary scale-110'
-                            : 'border-transparent hover:scale-105',
-                        )}
-                        style={{ backgroundColor: c.value }}
-                        title={c.name}
-                        aria-label={c.name}
-                        data-testid={`prop-color-${c.name.toLowerCase()}`}
-                      />
-                    ))}
-                    <input
-                      type="color"
-                      value={resolveMeasurementColor(selectedMeasurement, groupColorMap)}
-                      onChange={(e) => updateSelectedMeasurement({ color: e.target.value })}
-                      className="h-5 w-6 cursor-pointer rounded border border-border bg-transparent p-0"
-                      title={t('takeoff_viewer.prop_color_custom', { defaultValue: 'Custom color' })}
-                      aria-label={t('takeoff_viewer.prop_color_custom', { defaultValue: 'Custom color' })}
-                      data-testid="prop-color-custom"
-                    />
-                  </div>
-                  {/* Un-pin the override (issue #396). Every control above SETS
-                      a colour and none of them unsets one, so picking a colour
-                      for a single measurement used to be a one-way door: the
-                      row stopped following its group and could never be put
-                      back, because hand-matching the group's current hex pins
-                      that hex instead of restoring following. "No override" is
-                      a real stored state (group_color NULL), which is where
-                      every new measurement starts. A checkbox rather than a
-                      clear button, because the state is binary and the box also
-                      shows at a glance whether this row is pinned.
-                      Annotations (arrow, rectangle, highlight, cloud, text) are
-                      created with an explicit colour by design, so they are not
-                      offered the choice. */}
-                  {!isAnnotationType(selectedMeasurement.type) && (
-                    <label
-                      className="mt-1.5 flex cursor-pointer items-center gap-1.5"
-                      data-testid="prop-use-group-color"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={!selectedMeasurement.color}
-                        onChange={(e) =>
-                          updateSelectedMeasurement(
-                            e.target.checked
-                              ? { color: undefined }
-                              : {
-                                  // Un-checking pins whatever is on screen right
-                                  // now, so the control is symmetric with the
-                                  // swatches: both land on an explicit colour.
-                                  color: resolveMeasurementColor(
-                                    selectedMeasurement,
-                                    groupColorMap,
-                                  ),
-                                },
-                          )
-                        }
-                        className="h-3.5 w-3.5 accent-oe-blue"
-                      />
-                      <span className="text-[11px] text-content-secondary">
-                        {t('takeoff_viewer.prop_use_group_color', {
-                          defaultValue: 'Use group color',
-                        })}
-                      </span>
-                    </label>
-                  )}
-                </div>
-
-                {/* Fill opacity (issue #311): area, volume and count carry a
-                    tinted fill; let the estimator raise it when hatching under an
-                    area hides the tint, or lower it to read overlapping areas.
-                    Unset uses the per-type default (15% area/volume, 30% count). */}
-                {(selectedMeasurement.type === 'area' ||
-                  selectedMeasurement.type === 'volume' ||
-                  selectedMeasurement.type === 'count') && (
-                  <div>
-                    <label className="text-[10px] font-semibold text-content-tertiary flex items-center justify-between mb-0.5">
-                      <span>{t('takeoff_viewer.prop_fill_opacity', { defaultValue: 'Fill opacity' })}</span>
-                      <span className="tabular-nums">
-                        {Math.round(
-                          (selectedMeasurement.fillAlpha ??
-                            (selectedMeasurement.type === 'count' ? 0.3 : 0.15)) * 100,
-                        )}
-                        %
-                      </span>
-                    </label>
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="range"
-                        min={0}
-                        max={100}
-                        step={5}
-                        value={Math.round(
-                          (selectedMeasurement.fillAlpha ??
-                            (selectedMeasurement.type === 'count' ? 0.3 : 0.15)) * 100,
-                        )}
-                        onChange={(e) =>
-                          updateSelectedMeasurement({ fillAlpha: Number(e.target.value) / 100 })
-                        }
-                        className="flex-1"
-                        data-testid="prop-fill-opacity"
-                      />
-                      {selectedMeasurement.fillAlpha != null && (
-                        <button
-                          type="button"
-                          onClick={() => updateSelectedMeasurement({ fillAlpha: undefined })}
-                          className="text-[10px] text-content-tertiary hover:text-content-primary underline"
-                          data-testid="prop-fill-opacity-reset"
-                        >
-                          {t('takeoff_viewer.reset', { defaultValue: 'Reset' })}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {/* Line width (issues #312/#339): distance and polyline runs render
-                    at a 2px hairline; raise it so two near-identical lines (a footing
-                    and the stem wall above it) can be told apart. The unit select
-                    switches between screen pixels and the drawing's real-world unit
-                    (issue #339): a real width (metres, or feet + decimal inches) makes
-                    the band render at the element's TRUE width and stay consistent
-                    across pages calibrated at different scales. Unset = 2px. */}
-                {(selectedMeasurement.type === 'distance' ||
-                  selectedMeasurement.type === 'polyline') && (
-                  <div>
-                    <label className="text-[10px] font-semibold text-content-tertiary flex items-center justify-between mb-0.5">
-                      <span>{t('takeoff_viewer.prop_stroke_width', { defaultValue: 'Line width' })}</span>
-                      <select
-                        value={widthMode}
-                        onChange={(e) => handleWidthUnitChange(e.target.value as 'px' | 'real')}
-                        className="rounded border border-border bg-surface-primary px-1 py-0.5 text-[10px] text-content-primary"
-                        data-testid="prop-width-unit"
-                      >
-                        <option value="px">{t('takeoff_viewer.width_unit_px', { defaultValue: 'px' })}</option>
-                        <option value="real">
-                          {measurementSystem === 'imperial'
-                            ? t('takeoff_viewer.width_unit_ftin', { defaultValue: 'ft + in' })
-                            : t('takeoff_viewer.width_unit_m', { defaultValue: 'm' })}
-                        </option>
-                      </select>
-                    </label>
-                    {widthMode === 'px' ? (
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="range"
-                          min={1}
-                          max={50}
-                          step={1}
-                          value={Math.min(selectedMeasurement.strokeWidth ?? 2, 50)}
-                          onChange={(e) =>
-                            updateSelectedMeasurement({
-                              strokeWidth: Number(e.target.value),
-                              strokeWidthReal: undefined,
-                            })
-                          }
-                          className="flex-1"
-                          data-testid="prop-stroke-width"
-                        />
-                        {/* Numeric field so a width beyond the 50px slider can be typed
-                            for very wide elements like a continuous footing (issue #338);
-                            clamped to 1-100px. The slider value above is capped at its own
-                            max so the thumb stays valid when a larger width is typed here. */}
-                        <input
-                          type="number"
-                          min={1}
-                          max={100}
-                          step={1}
-                          value={selectedMeasurement.strokeWidth ?? 2}
-                          onChange={(e) => {
-                            const v = Number(e.target.value);
-                            if (!Number.isFinite(v) || v < 1) return;
-                            updateSelectedMeasurement({
-                              strokeWidth: Math.min(100, Math.round(v)),
-                              strokeWidthReal: undefined,
-                            });
-                          }}
-                          className="w-16 rounded border border-border bg-surface-primary px-1.5 py-1 text-xs text-content-primary tabular-nums"
-                          data-testid="prop-stroke-width-num"
-                        />
-                        {selectedMeasurement.strokeWidth != null && (
-                          <button
-                            type="button"
-                            onClick={() => updateSelectedMeasurement({ strokeWidth: undefined })}
-                            className="text-[10px] text-content-tertiary hover:text-content-primary underline"
-                            data-testid="prop-stroke-width-reset"
-                          >
-                            {t('takeoff_viewer.reset', { defaultValue: 'Reset' })}
-                          </button>
-                        )}
-                      </div>
-                    ) : (
-                      <div>
-                        <div className="flex items-center gap-2">
-                          {measurementSystem === 'imperial' ? (
-                            <>
-                              <input
-                                type="text"
-                                inputMode="decimal"
-                                value={widthDraft.ft}
-                                onChange={(e) => {
-                                  const nextDraft = { ...widthDraft, ft: e.target.value };
-                                  setWidthDraft(nextDraft);
-                                  applyRealWidthFromDraft(nextDraft);
-                                }}
-                                className="w-14 rounded border border-border bg-surface-primary px-1.5 py-1 text-xs text-content-primary tabular-nums"
-                                data-testid="prop-stroke-width-ft"
-                              />
-                              <span className="text-[10px] text-content-tertiary">
-                                {t('takeoff_viewer.width_unit_ft', { defaultValue: 'ft' })}
-                              </span>
-                              <input
-                                type="text"
-                                inputMode="decimal"
-                                value={widthDraft.in}
-                                onChange={(e) => {
-                                  const nextDraft = { ...widthDraft, in: e.target.value };
-                                  setWidthDraft(nextDraft);
-                                  applyRealWidthFromDraft(nextDraft);
-                                }}
-                                className="w-16 rounded border border-border bg-surface-primary px-1.5 py-1 text-xs text-content-primary tabular-nums"
-                                data-testid="prop-stroke-width-in"
-                              />
-                              <span className="text-[10px] text-content-tertiary">
-                                {t('takeoff_viewer.width_unit_in', { defaultValue: 'in' })}
-                              </span>
-                            </>
-                          ) : (
-                            <>
-                              <input
-                                type="text"
-                                inputMode="decimal"
-                                value={widthDraft.m}
-                                onChange={(e) => {
-                                  const nextDraft = { ...widthDraft, m: e.target.value };
-                                  setWidthDraft(nextDraft);
-                                  applyRealWidthFromDraft(nextDraft);
-                                }}
-                                className="w-20 rounded border border-border bg-surface-primary px-1.5 py-1 text-xs text-content-primary tabular-nums"
-                                data-testid="prop-stroke-width-m"
-                              />
-                              <span className="text-[10px] text-content-tertiary">
-                                {t('takeoff_viewer.width_unit_m', { defaultValue: 'm' })}
-                              </span>
-                            </>
-                          )}
-                          {selectedMeasurement.strokeWidthReal != null && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setWidthDraft({ m: '', ft: '', in: '' });
-                                updateSelectedMeasurement({ strokeWidthReal: undefined });
-                              }}
-                              className="text-[10px] text-content-tertiary hover:text-content-primary underline"
-                              data-testid="prop-stroke-width-real-reset"
-                            >
-                              {t('takeoff_viewer.reset', { defaultValue: 'Reset' })}
-                            </button>
-                          )}
-                        </div>
-                        {/* A real width only renders correctly once the page has a
-                            true scale; on an uncalibrated sheet pixelsPerUnit is the
-                            placeholder default, so warn the user to calibrate. */}
-                        {!pageIsCalibrated(pageScales, selectedMeasurement.page) && (
-                          <p
-                            className="mt-1 text-[10px] leading-tight text-amber-700 dark:text-amber-300"
-                            data-testid="prop-width-not-calibrated"
-                          >
-                            {t('takeoff_viewer.width_not_calibrated', {
-                              defaultValue: 'Calibrate this page to size the line in real-world units.',
-                            })}
-                          </p>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* Line opacity (issue #332): distance + polyline runs draw fully
-                    opaque; let the estimator fade a reference / underlay run so a
-                    busy sheet reads. Mirrors the #311 fill-opacity slider. Unset =
-                    fully opaque (100%), so lines are unchanged until touched. */}
-                {(selectedMeasurement.type === 'distance' ||
-                  selectedMeasurement.type === 'polyline') && (
-                  <div>
-                    <label className="text-[10px] font-semibold text-content-tertiary flex items-center justify-between mb-0.5">
-                      <span>{t('takeoff_viewer.prop_stroke_opacity', { defaultValue: 'Line opacity' })}</span>
-                      <span className="tabular-nums">
-                        {Math.round((selectedMeasurement.strokeAlpha ?? 1) * 100)}%
-                      </span>
-                    </label>
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="range"
-                        min={0}
-                        max={100}
-                        step={5}
-                        value={Math.round((selectedMeasurement.strokeAlpha ?? 1) * 100)}
-                        onChange={(e) =>
-                          updateSelectedMeasurement({ strokeAlpha: Number(e.target.value) / 100 })
-                        }
-                        className="flex-1"
-                        data-testid="prop-stroke-opacity"
-                      />
-                      {selectedMeasurement.strokeAlpha != null && (
-                        <button
-                          type="button"
-                          onClick={() => updateSelectedMeasurement({ strokeAlpha: undefined })}
-                          className="text-[10px] text-content-tertiary hover:text-content-primary underline"
-                          data-testid="prop-stroke-opacity-reset"
-                        >
-                          {t('takeoff_viewer.reset', { defaultValue: 'Reset' })}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {/* Value + Unit (read-only for computed types) */}
-                <div className="grid grid-cols-[1fr_auto] gap-2">
-                  <div>
-                    <label className="text-[10px] font-semibold text-content-tertiary block mb-0.5">
-                      {t('takeoff_viewer.prop_value', { defaultValue: 'Value' })}
-                    </label>
-                    <div
-                      className="w-full rounded border border-border/60 bg-surface-secondary/60 px-2 py-1 text-xs text-content-primary font-mono tabular-nums"
-                      data-testid="prop-value"
-                    >
-                      {selectedMeasurement.value
-                        ? (() => {
-                            const v = convertQuantity(
-                              selectedMeasurement.value,
-                              selectedMeasurement.unit || '',
-                              measurementSystem,
-                            ).value;
-                            // Counts are whole pieces (K-14); measured values
-                            // keep 3 digits, locale-rendered (K-15).
-                            return selectedMeasurement.type === 'count'
-                              ? formatCountQuantity(v)
-                              : formatFixedDigits(v, 3);
-                          })()
-                        : '—'}
-                    </div>
-                  </div>
-                  <div>
-                    <label className="text-[10px] font-semibold text-content-tertiary block mb-0.5">
-                      {t('takeoff_viewer.prop_unit', { defaultValue: 'Unit' })}
-                    </label>
-                    <div
-                      className="min-w-[44px] rounded border border-border/60 bg-surface-secondary/60 px-2 py-1 text-xs text-content-primary text-center"
-                      data-testid="prop-unit"
-                    >
-                      {localizedUnitCode(
-                        displayUnitFor(selectedMeasurement.unit || '', measurementSystem),
-                        i18n.language,
-                      ) || '—'}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Where the ratio behind that quantity came from. Read-only:
-                    it is recorded at capture, not chosen here. Shown for every
-                    measurement, including the ones with no source stored, so a
-                    sheet found to be mis-scaled can be narrowed to the rows
-                    that actually inherited the bad calibration instead of
-                    re-checking the whole document by hand. */}
-                {!isAnnotationType(selectedMeasurement.type) && (
-                  <div>
-                    <label className="text-[10px] font-semibold text-content-tertiary block mb-0.5">
-                      {t('takeoff_viewer.prop_scale_source', { defaultValue: 'Scale from' })}
-                    </label>
-                    <div
-                      className="w-full rounded border border-border/60 bg-surface-secondary/60 px-2 py-1 text-xs text-content-secondary"
-                      data-testid="prop-scale-source"
-                      data-scale-source={selectedMeasurement.scaleSource ?? 'unknown'}
-                    >
-                      {(() => {
-                        const stored = selectedMeasurement.scaleSource;
-                        const entry = stored ? SCALE_SOURCE_TEXT[stored] : undefined;
-                        if (entry) return t(entry.key, { defaultValue: entry.fallback });
-                        return t('takeoff_viewer.scale_source_unknown', {
-                          defaultValue: 'Unknown',
-                        });
-                      })()}
-                    </div>
-                  </div>
-                )}
-
-                {/* Opening deduction toggle - area measurements only. A
-                    deduction (door / window / cut-out) is subtracted from the
-                    group's gross area so a net area = gross - openings. */}
-                {selectedMeasurement.type === 'area' && (
-                  <label
-                    className="flex items-center gap-2 rounded border border-border/60 bg-surface-secondary/40 px-2 py-1.5 cursor-pointer"
-                    data-testid="prop-deduction-toggle"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={Boolean(selectedMeasurement.isDeduction)}
-                      onChange={(e) => updateSelectedMeasurement({ isDeduction: e.target.checked })}
-                      className="h-3.5 w-3.5 accent-semantic-error"
-                    />
-                    <span className="text-[11px] text-content-secondary">
-                      {t('takeoff_viewer.prop_deduction', {
-                        defaultValue: 'Opening / deduction (subtract from net area)',
-                      })}
-                    </span>
-                  </label>
-                )}
-
-                {/* The linked bill position holds another figure than this
-                    measurement reports now. A question, never an overwrite. */}
-                {selectedLinkedDrift && (
-                  <div
-                    className="space-y-1.5 rounded border border-amber-300/70 dark:border-amber-700/50 bg-amber-50/70 dark:bg-amber-950/20 p-2"
-                    data-testid="prop-linked-drift"
-                  >
-                    <p className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-amber-800 dark:text-amber-300">
-                      <AlertTriangle size={11} className="shrink-0" />
-                      {t('takeoff_drift.title', { defaultValue: 'Bill differs from the drawing' })}
-                    </p>
-                    <p className="text-xs text-content-primary tabular-nums">
-                      {t('takeoff_drift.msg', {
-                        defaultValue: 'Bill {{bill}} {{unit}}, measured {{measured}} {{unit}}.',
-                        bill: formatMaxDigits(selectedLinkedDrift.billQuantity, 4),
-                        measured: formatMaxDigits(selectedLinkedDrift.measuredQuantity, 4),
-                        unit: selectedLinkedDrift.unit,
-                      })}
-                    </p>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => void handleUpdateLinkedQuantity()}
-                        disabled={linkingInProgress}
-                        className="rounded bg-amber-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
-                        data-testid="prop-linked-drift-update"
-                      >
-                        {t('takeoff_drift.update', { defaultValue: 'Update bill' })}
-                      </button>
-                      <span className="min-w-0 text-[10px] text-content-tertiary">
-                        {t('takeoff_drift.hint', {
-                          defaultValue: 'Writes the measured quantity into position {{posOrdinal}}. Nothing changes until you confirm.',
-                          posOrdinal: selectedMeasurement.linkedPositionOrdinal ?? '',
-                        })}
-                      </span>
-                    </div>
-                  </div>
-                )}
-
-                {/* Reported-quantity adjustments (issue #332 wave): slope /
-                    pitch (area only), wastage %, and a typical multiplier. Each
-                    defaults to its identity value, so an untouched measurement
-                    reports its raw geometry. Shown for measurable types only. */}
-                {(selectedMeasurement.type === 'distance' ||
-                  selectedMeasurement.type === 'polyline' ||
-                  selectedMeasurement.type === 'area' ||
-                  selectedMeasurement.type === 'volume' ||
-                  selectedMeasurement.type === 'count') && (
-                  <div
-                    className="space-y-2 rounded border border-border/60 bg-surface-secondary/30 p-2"
-                    data-testid="prop-adjustments"
-                  >
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-content-tertiary">
-                      {t('takeoff_viewer.prop_adjustments', { defaultValue: 'Quantity adjustments' })}
-                    </p>
-
-                    {/* Wall area (linear only): a height turns the run into
-                        wall area, openings are deducted from it. */}
-                    {isLinearMeasurement(selectedMeasurement) && (
-                      <WallAreaPanel
-                        measurement={selectedMeasurement}
-                        measurementSystem={measurementSystem}
-                        onChange={(patch) => updateSelectedMeasurement(patch)}
-                      />
-                    )}
-
-                    {/* Slope / pitch (area only): true surface = plan x factor.
-                        Accepts either a factor (>=1) or a pitch in degrees
-                        (factor = 1 / cos(deg)); editing one syncs the other. */}
-                    {selectedMeasurement.type === 'area' && (
-                      <div>
-                        <label className="text-[10px] font-semibold text-content-tertiary flex items-center justify-between mb-0.5">
-                          <span>{t('takeoff_viewer.prop_slope', { defaultValue: 'Slope / pitch (roof, ramp)' })}</span>
-                          {selectedMeasurement.slopeFactor != null && (
-                            <button
-                              type="button"
-                              onClick={() => updateSelectedMeasurement({ slopeFactor: undefined })}
-                              className="text-[10px] text-content-tertiary hover:text-content-primary underline"
-                              data-testid="prop-slope-reset"
-                            >
-                              {t('takeoff_viewer.reset', { defaultValue: 'Reset' })}
-                            </button>
-                          )}
-                        </label>
-                        <div className="flex items-end gap-1.5">
-                          <label className="flex-1 flex flex-col gap-0.5">
-                            <input
-                              type="number"
-                              min={1}
-                              step={0.01}
-                              value={selectedMeasurement.slopeFactor ?? 1}
-                              onChange={(e) => {
-                                const v = Number(e.target.value);
-                                updateSelectedMeasurement({
-                                  slopeFactor: Number.isFinite(v) && v > 1 ? v : undefined,
-                                });
-                              }}
-                              className="w-full rounded border border-border bg-surface-primary px-2 py-1 text-xs text-content-primary tabular-nums"
-                              data-testid="prop-slope-factor"
-                            />
-                            <span className="text-[9px] text-content-quaternary">
-                              {t('takeoff_viewer.prop_slope_factor', { defaultValue: 'factor' })}
-                            </span>
-                          </label>
-                          <label className="flex-1 flex flex-col gap-0.5">
-                            <input
-                              type="number"
-                              min={0}
-                              max={89}
-                              step={0.5}
-                              // Rounded for the field without going through a
-                              // display formatter: a reader whose decimal mark
-                              // is a comma got "26,6" back, `Number` read that
-                              // as NaN and the pitch box came up empty (#466).
-                              value={fmtNumberForInput(
-                                degreesFromSlopeFactor(selectedMeasurement.slopeFactor ?? 1),
-                                1,
-                              )}
-                              onChange={(e) => {
-                                const deg = Number(e.target.value);
-                                const f = slopeFactorFromDegrees(deg);
-                                updateSelectedMeasurement({ slopeFactor: f > 1 ? f : undefined });
-                              }}
-                              className="w-full rounded border border-border bg-surface-primary px-2 py-1 text-xs text-content-primary tabular-nums"
-                              data-testid="prop-slope-degrees"
-                            />
-                            <span className="text-[9px] text-content-quaternary">
-                              {t('takeoff_viewer.prop_slope_degrees', { defaultValue: 'pitch °' })}
-                            </span>
-                          </label>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Wastage / allowance % (all measurable types). */}
-                    <div>
-                      <label className="text-[10px] font-semibold text-content-tertiary flex items-center justify-between mb-0.5">
-                        <span>{t('takeoff_viewer.prop_wastage', { defaultValue: 'Wastage / allowance %' })}</span>
-                        {selectedMeasurement.wastagePct != null && (
-                          <button
-                            type="button"
-                            onClick={() => updateSelectedMeasurement({ wastagePct: undefined })}
-                            className="text-[10px] text-content-tertiary hover:text-content-primary underline"
-                            data-testid="prop-wastage-reset"
-                          >
-                            {t('takeoff_viewer.reset', { defaultValue: 'Reset' })}
-                          </button>
-                        )}
-                      </label>
-                      <input
-                        type="number"
-                        min={0}
-                        step={1}
-                        value={selectedMeasurement.wastagePct ?? 0}
-                        onChange={(e) => {
-                          const v = Number(e.target.value);
-                          updateSelectedMeasurement({
-                            wastagePct: Number.isFinite(v) && v > 0 ? v : undefined,
-                          });
-                        }}
-                        className="w-full rounded border border-border bg-surface-primary px-2 py-1 text-xs text-content-primary tabular-nums"
-                        data-testid="prop-wastage"
-                      />
-                    </div>
-
-                    {/* Typical multiplier (all measurable types): this shape
-                        stands for N identical repeats (typical floors / bays). */}
-                    <div>
-                      <label className="text-[10px] font-semibold text-content-tertiary flex items-center justify-between mb-0.5">
-                        <span>{t('takeoff_viewer.prop_multiplier', { defaultValue: 'Typical multiplier (x)' })}</span>
-                        {selectedMeasurement.multiplier != null && (
-                          <button
-                            type="button"
-                            onClick={() => updateSelectedMeasurement({ multiplier: undefined })}
-                            className="text-[10px] text-content-tertiary hover:text-content-primary underline"
-                            data-testid="prop-multiplier-reset"
-                          >
-                            {t('takeoff_viewer.reset', { defaultValue: 'Reset' })}
-                          </button>
-                        )}
-                      </label>
-                      <input
-                        type="number"
-                        min={1}
-                        step={1}
-                        value={selectedMeasurement.multiplier ?? 1}
-                        onChange={(e) => {
-                          const v = Math.floor(Number(e.target.value));
-                          updateSelectedMeasurement({
-                            multiplier: Number.isFinite(v) && v > 1 ? v : undefined,
-                          });
-                        }}
-                        className="w-full rounded border border-border bg-surface-primary px-2 py-1 text-xs text-content-primary tabular-nums"
-                        data-testid="prop-multiplier"
-                      />
-                    </div>
-
-                    {/* Effective (reported) quantity - shown only when a factor
-                        is active so an unadjusted measurement stays uncluttered. */}
-                    {hasQuantityFactor(selectedMeasurement) && (
-                      <div className="flex items-center justify-between text-[11px] pt-0.5 border-t border-border/50">
-                        <span className="text-content-tertiary">
-                          {t('takeoff_viewer.prop_effective_qty', { defaultValue: 'Effective qty' })}
-                        </span>
-                        <span
-                          className="font-mono tabular-nums text-oe-blue font-semibold"
-                          data-testid="prop-effective-qty"
-                        >
-                          {(() => {
-                            const eff = convertQuantity(
-                              Math.abs(effectiveQuantity(selectedMeasurement)),
-                              effectiveUnit(selectedMeasurement) || '',
-                              measurementSystem,
-                            );
-                            // Same decimal ladder as the wall-area readout above, so
-                            // 71.35 m2 is not shown again as 71.350 m2.
-                            return `${formatFixedDigits(eff.value, quantityDigits(eff.value))} ${localizedUnitCode(eff.unit, i18n.language)}`;
-                          })()}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* Annotation / label */}
-                <div>
-                  <label className="text-[10px] font-semibold text-content-tertiary block mb-0.5">
-                    {t('takeoff_viewer.prop_annotation', { defaultValue: 'Annotation' })}
-                  </label>
-                  <input
-                    type="text"
-                    value={selectedMeasurement.annotation}
-                    onChange={(e) => updateSelectedMeasurement({ annotation: e.target.value })}
-                    placeholder={t('takeoff_viewer.prop_annotation_placeholder', { defaultValue: 'Label for this measurement' })}
-                    className="w-full rounded border border-border bg-surface-primary px-2 py-1 text-xs text-content-primary"
-                    data-testid="prop-annotation-input"
-                  />
-                </div>
-
-                {/* Notes */}
-                <div>
-                  <label className="text-[10px] font-semibold text-content-tertiary block mb-0.5">
-                    {t('takeoff_viewer.prop_notes', { defaultValue: 'Notes' })}
-                  </label>
-                  <textarea
-                    value={selectedMeasurement.notes ?? ''}
-                    onChange={(e) => updateSelectedMeasurement({ notes: e.target.value })}
-                    placeholder={t('takeoff_viewer.prop_notes_placeholder', { defaultValue: 'Additional details...' })}
-                    rows={3}
-                    className="w-full rounded border border-border bg-surface-primary px-2 py-1 text-xs text-content-primary resize-none"
-                    data-testid="prop-notes-input"
-                  />
-                </div>
-
-                {/* Copy to pages (issue #332 wave): the "typical floor"
-                    shortcut - replicate this measurement, or its whole group on
-                    this page, onto other selected sheets as fresh unlinked
-                    measurements. Hidden for a single-page document. */}
-                {totalPages > 1 && (
-                  <div
-                    className="space-y-1.5 rounded border border-border/60 bg-surface-secondary/30 p-2"
-                    data-testid="prop-copy-to-pages"
-                  >
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-content-tertiary">
-                      {t('takeoff_viewer.prop_copy_to_pages', { defaultValue: 'Copy to pages' })}
-                    </p>
-                    <div className="flex flex-wrap gap-1 max-h-24 overflow-auto">
-                      {Array.from({ length: totalPages }, (_, i) => i + 1)
-                        .filter((p) => p !== selectedMeasurement.page)
-                        .map((p) => {
-                          const on = copyTargetPages.has(p);
-                          return (
-                            <button
-                              key={p}
-                              type="button"
-                              onClick={() =>
-                                setCopyTargetPages((prev) => {
-                                  const next = new Set(prev);
-                                  if (next.has(p)) next.delete(p);
-                                  else next.add(p);
-                                  return next;
-                                })
-                              }
-                              className={clsx(
-                                'px-1.5 py-0.5 rounded text-[10px] border tabular-nums transition-colors',
-                                on
-                                  ? 'bg-oe-blue/15 text-oe-blue border-oe-blue/30'
-                                  : 'bg-surface-primary text-content-secondary border-border hover:border-oe-blue/40',
-                              )}
-                              data-testid="copy-page-chip"
-                              data-page={p}
-                              data-active={on}
-                            >
-                              {p}
-                            </button>
-                          );
-                        })}
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        disabled={copyTargetPages.size === 0}
-                        onClick={() =>
-                          copyMeasurementsToPages([selectedMeasurement], Array.from(copyTargetPages))
-                        }
-                        className="flex-1 rounded bg-oe-blue/10 text-oe-blue border border-oe-blue/30 hover:bg-oe-blue/20 disabled:opacity-40 disabled:pointer-events-none px-2 py-1 text-[11px] font-semibold transition-colors"
-                        data-testid="copy-measurement-btn"
-                      >
-                        {t('takeoff_viewer.copy_measurement', { defaultValue: 'This measurement' })}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={copyTargetPages.size === 0}
-                        onClick={() => {
-                          const groupHere = measurements.filter(
-                            (mm) =>
-                              mm.page === selectedMeasurement.page &&
-                              mm.group === selectedMeasurement.group &&
-                              !mm.suggested,
-                          );
-                          copyMeasurementsToPages(groupHere, Array.from(copyTargetPages));
-                        }}
-                        className="flex-1 rounded bg-surface-primary text-content-secondary border border-border hover:border-oe-blue/40 disabled:opacity-40 disabled:pointer-events-none px-2 py-1 text-[11px] font-semibold transition-colors"
-                        data-testid="copy-group-btn"
-                        title={t('takeoff_viewer.copy_group_hint', {
-                          defaultValue: 'Copy every measurement in this group on this page',
-                        })}
-                      >
-                        {t('takeoff_viewer.copy_group', { defaultValue: 'Whole group' })}
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {/* Delete button */}
-                <button
-                  type="button"
-                  onClick={() => deleteMeasurement(selectedMeasurement.id)}
-                  className="w-full flex items-center justify-center gap-1.5 rounded-lg bg-semantic-error-bg text-semantic-error hover:bg-semantic-error hover:text-white px-2 py-1.5 text-xs font-semibold transition-colors border border-semantic-error/30"
-                  data-testid="prop-delete-button"
-                >
-                  <Trash2 size={12} />
-                  {t('takeoff_viewer.prop_delete', { defaultValue: 'Delete measurement' })}
-                </button>
-
-                {/* Match to a cost position - search every loaded cost catalogue by
-                    this measurement's type/size and apply a priced BOQ position to it. */}
-                {activeProjectId && (
-                  <div className="pt-2 border-t border-oe-blue/20">
-                    <p className="text-[10px] font-bold uppercase tracking-widest text-oe-blue mb-1.5">
-                      {t('match.apply_section_title', { defaultValue: 'Find a cost position' })}
-                    </p>
-                    <div className="h-96 rounded-md border border-border-light overflow-hidden bg-surface-primary">
-                      <ElementCostMatchPanel
-                        key={selectedMeasurement.id}
-                        source="pdf"
-                        projectId={activeProjectId}
-                        elementKey={selectedMeasurement.id}
-                        compact
-                        rawElementData={{
-                          source: 'pdf',
-                          id: selectedMeasurement.id,
-                          label: selectedMeasurement.label ?? selectedMeasurement.annotation ?? '',
-                          measurementType: selectedMeasurement.type,
-                          value: selectedMeasurement.value,
-                          unit: selectedMeasurement.unit,
-                          properties: selectedMeasurement.annotation
-                            ? { note: selectedMeasurement.annotation }
-                            : {},
-                        }}
-                        envelope={{
-                          category: selectedMeasurement.type,
-                          description:
-                            selectedMeasurement.label ||
-                            selectedMeasurement.annotation ||
-                            selectedMeasurement.type,
-                          quantities: pdfMeasurementQuantities(selectedMeasurement),
-                          unitHint: effectiveUnit(selectedMeasurement) || null,
-                        }}
-                        // The reported quantity (wall area, wastage, multiplier),
-                        // the same figure the ledger shows and the link writes.
-                        quantityOverride={
-                          Number.isFinite(selectedMeasurement.value)
-                            ? reportedMagnitude(selectedMeasurement)
-                            : null
-                        }
-                        onApplied={async (result) => {
-                          // Native back-link: bind the created position to this measurement
-                          // so the takeoff row shows as linked. Only synced measurements
-                          // (with a serverId) can be linked; unsynced ones still got a
-                          // priced position created in the BOQ.
-                          if (selectedMeasurement.serverId) {
-                            await takeoffApi.linkToBoq(selectedMeasurement.serverId, result.position_id, {
-                              pushQuantity: false,
-                            });
-                          }
-                        }}
-                      />
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
+            {/* Properties of the selected measurement open inline under its row;
+                they render here only when that row is not in the list (another
+                page, a collapsed group, an annotation). */}
+            {sidebarTab === 'properties' && selectedMeasurement && !selectedShownInline && propertiesPanel}
 
             {/* Measurements list (grouped) — only on Properties tab; the
                 Ledger tab renders its own, cross-page table instead. */}
             {sidebarTab === 'properties' && (
-            <div className="rounded-md border border-border/80 bg-surface-primary/80 backdrop-blur-sm p-3 shadow-sm">
-              <div className="flex items-center justify-between mb-2">
-                <p className="text-xs font-semibold text-content-primary">
-                  {t('takeoff_viewer.measurements', { defaultValue: 'Measurements' })}{' '}
-                  <span className="tabular-nums text-content-tertiary font-normal">
-                    {(() => {
-                      const onPage = pageMeasurements.filter((m) => !isAnnotationType(m.type)).length;
-                      const total = measurements.filter((m) => !isAnnotationType(m.type)).length;
-                      // "5 on page · 31 total" reads as "yes your data is still there".
-                      return total > onPage
-                        ? t('takeoff_viewer.measurement_count_split', {
-                            defaultValue: '({{onPage}} on page · {{total}} total)',
-                            onPage,
-                            total,
-                          })
-                        : `(${onPage})`;
-                    })()}
-                  </span>
-                </p>
-                {fileName && (
-                  <div className="flex items-center gap-1.5">
-                    {syncing ? (
-                      <span className="text-[10px] text-oe-blue flex items-center gap-0.5 animate-pulse">
-                        <Loader2 className="h-3 w-3 animate-spin" />
-                        {t('takeoff_viewer.syncing', { defaultValue: 'Syncing...' })}
-                      </span>
-                    ) : syncedToServer ? (
-                      <span className="text-[10px] text-semantic-success flex items-center gap-0.5">
-                        <Cloud className="h-3 w-3" />
-                        {t('takeoff_viewer.synced', { defaultValue: 'Synced' })}
-                      </span>
-                    ) : hasPersistedData ? (
-                      <span className="text-[10px] text-amber-500 flex items-center gap-0.5">
-                        <HardDriveDownload className="h-3 w-3" />
-                        {t('takeoff_viewer.local_only', { defaultValue: 'Local' })}
-                      </span>
-                    ) : null}
-                    <button
-                      onClick={saveNow}
-                      className="p-1 rounded hover:bg-surface-secondary text-content-tertiary transition-colors"
-                      title={t('takeoff_viewer.save_measurements', { defaultValue: 'Save measurements' })}
-                      aria-label={t('takeoff_viewer.save_measurements', { defaultValue: 'Save measurements' })}
-                    >
-                      <Save className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                )}
-              </div>
-
+            <div>
+              {(() => {
+                const onPage = pageMeasurements.filter((m) => !isAnnotationType(m.type)).length;
+                const total = measurements.filter((m) => !isAnnotationType(m.type)).length;
+                // "5 on page · 31 total" reads as "yes your data is still there".
+                return total > onPage && onPage > 0 ? (
+                  <p className="px-1 pb-1 text-xs tabular-nums text-content-tertiary">
+                    {t('takeoff_viewer.measurement_count_split', {
+                      defaultValue: '({{onPage}} on page · {{total}} total)',
+                      onPage,
+                      total,
+                    })}
+                  </p>
+                ) : null;
+              })()}
               {pageMeasurements.length === 0 && (() => {
                 const totalOtherPages = measurements.filter(
                   (m) => !isAnnotationType(m.type) && m.page !== currentPage,
@@ -9778,7 +9761,7 @@ export default function TakeoffViewerModule({
                 );
               })()}
 
-              <div className="space-y-2 max-h-[400px] overflow-auto">
+              <div className="space-y-2">
                 {/* Measurement groups (non-annotation types) */}
                 {[...groupedPageMeasurements].map(([groupName, groupMs]) => {
                   const measurementOnly = groupMs.filter((m) => !isAnnotationType(m.type));
@@ -9860,7 +9843,7 @@ export default function TakeoffViewerModule({
                           className="h-2.5 w-2.5 rounded-full shrink-0"
                           style={{ backgroundColor: groupColor }}
                         />
-                        <span className="text-2xs font-semibold text-content-secondary flex-1 uppercase tracking-wider">
+                        <span className="oe-overline flex-1">
                           {groupName} ({measurementOnly.length})
                         </span>
                         <button
@@ -9986,7 +9969,7 @@ export default function TakeoffViewerModule({
                                         }
                                       }}
                                       autoFocus
-                                      className="w-full rounded border border-oe-blue bg-surface-primary px-1.5 py-0.5 text-xs font-medium text-content-primary outline-none"
+                                      className="oe-input-sm w-full"
                                       placeholder={t('takeoff.add_label', { defaultValue: 'Add label...' })}
                                     />
                                   ) : (
@@ -10021,7 +10004,7 @@ export default function TakeoffViewerModule({
                                     return (
                                       <span
                                         className={clsx(
-                                          'inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9px] font-semibold shrink-0',
+                                          'inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-2xs font-semibold shrink-0',
                                           CONFIDENCE_BAND_CLASSES[band],
                                         )}
                                         title={`${bandLabel} - ${t('takeoff_viewer.suggested_hint', { defaultValue: 'AI suggestion - accept to keep it' })}`}
@@ -10037,7 +10020,7 @@ export default function TakeoffViewerModule({
                                     <button
                                       type="button"
                                       onClick={(e) => { e.stopPropagation(); handleOpenLinkedPosition(m); }}
-                                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300 text-[9px] font-mono font-semibold hover:bg-emerald-200 dark:hover:bg-emerald-900/70 transition-colors shrink-0"
+                                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-semantic-success-bg text-semantic-success text-2xs font-mono font-semibold hover:bg-semantic-success-bg transition-colors shrink-0"
                                       title={`${t('takeoff.linked_badge_title', { defaultValue: 'Linked to BOQ' })}: ${m.linkedPositionOrdinal}`}
                                     >
                                       <Link2 size={8} />
@@ -10051,21 +10034,21 @@ export default function TakeoffViewerModule({
                                     <>
                                       <button
                                         onClick={(e) => { e.stopPropagation(); void acceptSuggestion(m.id); }}
-                                        className="p-0.5 rounded text-emerald-600 hover:bg-emerald-100 dark:hover:bg-emerald-900/30 transition-colors"
+                                        className="p-0.5 rounded text-semantic-success hover:bg-semantic-success-bg transition-colors"
                                         aria-label={t('takeoff_viewer.accept_suggestion', { defaultValue: 'Accept suggestion' })}
                                         title={t('takeoff_viewer.accept_suggestion', { defaultValue: 'Accept suggestion' })}
                                         data-testid="accept-suggestion"
                                       >
-                                        <Check size={13} />
+                                        <Check size={14} />
                                       </button>
                                       <button
                                         onClick={(e) => { e.stopPropagation(); void rejectSuggestion(m.id); }}
-                                        className="p-0.5 rounded text-rose-500 hover:bg-rose-100 dark:hover:bg-rose-900/30 transition-colors"
+                                        className="p-0.5 rounded text-semantic-error hover:bg-semantic-error-bg transition-colors"
                                         aria-label={t('takeoff_viewer.reject_suggestion', { defaultValue: 'Reject suggestion' })}
                                         title={t('takeoff_viewer.reject_suggestion', { defaultValue: 'Reject suggestion' })}
                                         data-testid="reject-suggestion"
                                       >
-                                        <X size={13} />
+                                        <X size={14} />
                                       </button>
                                     </>
                                   )}
@@ -10079,8 +10062,8 @@ export default function TakeoffViewerModule({
                                     className={clsx(
                                       'transition-all p-0.5 rounded',
                                       m.linkedPositionId
-                                        ? 'text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/30'
-                                        : 'text-rose-500/60 dark:text-rose-400/60 hover:text-rose-700 dark:hover:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/30',
+                                        ? 'text-semantic-success hover:text-semantic-success hover:bg-semantic-success-bg'
+                                        : 'text-semantic-error hover:text-semantic-error hover:bg-semantic-error-bg',
                                     )}
                                     aria-label={t('takeoff_viewer.link_to_boq', { defaultValue: 'Link to BOQ' })}
                                     title={
@@ -10149,6 +10132,7 @@ export default function TakeoffViewerModule({
                                   </button>
                                 </div>
                               </div>
+                              {selectedMeasurementId === m.id && selectedShownInline && propertiesPanel}
                               {/* Link to BOQ picker — self-contained, no prerequisites.
                                   Issue #337: the picker renders inside the measurement
                                   row, whose click handler toggles selection and opens the
@@ -10158,11 +10142,11 @@ export default function TakeoffViewerModule({
                                   from also firing the row handler and toggling the pane. */}
                               {linkingMeasurementId === m.id && (
                                 <div
-                                  className="mt-1.5 rounded-lg border border-rose-200 dark:border-rose-800/40 bg-rose-50/50 dark:bg-rose-950/20 p-2 animate-fade-in"
+                                  className="mt-1.5 rounded-lg border border-semantic-error/30 bg-semantic-error-bg p-2 animate-fade-in"
                                   onClick={(e) => e.stopPropagation()}
                                 >
                                   <div className="flex items-center justify-between mb-1.5">
-                                    <span className="text-[10px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-400">
+                                    <span className="oe-overline text-semantic-error">
                                       {m.linkedPositionId
                                         ? t('takeoff_viewer.relink_title', { defaultValue: 'Linked - pick new or unlink' })
                                         : t('takeoff_viewer.link_to_boq_title', { defaultValue: 'Link to BOQ position' })}
@@ -10180,12 +10164,12 @@ export default function TakeoffViewerModule({
                                   {/* Transfer-preview banner — shows exactly what will
                                       be pushed to the picked position. Removes the "I
                                       hope I clicked the right thing" anxiety. */}
-                                  <div className="mb-1.5 flex items-center gap-1.5 rounded bg-rose-100/70 dark:bg-rose-950/40 border border-rose-200/60 dark:border-rose-800/30 px-1.5 py-1 text-[10px]">
-                                    <ArrowUpRight size={10} className="text-rose-600 dark:text-rose-400 shrink-0" />
+                                  <div className="mb-1.5 flex items-center gap-1.5 rounded bg-semantic-error-bg border border-semantic-error/60 px-1.5 py-1 text-2xs">
+                                    <ArrowUpRight size={10} className="text-semantic-error shrink-0" />
                                     <span className="text-content-tertiary shrink-0">
                                       {t('takeoff.will_transfer', { defaultValue: 'Will transfer:' })}
                                     </span>
-                                    <span className="font-mono font-semibold text-rose-700 dark:text-rose-300 tabular-nums">
+                                    <span className="font-mono font-semibold text-semantic-error tabular-nums">
                                       {/* Issue #287: preview the quantity in the user's
                                           system so it matches the canvas readout. The
                                           value pushed to the position stays metric. */}
@@ -10197,7 +10181,7 @@ export default function TakeoffViewerModule({
                                         ) / 100
                                       ).toLocaleString(getIntlLocale())}
                                     </span>
-                                    <span className="font-mono text-rose-700/80 dark:text-rose-300/80 shrink-0">
+                                    <span className="font-mono text-semantic-error shrink-0">
                                       {displayUnitFor(effectiveUnit(m) || '', measurementSystem)}
                                     </span>
                                     {m.page && (
@@ -10209,10 +10193,10 @@ export default function TakeoffViewerModule({
 
                                   {/* Currently-linked summary + unlink */}
                                   {m.linkedPositionId && (
-                                    <div className="mb-1.5 flex items-center gap-1.5 rounded bg-emerald-100/60 dark:bg-emerald-950/30 px-1.5 py-1">
-                                      <Link2 size={10} className="text-emerald-700 dark:text-emerald-400 shrink-0" />
-                                      <span className="flex-1 min-w-0 text-[10px]">
-                                        <span className="font-mono text-emerald-700 dark:text-emerald-400">{m.linkedPositionOrdinal}</span>
+                                    <div className="mb-1.5 flex items-center gap-1.5 rounded bg-semantic-success-bg px-1.5 py-1">
+                                      <Link2 size={10} className="text-semantic-success shrink-0" />
+                                      <span className="flex-1 min-w-0 text-2xs">
+                                        <span className="font-mono text-semantic-success">{m.linkedPositionOrdinal}</span>
                                         {m.linkedPositionLabel && (
                                           <span className="text-content-secondary"> — {m.linkedPositionLabel.slice(0, 40)}</span>
                                         )}
@@ -10220,7 +10204,7 @@ export default function TakeoffViewerModule({
                                       <button
                                         onClick={() => handleUnlinkMeasurement(m.id)}
                                         disabled={linkingInProgress}
-                                        className="text-[10px] text-rose-600 dark:text-rose-400 hover:underline disabled:opacity-50"
+                                        className="text-2xs text-semantic-error hover:underline disabled:opacity-50"
                                       >
                                         {t('takeoff.unlink', { defaultValue: 'Unlink' })}
                                       </button>
@@ -10232,7 +10216,7 @@ export default function TakeoffViewerModule({
                                     <select
                                       value={linkPickerProjectId}
                                       onChange={(e) => handlePickerProjectChange(e.target.value)}
-                                      className="text-[10px] rounded border border-border-light bg-surface-primary px-1 py-0.5 text-content-primary"
+                                      className="oe-select-sm"
                                     >
                                       <option value="">{t('takeoff.pick_project', { defaultValue: '- project -' })}</option>
                                       {linkPickerProjects.map((p) => (
@@ -10243,7 +10227,7 @@ export default function TakeoffViewerModule({
                                       value={linkPickerBoqId}
                                       onChange={(e) => handlePickerBoqChange(e.target.value)}
                                       disabled={!linkPickerProjectId || linkBoqsLoading}
-                                      className="text-[10px] rounded border border-border-light bg-surface-primary px-1 py-0.5 text-content-primary disabled:opacity-60"
+                                      className="oe-select-sm"
                                     >
                                       <option value="">
                                         {linkBoqsLoading
@@ -10257,15 +10241,15 @@ export default function TakeoffViewerModule({
                                   </div>
 
                                   {/* Mode switch: Pick existing / Create new */}
-                                  <div className="flex gap-1 mb-1.5 text-[10px]">
+                                  <div className="flex gap-1 mb-1.5 text-2xs">
                                     <button
                                       type="button"
                                       onClick={() => setLinkPickerMode('pick')}
                                       className={clsx(
                                         'flex-1 px-1.5 py-0.5 rounded font-medium transition-colors',
                                         linkPickerMode === 'pick'
-                                          ? 'bg-rose-600 text-white'
-                                          : 'bg-surface-primary text-content-secondary hover:bg-rose-100 dark:hover:bg-rose-900/30',
+                                          ? 'bg-semantic-error text-white'
+                                          : 'bg-surface-primary text-content-secondary hover:bg-semantic-error-bg',
                                       )}
                                     >
                                       {t('takeoff.mode_pick', { defaultValue: 'Pick existing' })}
@@ -10277,8 +10261,8 @@ export default function TakeoffViewerModule({
                                       className={clsx(
                                         'flex-1 px-1.5 py-0.5 rounded font-medium transition-colors disabled:opacity-50',
                                         linkPickerMode === 'create'
-                                          ? 'bg-rose-600 text-white'
-                                          : 'bg-surface-primary text-content-secondary hover:bg-rose-100 dark:hover:bg-rose-900/30',
+                                          ? 'bg-semantic-error text-white'
+                                          : 'bg-surface-primary text-content-secondary hover:bg-semantic-error-bg',
                                       )}
                                     >
                                       {t('takeoff.mode_create', { defaultValue: '+ Create new' })}
@@ -10287,18 +10271,18 @@ export default function TakeoffViewerModule({
 
                                   {linkPickerMode === 'pick' ? (
                                     !linkPickerBoqId ? (
-                                      <p className="text-[10px] text-content-tertiary py-1">
+                                      <p className="text-2xs text-content-tertiary py-1">
                                         {t('takeoff.link_need_project_boq', { defaultValue: 'Pick a project and BOQ above.' })}
                                       </p>
                                     ) : linkPositionsLoading ? (
                                       <div className="flex items-center gap-1.5 py-2">
-                                        <Loader2 size={12} className="animate-spin text-rose-600" />
-                                        <span className="text-[10px] text-content-tertiary">
+                                        <Loader2 size={12} className="animate-spin text-semantic-error" />
+                                        <span className="text-2xs text-content-tertiary">
                                           {t('common.loading', { defaultValue: 'Loading...' })}
                                         </span>
                                       </div>
                                     ) : linkBoqPositions.filter((p) => p.unit).length === 0 ? (
-                                      <p className="text-[10px] text-content-tertiary py-1">
+                                      <p className="text-2xs text-content-tertiary py-1">
                                         {t('takeoff.link_boq_empty', { defaultValue: 'BOQ is empty - switch to "Create new".' })}
                                       </p>
                                     ) : (
@@ -10308,7 +10292,7 @@ export default function TakeoffViewerModule({
                                           value={linkPickerSearch}
                                           onChange={(e) => setLinkPickerSearch(e.target.value)}
                                           placeholder={t('takeoff.link_search_placeholder', { defaultValue: 'Search ordinal or description...' })}
-                                          className="w-full mb-1 text-[10px] rounded border border-border-light bg-surface-primary px-1.5 py-0.5 text-content-primary"
+                                          className="oe-input-sm w-full mb-1"
                                         />
                                         <div className="max-h-32 overflow-y-auto space-y-0.5">
                                           {linkBoqPositions
@@ -10339,7 +10323,7 @@ export default function TakeoffViewerModule({
                                                   type="button"
                                                   onClick={() => handleLinkToPosition(m.id, pos)}
                                                   disabled={linkingInProgress}
-                                                  className="w-full text-left px-2 py-1 rounded text-[10px] hover:bg-rose-100 dark:hover:bg-rose-900/30 transition-colors flex items-center gap-1.5 disabled:opacity-50"
+                                                  className="w-full text-left px-2 py-1 rounded text-2xs hover:bg-semantic-error-bg transition-colors flex items-center gap-1.5 disabled:opacity-50"
                                                   title={
                                                     dimensionMismatch
                                                       ? t('takeoff.dimension_mismatch_row_hint', {
@@ -10360,21 +10344,21 @@ export default function TakeoffViewerModule({
                                                           })
                                                   }
                                                 >
-                                                  <span className="font-mono text-rose-600 dark:text-rose-400 shrink-0">{pos.ordinal}</span>
+                                                  <span className="font-mono text-semantic-error shrink-0">{pos.ordinal}</span>
                                                   <span className="text-content-primary truncate flex-1">{pos.description}</span>
                                                   {/* Current qty badge — shows what's about to be replaced. */}
                                                   {currentQty > 0 && (
-                                                    <span className="font-mono tabular-nums text-content-tertiary shrink-0 text-[9px]">
+                                                    <span className="font-mono tabular-nums text-content-tertiary shrink-0 text-2xs">
                                                       {currentQty.toLocaleString(getIntlLocale())}
                                                     </span>
                                                   )}
                                                   {unitMismatch ? (
-                                                    <span className="inline-flex items-center gap-0.5 font-mono shrink-0 text-[9px] text-amber-600 dark:text-amber-400" aria-label={t('takeoff.unit_mismatch', { defaultValue: 'unit mismatch' })}>
+                                                    <span className="inline-flex items-center gap-0.5 font-mono shrink-0 text-2xs text-semantic-warning" aria-label={t('takeoff.unit_mismatch', { defaultValue: 'unit mismatch' })}>
                                                       <AlertTriangle size={9} />
                                                       {pos.unit}
                                                     </span>
                                                   ) : (
-                                                    <span className="text-content-tertiary shrink-0 text-[9px]">{pos.unit}</span>
+                                                    <span className="text-content-tertiary shrink-0 text-2xs">{pos.unit}</span>
                                                   )}
                                                 </button>
                                               );
@@ -10388,12 +10372,12 @@ export default function TakeoffViewerModule({
                                        reader's unit, optional price from the cost
                                        database. The server creates + links it. */
                                     <div className="rounded bg-surface-primary/60 p-1.5 space-y-1" data-testid="link-create-form">
-                                      <label className="block text-[10px] text-content-secondary">
+                                      <label className="block text-2xs text-content-secondary">
                                         <span className="font-semibold">{t('takeoff_create.section', { defaultValue: 'Section' })}</span>
                                         <select
                                           value={linkCreateSectionId ?? defaultSectionId(linkBoqPositions)}
                                           onChange={(e) => setLinkCreateSectionId(e.target.value)}
-                                          className="mt-0.5 w-full text-[10px] rounded border border-border-light bg-surface-primary px-1 py-0.5 text-content-primary"
+                                          className="oe-select-sm mt-0.5 w-full"
                                           data-testid="link-create-section"
                                         >
                                           <option value="">{t('takeoff_create.no_section', { defaultValue: '(top level, no section)' })}</option>
@@ -10402,17 +10386,17 @@ export default function TakeoffViewerModule({
                                           ))}
                                         </select>
                                       </label>
-                                      <label className="block text-[10px] text-content-secondary">
+                                      <label className="block text-2xs text-content-secondary">
                                         <span className="font-semibold">{t('takeoff.description', { defaultValue: 'Description' })}</span>
                                         <input
                                           type="text"
                                           value={linkCreateDescription ?? defaultPositionDescription(m)}
                                           onChange={(e) => setLinkCreateDescription(e.target.value)}
-                                          className="mt-0.5 w-full text-[10px] rounded border border-border-light bg-surface-primary px-1.5 py-0.5 text-content-primary"
+                                          className="oe-input-sm mt-0.5 w-full"
                                           data-testid="link-create-description"
                                         />
                                       </label>
-                                      <div className="grid grid-cols-[auto_1fr] gap-x-1.5 text-[10px] text-content-secondary">
+                                      <div className="grid grid-cols-[auto_1fr] gap-x-1.5 text-2xs text-content-secondary">
                                         <span className="font-semibold">{t('takeoff.quantity', { defaultValue: 'Quantity' })}:</span>
                                         <span className="text-content-primary font-mono" data-testid="link-create-quantity">
                                           {/* The reported quantity, stated in the unit the
@@ -10455,7 +10439,7 @@ export default function TakeoffViewerModule({
                                       </div>
                                       {linkCreateCost && linkCreateCost.unit
                                         && normalizeUnit(linkCreateCost.unit) !== positionUnitFor(m, measurementSystem) && (
-                                        <p className="flex items-center gap-1 text-[10px] text-amber-600 dark:text-amber-400" data-testid="link-create-cost-unit-warning">
+                                        <p className="flex items-center gap-1 text-2xs text-semantic-warning" data-testid="link-create-cost-unit-warning">
                                           <AlertTriangle size={10} className="shrink-0" />
                                           {t('takeoff_create.cost_unit_mismatch', {
                                             defaultValue: 'The cost item is priced per {{costUnit}}, the position is in {{unit}}. Check the rate before pricing.',
@@ -10470,7 +10454,7 @@ export default function TakeoffViewerModule({
                                         // An opening, or a suggestion nobody accepted yet, is
                                         // not a bill quantity (the server refuses both too).
                                         disabled={linkingInProgress || !linkPickerBoqId || Boolean(m.isDeduction) || Boolean(m.suggested)}
-                                        className="w-full flex items-center justify-center gap-1.5 px-2 py-1 rounded text-[10px] font-semibold bg-rose-600 text-white hover:bg-rose-700 disabled:opacity-50 transition-colors"
+                                        className="w-full flex items-center justify-center gap-1.5 px-2 py-1 rounded text-2xs font-semibold bg-semantic-error text-white hover:bg-semantic-error disabled:opacity-50 transition-colors"
                                         data-testid="link-create-submit"
                                       >
                                         {linkingInProgress && <Loader2 size={10} className="animate-spin" />}
@@ -10512,7 +10496,7 @@ export default function TakeoffViewerModule({
                           {annoCollapsed ? <ChevronDown size={10} /> : <ChevronUp size={10} />}
                         </button>
                         <Cloud size={10} className="text-orange-500 shrink-0" />
-                        <span className="text-2xs font-semibold text-content-secondary flex-1 uppercase tracking-wider">
+                        <span className="oe-overline flex-1">
                           {t('takeoff_viewer.annotations', { defaultValue: 'Annotations' })} ({annotations.length})
                         </span>
                         <button
@@ -10560,7 +10544,7 @@ export default function TakeoffViewerModule({
                                           }
                                         }}
                                         autoFocus
-                                        className="w-full rounded border border-oe-blue bg-surface-primary px-1.5 py-0.5 text-xs font-medium text-content-primary outline-none"
+                                        className="oe-input-sm w-full"
                                         placeholder={t('takeoff.add_label', { defaultValue: 'Add label...' })}
                                       />
                                     ) : (
@@ -10614,55 +10598,68 @@ export default function TakeoffViewerModule({
             </div>
             )}
 
-            {/* Export buttons */}
-            {measurements.length > 0 && (
-              <div className="space-y-1.5">
+            </div>
+
+            {/* Footer: exports stay in reach however long the list grows. */}
+            <div className="shrink-0 space-y-2 border-t border-border-light p-3">
+              {measurements.length > 0 && (
                 <button
                   onClick={openExportDialog}
-                  className="w-full rounded-lg bg-oe-blue px-3 py-2 text-xs font-semibold text-white hover:bg-oe-blue/90 transition-colors"
+                  className="inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-lg bg-oe-blue px-3 text-sm font-medium text-content-inverse transition-colors hover:bg-oe-blue-hover active:scale-[0.98]"
+                  data-testid="takeoff-export-boq-button"
                 >
+                  <ArrowRight size={16} aria-hidden />
                   {t('takeoff_viewer.export_to_boq', { defaultValue: 'Export {{count}} measurements to BOQ', count: measurements.length })}
                 </button>
-                <button
-                  onClick={handleExportPdf}
-                  disabled={isExportingPdf || !pdfDoc}
-                  data-testid="takeoff-export-pdf-button"
-                  className="w-full rounded-lg border border-border bg-surface-secondary px-3 py-2 text-xs font-semibold text-content-primary hover:bg-surface-tertiary transition-colors flex items-center justify-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {isExportingPdf ? <Loader2 size={14} className="animate-spin" /> : <FileText size={14} />}
-                  {t('takeoff_viewer.export_pdf_annotated', {
-                    defaultValue: 'Export PDF (with annotations)',
+              )}
+              <div className="flex items-center gap-1.5">
+                {measurements.length > 0 && (
+                  <>
+                    <button
+                      onClick={handleExportExcel}
+                      disabled={isExportingXlsx}
+                      data-testid="takeoff-export-excel-button"
+                      className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-border bg-surface-primary px-2.5 text-xs font-medium text-content-primary transition-colors hover:bg-surface-secondary disabled:opacity-40 disabled:cursor-not-allowed"
+                      title={t('takeoff_viewer.export_excel_xlsx', { defaultValue: 'Export Excel (.xlsx)' })}
+                    >
+                      {isExportingXlsx ? <Loader2 size={14} className="animate-spin" /> : <FileSpreadsheet size={14} />}
+                      {t('takeoff_viewer.export_excel_short', { defaultValue: 'Excel' })}
+                    </button>
+                    <button
+                      onClick={handleExportCSV}
+                      data-testid="takeoff-export-csv-button"
+                      className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-border bg-surface-primary px-2.5 text-xs font-medium text-content-primary transition-colors hover:bg-surface-secondary"
+                      title={t('takeoff_viewer.export_csv', { defaultValue: 'Export CSV' })}
+                    >
+                      {t('takeoff_viewer.export_csv_short', { defaultValue: 'CSV' })}
+                    </button>
+                    <button
+                      onClick={handleExportPdf}
+                      disabled={isExportingPdf || !pdfDoc}
+                      data-testid="takeoff-export-pdf-button"
+                      className="inline-flex h-7 items-center gap-1.5 rounded-lg border border-border bg-surface-primary px-2.5 text-xs font-medium text-content-primary transition-colors hover:bg-surface-secondary disabled:opacity-40 disabled:cursor-not-allowed"
+                      title={t('takeoff_viewer.export_pdf_annotated', { defaultValue: 'Export PDF (with annotations)' })}
+                    >
+                      {isExportingPdf ? <Loader2 size={14} className="animate-spin" /> : <FileText size={14} />}
+                      {t('takeoff_viewer.export_pdf_short', { defaultValue: 'PDF' })}
+                    </button>
+                  </>
+                )}
+                <span className="flex-1" />
+                <span
+                  className="flex h-7 w-7 items-center justify-center rounded-lg text-content-tertiary"
+                  title={t('takeoff_viewer.help_extended', {
+                    defaultValue: 'Set the scale first by clicking "Scale" and marking a known dimension. Use Distance, Polyline, Area, Volume, or Count tools for measurements. Use Cloud, Arrow, Text, Rectangle, or Highlight tools for annotations. Double-click to finish polylines, clouds, and close polygons. Right panel groups measurements and annotations separately.',
                   })}
-                </button>
-                <button
-                  onClick={handleExportExcel}
-                  disabled={isExportingXlsx}
-                  data-testid="takeoff-export-excel-button"
-                  className="w-full rounded-lg border border-border bg-surface-secondary px-3 py-2 text-xs font-semibold text-content-primary hover:bg-surface-tertiary transition-colors flex items-center justify-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+                  aria-label={t('takeoff_viewer.help_short', { defaultValue: 'How to measure' })}
+                  role="img"
+                  tabIndex={0}
                 >
-                  {isExportingXlsx ? <Loader2 size={14} className="animate-spin" /> : <FileSpreadsheet size={14} />}
-                  {t('takeoff_viewer.export_excel_xlsx', { defaultValue: 'Export Excel (.xlsx)' })}
-                </button>
-                <button
-                  onClick={handleExportCSV}
-                  data-testid="takeoff-export-csv-button"
-                  className="w-full rounded-lg border border-border bg-surface-secondary px-3 py-2 text-xs font-semibold text-content-primary hover:bg-surface-tertiary transition-colors flex items-center justify-center gap-1.5"
-                >
-                  <FileSpreadsheet size={14} />
-                  {t('takeoff_viewer.export_csv', { defaultValue: 'Export CSV' })}
-                </button>
+                  <Info size={16} />
+                </span>
               </div>
-            )}
-
-            {/* Help */}
-            <div className="flex items-start gap-2 text-xs text-content-quaternary">
-              <Info className="h-4 w-4 mt-0.5 shrink-0" />
-              <p>
-                {t('takeoff_viewer.help_extended', {
-                  defaultValue: 'Set the scale first by clicking "Scale" and marking a known dimension. Use Distance, Polyline, Area, Volume, or Count tools for measurements. Use Cloud, Arrow, Text, Rectangle, or Highlight tools for annotations. Double-click to finish polylines, clouds, and close polygons. Right panel groups measurements and annotations separately.',
-                })}
-              </p>
             </div>
+          </aside>
           </div>
         </div>
       )}
@@ -10678,9 +10675,9 @@ export default function TakeoffViewerModule({
 
       {/* Scale dialog */}
       {showScaleDialog && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+        <div className="fixed inset-0 z-modal flex items-center justify-center bg-black/40">
           <div className="w-80 rounded-xl border border-border bg-surface-elevated p-5 shadow-lg">
-            <h3 className="text-sm font-semibold text-content-primary mb-3">
+            <h3 className="oe-card-title mb-3">
               {t('takeoff_viewer.set_scale', { defaultValue: 'Set Scale' })}
             </h3>
             <p className="text-xs text-content-tertiary mb-3">
@@ -10694,7 +10691,7 @@ export default function TakeoffViewerModule({
                 type="number"
                 value={scaleRefReal}
                 onChange={(e) => setScaleRefReal(Number(e.target.value) || 0)}
-                className="flex-1 rounded border border-border bg-surface-secondary px-2 py-1.5 text-sm text-content-primary"
+                className="oe-input flex-1"
                 min={0}
                 step={0.1}
               />
@@ -10722,7 +10719,7 @@ export default function TakeoffViewerModule({
           dismisses it on any outside click / right-click / scroll. */}
       {contextMenu && (
         <div
-          className="fixed inset-0 z-50"
+          className="fixed inset-0 z-dropdown"
           onClick={() => setContextMenu(null)}
           onContextMenu={(e) => { e.preventDefault(); setContextMenu(null); }}
           onWheel={() => setContextMenu(null)}
@@ -10744,7 +10741,7 @@ export default function TakeoffViewerModule({
               role="menuitem"
               data-testid="context-duplicate"
             >
-              <Copy size={13} />
+              <Copy size={14} />
               <span className="flex-1">{t('takeoff_viewer.duplicate_measurement', { defaultValue: 'Duplicate' })}</span>
               <span className="text-content-tertiary tabular-nums">Ctrl+D</span>
             </button>
@@ -10759,7 +10756,7 @@ export default function TakeoffViewerModule({
               role="menuitem"
               data-testid="context-create-rfi"
             >
-              <HelpCircle size={13} />
+              <HelpCircle size={14} />
               <span className="flex-1">{t('takeoff_crosslink.create_rfi', { defaultValue: 'Create RFI' })}</span>
             </button>
             <button
@@ -10769,7 +10766,7 @@ export default function TakeoffViewerModule({
               role="menuitem"
               data-testid="context-delete"
             >
-              <Trash2 size={13} />
+              <Trash2 size={14} />
               <span className="flex-1">{t('takeoff_viewer.delete_measurement', { defaultValue: 'Delete measurement' })}</span>
               <span className="text-content-tertiary tabular-nums">Del</span>
             </button>
@@ -10821,9 +10818,9 @@ export default function TakeoffViewerModule({
       )}
       {/* Volume depth input dialog */}
       {showVolumeDepthInput && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+        <div className="fixed inset-0 z-modal flex items-center justify-center bg-black/40">
           <div className="w-80 rounded-xl border border-border bg-surface-elevated p-5 shadow-lg">
-            <h3 className="text-sm font-semibold text-content-primary mb-3">
+            <h3 className="oe-card-title mb-3">
               {t('takeoff_viewer.volume_depth_title', { defaultValue: 'Enter Depth for Volume' })}
             </h3>
             <p className="text-xs text-content-tertiary mb-3">
@@ -10836,7 +10833,7 @@ export default function TakeoffViewerModule({
                 type="number"
                 value={volumeDepthValue}
                 onChange={(e) => setVolumeDepthValue(e.target.value)}
-                className="flex-1 rounded border border-border bg-surface-secondary px-2 py-1.5 text-sm text-content-primary"
+                className="oe-input flex-1"
                 min={0}
                 step={0.01}
                 autoFocus
@@ -10871,9 +10868,9 @@ export default function TakeoffViewerModule({
       )}
       {/* Export to BOQ dialog */}
       {showExportDialog && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+        <div className="fixed inset-0 z-modal flex items-center justify-center bg-black/40">
           <div className="w-96 rounded-xl border border-border bg-surface-elevated p-5 shadow-lg">
-            <h3 className="text-sm font-semibold text-content-primary mb-3">
+            <h3 className="oe-card-title mb-3">
               {t('takeoff_viewer.export_to_boq_title', { defaultValue: 'Export Measurements to BOQ' })}
             </h3>
             <p className="text-xs text-content-tertiary mb-4">
@@ -10885,13 +10882,13 @@ export default function TakeoffViewerModule({
 
             <div className="space-y-3 mb-4">
               <div>
-                <label className="text-xs font-medium text-content-secondary block mb-1">
+                <label className="oe-label">
                   {t('takeoff.select_project', { defaultValue: 'Project' })}
                 </label>
                 <select
                   value={selectedProjectId}
                   onChange={(e) => handleProjectChange(e.target.value)}
-                  className="w-full rounded border border-border bg-surface-secondary px-2 py-1.5 text-sm text-content-primary"
+                  className="oe-select w-full"
                 >
                   <option value="">{t('takeoff.select_project_placeholder', { defaultValue: 'Select project...' })}</option>
                   {exportProjects.map((p) => (
@@ -10901,14 +10898,14 @@ export default function TakeoffViewerModule({
               </div>
 
               <div>
-                <label className="text-xs font-medium text-content-secondary block mb-1">
+                <label className="oe-label">
                   {t('takeoff.select_boq', { defaultValue: 'Bill of Quantities' })}
                 </label>
                 <select
                   value={selectedBoqId}
                   onChange={(e) => setSelectedBoqId(e.target.value)}
                   disabled={!selectedProjectId}
-                  className="w-full rounded border border-border bg-surface-secondary px-2 py-1.5 text-sm text-content-primary disabled:opacity-50"
+                  className="oe-select w-full"
                 >
                   <option value="">{t('takeoff.select_boq_placeholder', { defaultValue: 'Select BOQ...' })}</option>
                   {exportBoqs.map((b) => (
@@ -10940,9 +10937,9 @@ export default function TakeoffViewerModule({
       )}
       {/* Clear All Confirmation */}
       {showClearConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={() => setShowClearConfirm(false)}>
+        <div className="fixed inset-0 z-modal flex items-center justify-center bg-black/40" onClick={() => setShowClearConfirm(false)}>
           <div className="w-full max-w-sm mx-4 rounded-xl bg-surface-elevated shadow-xl border border-border-light p-5" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-sm font-semibold text-content-primary mb-2">
+            <h3 className="oe-card-title mb-2">
               {t('takeoff_viewer.clear_confirm_title', { defaultValue: 'Clear all measurements?' })}
             </h3>
             <p className="text-xs text-content-secondary mb-4">
@@ -10955,7 +10952,7 @@ export default function TakeoffViewerModule({
               <button onClick={() => setShowClearConfirm(false)} className="px-3 py-1.5 rounded-lg text-xs font-medium text-content-secondary hover:bg-surface-secondary transition-colors">
                 {t('common.cancel', { defaultValue: 'Cancel' })}
               </button>
-              <button onClick={() => { clearAll(); setShowClearConfirm(false); }} className="px-3 py-1.5 rounded-lg text-xs font-medium bg-red-500 text-white hover:bg-red-600 transition-colors">
+              <button onClick={() => { clearAll(); setShowClearConfirm(false); }} className="px-3 py-1.5 rounded-lg text-xs font-medium bg-semantic-error text-white hover:bg-semantic-error transition-colors">
                 {t('takeoff_viewer.clear_all', { defaultValue: 'Clear All' })}
               </button>
             </div>

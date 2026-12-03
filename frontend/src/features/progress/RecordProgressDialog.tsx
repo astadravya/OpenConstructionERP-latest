@@ -30,6 +30,7 @@ import { Search } from 'lucide-react';
 
 import { Button, Input, WideModal } from '@/shared/ui';
 import { useToastStore } from '@/stores/useToastStore';
+import { LocationPicker } from '@/features/locations/LocationPicker';
 import { createProgressEntry, type PositionQuantityVarianceItem } from './api';
 
 /** Current month as ``YYYY-MM``: the period label most entries want. */
@@ -62,6 +63,7 @@ export function RecordProgressDialog({
   const [period, setPeriod] = useState(currentPeriodLabel);
   const [percent, setPercent] = useState('');
   const [notes, setNotes] = useState('');
+  const [locationId, setLocationId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   // Reopening starts clean rather than showing the previous entry's numbers,
@@ -74,6 +76,7 @@ export function RecordProgressDialog({
     setPeriod(currentPeriodLabel());
     setPercent('');
     setNotes('');
+    setLocationId(null);
     setSaving(false);
   }, [open]);
 
@@ -102,6 +105,7 @@ export function RecordProgressDialog({
         period_label: period.trim(),
         percent_complete: percentValue,
         notes: notes.trim() || null,
+        location_id: locationId,
       });
       // Every panel on the page reads these three, so all three have to go
       // stale together or the S-curve and the KPI row disagree on screen.
@@ -109,6 +113,7 @@ export function RecordProgressDialog({
         queryClient.invalidateQueries({ queryKey: ['progress', 's-curve', projectId] }),
         queryClient.invalidateQueries({ queryKey: ['progress', 'cumulative', projectId] }),
         queryClient.invalidateQueries({ queryKey: ['progress', 'quantity-variance', projectId] }),
+        queryClient.invalidateQueries({ queryKey: ['progress', 'zones', projectId] }),
       ]);
       addToast({
         type: 'success',
@@ -135,7 +140,7 @@ export function RecordProgressDialog({
       setSaving(false);
     }
   }, [
-    canSave, projectId, scope, positionId, period, percentValue, notes,
+    canSave, projectId, scope, positionId, period, percentValue, notes, locationId,
     queryClient, addToast, t, onClose,
   ]);
 
@@ -201,7 +206,7 @@ export function RecordProgressDialog({
           <div className="flex flex-col gap-1.5">
             <label
               htmlFor="progress-position-search"
-              className="text-xs font-medium text-content-secondary"
+              className="oe-label"
             >
               {t('progress.record_position', { defaultValue: 'Position' })}
             </label>
@@ -262,7 +267,7 @@ export function RecordProgressDialog({
         {/* Period + percent */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="progress-period" className="text-xs font-medium text-content-secondary">
+            <label htmlFor="progress-period" className="oe-label">
               {t('progress.record_period', { defaultValue: 'Period' })}
             </label>
             <Input
@@ -280,7 +285,7 @@ export function RecordProgressDialog({
             </p>
           </div>
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="progress-percent" className="text-xs font-medium text-content-secondary">
+            <label htmlFor="progress-percent" className="oe-label">
               {t('progress.record_percent', { defaultValue: 'Percent complete' })}
             </label>
             <Input
@@ -303,9 +308,28 @@ export function RecordProgressDialog({
           </div>
         </div>
 
+        {/* Location */}
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="progress-location" className="oe-label">
+            {t('progress.record_location', { defaultValue: 'Location (optional)' })}
+          </label>
+          <LocationPicker
+            id="progress-location"
+            projectId={projectId}
+            value={locationId}
+            onChange={(id) => setLocationId(id)}
+          />
+          <p className="text-2xs text-content-tertiary">
+            {t('progress.record_location_hint', {
+              defaultValue:
+                'A reading for a zone counts towards progress by zone. The position figure is then rolled up from its zones.',
+            })}
+          </p>
+        </div>
+
         {/* Notes */}
         <div className="flex flex-col gap-1.5">
-          <label htmlFor="progress-notes" className="text-xs font-medium text-content-secondary">
+          <label htmlFor="progress-notes" className="oe-label">
             {t('progress.record_notes', { defaultValue: 'Notes (optional)' })}
           </label>
           <textarea
@@ -314,7 +338,7 @@ export function RecordProgressDialog({
             maxLength={2000}
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
-            className="w-full rounded-lg border border-border-light bg-surface-primary px-3 py-2 text-sm text-content-primary placeholder:text-content-quaternary focus:border-oe-blue focus:outline-none"
+            className="oe-textarea"
             placeholder={t('progress.record_notes_ph', {
               defaultValue: 'What was observed, and by whom',
             })}

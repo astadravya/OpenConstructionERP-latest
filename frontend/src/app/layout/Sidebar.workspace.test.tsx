@@ -68,6 +68,7 @@ import { Sidebar } from './Sidebar';
 import { meOnboardingQueryKey } from './meOnboardingQuery';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useModuleStore } from '@/stores/useModuleStore';
+import { MODULE_REGISTRY } from '@/modules/_registry';
 import { useViewModeStore } from '@/stores/useViewModeStore';
 
 /** Answer the two calls the menu depends on: the backend module list (none
@@ -125,9 +126,9 @@ const litHrefs = (): string[] =>
 
 const moreExpanded = () => screen.getByTestId('sidebar-more-modules').getAttribute('aria-expanded');
 
-// The Learn card (Videos, Cases, Packs) sits above everything else in every mode,
+// The Learn card (Packs, Cases, Videos, Courses) sits above everything else in every mode,
 // workspace included, until the user hides it.
-const LEARN = ['/videos', '/cases', '/packs'];
+const LEARN = ['/packs', '/cases', '/videos', '/courses'];
 
 const GC_WORKSPACE = [
   '/',
@@ -166,6 +167,7 @@ const TODAYS_SIMPLE = [
   '/quantities',
   '/costs',
   '/catalog',
+  '/project-catalogue',
   '/cost-explorer',
   '/assemblies',
   '/cost-match',
@@ -180,9 +182,14 @@ const TODAYS_SIMPLE = [
   '/sheets',
   '/geo',
   '/pointcloud',
+  // Survey & Land keeps one setup row while every survey module is off.
+  '/survey',
   '/contracts',
+  '/framework-agreements',
+  '/central-purchasing',
   '/payment-clock',
   '/tax-withholding',
+  '/china-tax',
   '/tax-rates',
   '/einvoice-clearance',
 ];
@@ -191,8 +198,13 @@ beforeEach(() => {
   localStorage.clear();
   api.apiGet.mockReset();
   useAuthStore.setState({ isAuthenticated: true, userRole: 'editor', userId: USER_A, accessToken: null });
-  // Every module on, so the rows below depend on the mode and the profile only.
-  useModuleStore.setState({ enabledModules: {}, hiddenGroups: [] });
+  // Every module on except the survey family, which ships off (a survey profile or Settings
+  // turns it on), so the rows below depend on the mode and the profile only.
+  const surveyOff = Object.fromEntries(
+    MODULE_REGISTRY.filter((m) => m.navItems.some((i) => i.group === 'grp_survey')).map((m) => [m.id, false]),
+  );
+  // Design stays in view beside any workspace (keepInView); its rows are tested in the module.
+  useModuleStore.setState({ enabledModules: { ...surveyOff, design: false }, hiddenGroups: [] });
   // The store reads localStorage once at import, so the mode is set on it.
   useViewModeStore.getState().setMode('simple');
 });
@@ -211,6 +223,16 @@ describe('Simple mode with a general contractor profile', () => {
 
     const more = screen.getByTestId('sidebar-more-modules');
     expect(more.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('keeps Design in view beside the workspace, outside More modules', async () => {
+    useModuleStore.setState({ enabledModules: { ...useModuleStore.getState().enabledModules, design: true } });
+    serverSays('general_contractor');
+    renderAt('/');
+
+    await screen.findByTestId('sidebar-workspace');
+    expect(screen.getByTestId('sidebar-more-modules').getAttribute('aria-expanded')).toBe('false');
+    expect(menuHrefs()).toContain('/design/editor');
   });
 
   it('reveals every other screen under More modules without listing a workspace row twice', async () => {

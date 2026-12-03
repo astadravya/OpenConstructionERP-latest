@@ -31,6 +31,8 @@ import { useToastStore } from '@/stores/useToastStore';
 import { useDisplayQuantity } from '@/shared/hooks/useDisplayQuantity';
 import {
   exportBoqXlsx,
+  exportElementsData,
+  type ElementsExportFormat,
   buildBoqExportBody,
   type BoqExportContext,
   type BoqExportScope,
@@ -269,11 +271,29 @@ export default function BIMToolsPanel({
     }
   }, [getExportContext, exportScope, exportGroupBy, modelId, t]);
 
+  const handleExportData = useCallback(
+    async (format: ElementsExportFormat) => {
+      setExporting(true);
+      try {
+        await exportElementsData(modelId, format);
+      } catch (e) {
+        useToastStore.getState().addToast({
+          type: 'error',
+          title: t('bim.data_export_failed', { defaultValue: 'Data export failed' }),
+          message: e instanceof Error ? e.message : String(e),
+        });
+      } finally {
+        setExporting(false);
+      }
+    },
+    [modelId, t],
+  );
+
   return (
     <div className="flex flex-col gap-4 p-3">
       {/* Measure */}
       <section className="flex flex-col gap-2">
-        <h3 className="text-xs font-semibold text-content-primary uppercase tracking-wide">
+        <h3 className="oe-overline">
           {t('bim.tools_measure_title', { defaultValue: 'Measure' })}
         </h3>
         <button
@@ -281,7 +301,7 @@ export default function BIMToolsPanel({
           onClick={() => setMeasureActive(!measureActive)}
           aria-pressed={measureActive}
           data-testid="measure-toggle"
-          className={`flex items-center justify-center gap-2 px-3 py-1.5 rounded-md text-[11px] font-medium border ${
+          className={`flex items-center justify-center gap-2 px-3 py-1.5 rounded-md text-2xs font-medium border ${
             measureActive
               ? 'bg-oe-blue/10 text-oe-blue border-oe-blue/40'
               : 'bg-surface-secondary text-content-secondary border-border-light hover:bg-surface-tertiary'
@@ -292,7 +312,7 @@ export default function BIMToolsPanel({
             ? t('bim.tools_measure_stop', { defaultValue: 'Stop measuring' })
             : t('bim.tools_measure_start', { defaultValue: 'Measure distance (M)' })}
         </button>
-        <p className="text-[10px] text-content-tertiary">
+        <p className="text-2xs text-content-tertiary">
           {t('bim.tools_measure_hint', {
             defaultValue: 'Click two points in the viewport to record a distance.',
           })}
@@ -302,7 +322,7 @@ export default function BIMToolsPanel({
             here until the user deletes them. RFC 19 §UX-9 / §UX-10. */}
         {measurements.length > 0 && (
           <div className="mt-1 flex items-center justify-between">
-            <span className="text-[10px] text-content-tertiary">
+            <span className="text-2xs text-content-tertiary">
               {t('bim.tools_measure_count', {
                 defaultValue: '{{count}} saved',
                 count: measurements.length,
@@ -311,7 +331,7 @@ export default function BIMToolsPanel({
             <button
               type="button"
               onClick={handleClearMeasurements}
-              className="text-[10px] text-rose-600 hover:underline"
+              className="text-2xs text-semantic-error hover:underline"
               data-testid="measure-clear-all"
             >
               {t('bim.tools_measure_clear_all', {
@@ -346,7 +366,7 @@ export default function BIMToolsPanel({
                         if (e.key === 'Escape') setEditingMeasureId(null);
                       }}
                       autoFocus
-                      className="flex-1 min-w-0 rounded border border-border-light bg-surface-secondary px-1 py-0.5 text-[11px]"
+                      className="oe-input-sm flex-1 min-w-0"
                     />
                     <button
                       type="button"
@@ -354,10 +374,10 @@ export default function BIMToolsPanel({
                         renameMeasurement(m.id, editingMeasureDraft);
                         setEditingMeasureId(null);
                       }}
-                      className="inline-flex h-5 w-5 items-center justify-center rounded text-content-tertiary hover:bg-surface-tertiary hover:text-emerald-600 shrink-0"
+                      className="inline-flex h-5 w-5 items-center justify-center rounded text-content-tertiary hover:bg-surface-tertiary hover:text-semantic-success shrink-0"
                       aria-label={t('common.confirm', { defaultValue: 'Confirm' })}
                     >
-                      <Check size={11} />
+                      <Check size={12} />
                     </button>
                     <button
                       type="button"
@@ -365,7 +385,7 @@ export default function BIMToolsPanel({
                       className="inline-flex h-5 w-5 items-center justify-center rounded text-content-tertiary hover:bg-surface-tertiary shrink-0"
                       aria-label={t('common.cancel', { defaultValue: 'Cancel' })}
                     >
-                      <X size={11} />
+                      <X size={12} />
                     </button>
                   </>
                 ) : (
@@ -377,8 +397,8 @@ export default function BIMToolsPanel({
                       title={t('bim.tools_measure_focus', { defaultValue: 'Focus camera' })}
                     >
                       <Crosshair size={10} className="text-oe-blue shrink-0" />
-                      <span className="truncate text-[11px] text-content-primary">{m.label}</span>
-                      <span className="text-[10px] tabular-nums text-content-tertiary shrink-0">
+                      <span className="truncate text-2xs text-content-primary">{m.label}</span>
+                      <span className="text-2xs tabular-nums text-content-tertiary shrink-0">
                         {(() => {
                           const d = q.convert(m.distance, 'm');
                           return `${fmtFixed(d.value, 2)} ${d.unit}`;
@@ -396,7 +416,7 @@ export default function BIMToolsPanel({
                         defaultValue: 'Rename measurement',
                       })}
                     >
-                      <Pencil size={11} />
+                      <Pencil size={12} />
                     </button>
                     <button
                       type="button"
@@ -408,18 +428,18 @@ export default function BIMToolsPanel({
                           : t('bim.tools_measure_show', { defaultValue: 'Show' })
                       }
                     >
-                      {m.visible ? <Eye size={11} /> : <EyeOff size={11} />}
+                      {m.visible ? <Eye size={12} /> : <EyeOff size={12} />}
                     </button>
                     <button
                       type="button"
                       onClick={() => handleDeleteMeasurement(m.id)}
-                      className="inline-flex h-5 w-5 items-center justify-center rounded text-content-tertiary hover:bg-surface-tertiary hover:text-rose-600 shrink-0"
+                      className="inline-flex h-5 w-5 items-center justify-center rounded text-content-tertiary hover:bg-surface-tertiary hover:text-semantic-error shrink-0"
                       aria-label={t('bim.tools_measure_delete', {
                         defaultValue: 'Delete measurement',
                       })}
                       data-testid="measurement-delete"
                     >
-                      <Trash2 size={11} />
+                      <Trash2 size={12} />
                     </button>
                   </>
                 )}
@@ -431,7 +451,7 @@ export default function BIMToolsPanel({
 
       {/* Saved views */}
       <section className="flex flex-col gap-2">
-        <h3 className="text-xs font-semibold text-content-primary uppercase tracking-wide">
+        <h3 className="oe-overline">
           {t('bim.tools_views_title', { defaultValue: 'Saved views' })}
         </h3>
         {/* Tightened layout (RFC 19 §UX-5):
@@ -447,13 +467,13 @@ export default function BIMToolsPanel({
             placeholder={t('bim.tools_view_name_placeholder', {
               defaultValue: 'View name…',
             })}
-            className="min-w-0 flex-1 rounded-md border border-border-light bg-surface-primary px-2 py-1 text-[11px] text-content-primary focus:outline-none focus:ring-1 focus:ring-oe-blue"
+            className="oe-input-sm min-w-0 flex-1"
             data-testid="save-view-name"
           />
           <button
             type="button"
             onClick={handleSave}
-            className="shrink-0 inline-flex items-center gap-1 rounded-md bg-oe-blue px-2 py-1 text-[11px] font-medium text-white hover:bg-oe-blue-dark"
+            className="shrink-0 inline-flex items-center gap-1 rounded-md bg-oe-blue px-2 py-1 text-2xs font-medium text-white hover:bg-oe-blue-dark"
             data-testid="save-view-button"
           >
             <Camera size={12} />
@@ -462,7 +482,7 @@ export default function BIMToolsPanel({
         </div>
         {/* Thumbnail toggle - small inline checkbox so the user can opt out
             of the ~50 KB PNG attachment when bookmarking a hundred angles. */}
-        <label className="flex items-center gap-1.5 text-[10px] text-content-tertiary select-none cursor-pointer">
+        <label className="flex items-center gap-1.5 text-2xs text-content-tertiary select-none cursor-pointer">
           <input
             type="checkbox"
             checked={includeScreenshot}
@@ -478,7 +498,7 @@ export default function BIMToolsPanel({
         {quotaWarning && (
           <div
             role="alert"
-            className="rounded-md border border-amber-300 bg-amber-50 dark:bg-amber-950/30 dark:border-amber-800 px-2 py-1 text-[10px] text-amber-700 dark:text-amber-200"
+            className="rounded-md border border-semantic-warning/30 bg-semantic-warning-bg px-2 py-1 text-2xs text-semantic-warning"
           >
             {t('bim.tools_views_quota', {
               defaultValue:
@@ -488,7 +508,7 @@ export default function BIMToolsPanel({
         )}
         <ul className="flex flex-col gap-1" data-testid="saved-views-list">
           {views.length === 0 && (
-            <li className="text-[11px] text-content-tertiary italic">
+            <li className="text-2xs text-content-tertiary italic">
               {t('bim.tools_views_empty', {
                 defaultValue: 'No saved views yet.',
               })}
@@ -513,16 +533,16 @@ export default function BIMToolsPanel({
                         if (e.key === 'Escape') handleCancelRename();
                       }}
                       autoFocus
-                      className="flex-1 min-w-0 rounded border border-border-light bg-surface-secondary px-1 py-0.5 text-[11px]"
+                      className="oe-input-sm flex-1 min-w-0"
                       data-testid="rename-view-input"
                     />
                     <button
                       type="button"
                       onClick={handleConfirmRename}
-                      className="inline-flex h-5 w-5 items-center justify-center rounded text-content-tertiary hover:bg-surface-tertiary hover:text-emerald-600 shrink-0"
+                      className="inline-flex h-5 w-5 items-center justify-center rounded text-content-tertiary hover:bg-surface-tertiary hover:text-semantic-success shrink-0"
                       aria-label={t('common.confirm', { defaultValue: 'Confirm' })}
                     >
-                      <Check size={11} />
+                      <Check size={12} />
                     </button>
                     <button
                       type="button"
@@ -530,7 +550,7 @@ export default function BIMToolsPanel({
                       className="inline-flex h-5 w-5 items-center justify-center rounded text-content-tertiary hover:bg-surface-tertiary shrink-0"
                       aria-label={t('common.cancel', { defaultValue: 'Cancel' })}
                     >
-                      <X size={11} />
+                      <X size={12} />
                     </button>
                   </>
                 ) : (
@@ -538,7 +558,7 @@ export default function BIMToolsPanel({
                     <button
                       type="button"
                       onClick={() => onApplyViewpoint(v)}
-                      className="flex flex-1 min-w-0 items-center gap-2 text-left text-[11px] text-content-primary hover:text-oe-blue"
+                      className="flex flex-1 min-w-0 items-center gap-2 text-left text-2xs text-content-primary hover:text-oe-blue"
                       data-testid={`apply-view-${v.name}`}
                       title={new Date(v.createdAt).toLocaleString(getIntlLocale())}
                     >
@@ -559,7 +579,7 @@ export default function BIMToolsPanel({
                       {/* Tiny badges hint at what the view captured. */}
                       {v.clipState && v.clipState.mode !== 'none' && (
                         <span
-                          className="ms-1 shrink-0 rounded bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300 px-1 py-px text-[8px] font-semibold uppercase"
+                          className="ms-1 shrink-0 rounded bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300 px-1 py-px text-2xs font-semibold uppercase"
                           title={t('bim.tools_views_has_clip', {
                             defaultValue: 'Has section clip',
                           })}
@@ -573,7 +593,7 @@ export default function BIMToolsPanel({
                         !!v.filterState.search
                       ) && (
                         <span
-                          className="ms-1 shrink-0 rounded bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 px-1 py-px text-[8px] font-semibold uppercase"
+                          className="ms-1 shrink-0 rounded bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 px-1 py-px text-2xs font-semibold uppercase"
                           title={t('bim.tools_views_has_filter', {
                             defaultValue: 'Has filter',
                           })}
@@ -592,7 +612,7 @@ export default function BIMToolsPanel({
                       className="inline-flex h-5 w-5 items-center justify-center rounded text-content-tertiary hover:bg-surface-tertiary hover:text-oe-blue shrink-0"
                       data-testid="rename-view-button"
                     >
-                      <Pencil size={11} />
+                      <Pencil size={12} />
                     </button>
                     <button
                       type="button"
@@ -601,9 +621,9 @@ export default function BIMToolsPanel({
                         defaultValue: 'Delete view {{name}}',
                         name: v.name,
                       })}
-                      className="inline-flex h-5 w-5 items-center justify-center rounded text-content-tertiary hover:bg-surface-tertiary hover:text-rose-600 shrink-0"
+                      className="inline-flex h-5 w-5 items-center justify-center rounded text-content-tertiary hover:bg-surface-tertiary hover:text-semantic-error shrink-0"
                     >
-                      <Trash2 size={11} />
+                      <Trash2 size={12} />
                     </button>
                   </>
                 )}
@@ -615,22 +635,22 @@ export default function BIMToolsPanel({
 
       {/* Export - IFC/RVT quantities to a single Excel Bill of Quantities */}
       <section className="flex flex-col gap-2">
-        <h3 className="text-xs font-semibold text-content-primary uppercase tracking-wide">
+        <h3 className="oe-overline">
           {t('bim.tools_export_title', { defaultValue: 'Export' })}
         </h3>
-        <p className="text-[10px] text-content-tertiary">
+        <p className="text-2xs text-content-tertiary">
           {t('bim.boq_export_hint', {
             defaultValue:
               'Roll the model quantities (area, volume, length, weight) into one Excel Bill of Quantities.',
           })}
         </p>
-        <label className="flex flex-col gap-1 text-[10px] text-content-tertiary">
+        <label className="flex flex-col gap-1 text-2xs text-content-tertiary">
           {t('bim.boq_export_scope', { defaultValue: 'Elements' })}
           <select
             value={exportScope}
             onChange={(e) => setExportScope(e.target.value as BoqExportScope)}
             data-testid="boq-export-scope"
-            className="rounded-md border border-border-light bg-surface-primary px-2 py-1 text-[11px] text-content-primary"
+            className="oe-select-sm"
           >
             <option value="all">{t('bim.boq_export_scope_all', { defaultValue: 'Whole model' })}</option>
             <option value="filter">
@@ -641,13 +661,13 @@ export default function BIMToolsPanel({
             </option>
           </select>
         </label>
-        <label className="flex flex-col gap-1 text-[10px] text-content-tertiary">
+        <label className="flex flex-col gap-1 text-2xs text-content-tertiary">
           {t('bim.boq_export_group_by', { defaultValue: 'Group by' })}
           <select
             value={exportGroupBy}
             onChange={(e) => setExportGroupBy(e.target.value as BoqGroupBy)}
             data-testid="boq-export-group-by"
-            className="rounded-md border border-border-light bg-surface-primary px-2 py-1 text-[11px] text-content-primary"
+            className="oe-select-sm"
           >
             <option value="element_type">
               {t('bim.boq_export_by_type', { defaultValue: 'Element type' })}
@@ -666,19 +686,36 @@ export default function BIMToolsPanel({
           onClick={handleExportBoq}
           disabled={exporting}
           data-testid="boq-export-button"
-          className="flex items-center justify-center gap-2 px-3 py-1.5 rounded-md text-[11px] font-medium bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-60"
+          className="flex items-center justify-center gap-2 px-3 py-1.5 rounded-md text-2xs font-medium bg-semantic-success text-white hover:bg-semantic-success disabled:opacity-60"
         >
           <FileSpreadsheet size={12} />
           {exporting
             ? t('bim.boq_export_running', { defaultValue: 'Exporting…' })
             : t('bim.boq_export_button', { defaultValue: 'Export BOQ (Excel)' })}
         </button>
+        <div className="flex items-center gap-1" data-testid="elements-export-row">
+          <span className="text-2xs text-content-tertiary">
+            {t('bim.data_export_label', { defaultValue: 'Model data' })}
+          </span>
+          {(['csv', 'json', 'xlsx'] as const).map((f) => (
+            <button
+              key={f}
+              type="button"
+              onClick={() => void handleExportData(f)}
+              disabled={exporting}
+              data-testid={`elements-export-${f}`}
+              className="px-2 py-1 rounded-md text-2xs font-medium border border-border-light bg-surface-secondary text-content-secondary hover:bg-surface-tertiary disabled:opacity-60"
+            >
+              {f.toUpperCase()}
+            </button>
+          ))}
+        </div>
         {onOpenReport && (
           <button
             type="button"
             onClick={() => onOpenReport(exportScope, exportGroupBy)}
             data-testid="boq-report-button"
-            className="flex items-center justify-center gap-2 px-3 py-1.5 rounded-md text-[11px] font-medium border border-border-light bg-surface-secondary text-content-secondary hover:bg-surface-tertiary"
+            className="flex items-center justify-center gap-2 px-3 py-1.5 rounded-md text-2xs font-medium border border-border-light bg-surface-secondary text-content-secondary hover:bg-surface-tertiary"
           >
             <FileBarChart size={12} />
             {t('bim.boq_report_button', { defaultValue: 'View summary report' })}

@@ -30,6 +30,7 @@ import {
 } from './api';
 import { fmtPercent, getIntlLocale, fmtFixed } from '@/shared/lib/formatters';
 import { getNumberLocale } from '@/stores/usePreferencesStore';
+import { PageHeader } from '@/shared/ui/PageHeader';
 
 // English fallbacks for the computed `romEstimate.reconcile.desc_*` keys. No locale
 // carries those keys yet, so this table is what every reader sees, English
@@ -65,8 +66,7 @@ const RECONCILE_STATUS_LABELS: Record<string, string> = {
  */
 
 const INPUT_CLASS =
-  'w-full rounded-lg border border-border bg-surface-primary px-3 py-2 text-sm text-content-primary ' +
-  'placeholder:text-content-tertiary focus:border-oe-blue focus:outline-none focus:ring-1 focus:ring-oe-blue';
+  'oe-input';
 
 /** Format a percentage Decimal string as a signed whole-number percent. */
 function formatPct(value: string): string {
@@ -158,19 +158,14 @@ export function RomEstimatePage() {
   };
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="flex items-center gap-2 text-xl font-semibold text-content-primary">
-          <Calculator size={22} />
-          {t('romEstimate.title', { defaultValue: 'Conceptual Estimate' })}
-        </h1>
-        <p className="mt-1 text-sm text-content-secondary">
-          {t('romEstimate.subtitle', {
-            defaultValue:
-              'A rapid order-of-magnitude cost from just building type, area, quality and region. Refine it later with a detailed take-off.',
-          })}
-        </p>
-      </div>
+    <div className="space-y-5 animate-fade-in">
+      <PageHeader
+        srTitle={t('romEstimate.title', { defaultValue: 'Conceptual Estimate' })}
+        subtitle={t('romEstimate.subtitle', {
+          defaultValue:
+            'A rapid order-of-magnitude cost from just building type, area, quality and region. Refine it later with a detailed take-off.',
+        })}
+      />
 
       <RomReconciliationPanel />
 
@@ -181,14 +176,14 @@ export function RomEstimatePage() {
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               {/* Building type */}
               <div>
-                <label htmlFor="rom-type" className="mb-1.5 block text-xs font-medium text-content-secondary">
+                <label htmlFor="rom-type" className="oe-label">
                   {t('romEstimate.building_type', { defaultValue: 'Building type' })}
                 </label>
                 <select
                   id="rom-type"
                   value={buildingType}
                   onChange={(e) => setBuildingType(e.target.value)}
-                  className={INPUT_CLASS}
+                  className="oe-select"
                 >
                   {(reference?.building_types ?? []).map((opt) => (
                     <option key={opt.key} value={opt.key}>
@@ -200,7 +195,7 @@ export function RomEstimatePage() {
 
               {/* Gross floor area */}
               <div>
-                <label htmlFor="rom-area" className="mb-1.5 block text-xs font-medium text-content-secondary">
+                <label htmlFor="rom-area" className="oe-label">
                   {t('romEstimate.gross_floor_area', { defaultValue: 'Gross floor area (m²)' })}
                 </label>
                 <input
@@ -217,14 +212,14 @@ export function RomEstimatePage() {
 
               {/* Quality */}
               <div>
-                <label htmlFor="rom-quality" className="mb-1.5 block text-xs font-medium text-content-secondary">
+                <label htmlFor="rom-quality" className="oe-label">
                   {t('romEstimate.quality', { defaultValue: 'Quality level' })}
                 </label>
                 <select
                   id="rom-quality"
                   value={quality}
                   onChange={(e) => setQuality(e.target.value)}
-                  className={INPUT_CLASS}
+                  className="oe-select"
                 >
                   {(reference?.quality_levels ?? []).map((opt) => (
                     <option key={opt.key} value={opt.key}>
@@ -236,14 +231,14 @@ export function RomEstimatePage() {
 
               {/* Region */}
               <div>
-                <label htmlFor="rom-region" className="mb-1.5 block text-xs font-medium text-content-secondary">
+                <label htmlFor="rom-region" className="oe-label">
                   {t('romEstimate.region', { defaultValue: 'Region' })}
                 </label>
                 <select
                   id="rom-region"
                   value={region}
                   onChange={(e) => setRegion(e.target.value)}
-                  className={INPUT_CLASS}
+                  className="oe-select"
                 >
                   {(reference?.regions ?? []).map((opt) => (
                     <option key={opt.key} value={opt.key}>
@@ -255,7 +250,7 @@ export function RomEstimatePage() {
 
               {/* Currency (optional display label) */}
               <div>
-                <label htmlFor="rom-currency" className="mb-1.5 block text-xs font-medium text-content-secondary">
+                <label htmlFor="rom-currency" className="oe-label">
                   {t('romEstimate.currency', { defaultValue: 'Currency (optional)' })}
                 </label>
                 <input
@@ -344,7 +339,7 @@ export function RomEstimatePage() {
             </p>
 
             {save.isSuccess && !save.isPending && (
-              <p className="mt-2 text-2xs font-medium text-emerald-600 dark:text-emerald-400">
+              <p className="mt-2 text-2xs font-medium text-semantic-success">
                 {t('romEstimate.saved_ok', { defaultValue: 'Saved as the project baseline.' })}
               </p>
             )}
@@ -427,7 +422,7 @@ function RomResultView({
               <div className="mb-1 text-2xs font-medium uppercase tracking-wider text-content-tertiary">
                 {t('romEstimate.total', { defaultValue: 'Estimated total' })}
               </div>
-              <div className="text-2xl font-bold tabular-nums text-content-primary">
+              <div className="text-2xl font-semibold tabular-nums text-content-primary">
                 {formatCurrency(result.total, currency, undefined, { maximumFractionDigits: 0 })}
               </div>
               <div className="mt-1 text-2xs text-content-tertiary">
@@ -468,7 +463,7 @@ function RomResultView({
           </div>
 
           {!result.accuracy.localized && (
-            <div className="mt-4 flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-2xs text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">
+            <div className="mt-4 flex items-start gap-2 rounded-lg bg-semantic-warning-bg p-3 text-2xs text-semantic-warning">
               <AlertTriangle size={14} className="mt-0.5 shrink-0" />
               <span>
                 {t('romEstimate.no_region_note', {
@@ -493,7 +488,7 @@ function RomResultView({
               <div className="text-2xs font-medium uppercase tracking-wider text-content-tertiary">
                 {t('romEstimate.rate_base', { defaultValue: 'Base / m²' })}
               </div>
-              <div className="mt-0.5 text-sm font-bold tabular-nums text-content-primary">
+              <div className="mt-0.5 text-sm font-semibold tabular-nums text-content-primary">
                 {formatCurrency(result.cost_per_m2, currency)}
               </div>
             </div>
@@ -565,47 +560,47 @@ function RomResultView({
         <CardHeader title={t('romEstimate.breakdown_title', { defaultValue: 'Elemental breakdown' })} />
         <CardContent>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="oe-table">
               <thead>
-                <tr className="border-b border-border text-left text-2xs uppercase tracking-wider text-content-tertiary">
-                  <th className="py-2 pr-4 font-medium">
+                <tr className="text-left text-2xs uppercase tracking-wider text-content-tertiary">
+                  <th className="pr-4">
                     {t('romEstimate.col_element', { defaultValue: 'Element' })}
                   </th>
-                  <th className="py-2 pr-4 text-right font-medium">
+                  <th className="pr-4 text-right">
                     {t('romEstimate.col_share', { defaultValue: 'Share' })}
                   </th>
-                  <th className="py-2 pr-4 text-right font-medium">
+                  <th className="pr-4 text-right">
                     {t('romEstimate.col_rate', { defaultValue: 'Cost / m²' })}
                   </th>
-                  <th className="py-2 text-right font-medium">
+                  <th className="text-right">
                     {t('romEstimate.col_amount', { defaultValue: 'Amount' })}
                   </th>
                 </tr>
               </thead>
               <tbody>
                 {result.elements.map((line) => (
-                  <tr key={line.key} className="border-b border-border-light last:border-0">
-                    <td className="py-2 pr-4 text-content-primary">
+                  <tr key={line.key} className="last:border-0">
+                    <td className="pr-4">
                       {t(`romEstimate.element_${line.key}`, { defaultValue: line.label })}
                     </td>
-                    <td className="py-2 pr-4 text-right tabular-nums text-content-secondary">
+                    <td className="pr-4 text-right tabular-nums text-content-secondary">
                       {fmtPercent(toNum(line.cost_share_pct), 0)}
                     </td>
-                    <td className="py-2 pr-4 text-right tabular-nums text-content-secondary">
+                    <td className="pr-4 text-right tabular-nums text-content-secondary">
                       {formatCurrency(line.rate_per_m2, currency)}
                     </td>
-                    <td className="py-2 text-right font-medium tabular-nums text-content-primary">
+                    <td className="text-right tabular-nums">
                       {formatCurrency(line.amount, currency, undefined, { maximumFractionDigits: 0 })}
                     </td>
                   </tr>
                 ))}
               </tbody>
               <tfoot>
-                <tr className="border-t-2 border-border font-semibold">
-                  <td className="py-2 pr-4 text-content-primary" colSpan={3}>
+                <tr className="border-t-2 font-semibold">
+                  <td className="pr-4" colSpan={3}>
                     {t('romEstimate.total', { defaultValue: 'Estimated total' })}
                   </td>
-                  <td className="py-2 text-right tabular-nums text-content-primary">
+                  <td className="text-right tabular-nums">
                     {formatCurrency(result.total, currency, undefined, { maximumFractionDigits: 0 })}
                   </td>
                 </tr>
@@ -630,18 +625,18 @@ const RECONCILE_STATUS_STYLE: Record<
   { pill: string; accent: string; Icon: LucideIcon }
 > = {
   on_track: {
-    pill: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300',
-    accent: 'text-emerald-600 dark:text-emerald-400',
+    pill: 'bg-semantic-success-bg text-semantic-success',
+    accent: 'text-semantic-success',
     Icon: CheckCircle2,
   },
   over: {
-    pill: 'bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-300',
-    accent: 'text-red-600 dark:text-red-400',
+    pill: 'bg-semantic-error-bg text-semantic-error',
+    accent: 'text-semantic-error',
     Icon: TrendingUp,
   },
   under: {
-    pill: 'bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300',
-    accent: 'text-amber-600 dark:text-amber-400',
+    pill: 'bg-semantic-warning-bg text-semantic-warning',
+    accent: 'text-semantic-warning',
     Icon: TrendingDown,
   },
   no_baseline: {
@@ -690,7 +685,7 @@ export function RomReconciliationPanel() {
       <CardHeader
         title={
           <span className="flex items-center gap-2">
-            <Scale size={18} />
+            <Scale size={20} />
             {t('romEstimate.reconcile.title', { defaultValue: 'Concept vs detailed estimate' })}
           </span>
         }
@@ -758,7 +753,7 @@ function RomReconciliationView({ rec }: { rec: RomReconciliation }) {
           <div className="mb-1 text-2xs font-medium uppercase tracking-wider text-content-tertiary">
             {t('romEstimate.reconcile.conceptual', { defaultValue: 'Conceptual baseline' })}
           </div>
-          <div className="text-xl font-bold tabular-nums text-content-primary">
+          <div className="text-xl font-semibold tabular-nums text-content-primary">
             {hasBaseline
               ? formatCurrency(rec.conceptual_total, currency, undefined, { maximumFractionDigits: 0 })
               : t('romEstimate.reconcile.not_set', { defaultValue: 'Not set' })}
@@ -775,7 +770,7 @@ function RomReconciliationView({ rec }: { rec: RomReconciliation }) {
           <div className="mb-1 text-2xs font-medium uppercase tracking-wider text-content-tertiary">
             {t('romEstimate.reconcile.detailed', { defaultValue: 'Detailed BOQ total' })}
           </div>
-          <div className="text-xl font-bold tabular-nums text-content-primary">
+          <div className="text-xl font-semibold tabular-nums text-content-primary">
             {formatCurrency(rec.detailed_total, currency, undefined, { maximumFractionDigits: 0 })}
           </div>
           <div className="mt-1 text-2xs text-content-tertiary">
@@ -791,7 +786,7 @@ function RomReconciliationView({ rec }: { rec: RomReconciliation }) {
           <div className="mb-1 text-2xs font-medium uppercase tracking-wider text-content-tertiary">
             {t('romEstimate.reconcile.variance', { defaultValue: 'Variance' })}
           </div>
-          <div className={`text-xl font-bold tabular-nums ${hasBaseline ? style.accent : 'text-content-tertiary'}`}>
+          <div className={`text-xl font-semibold tabular-nums ${hasBaseline ? style.accent : 'text-content-tertiary'}`}>
             {hasBaseline
               ? signedMoney(rec.variance_amount, currency)
               : t('romEstimate.reconcile.not_set', { defaultValue: 'Not set' })}
@@ -811,7 +806,7 @@ function RomReconciliationView({ rec }: { rec: RomReconciliation }) {
       </div>
 
       {rec.currency_mismatch && (
-        <div className="flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-2xs text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">
+        <div className="flex items-start gap-2 rounded-lg bg-semantic-warning-bg p-3 text-2xs text-semantic-warning">
           <AlertTriangle size={14} className="mt-0.5 shrink-0" />
           <span>
             {t('romEstimate.reconcile.currency_mismatch', {
@@ -879,22 +874,22 @@ function RomSavedEstimates({ projectId }: { projectId: string }) {
         )}
         {rows.length > 0 && (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="oe-table">
               <thead>
-                <tr className="border-b border-border text-left text-2xs uppercase tracking-wider text-content-tertiary">
-                  <th className="py-2 pr-4 font-medium">
+                <tr className="text-left text-2xs uppercase tracking-wider text-content-tertiary">
+                  <th className="pr-4">
                     {t('romEstimate.saved_col_name', { defaultValue: 'Name / type' })}
                   </th>
-                  <th className="py-2 pr-4 text-right font-medium">
+                  <th className="pr-4 text-right">
                     {t('romEstimate.saved_col_rate', { defaultValue: 'Cost / m²' })}
                   </th>
-                  <th className="py-2 pr-4 text-right font-medium">
+                  <th className="pr-4 text-right">
                     {t('romEstimate.saved_col_total', { defaultValue: 'Total' })}
                   </th>
-                  <th className="py-2 pr-4 font-medium">
+                  <th className="pr-4">
                     {t('romEstimate.saved_col_date', { defaultValue: 'Saved' })}
                   </th>
-                  <th className="py-2 text-right font-medium">
+                  <th className="text-right">
                     <span className="sr-only">
                       {t('romEstimate.saved_col_actions', { defaultValue: 'Actions' })}
                     </span>
@@ -905,8 +900,8 @@ function RomSavedEstimates({ projectId }: { projectId: string }) {
                 {rows.map((row) => {
                   const isDeleting = del.isPending && del.variables === row.id;
                   return (
-                    <tr key={row.id} className="border-b border-border-light last:border-0">
-                      <td className="py-2 pr-4 text-content-primary">
+                    <tr key={row.id} className="last:border-0">
+                      <td className="pr-4">
                         <div className="font-medium">
                           {row.name ||
                             t(`romEstimate.type_${row.building_type}`, {
@@ -919,26 +914,26 @@ function RomSavedEstimates({ projectId }: { projectId: string }) {
                           })}
                         </div>
                       </td>
-                      <td className="py-2 pr-4 text-right tabular-nums text-content-secondary">
+                      <td className="pr-4 text-right tabular-nums text-content-secondary">
                         {formatCurrency(row.cost_per_m2, row.currency)}
                       </td>
-                      <td className="py-2 pr-4 text-right font-medium tabular-nums text-content-primary">
+                      <td className="pr-4 text-right tabular-nums">
                         {formatCurrency(row.total, row.currency, undefined, {
                           maximumFractionDigits: 0,
                         })}
                       </td>
-                      <td className="py-2 pr-4 text-2xs text-content-tertiary">
+                      <td className="pr-4 text-content-tertiary">
                         {shortDate(row.created_at)}
                       </td>
-                      <td className="py-2 text-right">
+                      <td className="text-right">
                         <button
                           type="button"
                           onClick={() => del.mutate(row.id)}
                           disabled={isDeleting}
                           aria-label={t('romEstimate.saved_delete', { defaultValue: 'Delete estimate' })}
-                          className="inline-flex items-center gap-1 rounded-md p-1.5 text-content-tertiary transition-colors hover:bg-surface-secondary hover:text-semantic-error disabled:cursor-not-allowed disabled:opacity-50"
+                          className="inline-flex items-center gap-1 rounded-lg p-1.5 text-content-tertiary transition-colors hover:bg-surface-secondary hover:text-semantic-error disabled:cursor-not-allowed disabled:opacity-50"
                         >
-                          <Trash2 size={15} />
+                          <Trash2 size={16} />
                         </button>
                       </td>
                     </tr>

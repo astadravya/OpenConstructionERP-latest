@@ -8,8 +8,11 @@ import {
   apiDelete,
   API_BASE,
   getAuthToken,
+  activeLanguageTag,
+  downloadWithAuth,
   type Page,
 } from '@/shared/lib/api';
+import { documentExportUrl } from '@/shared/lib/documentExport';
 
 export interface HolidayCoverage {
   year: number;
@@ -159,6 +162,16 @@ export interface GenerationPreview {
   /** Positions priced as a lump sum: each becomes one bar. */
   lump_sum_positions: number;
   summary_count: number;
+  /** Levels of sections in the bill. */
+  max_depth?: number;
+  /** The depth the plan was rolled up to; 0 when every position is its own activity. */
+  rollup_depth?: number;
+  /** Sections that stand for the work under them. */
+  rolled_up_count?: number;
+  /** Hours one person works a day, which turns labour hours into days. */
+  hours_per_day?: number;
+  /** Where that figure comes from: the project's calendar or the regional default. */
+  hours_source?: 'calendar' | 'region';
   estimated_count: number;
   skipped_count: number;
   note_counts: Record<string, number>;
@@ -209,6 +222,8 @@ export interface GenerateFromBoqOptions {
   replace?: boolean;
   /** Workers per position where the bill gives no crew, 1 to 20; omitted = the fewest that fit. */
   workersPerPosition?: number | null;
+  /** Levels of sections kept as activities; sections below roll up into one each. Omitted = every position. */
+  rollupDepth?: number | null;
 }
 
 function generateBody(boqId: string, options: GenerateFromBoqOptions) {
@@ -218,6 +233,7 @@ function generateBody(boqId: string, options: GenerateFromBoqOptions) {
     ...(options.startDate ? { start_date: options.startDate } : {}),
     ...(options.replace ? { replace: true } : {}),
     ...(options.workersPerPosition != null ? { workers_per_position: options.workersPerPosition } : {}),
+    ...(options.rollupDepth != null ? { rollup_depth: options.rollupDepth } : {}),
   };
 }
 
@@ -231,6 +247,11 @@ export interface BoqPositionLite {
   unit: string;
   quantity: string | number;
 }
+
+export type ActivityMoveRequest =
+  | { target_id: string; position: 'before' | 'after' }
+  | { parent_id: string }
+  | { to_top_level: true };
 
 export interface Activity {
   id: string;
@@ -260,8 +281,13 @@ export interface Activity {
   /** That contact's name, resolved by the server (Gantt payload), so it shows
    *  for every viewer, not only one whose contact list holds it. */
   assignee_name?: string | null;
+  /** A responsible person named as typed, when not a contact. */
+  assignee_text?: string | null;
   /** A milestone the client sees in the portal's upcoming milestones. */
   client_visible?: boolean;
+  /** Scheduling constraint (neutral name) and its ISO date; null = none. */
+  constraint_type?: string | null;
+  constraint_date?: string | null;
   color: string;
   sort_order: number;
   /** Activity metadata passthrough. BOQ-generated activities carry
@@ -315,6 +341,8 @@ export interface CriticalPathResponse {
   project_duration_days: number;
   critical_path: CPMActivityResult[];
   all_activities: CPMActivityResult[];
+  /** Stored constraints the run ignored (missing or unreadable date). */
+  constraint_warnings?: string[];
 }
 
 /* ── Dependency relationships (#348) ────────────────────────────────────────
@@ -422,6 +450,32 @@ export interface ScheduleSnapshot {
   elements: Record<string, string>;
 }
 
+/**
+ * 4D cost-at-date: PV/EV/AC/BAC at the data date plus the cost carried by each
+ * linked element. Money is Decimal-as-string in ``currency``; ``elements`` is
+ * capped at the 500 largest, the rest is in ``other_elements_cost``.
+ */
+export interface ScheduleSnapshotCost {
+  schedule_id: string;
+  as_of_date: string;
+  model_version_id: string | null;
+  currency: string;
+  has_cost_data: boolean;
+  totals: { pv: string; ev: string; ac: string; bac: string };
+  spi: number | null;
+  cpi: number | null;
+  by_status: Record<string, { elements: number; planned_cost: string }>;
+  elements: Record<
+    string,
+    { status: string; planned_cost: string; earned_cost: string; allocation: 'quantity' | 'equal' }
+  >;
+  elements_total: number;
+  other_elements_cost: string;
+  unlinked_cost: string;
+  coverage_pct: number;
+  coverage_low: boolean;
+}
+
 /* ── Baselines ─────────────────────────────────────────────────────────── */
 
 /**
@@ -438,9 +492,19 @@ export interface ScheduleBaseline {
   snapshot_data: Record<string, unknown>;
   is_active: boolean;
   created_by: string | null;
+  /** Capture and approval stamps; the API names this field ``metadata_``. */
+  metadata_?: { label?: string; note?: string; approval?: { approved_by?: string; approved_at?: string } } & Record<string, unknown>;
   created_at: string;
   updated_at: string;
 }
+
+export interface BaselineCaptureBody {
+  name?: string;
+  approve?: boolean;
+  note?: string;
+}
+
+export type GanttPaper = 'A3' | 'A4' | 'LETTER' | 'LEGAL';
 
 /* ── Schedule comparison / diff (T1.3) ─────────────────────────────────────
  *
@@ -513,6 +577,68 @@ export interface DiffSummary {
   /** Decimal-as-string money delta. */
   cost_actual_delta: string;
   largest_slips: Array<Record<string, unknown>>;
+}
+
+/** A variation request whose bill traces a BOQ position. */
+export interface RevisionImpactVariation {
+  id: string;
+  code: string;
+  title: string;
+  status: string;
+  change_kind: string;
+}
+
+/** A BOQ position linked to a revised activity. */
+export interface RevisionImpactPosition {
+  id: string;
+  missing: boolean;
+  ordinal?: string;
+  description?: string;
+  unit?: string;
+  quantity?: string | null;
+  total?: string | null;
+  boq_id?: string | null;
+  variations: RevisionImpactVariation[];
+}
+
+/** One revised activity with its time and planned-cost deltas. */
+export interface RevisionImpactActivity {
+  activity_id: string;
+  name: string;
+  wbs_code: string;
+  change_type: 'added' | 'removed' | 'modified' | string;
+  categories: string[];
+  start_before: string | null;
+  start_after: string | null;
+  finish_before: string | null;
+  finish_after: string | null;
+  finish_movement_days: number;
+  duration_before: number | null;
+  duration_after: number | null;
+  duration_delta_days: number | null;
+  cost_before: string | null;
+  cost_after: string | null;
+  cost_delta: string | null;
+  linked_value: string | null;
+  positions: RevisionImpactPosition[];
+}
+
+export interface RevisionImpact {
+  schedule_id: string;
+  base_baseline_id: string;
+  base_label: string;
+  target_label: string;
+  activities: RevisionImpactActivity[];
+  summary: {
+    activities_revised: number;
+    activities_linked: number;
+    activities_unlinked: number;
+    positions_linked: number;
+    variations_linked: number;
+    cost_delta_total: string | null;
+    linked_value_total: string | null;
+    net_finish_movement_days: number;
+  };
 }
 
 export interface ScheduleDiff {
@@ -974,6 +1100,55 @@ export interface VendorImportResult {
   relationships_imported: number;
   calendars_imported: number;
   warnings: string[];
+  /** Unapproved baseline created from the file's baseline dates (MS Project XML). */
+  baseline_id?: string | null;
+}
+
+/** One finding of the MS Project XML import checks. */
+export interface MspdiIssue {
+  rule_id: string;
+  code: string;
+  severity: 'error' | 'warning' | string;
+  ref: string;
+  message: string;
+}
+
+/** One task of an MS Project XML file as it would be imported. */
+export interface MspdiPreviewTask {
+  uid: string;
+  name: string;
+  wbs: string;
+  outline_level: number;
+  parent_uid: string | null;
+  start: string | null;
+  finish: string | null;
+  duration_days: number | null;
+  percent_complete: number;
+  activity_type: string;
+  baseline_start: string | null;
+  baseline_finish: string | null;
+  predecessor_count: number;
+}
+
+/** What an MS Project XML file would import; nothing is written yet. */
+export interface MspdiPreview {
+  filename: string;
+  name: string;
+  minutes_per_day: number;
+  task_count: number;
+  summary_count: number;
+  milestone_count: number;
+  link_count: number;
+  calendar_count: number;
+  baseline_task_count: number;
+  start: string | null;
+  finish: string | null;
+  error_count: number;
+  warning_count: number;
+  can_apply: boolean;
+  issues: MspdiIssue[];
+  calendars: { uid: string; name: string; work_days: number[]; holiday_count: number }[];
+  tasks: MspdiPreviewTask[];
 }
 
 function scheduleFileHeaders(json: boolean): HeadersInit {
@@ -1009,6 +1184,19 @@ async function uploadScheduleFile(
     throw new Error(await readErrorDetail(res, `Import failed (${res.status})`));
   }
   return res.json() as Promise<VendorImportResult>;
+}
+
+async function previewScheduleFile(scheduleId: string, file: File): Promise<MspdiPreview> {
+  const form = new FormData();
+  form.append('file', file);
+  const res = await fetch(
+    `${SCHEDULE_FILE_BASE}/import/msp-xml/preview/?schedule_id=${encodeURIComponent(scheduleId)}`,
+    { method: 'POST', headers: scheduleFileHeaders(true), body: form },
+  );
+  if (!res.ok) {
+    throw new Error(await readErrorDetail(res, `Check failed (${res.status})`));
+  }
+  return res.json() as Promise<MspdiPreview>;
 }
 
 async function downloadScheduleExport(
@@ -1081,6 +1269,12 @@ export const scheduleApi = {
     ),
   updateActivity: (activityId: string, data: Partial<Activity>) =>
     apiPatch<Activity>(`/v1/schedule/activities/${activityId}`, data),
+  /**
+   * Move an activity, with its subtree, beside a sibling or into a section.
+   * Exactly one destination: `target_id` with `position`, `parent_id`, or `to_top_level`.
+   */
+  moveActivity: (activityId: string, body: ActivityMoveRequest) =>
+    apiPost<Activity>(`/v1/schedule/activities/${activityId}/move/`, body),
   /** `cascade` deletes a summary with every activity under it; without it the children move up one level. */
   deleteActivity: (activityId: string, cascade = false) =>
     apiDelete(`/v1/schedule/activities/${activityId}${cascade ? '?cascade=true' : ''}`),
@@ -1176,6 +1370,14 @@ export const scheduleApi = {
     const query = qs.toString() ? `?${qs.toString()}` : '';
     return apiGet<ScheduleSnapshot>(`/v2/schedules/${scheduleId}/snapshot${query}`);
   },
+  /** 4D cost-at-date (PV/EV/AC + cost per element) for a schedule at a data date. */
+  getSnapshotCost: (scheduleId: string, params?: { asOfDate?: string; modelVersionId?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.asOfDate) qs.set('as_of_date', params.asOfDate);
+    if (params?.modelVersionId) qs.set('model_version_id', params.modelVersionId);
+    const query = qs.toString() ? `?${qs.toString()}` : '';
+    return apiGet<ScheduleSnapshotCost>(`/v2/schedules/${scheduleId}/snapshot-cost${query}`);
+  },
 
   // Work Orders
   // The backend /work-orders/ endpoint requires schedule_id and has no
@@ -1193,6 +1395,30 @@ export const scheduleApi = {
       `/v1/schedule/baselines/?project_id=${encodeURIComponent(projectId)}`,
     ).then(unwrapList),
 
+  /** Snapshot the live schedule on the server as the next baseline (B0, B1, ...). */
+  captureBaseline: (scheduleId: string, body: BaselineCaptureBody) =>
+    apiPost<ScheduleBaseline, BaselineCaptureBody>(
+      `/v1/schedule/schedules/${encodeURIComponent(scheduleId)}/baselines/capture`,
+      body,
+    ),
+  /** Make one baseline the schedule's approved one; the others stop being approved. */
+  approveBaseline: (scheduleId: string, baselineId: string) =>
+    apiPost<ScheduleBaseline, Record<string, never>>(
+      `/v1/schedule/schedules/${encodeURIComponent(scheduleId)}/baselines/${encodeURIComponent(baselineId)}/approve`,
+      {},
+    ),
+  /** Download the printable Gantt chart (landscape PDF). */
+  downloadGanttPdf: (scheduleId: string, opts: { baselineId?: string | null; paper: GanttPaper; locale?: string }) =>
+    downloadWithAuth(
+      documentExportUrl(`/v1/schedule/schedules/${encodeURIComponent(scheduleId)}/gantt.pdf`, {
+        paper: opts.paper,
+        baseline_id: opts.baselineId ?? undefined,
+        include_baseline: opts.baselineId === null ? 'false' : undefined,
+        locale: opts.locale || activeLanguageTag() || undefined,
+      }),
+      `gantt-${scheduleId}.pdf`,
+    ),
+
   // Schedule comparison / diff (T1.3)
   /** Flatten the live schedule into the canonical diff envelope (e.g. to store as a baseline). */
   getSnapshotEnvelope: (scheduleId: string) =>
@@ -1205,6 +1431,16 @@ export const scheduleApi = {
    * (``base_envelope``); target defaults to the live schedule, or another
    * baseline via ``target_baseline_id``.
    */
+  /** Revised activities against a baseline with their BOQ positions, variations, time and cost deltas. */
+  getRevisionImpact: (scheduleId: string, baseBaselineId?: string, targetBaselineId?: string) => {
+    const qs = new URLSearchParams();
+    if (baseBaselineId) qs.set('base_baseline_id', baseBaselineId);
+    if (targetBaselineId) qs.set('target_baseline_id', targetBaselineId);
+    const query = qs.toString() ? `?${qs}` : '';
+    return apiGet<RevisionImpact>(
+      `/v1/schedule/schedules/${encodeURIComponent(scheduleId)}/revision-impact${query}`,
+    );
+  },
   diffSchedule: (scheduleId: string, body: ScheduleDiffRequestBody) =>
     apiPost<ScheduleDiff, ScheduleDiffRequestBody>(
       `/v1/schedule/schedules/${encodeURIComponent(scheduleId)}/diff`,
@@ -1235,6 +1471,8 @@ export const scheduleApi = {
   /** Import a Microsoft Project XML file into an existing schedule. */
   importMspXml: (scheduleId: string, file: File) =>
     uploadScheduleFile('msp-xml', scheduleId, file),
+  /** Read a Microsoft Project XML file and report what it would import. Changes nothing. */
+  previewMspXml: (scheduleId: string, file: File) => previewScheduleFile(scheduleId, file),
   /** Import an XER schedule file into an existing schedule. */
   importXer: (scheduleId: string, file: File) =>
     uploadScheduleFile('xer', scheduleId, file),

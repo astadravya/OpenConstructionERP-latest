@@ -38,6 +38,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import DOMPurify from 'isomorphic-dompurify';
 import {
   AlertOctagon,
@@ -320,7 +321,7 @@ export function DocumentTemplatesSettingsPage() {
               <button
                 type="button"
                 onClick={() => setLocaleEditor('__new__')}
-                className="ml-1 rounded-full border border-dashed border-oe-blue/40 px-2 py-0.5 text-[11px] font-medium text-oe-blue hover:bg-oe-blue/5"
+                className="ml-1 rounded-full border border-dashed border-oe-blue/40 px-2 py-0.5 text-2xs font-medium text-oe-blue hover:bg-oe-blue/5"
                 data-testid="open-locale-editor-new"
                 title={t('property_dev.doc_templates.add_locale_hint', {
                   defaultValue:
@@ -362,7 +363,7 @@ export function DocumentTemplatesSettingsPage() {
             value={activeDevId ?? ''}
             onChange={(e) => setActiveDevId(e.target.value || null)}
             disabled={developmentsQ.isLoading}
-            className="h-7 w-72 max-w-full rounded border border-border bg-surface-primary px-2 text-xs disabled:opacity-60"
+            className="oe-select oe-input-sm w-72 max-w-full"
             data-testid="active-dev-input"
           >
             <option value="">
@@ -417,7 +418,7 @@ export function DocumentTemplatesSettingsPage() {
             <Edit3 size={16} />
           </div>
           <div>
-            <h2 className="text-sm font-semibold text-content-primary">
+            <h2 className="oe-card-title">
               {t('property_dev.doc_templates.editor_cta_title', {
                 defaultValue: 'Create or edit templates in your browser',
               })}
@@ -447,6 +448,17 @@ export function DocumentTemplatesSettingsPage() {
           the setting that applies to all of them, and to every other PDF
           the platform generates. */}
       <DocumentAppearancePanel />
+      <p className="-mt-2 mb-4 text-xs text-content-tertiary">
+        <Link
+          to="/settings?tab=company&sub=documents"
+          className="hover:text-oe-blue hover:underline"
+          data-testid="propdev-company-layouts-link"
+        >
+          {t('property_dev.doc_templates.company_layouts_link', {
+            defaultValue: 'Layouts and clauses of the other company documents',
+          })}
+        </Link>
+      </p>
 
       {/* Upload custom template */}
       <UploadCustomTemplateForm
@@ -787,7 +799,7 @@ function UploadCustomTemplateForm({
 
   return (
     <Card className="p-4">
-      <h2 className="flex items-center gap-2 text-sm font-semibold text-content-primary">
+      <h2 className="oe-card-title flex items-center gap-2">
         <UploadIcon size={14} className="text-oe-blue" />
         {t('property_dev.doc_templates.upload_title', {
           defaultValue: 'Upload custom template',
@@ -802,7 +814,7 @@ function UploadCustomTemplateForm({
       </p>
       <form className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-12" onSubmit={submit}>
         <div className="md:col-span-4">
-          <label className="block text-[10px] font-medium uppercase tracking-wide text-content-tertiary mb-1">
+          <label className="oe-label">
             {t('property_dev.doc_templates.upload_field_file', {
               defaultValue: 'File',
             })}
@@ -811,12 +823,12 @@ function UploadCustomTemplateForm({
             type="file"
             accept={accept}
             onChange={(e) => pickFile(e.target.files?.[0] ?? null)}
-            className="block w-full text-xs file:mr-2 file:rounded-md file:border-0 file:bg-oe-blue/10 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-oe-blue hover:file:bg-oe-blue/20"
+            className="block w-full text-xs file:mr-2 file:rounded-lg file:border-0 file:bg-oe-blue/10 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-oe-blue hover:file:bg-oe-blue/20"
             data-testid="custom-upload-file"
           />
         </div>
         <div className="md:col-span-4">
-          <label className="block text-[10px] font-medium uppercase tracking-wide text-content-tertiary mb-1">
+          <label className="oe-label">
             {t('property_dev.doc_templates.upload_field_name', {
               defaultValue: 'Display name',
             })}
@@ -828,14 +840,14 @@ function UploadCustomTemplateForm({
             placeholder={t('property_dev.doc_templates.upload_field_name_ph', {
               defaultValue: 'e.g. KYC checklist (UAE 2026)',
             })}
-            className="h-9 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue"
+            className="oe-input"
             data-testid="custom-upload-name"
           />
         </div>
         <div className="md:col-span-2">
           <label
             htmlFor="custom-upload-doctype"
-            className="block text-[10px] font-medium uppercase tracking-wide text-content-tertiary mb-1"
+            className="oe-label"
           >
             {t('property_dev.doc_templates.upload_field_doctype', {
               defaultValue: 'Doc type',
@@ -858,7 +870,7 @@ function UploadCustomTemplateForm({
         <div className="md:col-span-2">
           <label
             htmlFor="custom-upload-entity"
-            className="block text-[10px] font-medium uppercase tracking-wide text-content-tertiary mb-1"
+            className="oe-label"
           >
             {t('property_dev.doc_templates.upload_field_entity', {
               defaultValue: 'Entity',
@@ -879,7 +891,7 @@ function UploadCustomTemplateForm({
           />
         </div>
         <div className="md:col-span-8">
-          <label className="block text-[10px] font-medium uppercase tracking-wide text-content-tertiary mb-1">
+          <label className="oe-label">
             {t('property_dev.doc_templates.upload_field_desc', {
               defaultValue: 'Description (optional)',
             })}
@@ -891,12 +903,12 @@ function UploadCustomTemplateForm({
             placeholder={t('property_dev.doc_templates.upload_field_desc_ph', {
               defaultValue: 'Short note for your team',
             })}
-            className="h-9 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue"
+            className="oe-input"
             data-testid="custom-upload-desc"
           />
         </div>
         <div className="md:col-span-2">
-          <label className="block text-[10px] font-medium uppercase tracking-wide text-content-tertiary mb-1">
+          <label className="oe-label">
             {t('property_dev.doc_templates.upload_field_trigger', {
               defaultValue: 'Trigger',
             })}
@@ -906,7 +918,7 @@ function UploadCustomTemplateForm({
             value={trigger}
             onChange={(e) => setTrigger(e.target.value)}
             placeholder="manual"
-            className="h-9 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue"
+            className="oe-input"
             data-testid="custom-upload-trigger"
           />
         </div>
@@ -1164,7 +1176,7 @@ function TemplateCard({
         {canPreview && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
             <div>
-              <label className="block text-[10px] font-medium uppercase tracking-wide text-content-tertiary mb-1">
+              <label className="oe-label">
                 <Globe2 size={10} className="mr-1 inline" />
                 {t('property_dev.doc_templates.locale', {
                   defaultValue: 'Locale',
@@ -1173,7 +1185,7 @@ function TemplateCard({
               <select
                 value={locale}
                 onChange={(e) => setLocale(e.target.value)}
-                className="h-9 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue"
+                className="oe-select"
               >
                 {locales.map((l) => (
                   <option key={l} value={l}>
@@ -1185,7 +1197,7 @@ function TemplateCard({
             <div>
               <label
                 htmlFor={`tpl-regulator-${docTypeKey}`}
-                className="block text-[10px] font-medium uppercase tracking-wide text-content-tertiary mb-1"
+                className="oe-label"
               >
                 <ShieldAlert size={10} className="mr-1 inline" />
                 {t('property_dev.doc_templates.regulator', {
@@ -1223,8 +1235,8 @@ function TemplateCard({
 
         {/* Per-development override for custom templates */}
         {isCustom && template.id && activeDevId && (
-          <div className="flex items-center justify-between rounded-md bg-surface-secondary px-2 py-1.5">
-            <span className="text-[11px] text-content-secondary">
+          <div className="flex items-center justify-between rounded-lg bg-surface-secondary px-2 py-1.5">
+            <span className="text-2xs text-content-secondary">
               {t('property_dev.doc_templates.default_for_dev', {
                 defaultValue:
                   'Set as default for current development ({{dev}})',
@@ -1234,14 +1246,14 @@ function TemplateCard({
             <button
               type="button"
               onClick={toggleDefault}
-              className={`flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${
+              className={`flex items-center gap-1 rounded-full px-2 py-0.5 text-2xs font-medium ${
                 isDefault
-                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                  ? 'bg-semantic-success/15 text-semantic-success'
                   : 'bg-surface-tertiary text-content-tertiary hover:bg-surface-tertiary/80'
               }`}
               data-testid={`toggle-default-${template.id}`}
             >
-              {isDefault ? <CheckCircle2 size={11} /> : null}
+              {isDefault ? <CheckCircle2 size={12} /> : null}
               {isDefault
                 ? t('common.yes', { defaultValue: 'Default' })
                 : t('property_dev.doc_templates.set_default', {
@@ -1677,7 +1689,7 @@ function TemplateEditorModal({
           {/* Metadata row */}
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
             <div className="md:col-span-4">
-              <label className="block text-[10px] font-medium uppercase tracking-wide text-content-tertiary mb-1">
+              <label className="oe-label">
                 {t('property_dev.doc_templates.upload_field_name', {
                   defaultValue: 'Display name',
                 })}
@@ -1686,14 +1698,14 @@ function TemplateEditorModal({
                 type="text"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="h-9 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue"
+                className="oe-input"
                 data-testid="editor-name"
               />
             </div>
             <div className="md:col-span-3">
               <label
                 htmlFor="editor-doctype"
-                className="block text-[10px] font-medium uppercase tracking-wide text-content-tertiary mb-1"
+                className="oe-label"
               >
                 {t('property_dev.doc_templates.upload_field_doctype', {
                   defaultValue: 'Doc type',
@@ -1716,7 +1728,7 @@ function TemplateEditorModal({
             <div className="md:col-span-2">
               <label
                 htmlFor="editor-entity"
-                className="block text-[10px] font-medium uppercase tracking-wide text-content-tertiary mb-1"
+                className="oe-label"
               >
                 {t('property_dev.doc_templates.upload_field_entity', {
                   defaultValue: 'Entity',
@@ -1737,7 +1749,7 @@ function TemplateEditorModal({
               />
             </div>
             <div className="md:col-span-3">
-              <label className="block text-[10px] font-medium uppercase tracking-wide text-content-tertiary mb-1">
+              <label className="oe-label">
                 {t('property_dev.doc_templates.editor_content_type', {
                   defaultValue: 'Source format',
                 })}
@@ -1747,7 +1759,7 @@ function TemplateEditorModal({
                 onChange={(e) =>
                   setContentType(e.target.value as CustomTemplateTextContentType)
                 }
-                className="h-9 w-full rounded-lg border border-border bg-surface-primary px-2 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue"
+                className="oe-select"
                 data-testid="editor-content-type"
               >
                 {ALLOWED_CONTENT_TYPES.map((opt) => (
@@ -1758,7 +1770,7 @@ function TemplateEditorModal({
               </select>
             </div>
             <div className="md:col-span-12">
-              <label className="block text-[10px] font-medium uppercase tracking-wide text-content-tertiary mb-1">
+              <label className="oe-label">
                 {t('property_dev.doc_templates.upload_field_desc', {
                   defaultValue: 'Description (optional)',
                 })}
@@ -1767,7 +1779,7 @@ function TemplateEditorModal({
                 type="text"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                className="h-9 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue"
+                className="oe-input"
                 data-testid="editor-description"
               />
             </div>
@@ -1775,7 +1787,7 @@ function TemplateEditorModal({
 
           {/* Variable picker chips */}
           <div className="rounded-lg border border-border-light bg-surface-secondary px-3 py-2">
-            <div className="flex items-center gap-2 text-[11px] font-medium uppercase tracking-wide text-content-tertiary">
+            <div className="flex items-center gap-2 text-2xs font-medium uppercase tracking-wide text-content-tertiary">
               <Code2 size={12} />
               {t('property_dev.doc_templates.editor_variables_picker', {
                 defaultValue: 'Insert a variable',
@@ -1783,7 +1795,7 @@ function TemplateEditorModal({
             </div>
             <div className="mt-2 max-h-40 overflow-auto space-y-2">
               {variableGroups.length === 0 ? (
-                <p className="text-[11px] text-content-tertiary">
+                <p className="text-2xs text-content-tertiary">
                   {t('property_dev.doc_templates.variables_empty', {
                     defaultValue:
                       'No variable documentation is available - load this page from a tenant with property-dev enabled.',
@@ -1792,7 +1804,7 @@ function TemplateEditorModal({
               ) : (
                 variableGroups.map((g) => (
                   <div key={g.group}>
-                    <p className="text-[11px] font-semibold text-content-secondary mb-1">
+                    <p className="text-2xs font-semibold text-content-secondary mb-1">
                       {g.label}
                     </p>
                     <div className="flex flex-wrap gap-1.5">
@@ -1802,7 +1814,7 @@ function TemplateEditorModal({
                           type="button"
                           title={v.desc}
                           onClick={() => insertAtCursor(v.key)}
-                          className="inline-flex items-center rounded-full border border-oe-blue/30 bg-oe-blue/5 px-2 py-0.5 text-[11px] text-oe-blue hover:bg-oe-blue/15 hover:border-oe-blue focus:outline-none focus:ring-2 focus:ring-oe-blue/30"
+                          className="inline-flex items-center rounded-full border border-oe-blue/30 bg-oe-blue/5 px-2 py-0.5 text-2xs text-oe-blue hover:bg-oe-blue/15 hover:border-oe-blue focus:outline-none focus:ring-2 focus:ring-oe-blue/30"
                           data-testid={`var-chip-${v.key}`}
                         >
                           <code>{v.key}</code>
@@ -1820,7 +1832,7 @@ function TemplateEditorModal({
               scroll-anchored at the metadata row. */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 h-[55vh] min-h-[360px]">
             <div className="flex flex-col">
-              <div className="flex items-center justify-between text-[10px] font-medium uppercase tracking-wide text-content-tertiary mb-1">
+              <div className="flex items-center justify-between text-2xs font-medium uppercase tracking-wide text-content-tertiary mb-1">
                 <span>
                   {t('property_dev.doc_templates.editor_source_pane', {
                     defaultValue: 'Source',
@@ -1833,12 +1845,12 @@ function TemplateEditorModal({
                 value={contentText}
                 onChange={(e) => setContentText(e.target.value)}
                 spellCheck={false}
-                className="flex-1 w-full rounded-lg border border-border bg-surface-primary px-3 py-2 font-mono text-[12px] leading-5 text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue resize-none"
+                className="oe-textarea flex-1 font-mono resize-none"
                 data-testid="editor-source"
               />
             </div>
             <div className="flex flex-col">
-              <div className="flex items-center justify-between text-[10px] font-medium uppercase tracking-wide text-content-tertiary mb-1">
+              <div className="flex items-center justify-between text-2xs font-medium uppercase tracking-wide text-content-tertiary mb-1">
                 <span>
                   {t('property_dev.doc_templates.editor_preview_pane', {
                     defaultValue: 'Live preview (advisory - final render is server-side)',
@@ -1898,10 +1910,10 @@ function VariablesModal({
               {g.vars.map((v) => (
                 <div
                   key={v.key}
-                  className="flex flex-col rounded-md border border-border-light bg-surface-secondary px-2 py-1.5"
+                  className="flex flex-col rounded-lg border border-border-light bg-surface-secondary px-2 py-1.5"
                 >
                   <code className="text-xs text-oe-blue">{v.key}</code>
-                  <span className="text-[11px] text-content-tertiary">
+                  <span className="text-2xs text-content-tertiary">
                     {v.desc}
                   </span>
                 </div>
@@ -1968,7 +1980,7 @@ function LocaleStatusList({
             >
               <Badge variant={variant}>
                 <span className="font-semibold">{s.code.toUpperCase()}</span>
-                <span className="ml-1 text-[10px] font-normal opacity-80">
+                <span className="ml-1 text-2xs font-normal opacity-80">
                   {label}
                 </span>
               </Badge>
@@ -2168,7 +2180,7 @@ function LocaleEditorModal({
           <div className="flex-1 min-w-[240px]">
             <label
               htmlFor="locale-editor-code"
-              className="block text-[11px] font-medium uppercase tracking-wide text-content-tertiary mb-1"
+              className="oe-label"
             >
               {t('property_dev.doc_templates.locale_code_label', {
                 defaultValue: 'Locale code (e.g. de, ja, pt-BR)',
@@ -2181,7 +2193,7 @@ function LocaleEditorModal({
               onChange={(e) => setCode(e.target.value)}
               placeholder="de"
               autoFocus={!initialCode}
-              className="h-9 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue"
+              className="oe-input"
             />
           </div>
           <Button
@@ -2197,7 +2209,7 @@ function LocaleEditorModal({
           </Button>
         </div>
         {activeStatus && (
-          <div className="rounded-md bg-surface-secondary px-3 py-2 text-xs text-content-secondary">
+          <div className="rounded-lg bg-surface-secondary px-3 py-2 text-xs text-content-secondary">
             <div className="font-medium text-content-primary">
               {activeStatus.native_name}{' '}
               <span className="text-content-tertiary">
@@ -2239,7 +2251,7 @@ function LocaleEditorModal({
         <div>
           <label
             htmlFor="locale-editor-json"
-            className="block text-[11px] font-medium uppercase tracking-wide text-content-tertiary mb-1"
+            className="oe-label"
           >
             {t('property_dev.doc_templates.locale_json_label', {
               defaultValue: 'Translation JSON',
@@ -2252,7 +2264,7 @@ function LocaleEditorModal({
             disabled={loading || busy}
             rows={20}
             spellCheck={false}
-            className="w-full rounded-lg border border-border bg-surface-primary p-3 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue"
+            className="oe-textarea font-mono"
             placeholder={
               loading
                 ? t('common.loading', { defaultValue: 'Loading…' })
@@ -2261,7 +2273,7 @@ function LocaleEditorModal({
           />
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-[11px] text-content-tertiary max-w-md">
+          <p className="text-2xs text-content-tertiary max-w-md">
             {t('property_dev.doc_templates.locale_hint', {
               defaultValue:
                 'Tip: load English as a starter, translate the leaf values, keep the keys, then save. Empty keys silently fall back to English at render time.',

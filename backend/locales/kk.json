@@ -1,4 +1,27 @@
 {
+  "document_tables.rules.empty_ok": "{table} кестесінде жолдар бар.",
+  "document_tables.rules.empty_fail": "{table} кестесі бос.",
+  "document_tables.rules.no_tables": "Кестелер табылмады.",
+  "document_tables.rules.numeric_ok": "{table} кестесінің әрбір сан бағанында сандар бар.",
+  "document_tables.rules.numeric_fail": "{table} кестесі, {column} бағаны: \"{value}\" сан емес.",
+  "document_tables.rules.header_ok": "{table} кестесінде тақырып жолы бар.",
+  "document_tables.rules.header_fail": "{table} кестесінде тақырып жолы жоқ; бағандары нөмірленген.",
+  "capital_plan": {
+    "export": {
+      "sheet": "Капитал жоспары",
+      "col": {
+        "title": "Жоба",
+        "priority": "Басымдық",
+        "status": "Күйі",
+        "total": "Жалпы құны"
+      },
+      "row": {
+        "envelope": "Бюджет шегі",
+        "demand": "Қажеттілік",
+        "gap": "Тапшылық"
+      }
+    }
+  },
   "costs.catalog_name_unavailable": "Бұл атауды жаңа анықтамалық үшін пайдалануға болмайды. Басқа атау таңдаңыз.",
   "app": {
     "name": "OpenConstructionERP",
@@ -1388,6 +1411,49 @@
     },
     "boq_pdf": {
       "strings": {
+        "offer_item": "Поз.",
+        "offer_description": "Сипаттама",
+        "offer_qty": "Саны",
+        "offer_unit": "Өлш.",
+        "offer_unit_price": "Бірлік бағасы",
+        "offer_total": "Барлығы",
+        "offer_optional": "Қосымша",
+        "offer_alternative": "{ref} баламасы",
+        "offer_provisional": "Алдын ала сома",
+        "offer_lump_sum": "Біржолғы сома",
+        "offer_daywork": "Күндік мөлшерлеме",
+        "offer_by_others": "басқалар орындайды",
+        "offer_not_included": "Жалпы сомаға кірмейді",
+        "offer_schedule": "Төлем кестесі",
+        "offer_instalment": "Бөлік",
+        "offer_percent": "%",
+        "offer_amount": "Нетто",
+        "offer_gross": "Брутто",
+        "offer_due": "Төлем мерзімі",
+        "offer_acceptance": "Қабылдау",
+        "offer_accepted_on": "Күні",
+        "offer_signature": "Қолы және аты-жөні",
+        "offer_number": "Ұсыныс №",
+        "offer_date": "Күні",
+        "offer_valid_until": "Жарамдылық мерзімі",
+        "offer_reference": "Сіздің сілтемеңіз",
+        "offer_project": "Жоба",
+        "offer_site": "Объект",
+        "offer_contact": "Байланыс",
+        "offer_licence": "Лицензия №",
+        "offer_subtotal": "Аралық сома {name}",
+        "offer_net_total": "Нетто жиыны",
+        "offer_tax_on": "{base} бойынша {label} {rate}%",
+        "offer_exclusions": "Алып тасталғандар",
+        "offer_assumptions": "Болжамдар",
+        "offer_preliminaries": "Дайындық жұмыстары",
+        "offer_draft": "ЖОБА",
+        "offer_attn": "Назарына",
+        "offer_reverse_charge": "Кері есептеу: салықты алушы төлейді",
+        "offer_tax_exempt": "Салықтан босатылған",
+        "offer_signing": "Қол қойғанда",
+        "offer_completion": "Аяқталғанда",
+        "offer_days_after": "{event} кейін {days} күн",
         "ai_generated": "ЖИ арқылы жасалған",
         "drawing": "Сызба",
         "cost_estimate": "ШЫҒЫНДАР СМЕТАСЫ",
@@ -1426,7 +1492,12 @@
         "status_final": "Соңғы",
         "status_archived": "Мұрағатталған",
         "subject": "Жұмыс көлемдерінің ведомосі",
-        "tax_vat": "ҚҚС"
+        "tax_vat": "ҚҚС",
+        "tax_included_in_prices": "{tax} бағаларға кіреді",
+        "client": "Тапсырыс беруші",
+        "client_address": "Тапсырыс берушінің мекенжайы",
+        "project_number": "Жоба нөмірі",
+        "payment_terms": "Төлем шарттары"
       }
     },
     "einvoice_pdf": {
@@ -1597,7 +1668,8 @@
         "no_rejections": "Ештеңе қайтарылмады.",
         "sig_delivered_by": "Жеткізген",
         "counterparty_tax_id": "Салық төлеуші нөмірі (СТН)",
-        "counterparty_address": "Мекенжайы"
+        "counterparty_address": "Мекенжайы",
+        "delivery_address": "Жеткізу мекенжайы"
       },
       "labels": {
         "po_status": {
@@ -1670,7 +1742,8 @@
         "gross_settled": "Жалпы өтелген сома",
         "no_withholding": "Бұл төлемнен ештеңе ұсталмады.",
         "counterparty_tax_id": "Салық төлеуші нөмірі (СТН)",
-        "counterparty_address": "Мекенжайы"
+        "counterparty_address": "Мекенжайы",
+        "supply_date": "Жеткізу күні"
       },
       "labels": {
         "invoice_status": {
@@ -1689,6 +1762,221 @@
         "payment_status": {
           "completed": "Аяқталған",
           "refunded": "Қайтарылған"
+        }
+      }
+    },
+    "site_sensors_pour_record": {
+      "strings": {
+        "title": "Бетондау хаттамасы",
+        "element": "Элемент",
+        "sensor": "Датчик",
+        "pour": "Учаске",
+        "mix": "Қоспа құрамы",
+        "cast_at": "Бетондалған",
+        "struck_at": "Қалып алынған",
+        "target": "Мақсатты беріктік (МПа)",
+        "strength": "Қалып алудағы беріктік (МПа)",
+        "maturity": "Қалып алудағы пісу",
+        "struck_by": "Қалыпты алған",
+        "reason": "Мақсатты беріктіктен төмен алу себебі",
+        "no_reason": "Мақсатты беріктікте немесе одан жоғары алынды.",
+        "curve": "Температура және пісу",
+        "time": "Уақыт",
+        "temp": "Температура (°C)",
+        "index_c_h": "Пісу (°C·сағ)",
+        "index_h": "Балама жас (сағ)",
+        "status": "ҚАЛЫП АЛЫНДЫ",
+        "page": "{total} ішінен {page}-бет",
+        "generated": "Жасалған {timestamp}"
+      }
+    },
+    "site_sensors_evidence": {
+      "strings": {
+        "register_title": "Датчик дәлелі",
+        "register_filename": "sensor-evidence",
+        "empty_register": "Кезеңде көрсеткіш жоқ.",
+        "device": "Құрылғы",
+        "sensor_kind": "Түрі",
+        "limit": "Шек",
+        "period_from": "Бастап (UTC)",
+        "period_to": "Дейін (UTC)",
+        "reading_count": "Көрсеткіштер",
+        "peak": "Ең жоғары",
+        "lowest": "Ең төмен",
+        "mean": "Орташа",
+        "over_limit": "Шектен асулар",
+        "csv_digest": "CSV файлының бақылау коды (SHA-256)",
+        "summarised": "{total} көрсеткіштің сағаттық қорытындысы. CSV файлында барлығы бар.",
+        "col_time": "Уақыт (UTC)",
+        "col_value": "Мән",
+        "col_min": "Ең аз",
+        "col_max": "Ең көп",
+        "col_count": "Көрсеткіштер"
+      }
+    },
+    "gantt_pdf": {
+      "strings": {
+        "title": "Жұмыс кестесі (Гант диаграммасы)",
+        "project": "Жоба",
+        "schedule": "Кесте",
+        "baseline": "Базалық жоспар",
+        "no_baseline": "жоқ",
+        "exported": "Экспортталды",
+        "data_date": "Есеп күні",
+        "col_wbs": "WBS",
+        "col_activity": "Жұмыс",
+        "col_start": "Басталуы",
+        "col_finish": "Аяқталуы",
+        "col_duration": "Күн",
+        "legend_current": "Ағымдағы жоспар",
+        "legend_progress": "Орындалуы",
+        "legend_critical": "Критикалық жол",
+        "legend_baseline": "Базалық жоспар",
+        "legend_actual": "Нақты",
+        "legend_milestone": "Кезең",
+        "legend_summary": "Жиынтық",
+        "week_short": "А{n}",
+        "quarter_short": "{n} тоқ.",
+        "sheet_of": "{total} парақтың {page}-сі",
+        "no_activities": "Бұл кестеде әзірге жұмыстар жоқ."
+      }
+    },
+    "contracts": {
+      "strings": {
+        "doc_title": "Шарт",
+        "col_code": "Код",
+        "col_title": "Атауы",
+        "col_type": "Шарт түрі",
+        "col_role": "Шарт тарабы",
+        "col_counterparty": "Контрагент",
+        "col_original_value": "Бастапқы құны",
+        "col_total_value": "Шарттың құны",
+        "col_retention": "Ұсталатын сома",
+        "col_start": "Басталу күні",
+        "col_end": "Аяқталу күні",
+        "col_signed": "Қол қойылған күні",
+        "line_code": "Код",
+        "line_description": "Сипаттама",
+        "line_unit": "Өлшем бірлігі",
+        "line_quantity": "Саны",
+        "line_unit_rate": "Бірлік бағасы",
+        "lines": "Жұмыстар құнының бөлінісі",
+        "signer_company": "Компания атынан"
+      },
+      "labels": {
+        "status": {
+          "draft": "Жоба",
+          "active": "Жарамды",
+          "suspended": "Тоқтатылған",
+          "completed": "Орындалған",
+          "terminated": "Бұзылған"
+        },
+        "type": {
+          "lump_sum": "Тұтас сома",
+          "gmp": "GMP",
+          "cost_plus": "Шығындар плюс",
+          "tm": "Уақыт және материалдар",
+          "unit_price": "Бірлік бағасы бойынша",
+          "design_build": "Жобалау және салу",
+          "combination": "Аралас",
+          "remeasurement": "Қайта өлшеу",
+          "framework": "Негіздемелік шарт",
+          "call_off": "Негіздемелік шарт бойынша тапсырыс"
+        },
+        "party": {
+          "client": "Тапсырыс беруші шарты",
+          "subcontractor": "Қосалқы мердігерлік шарты"
+        }
+      }
+    },
+    "opening_register": {
+      "strings": {
+        "register_title": "Ойықтар тізілімі",
+        "col_number": "№",
+        "col_level": "Деңгей",
+        "col_host": "Көтергіш элемент",
+        "col_title": "Сипаттама",
+        "col_system": "Жүйе",
+        "col_size": "Өлшемі (мм)",
+        "col_fire": "Отқа төзімділік",
+        "col_seal": "Тығыздау жүйесі",
+        "col_decided": "Шешім",
+        "col_requesting": "Өтінім берген бөлім",
+        "col_host_stable_id": "Элемент ID",
+        "col_coordinates": "Координаттар (м)",
+        "register_filename": "oiyqtar-tizilimi"
+      },
+      "labels": {
+        "status": {
+          "draft": "Жоба",
+          "submitted": "Жіберілді",
+          "under_review": "Қаралуда",
+          "approved": "Келісілді",
+          "approved_with_changes": "Өзгерістермен келісілді",
+          "rejected": "Қабылданбады",
+          "built": "Орындалды",
+          "verified": "Қабылданды",
+          "withdrawn": "Кері алынды",
+          "resolved": "Шешілді"
+        },
+        "system": {
+          "duct": "Ауа өткізгіш",
+          "pipe": "Құбыр",
+          "cable_tray": "Кабель науасы",
+          "conduit": "Кабель құбыры",
+          "busbar": "Шиналық өткізгіш",
+          "sprinkler": "Спринклер",
+          "drainage": "Кәріз",
+          "gas": "Газ",
+          "other": "Басқа"
+        }
+      }
+    },
+    "issues_register": {
+      "strings": {
+        "register_title": "Мәселелер тізілімі",
+        "col_reference": "Сілт.",
+        "col_source": "Көз",
+        "col_title": "Мәселе",
+        "col_status": "Мәртебесі",
+        "col_priority": "Басымдық",
+        "col_assignee": "Жауапты",
+        "col_company": "Компания",
+        "col_due": "Мерзімі",
+        "col_location": "Орны",
+        "col_revision": "Көтерілген нұсқа",
+        "empty_register": "Бұл тізілімге сәйкес мәселе жоқ.",
+        "register_filename": "maselder-tizilimi"
+      },
+      "labels": {
+        "source": {
+          "punch": "Ақауды жою тармағы",
+          "ncr": "NCR",
+          "rfi": "RFI",
+          "clash": "Коллизия",
+          "bcf": "BCF тақырыбы",
+          "inspection": "Тексеру",
+          "supervision": "Қадағалау ескертпесі",
+          "task": "Тапсырма",
+          "defect": "Ақау",
+          "commissioning": "Іске қосу-баптау",
+          "neighbour": "Көршінің шағымы",
+          "markup": "Белгілеу",
+          "opening": "Ойық сұрауы",
+          "site_notice": "Нысан хабарламасы"
+        },
+        "status": {
+          "open": "Ашық",
+          "in_progress": "Орындалуда",
+          "resolved": "Шешілді",
+          "closed": "Жабық"
+        },
+        "priority": {
+          "critical": "Сыни",
+          "high": "Жоғары",
+          "medium": "Орташа",
+          "low": "Төмен",
+          "none": "Жоқ"
         }
       }
     }
@@ -1978,7 +2266,25 @@
       "notifications.portal.user_invited.title": "Порталға пайдаланушы шақырылды",
       "notifications.portal.user_invited.body": "{portal_user_email} шақырылды, рөлі: {portal_role}.",
       "notifications.portal.message_received.title": "Порталдан жаңа хабарлама",
-      "notifications.portal.message_received.body": "{buyer_name} хабарлама жіберді."
+      "notifications.portal.message_received.body": "{buyer_name} хабарлама жіберді.",
+      "dispatch.notify.plan_title": "Your daily plan is ready",
+      "dispatch.notify.plan_body": "Plan for {day}: {lines} lines.",
+      "notifications.monitoring.alert.title": "Бақылау ескертуі",
+      "notifications.monitoring.action.title": "Бақылау әрекет деңгейі",
+      "notifications.monitoring.alarm.title": "Бақылау дабылы",
+      "notifications.monitoring.crossed.body": "Нүкте {point}: {displacement} mm, {rate} mm/day.",
+      "notifications.bi.dashboard_snapshot.title": "Дашборд снимогі сақталды",
+      "notifications.bi.dashboard_snapshot.body": "{dashboard} дашбордының PDF-снимогі жобаның CDE-сінде.",
+      "notification.opening_submitted_title": "Қарауға арналған ойық өтінімі",
+      "notification.opening_submitted_body": "{number} - {title}, мерзімі {due_date}",
+      "notification.opening_approved_title": "Ойық өтінімі келісілді",
+      "notification.opening_approved_with_changes_title": "Ойық өзгерістермен келісілді",
+      "notification.opening_rejected_title": "Ойық өтінімі қабылданбады",
+      "notification.opening_decided_body": "{number} - {title}",
+      "notifications.issues.assigned.title": "Сізге мәселе тағайындалды",
+      "notifications.issues.assigned.body": "{source}: {title}",
+      "notifications.issues.guest_response.title": "Мәселеге сыртқы жауап",
+      "notifications.issues.guest_response.body": "{guest} ({company}) «{title}» мәселесіне жауап берді."
     },
     "schedule_headers": {
       "headers": {
@@ -2536,5 +2842,106 @@
         "cumulative": "Жинақталған қалдық"
       }
     }
+  },
+  "photos": {
+    "errors": {
+      "not_found": "Фото табылмады",
+      "no_files": "Жүктеу үшін кемінде бір фото таңдаңыз",
+      "too_many_files": "Бір мезгілде ең көбі {max} фото жүктеңіз",
+      "target_not_found": "Байланыстыруға арналған жазба осы жобада табылмады",
+      "link_not_found": "Бұл фото ол жазбамен байланыстырылмаған",
+      "album_not_found": "Альбом табылмады",
+      "album_name_required": "Альбомға атау беріңіз",
+      "album_exists": "Осы жобада '{name}' деп аталатын альбом бар",
+      "plan_room_unavailable": "Сызбаға тұтқа қою үшін Plan Room модулі қажет",
+      "document_not_found": "Сызба осы жобада табылмады",
+      "compare_same_photo": "Салыстыру үшін екі түрлі фото таңдаңыз",
+      "compare_not_found": "Салыстыру табылмады",
+      "suggestion_not_found": "Ұсыныс табылмады",
+      "suggestion_reviewed": "Бұл ұсыныс бұрын қаралған",
+      "suggestion_invalid": "Өңделген ұсыныс жарамсыз",
+      "bad_source": "Фотоның көзі белгісіз",
+      "bad_device": "Құрылғының түсіру деректерін оқу мүмкін болмады",
+      "target_incomplete": "Жазба түрін де, жазба идентификаторын да көрсетіңіз",
+      "rate_limited": "Сұрау тым көп, бір минуттан кейін қайталаңыз",
+      "export_not_found": "Экспорт табылмады",
+      "export_not_ready": "Экспорт әлі дайын емес",
+      "gps_pair": "Ендік пен бойлықты бірге көрсетіңіз",
+      "bad_ai_kinds": "Жазуды, тегтерді, барысты немесе қауіпті таңдаңыз",
+      "file_missing": "Фото файлы сақтау орнында жоқ",
+      "walk_not_found": "Нысанды аралау табылмады",
+      "walk_point_not_found": "Бұл аралауда түсіру нүктесі табылмады",
+      "walk_route_not_found": "Жобада бұл бағыттағы аралау жоқ",
+      "walk_too_many_points": "Аралауда ең көбі {max} нүкте болуы мүмкін",
+      "walk_station_taken": "{station} станциясы бұл аралауда бұрыннан қолданылған",
+      "walk_reorder_mismatch": "Жаңа рет аралаудың әр нүктесін дәл бір рет қамтуы керек",
+      "issue_module_unavailable": "Мұндай мәселе түрінің модулі орнатылмаған",
+      "walk_without_sheet": "Бұл аралау сызба парағына орналастырылмаған"
+    },
+    "validation": {
+      "taken_at_missing": "'{name}' фотосында түсірілген уақыт жоқ",
+      "taken_at_missing_fix": "Фото түсірілген күнді енгізіңіз немесе қолданбада қайта түсіріңіз",
+      "taken_at_future": "'{name}' фотосының күні {taken_at}, яғни болашақта",
+      "taken_at_before_project": "'{name}' фотосының күні {taken_at}, жоба басталуынан бір жылдан астам бұрын",
+      "taken_at_fix": "Түсірілген күнді түзетіңіз немесе камера сағатын тексеріңіз",
+      "gps_inaccurate": "'{name}' орналасуы тек {accuracy} м дәлдікпен белгілі",
+      "gps_off_site": "'{name}' фотосы нысаннан {distance_km} км қашықтықта түсірілген",
+      "gps_fix": "Орналасуды тексеріңіз немесе нысанда геолокацияны қосып қайта түсіріңіз",
+      "link_missing": "'{name}' фотосы осы жобада енді жоқ {kind} элементімен байланысқан",
+      "link_missing_fix": "Байланысты алып тастаңыз немесе фотоны дұрыс жазбамен байланыстырыңыз",
+      "duplicate": "'{name}' фотосы тағы {count} рет мұрағатталған",
+      "duplicate_fix": "Бір данасын қалдырып, қажет жерге байланыстырыңыз",
+      "evidence_weak": "'{name}' фотосының дәлел деңгейі '{grade}'",
+      "evidence_weak_fix": "Фотоны қолданбада геолокацияны қосып түсіріңіз",
+      "ai_unreviewed": "AI-дың {kind} ұсынысы {days} күннен астам қарауды күтіп тұр",
+      "ai_unreviewed_fix": "Ұсынысты қабылдаңыз немесе қабылдамаңыз",
+      "hazard_open": "Қабылданған '{hazard}' қауібінде қауіпсіздік бақылауы жоқ",
+      "hazard_open_fix": "Қауіпсіздік бақылауын тіркеп, фотоны соған байланыстырыңыз",
+      "file_missing": "'{name}' фотосының файлы сақтау орнында жоқ",
+      "file_missing_fix": "Фотоны қайта жүктеңіз немесе сақтық көшірмеден қалпына келтіріңіз"
+    },
+    "walk_validation": {
+      "point_off_sheet": "{station} нүктесі парақтан тыс орналасқан",
+      "point_off_sheet_fix": "Нүктені сызбаға жылжытыңыз",
+      "heading_missing": "{station} нүктесінің бағыты жоқ",
+      "heading_missing_fix": "Панорама ортасы қай жаққа қарайтынын көрсетіңіз",
+      "point_not_captured": "{station} нүктесінде әлі фото жоқ",
+      "point_not_captured_fix": "Осы нүктеде панорама түсіріңіз",
+      "not_panorama": "{station} нүктесіндегі фото 360° панорама емес",
+      "not_panorama_fix": "360° фото түсіріңіз немесе фотоны панорама деп белгілеңіз",
+      "panorama_small": "{station} нүктесіндегі панорама ені {width} px, {min} px-тен аз",
+      "panorama_small_fix": "Жоғарырақ түсіру ажыратымдылығын қолданыңыз"
+    }
+  },
+  "monitoring.crossed.fail": "{id} нүктесі: орын ауыстыру {d} мм немесе жылдамдық {r} мм/тәу {level} деңгейінен асты",
+  "monitoring.crossed.suggestion": "Нүкте мен құрылысты тексеріп, содан кейін ескертуді түсініктемемен растаңыз.",
+  "monitoring.level.ok": "OK",
+  "monitoring.level.alert": "Ескерту",
+  "monitoring.level.action": "Әрекет",
+  "monitoring.level.alarm": "Дабыл",
+  "monitoring.risk.title": "Бақылау нүктесі {id}, деңгейі {level}",
+  "monitoring.risk.description": "Орын ауыстыру {d} мм, жылдамдық {r} мм/тәу, {profile} бойынша. Жобаны бақылау бөлімі ашты: қарап шығып, жауаптыны тағайындаңыз.",
+  "monitoring.report.title": "Бақылау дабыл есебі",
+  "monitoring.report.project": "Жоба",
+  "monitoring.report.crs": "Координаттар жүйесі",
+  "monitoring.report.profile": "Шек профилі",
+  "monitoring.report.generated": "Жасалды",
+  "monitoring.report.point": "Нүкте",
+  "monitoring.report.baseline": "Бастапқы мән (м)",
+  "monitoring.report.latest": "Соңғы мән (м)",
+  "monitoring.report.displacement": "Орын ауыстыру (мм)",
+  "monitoring.report.rate": "Жылдамдық (мм/тәу)",
+  "monitoring.report.level": "Деңгей",
+  "monitoring.report.acknowledged": "Расталды",
+  "monitoring.report.counts": "Дабыл: {alarm} · Әрекет: {action} · Ескерту: {alert} · OK: {ok}",
+  "monitoring.report.findings": "Қорытындылар",
+  "monitoring.report.no_profile": "Профиль жоқ, біреуін орнатыңыз",
+  "monitoring.report.ack_yes": "Иә",
+  "monitoring.report.ack_no": "Жоқ",
+  "issues_register": {
+    "overdue": "'{title}' мәселесі ашық, оның мерзімі {due} болды",
+    "unassigned": "'{title}' мәселесі ашық, ешкімге тағайындалмаған",
+    "stale": "'{title}' мәселесі {raised} күні көтерілді; ағымдағы нұсқа {current}",
+    "urgent_no_due": "'{title}' шұғыл мәселесінің мерзімі жоқ"
   }
 }

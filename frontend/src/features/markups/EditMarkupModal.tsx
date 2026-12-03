@@ -16,9 +16,10 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { Edit3, X, Flag, CalendarClock } from 'lucide-react';
+import { Edit3, X, Flag, CalendarClock, MapPin } from 'lucide-react';
 import { Button } from '@/shared/ui';
 import { useToastStore } from '@/stores/useToastStore';
 import { fetchUsers, type User as AssigneeUser } from '@/features/users/api';
@@ -61,6 +62,7 @@ export function EditMarkupModal({
   onUpdated,
 }: EditMarkupModalProps) {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const qc = useQueryClient();
   const addToast = useToastStore((s) => s.addToast);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -195,8 +197,8 @@ export function EditMarkupModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
-      <div className="absolute inset-0 bg-black/70 backdrop-blur-lg animate-fade-in" />
+    <div className="fixed inset-0 z-modal flex items-center justify-center">
+      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm animate-fade-in" />
       <div
         ref={dialogRef}
         role="dialog"
@@ -206,14 +208,14 @@ export function EditMarkupModal({
       >
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-border-light">
-          <h2 className="text-base font-semibold text-content-primary flex items-center gap-2">
+          <h2 className="oe-card-title flex items-center gap-2">
             <Edit3 size={16} className="text-oe-blue" />
             {t('markups.editTitle', { defaultValue: 'Edit Markup' })}
           </h2>
           <button
             type="button"
             onClick={onClose}
-            className="p-1 rounded-md hover:bg-surface-secondary text-content-tertiary transition-colors"
+            className="p-1 rounded-lg hover:bg-surface-secondary text-content-tertiary transition-colors"
             aria-label={t('common.close', { defaultValue: 'Close' })}
           >
             <X size={16} />
@@ -226,7 +228,7 @@ export function EditMarkupModal({
           <div>
             <label
               htmlFor="edit-markup-label"
-              className="block text-xs font-medium text-content-secondary mb-1.5"
+              className="oe-label"
             >
               {t('markups.label_field', { defaultValue: 'Title' })}
             </label>
@@ -253,7 +255,7 @@ export function EditMarkupModal({
           <div>
             <label
               htmlFor="edit-markup-text"
-              className="block text-xs font-medium text-content-secondary mb-1.5"
+              className="oe-label"
             >
               {t('markups.text_field', { defaultValue: 'Description' })}
             </label>
@@ -266,13 +268,13 @@ export function EditMarkupModal({
               })}
               rows={3}
               maxLength={10_000}
-              className="w-full rounded-lg border border-border bg-surface-primary px-2.5 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue transition-colors resize-y"
+              className="w-full oe-textarea resize-y"
             />
           </div>
 
           {/* Color */}
           <div>
-            <label className="block text-xs font-medium text-content-secondary mb-1.5">
+            <label className="oe-label">
               {t('markups.color', { defaultValue: 'Color' })}
             </label>
             <div
@@ -309,7 +311,7 @@ export function EditMarkupModal({
           <div>
             <label
               htmlFor="edit-markup-assignee"
-              className="block text-xs font-medium text-content-secondary mb-1.5"
+              className="oe-label"
             >
               {t('markups.assignee', { defaultValue: 'Assignee' })}
             </label>
@@ -336,7 +338,7 @@ export function EditMarkupModal({
             <div className="flex-1">
               <label
                 htmlFor="edit-markup-priority"
-                className="flex items-center gap-1 text-xs font-medium text-content-secondary mb-1.5"
+                className="oe-label flex items-center gap-1"
               >
                 <Flag size={12} />
                 {t('markups.priority', { defaultValue: 'Priority' })}
@@ -360,7 +362,7 @@ export function EditMarkupModal({
             <div className="flex-1">
               <label
                 htmlFor="edit-markup-due"
-                className="flex items-center gap-1 text-xs font-medium text-content-secondary mb-1.5"
+                className="oe-label flex items-center gap-1"
               >
                 <CalendarClock size={12} />
                 {t('markups.due_date', { defaultValue: 'Due date' })}
@@ -378,6 +380,26 @@ export function EditMarkupModal({
 
         {/* Footer */}
         <div className="flex items-center justify-end gap-2 px-5 py-3 border-t border-border-light">
+          {/* The sheet view computes where the markup sits, so raising goes there. */}
+          {markup?.document_id && (
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={<MapPin size={14} />}
+              className="mr-auto"
+              onClick={() => {
+                const params = new URLSearchParams({
+                  doc: markup.document_id!,
+                  page: String(markup.page || 1),
+                  raiseFromMarkup: markup.id,
+                });
+                onClose();
+                navigate(`/plan-room?${params.toString()}`);
+              }}
+            >
+              {t('issue_anchors.raise_from_markup', { defaultValue: 'Raise issue from markup' })}
+            </Button>
+          )}
           {!trimmedLabel && !trimmedText && (
             <span className="mr-auto text-2xs text-content-tertiary">
               {t('markups.label_or_text_required', {

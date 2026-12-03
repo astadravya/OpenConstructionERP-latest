@@ -18,6 +18,7 @@ import {
   ArrowUpRight,
   RefreshCw,
 } from 'lucide-react';
+import { DataPathsButton } from '@/shared/ui/DataPaths/DataPathsButton';
 import { Breadcrumb, AIDisclaimerBanner, AITrustNote, DismissibleInfo, IntroRichText, ConfirmDialog } from '@/shared/ui';
 import { apiGet, apiPost } from '@/shared/lib/api';
 import { fmtNumber } from '@/shared/lib/formatters';
@@ -228,10 +229,10 @@ function ChatBubble({
     >
       {/* Bubble */}
       <div
-        className={`relative max-w-[85%] sm:max-w-[75%] px-[14px] py-[9px] text-[15px] leading-[1.38] ${
+        className={`relative max-w-[85%] sm:max-w-[75%] px-[14px] py-[9px] text-base leading-[1.38] ${
           isUser
-            ? 'bg-oe-blue text-white rounded-[20px] rounded-br-[6px]'
-            : 'bg-surface-secondary text-content-primary rounded-[20px] rounded-bl-[6px]'
+            ? 'bg-oe-blue text-white rounded-2xl rounded-br-md'
+            : 'bg-surface-secondary text-content-primary rounded-2xl rounded-bl-md'
         }`}
       >
         <div className="whitespace-pre-wrap break-words">
@@ -246,7 +247,7 @@ function ChatBubble({
             }`}
           >
             <p
-              className={`flex items-center gap-1 text-[11px] font-medium mb-1 ${
+              className={`flex items-center gap-1 text-2xs font-medium mb-1 ${
                 isUser ? 'text-white/70' : 'text-content-tertiary'
               }`}
             >
@@ -277,7 +278,7 @@ function ChatBubble({
               // bubble make the source a deep link into the Cost Database.
               if (isUser) {
                 return (
-                  <p key={j} className="text-[11px] leading-tight text-white/60">
+                  <p key={j} className="text-2xs leading-tight text-white/60">
                     {body}
                   </p>
                 );
@@ -291,7 +292,7 @@ function ChatBubble({
                     defaultValue: 'Open {{code}} in the Cost Database',
                     code: s.code,
                   })}
-                  className="block w-full text-left text-[11px] leading-tight text-content-quaternary
+                  className="block w-full text-left text-2xs leading-tight text-content-quaternary
                     rounded px-1 -mx-1 hover:bg-oe-blue/[0.06] hover:text-oe-blue transition-colors"
                 >
                   {body}
@@ -310,12 +311,12 @@ function ChatBubble({
               key={i}
               onClick={() => onOptionClick(opt)}
               className="inline-flex items-center gap-1.5 rounded-full border border-oe-blue/30
-                bg-oe-blue/[0.06] px-3.5 py-[7px] text-[13px] font-medium text-oe-blue
+                bg-oe-blue/[0.06] px-3.5 py-[7px] text-sm font-medium text-oe-blue
                 transition-all duration-150 ease-out
                 hover:bg-oe-blue hover:text-white hover:border-oe-blue hover:shadow-sm
                 active:scale-[0.97]"
             >
-              <span className="inline-flex h-[18px] w-[18px] items-center justify-center rounded-full bg-oe-blue/10 text-[11px] font-semibold">
+              <span className="inline-flex h-[18px] w-[18px] items-center justify-center rounded-full bg-oe-blue/10 text-2xs font-semibold">
                 {i + 1}
               </span>
               {opt}
@@ -336,10 +337,10 @@ function ChatBubble({
               navigate(`/ai-estimate?tab=text&q=${encodeURIComponent(msg.query!)}`)
             }
             className="inline-flex items-center gap-1.5 rounded-full border border-border-light
-              bg-surface-elevated px-3 py-[6px] text-[12px] font-medium text-content-secondary
+              bg-surface-elevated px-3 py-[6px] text-xs font-medium text-content-secondary
               transition-colors hover:border-oe-blue/40 hover:bg-oe-blue/[0.06] hover:text-oe-blue"
           >
-            <Calculator size={13} />
+            <Calculator size={14} />
             {t('ai.advisor_use_in_estimate', { defaultValue: 'Use in Quick Estimate' })}
           </button>
         </div>
@@ -364,7 +365,7 @@ function ChatBubble({
 
       {/* Timestamp */}
       <p
-        className={`mt-[3px] text-[11px] ${
+        className={`mt-[3px] text-2xs ${
           isUser ? 'text-content-quaternary/50 mr-1' : 'text-content-quaternary/50 ml-1'
         }`}
       >
@@ -396,8 +397,8 @@ function AiToolsStrip() {
   ];
   return (
     <section aria-label={t('ai.cross_strip_label', { defaultValue: 'Other AI tools' })}>
-      <p className="flex items-center gap-1.5 text-2xs font-semibold text-content-tertiary uppercase tracking-wide mb-2">
-        <Sparkles size={11} />
+      <p className="oe-overline flex items-center gap-1.5 mb-2">
+        <Sparkles size={12} />
         {t('ai.cross_strip_title', { defaultValue: 'Other AI tools' })}
       </p>
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -411,7 +412,7 @@ function AiToolsStrip() {
             >
               <Icon size={14} className="shrink-0 text-oe-blue/70" />
               <span className="flex-1 truncate font-medium">{tool.label}</span>
-              <ArrowUpRight size={13} className="shrink-0 text-content-tertiary group-hover:text-oe-blue" />
+              <ArrowUpRight size={14} className="shrink-0 text-content-tertiary group-hover:text-oe-blue" />
             </Link>
           );
         })}
@@ -642,10 +643,10 @@ export function AdvisorPage() {
 
   return (
     <div className="w-full animate-fade-in flex flex-col" style={{ height: 'calc(100vh - 80px)' }}>
-      <Breadcrumb
-        items={[{ label: t('nav.ai_advisor', 'AI Cost Advisor') }]}
-        className="mb-3 shrink-0"
-      />
+      <div className="mb-3 flex shrink-0 items-center justify-between gap-3">
+        <Breadcrumb items={[{ label: t('nav.ai_advisor', 'AI Cost Advisor') }]} />
+        <DataPathsButton />
+      </div>
 
       {/* Canonical top block - the module name + icon are shown by the global
           top app bar. This chat page manages its own header bar below, so we
@@ -675,29 +676,29 @@ export function AdvisorPage() {
 
       {/* AI not configured warning */}
       {aiConfigured === false && (
-        <div className="mb-3 shrink-0 flex items-center gap-3 rounded-xl border border-amber-300 bg-amber-50 dark:bg-amber-900/20 dark:border-amber-800 px-4 py-3">
-          <AlertTriangle size={18} className="text-amber-600 dark:text-amber-400 shrink-0" />
+        <div className="mb-3 shrink-0 flex items-center gap-3 rounded-xl border border-semantic-warning/30 bg-semantic-warning-bg px-4 py-3">
+          <AlertTriangle size={20} className="text-semantic-warning shrink-0" />
           <div className="flex-1 min-w-0">
-            <p className="text-sm font-medium text-amber-800 dark:text-amber-300">
+            <p className="text-sm font-medium text-semantic-warning">
               {t('ai.not_configured_title', { defaultValue: 'AI is not configured' })}
             </p>
-            <p className="text-xs text-amber-700 dark:text-amber-400/80">
+            <p className="text-xs text-semantic-warning">
               {t('ai.not_configured_desc', { defaultValue: 'Add your API key (Anthropic, OpenAI, or other) to use the AI Cost Advisor.' })}
             </p>
           </div>
           <button
             type="button"
             onClick={checkAiSettings}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 dark:border-amber-700 bg-transparent px-3 py-1.5 text-xs font-medium text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/40 transition-colors shrink-0"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-semantic-warning/30 bg-transparent px-3 py-1.5 text-xs font-medium text-semantic-warning hover:bg-semantic-warning-bg transition-colors shrink-0"
           >
-            <RefreshCw size={13} />
+            <RefreshCw size={14} />
             {t('common.retry', { defaultValue: 'Retry' })}
           </button>
           <Link
             to="/settings"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-700 transition-colors shrink-0"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-semantic-warning px-3 py-1.5 text-xs font-medium text-white hover:bg-semantic-warning transition-colors shrink-0"
           >
-            <Settings size={13} />
+            <Settings size={14} />
             {t('ai.go_to_settings', { defaultValue: 'Configure AI' })}
           </Link>
         </div>
@@ -714,7 +715,7 @@ export function AdvisorPage() {
             {/* No visible module-name heading here — the top app bar already
                 shows the module name + icon. We keep the assistant avatar and
                 the contextual scope line, which carry real information. */}
-            <p className="text-[13px] font-medium text-content-primary leading-tight truncate">
+            <p className="text-sm font-medium text-content-primary leading-tight truncate">
               {activeProjectId && activeProjectName
                 ? t('ai.advisor_scoped', {
                     defaultValue: 'Using {{project}} region & currency as default context',
@@ -728,12 +729,12 @@ export function AdvisorPage() {
 
           {/* Region selector */}
           <div className="flex items-center gap-2 shrink-0">
-            <Globe size={13} className="text-content-tertiary" aria-hidden="true" />
+            <Globe size={14} className="text-content-tertiary" aria-hidden="true" />
             <select
               value={region}
               onChange={(e) => setRegion(e.target.value)}
               aria-label={t('ai.advisor_region_filter', { defaultValue: 'Filter cost sources by region' })}
-              className="h-7 rounded-lg border border-border bg-surface-primary px-2 text-2xs text-content-secondary focus:outline-none focus:ring-1 focus:ring-oe-blue/30"
+              className="oe-select-sm"
             >
               <option value="">{t('ai.all_regions', { defaultValue: 'All regions' })}</option>
               <option value="DE_BERLIN">{t('ai.region_de_berlin', { defaultValue: 'Germany (Berlin)' })}</option>
@@ -761,7 +762,7 @@ export function AdvisorPage() {
               className="flex items-center gap-1.5 rounded-lg border border-border-light bg-surface-primary px-2.5 py-1.5 text-2xs font-medium text-content-secondary hover:text-content-primary hover:border-border transition-colors shrink-0"
               title={t('ai.advisor_new_chat', { defaultValue: 'Start a new conversation' })}
             >
-              <MessageSquarePlus size={13} />
+              <MessageSquarePlus size={14} />
               {t('ai.advisor_new_chat', { defaultValue: 'New chat' })}
             </button>
           )}
@@ -810,7 +811,7 @@ export function AdvisorPage() {
                   <button
                     key={s}
                     onClick={() => sendMessage(s)}
-                    className="rounded-full border border-border-light bg-surface-elevated px-4 py-2 text-[13px] text-content-secondary
+                    className="rounded-full border border-border-light bg-surface-elevated px-4 py-2 text-sm text-content-secondary
                       transition-all duration-150
                       hover:border-oe-blue/40 hover:bg-oe-blue/[0.06] hover:text-oe-blue
                       active:scale-[0.97]"
@@ -822,8 +823,8 @@ export function AdvisorPage() {
 
               {/* Cross-module: where to go next */}
               <div className="w-full max-w-lg rounded-xl border border-border-light bg-surface-secondary/40 px-4 py-3 text-left">
-                <p className="flex items-center gap-1.5 text-2xs font-semibold text-content-tertiary uppercase tracking-wide mb-2">
-                  <Info size={11} />
+                <p className="oe-overline flex items-center gap-1.5 mb-2">
+                  <Info size={12} />
                   {t('ai.advisor_next_steps', { defaultValue: 'Turn answers into an estimate' })}
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -874,7 +875,7 @@ export function AdvisorPage() {
           {/* Typing indicator */}
           {loading && (
             <div className="flex items-start animate-msg-in">
-              <div className="rounded-[20px] rounded-bl-[6px] bg-surface-secondary">
+              <div className="rounded-2xl rounded-bl-md bg-surface-secondary">
                 <TypingDots />
               </div>
             </div>
@@ -901,11 +902,7 @@ export function AdvisorPage() {
                   defaultValue: 'Ask about costs, materials, pricing...',
                 })}
                 rows={1}
-                className="w-full resize-none rounded-[22px] border border-border bg-surface-primary
-                  px-4 py-[10px] pe-10 text-[15px] leading-[1.35]
-                  placeholder:text-content-tertiary/60
-                  focus:outline-none focus:ring-2 focus:ring-oe-blue/20 focus:border-oe-blue/40
-                  transition-all duration-150"
+                className="oe-textarea w-full resize-none pe-10"
                 disabled={loading}
                 style={{ maxHeight: '120px' }}
               />
@@ -924,7 +921,7 @@ export function AdvisorPage() {
                 }`}
               aria-label={t('common.send', { defaultValue: 'Send' })}
             >
-              <ArrowUp size={18} strokeWidth={2.5} />
+              <ArrowUp size={20} strokeWidth={2.5} />
             </button>
           </div>
         </div>

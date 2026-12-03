@@ -19,6 +19,7 @@ import {
   recordExternalAttendee,
   type AttendanceRow,
 } from './api';
+import { useDismiss } from '@/shared/hooks/useDismiss';
 
 interface AttendanceSectionProps {
   meetingId: string;
@@ -109,6 +110,7 @@ export function AttendanceSection({ meetingId }: AttendanceSectionProps) {
     rows.find((r) => r.user_id === currentUserId && !!r.checked_in_at)
   );
 
+  const dismiss = useDismiss({ onClose: () => setShowExternalModal(false), enabled: showExternalModal });
   return (
     <div
       className="rounded-lg bg-surface-secondary p-3"
@@ -218,15 +220,15 @@ export function AttendanceSection({ meetingId }: AttendanceSectionProps) {
 
       {/* Add-external modal — small inline portal-free dialog */}
       {showExternalModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+        <div {...dismiss}
+          className="fixed inset-0 z-modal flex items-center justify-center bg-black/40 p-4"
           onClick={(e) => {
             e.stopPropagation();
             setShowExternalModal(false);
           }}
         >
           <div
-            className="w-full max-w-sm rounded-xl bg-surface-primary shadow-xl border border-border p-5"
+            className="w-full max-w-sm rounded-2xl bg-surface-primary shadow-xl border border-border-light p-5"
             onClick={(e) => e.stopPropagation()}
             role="dialog"
             aria-modal="true"
@@ -235,7 +237,7 @@ export function AttendanceSection({ meetingId }: AttendanceSectionProps) {
             <div className="flex items-center justify-between mb-3">
               <h3
                 id="external-attendee-title"
-                className="text-sm font-semibold text-content-primary"
+                className="oe-card-title"
               >
                 {t('meetings.add_external_title', {
                   defaultValue: 'Add external attendee',
@@ -250,7 +252,7 @@ export function AttendanceSection({ meetingId }: AttendanceSectionProps) {
                 <X size={16} />
               </button>
             </div>
-            <label className="block text-xs font-medium text-content-primary mb-1.5">
+            <label className="oe-label">
               {t('meetings.external_name_label', { defaultValue: 'Full name' })}
             </label>
             <input
@@ -261,7 +263,7 @@ export function AttendanceSection({ meetingId }: AttendanceSectionProps) {
               placeholder={t('meetings.external_name_placeholder', {
                 defaultValue: 'Jane Walker',
               })}
-              className="h-10 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue"
+              className="oe-input oe-input-lg w-full"
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && externalName.trim()) {
                   externalMut.mutate(externalName.trim());

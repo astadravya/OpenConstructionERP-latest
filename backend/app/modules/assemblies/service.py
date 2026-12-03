@@ -16,12 +16,14 @@ import time
 import uuid
 from collections.abc import Sequence
 from decimal import Decimal, InvalidOperation
+from typing import Any
 
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.events import event_bus
 from app.core.i18n import get_locale
+from app.core.validation.engine import ValidationReport
 from app.core.validation.messages import translate
 from app.modules.assemblies.formula_engine import (
     FormulaEvaluator,
@@ -41,6 +43,7 @@ from app.modules.assemblies.parametric import (
 from app.modules.assemblies.repository import AssemblyRepository, ComponentRepository
 from app.modules.assemblies.schemas import (
     ApplyToBOQRequest,
+    ApplyToPositionRequest,
     AssemblyCreate,
     AssemblyExport,
     AssemblyUpdate,
@@ -53,12 +56,14 @@ from app.modules.assemblies.schemas import (
     ExpandPreviewResponse,
     ParameterValidationResponse,
 )
+from app.modules.assemblies.tax_service import AssemblyTaxMixin, component_cost_with_tax
 from app.modules.boq.quantity_formula import (
     FormulaError,
     FormulaSyntaxError,
     evaluate_formula,
     validate_formula,
 )
+from app.modules.catalog.schemas import TaxProfile
 
 _logger_ev = logging.getLogger(__name__ + ".events")
 
@@ -80,6 +85,7 @@ logger = logging.getLogger(__name__)
 # raise a 400 with a translatable message when the cap is hit or a cycle
 # is detected.
 MAX_ASSEMBLY_DEPTH: int = 8
+_COMPONENT_TAX_FIELDS = ("tax_code", "tax_rate", "tax_status", "price_includes_tax", "input_tax_treatment")
 
 
 class AssemblyCycleError(HTTPException):
@@ -523,7 +529,7 @@ def _clean_tags(tags: Sequence[str]) -> list[str]:
     return list(dict.fromkeys(t.strip().lower() for t in tags if isinstance(t, str) and t.strip()))
 
 
-class AssemblyService:
+class AssemblyService(AssemblyTaxMixin):
     """Business logic for Assembly and Component operations."""
 
     def __init__(self, session: AsyncSession) -> None:
@@ -532,6 +538,80 @@ class AssemblyService:
         self.component_repo = ComponentRepository(session)
 
     # ── Assembly operations ────────────────────────────────────────────────
+
+    @staticmethod
+    def _component_row(comp: Component) -> dict:
+        return {
+            "id": str(comp.id),
+            "cost_item_id": str(comp.cost_item_id) if comp.cost_item_id else "",
+            "description": comp.description,
+            "factor": comp.factor,
+            "quantity": comp.quantity,
+            "unit_cost": comp.unit_cost,
+        }
+
+    async def check_rules(
+        self,
+        assembly: Assembly,
+        components: list[dict],
+        *,
+        operation: str = "edit",
+        bid_factor: object = None,
+    ) -> ValidationReport:
+        """Run the assembly rule set over the assembly as it would stand after a write."""
+        from app.core.validation.cost_gate import run_rule_set  # noqa: PLC0415
+        from app.modules.assemblies.validators import ASSEMBLIES_RULE_SET  # noqa: PLC0415
+
+        return await run_rule_set(
+            ASSEMBLIES_RULE_SET,
+            {
+                "assembly": {
+                    "id": str(assembly.id),
+                    "code": assembly.code,
+                    "currency": assembly.currency,
+                    "total_rate": assembly.total_rate,
+                    "bid_factor": bid_factor if bid_factor is not None else assembly.bid_factor,
+                    "operation": operation,
+                },
+                "components": components,
+            },
+            target_type="assembly",
+            target_id=str(assembly.id),
+            project_id=str(assembly.project_id) if assembly.project_id else None,
+        )
+
+    async def _enforce_rules(
+        self,
+        assembly: Assembly,
+        components: list[dict],
+        *,
+        before_components: list[dict] | None = None,
+        **kwargs: object,
+    ) -> None:
+        """Refuse a write that would break a blocking assembly rule; log the warnings.
+
+        With ``before_components`` (an edit of a stored assembly) only errors the edit introduces block.
+        """
+        from app.core.validation.cost_gate import raise_on_introduced  # noqa: PLC0415
+
+        report = await self.check_rules(assembly, components, **kwargs)  # type: ignore[arg-type]
+
+        async def stored() -> ValidationReport:
+            return await self.check_rules(
+                assembly, before_components or [], operation=str(kwargs.get("operation", "edit"))
+            )
+
+        await raise_on_introduced(
+            report, stored if before_components is not None else None, error="assemblies_rules_failed"
+        )
+        if report.warnings:
+            logger.info("Assembly %s rule warnings: %s", assembly.code, [w.rule_id for w in report.warnings])
+
+    async def validate_rules(self, assembly_id: uuid.UUID) -> ValidationReport:
+        """Report every rule finding of an assembly as it stands."""
+        assembly = await self.get_assembly(assembly_id)
+        comps = await self.component_repo.list_for_assembly(assembly_id)
+        return await self.check_rules(assembly, [self._component_row(c) for c in comps])
 
     async def create_assembly(self, data: AssemblyCreate, owner_id: str | None = None) -> Assembly:
         """Create a new assembly.
@@ -677,6 +757,10 @@ class AssemblyService:
 
         # Convert bid_factor float to string for storage
         if "bid_factor" in fields:
+            stored_rows = [self._component_row(c) for c in await self.component_repo.list_for_assembly(assembly_id)]
+            await self._enforce_rules(
+                assembly, stored_rows, before_components=stored_rows, bid_factor=fields["bid_factor"]
+            )
             fields["bid_factor"] = str(fields["bid_factor"])
 
         # Issue #365 - a supplied ``parameters`` REPLACES the whole set; the
@@ -810,6 +894,23 @@ class AssemblyService:
         )
         max_order = await self.component_repo.get_max_sort_order(assembly_id)
 
+        stored_rows = [self._component_row(c) for c in await self.component_repo.list_for_assembly(assembly_id)]
+        await self._enforce_rules(
+            assembly,
+            [
+                *stored_rows,
+                {
+                    "id": "",
+                    "cost_item_id": str(data.cost_item_id) if data.cost_item_id else "",
+                    "description": description,
+                    "factor": data.factor,
+                    "quantity": data.quantity,
+                    "unit_cost": unit_cost,
+                },
+            ],
+            before_components=stored_rows,
+        )
+
         component = Component(
             assembly_id=assembly_id,
             cost_item_id=data.cost_item_id,
@@ -824,7 +925,13 @@ class AssemblyService:
             total=total,
             sort_order=max_order + 1,
             metadata_=comp_metadata,
+            tax_code=data.tax_code,
+            tax_rate=data.tax_rate,
+            tax_status=data.tax_status,
+            price_includes_tax=data.price_includes_tax,
+            input_tax_treatment=data.input_tax_treatment,
         )
+        await self.tax_price_new_component(assembly, component)
         component = await self.component_repo.create(component)
 
         # Recalculate assembly total
@@ -907,6 +1014,23 @@ class AssemblyService:
         new_quantity = fields.get("quantity", component.quantity)
         new_unit_cost = fields.get("unit_cost", component.unit_cost)
         new_resource_type = fields.get("resource_type", component.resource_type)
+        parent = await self.get_assembly(assembly_id)
+        siblings = await self.component_repo.list_for_assembly(assembly_id)
+        await self._enforce_rules(
+            parent,
+            [
+                {
+                    **self._component_row(c),
+                    **(
+                        {"factor": new_factor, "quantity": new_quantity, "unit_cost": new_unit_cost}
+                        if c.id == component_id
+                        else {}
+                    ),
+                }
+                for c in siblings
+            ],
+            before_components=[self._component_row(c) for c in siblings],
+        )
         new_metadata = fields.get("metadata_", component.metadata_) or {}
         fields["total"] = _compute_typed_total(
             resource_type=new_resource_type,
@@ -915,6 +1039,7 @@ class AssemblyService:
             unit_cost=_str_to_float(new_unit_cost),
             metadata=new_metadata if isinstance(new_metadata, dict) else {},
         )
+        await self.tax_price_update(parent, component, fields)
 
         if fields:
             await self.component_repo.update_fields(component_id, **fields)
@@ -998,6 +1123,11 @@ class AssemblyService:
                     factor=_str_to_float(comp.factor),
                     quantity=_str_to_float(comp.quantity),
                     quantity_formula=comp.quantity_formula,
+                    tax_code=comp.tax_code,
+                    tax_rate=comp.tax_rate,
+                    tax_status=comp.tax_status,
+                    price_includes_tax=comp.price_includes_tax,
+                    input_tax_treatment=comp.input_tax_treatment,
                     unit=comp.unit,
                     # v3 §10 - money as Decimal; Pydantic coerces str→Decimal
                     unit_cost=Decimal(str(comp.unit_cost or "0")),
@@ -1052,6 +1182,7 @@ class AssemblyService:
         new_total = _compute_assembly_total(components, assembly.bid_factor)
 
         await self.assembly_repo.update_fields(assembly_id, total_rate=new_total)
+        await self.refresh_tax_totals(assembly_id)
 
     # ── Parametric operations (Issue #365) ─────────────────────────────────
 
@@ -1187,12 +1318,75 @@ class AssemblyService:
         Raises:
             HTTPException 404 if assembly or BOQ not found.
         """
-        from app.modules.boq.repository import BOQRepository
         from app.modules.boq.schemas import PositionCreate
         from app.modules.boq.service import BOQService
+
+        assembly, effective_rate, metadata = await self._price_for_boq(
+            assembly_id,
+            boq_id=data.boq_id,
+            region=data.region,
+            parameter_values=dict(getattr(data, "parameter_values", None) or {}),
+        )
+        ordinal = data.ordinal if data.ordinal else f"ASM-{assembly.code}"
+        position_data = PositionCreate(
+            boq_id=data.boq_id,
+            ordinal=ordinal,
+            description=f"{assembly.name} [{assembly.code}]",
+            unit=assembly.unit,
+            quantity=data.quantity,
+            unit_rate=float(effective_rate),
+            classification=assembly.classification,
+            source="assembly",
+            metadata=metadata,
+        )
+
+        boq_service = BOQService(self.session)
+        position = await boq_service.add_position(position_data)
+
+        await _safe_publish(
+            "assemblies.applied_to_boq",
+            {
+                "assembly_id": str(assembly_id),
+                "boq_id": str(data.boq_id),
+                "position_id": str(position.id),
+            },
+            source_module="oe_assemblies",
+        )
+
+        logger.info(
+            "Assembly %s applied to BOQ %s as position %s",
+            assembly.code,
+            data.boq_id,
+            position.id,
+        )
+        return position
+
+    async def _price_for_boq(
+        self,
+        assembly_id: uuid.UUID,
+        *,
+        boq_id: uuid.UUID,
+        region: str | None,
+        parameter_values: dict[str, float],
+    ) -> tuple[Assembly, Decimal, dict[str, Any]]:
+        """Price an assembly for a bill: the unit rate and the position metadata it carries.
+
+        Shared by :meth:`apply_to_boq` (new position) and :meth:`apply_to_position`
+        (existing position), so both land the same rate, resources and provenance.
+
+        Returns:
+            ``(assembly, effective_rate, metadata)``; ``metadata["resources"]`` holds
+            the per-unit resource rows whose ``quantity * unit_rate`` sum to the rate.
+        """
+        from app.modules.boq.repository import BOQRepository
         from app.modules.projects.repository import ProjectRepository
 
         assembly = await self.get_assembly(assembly_id)
+        await self._enforce_rules(
+            assembly,
+            [self._component_row(c) for c in await self.component_repo.list_for_assembly(assembly_id)],
+            operation="apply",
+        )
 
         # ── Cross-currency handling (ASM-006, Issue #128) ───────────────
         # An assembly priced in a currency other than the target
@@ -1214,7 +1408,7 @@ class AssemblyService:
         project_currency = ""
         try:
             boq_repo = BOQRepository(self.session)
-            target_boq = await boq_repo.get_by_id(data.boq_id)
+            target_boq = await boq_repo.get_by_id(boq_id)
             if target_boq is not None:
                 project_repo = ProjectRepository(self.session)
                 project = await project_repo.get_by_id(target_boq.project_id)
@@ -1300,9 +1494,9 @@ class AssemblyService:
         # region is absent or its stored factor is garbage / non-finite,
         # mirroring the effective_rate fall-through contract.
         regional_mult = Decimal("1")
-        if data.region and data.region in assembly.regional_factors:
+        if region and region in assembly.regional_factors:
             try:
-                factor = Decimal(str(assembly.regional_factors[data.region]))
+                factor = Decimal(str(assembly.regional_factors[region]))
             except (InvalidOperation, ValueError):
                 factor = Decimal("1")
             if not factor.is_finite() or factor < 0:
@@ -1331,8 +1525,6 @@ class AssemblyService:
             # bound. Land at 0 rather than poison the BOQ.
             effective_rate = Decimal("0")
 
-        ordinal = data.ordinal if data.ordinal else f"ASM-{assembly.code}"
-
         # Fetch components separately to avoid MissingGreenlet (noload on get_assembly)
         components = await self.component_repo.list_for_assembly(assembly_id)
 
@@ -1345,7 +1537,6 @@ class AssemblyService:
         # maps a component id to its Decimal quantity; a line without a formula
         # (or whose stale formula fails to evaluate) keeps its static quantity.
         assembly_parameters = list(assembly.parameters or [])
-        parameter_values = dict(getattr(data, "parameter_values", None) or {})
         computed_quantities: dict[str, Decimal] = {}
         has_component_formula = any((c.quantity_formula or "").strip() for c in components)
         if assembly_parameters or has_component_formula:
@@ -1393,7 +1584,9 @@ class AssemblyService:
                 computed_total = Decimal(total_str)
             except (InvalidOperation, ValueError):
                 return Decimal("0")
-            return computed_total if computed_total.is_finite() else Decimal("0")
+            if not computed_total.is_finite():
+                return Decimal("0")
+            return component_cost_with_tax(comp, computed_total, assembly.currency)
 
         comp_effective_totals: dict[str, Decimal] = {
             str(comp.id): _effective_component_total(comp) for comp in components
@@ -1548,66 +1741,232 @@ class AssemblyService:
             if assembly_metadata.get("work_key"):
                 norm_provenance["work_key"] = str(assembly_metadata["work_key"])
 
-        position_data = PositionCreate(
-            boq_id=data.boq_id,
-            ordinal=ordinal,
-            description=f"{assembly.name} [{assembly.code}]",
-            unit=assembly.unit,
-            quantity=data.quantity,
-            unit_rate=float(effective_rate),
-            classification=assembly.classification,
-            source="assembly",
-            metadata={
-                "assembly_id": str(assembly_id),
-                "assembly_code": assembly.code,
-                "bid_factor": assembly.bid_factor,
-                "region": data.region,
-                # When converted, the position now holds project-currency
-                # values, so its currency IS the project currency. When
-                # not converted it stays in the assembly's own currency.
-                "currency": (project_currency if currency_converted else assembly.currency),
-                "resources": resources,
-                # Standard key the BOQ UI reads to render the M/L/E
-                # mini-badge - see ``backend/app/modules/boq/models.py``
-                # docstring for the metadata vocabulary.
-                "resource_breakdown": resource_breakdown,
-                # Audit trail: exactly one of these is present when the
-                # assembly currency differed from the project's - a
-                # ``currency_converted`` record (FX applied) or a
-                # non-blocking ``currency_mismatch`` flag (Issue #128).
-                **({"currency_converted": currency_converted} if currency_converted else {}),
-                **({"currency_mismatch": currency_warning} if currency_warning else {}),
-                # Issue #365 provenance - the parameter definitions and the
-                # input values used to expand this position (present only for a
-                # parametric assembly / when values were supplied).
-                **({"parameters": assembly_parameters} if assembly_parameters else {}),
-                **({"parameter_values": parameter_values} if parameter_values else {}),
-                # Issue #457 - present only when the assembly was built from a
-                # production norm; see the note above the dict.
-                **norm_provenance,
-            },
-        )
+        metadata: dict[str, Any] = {
+            "assembly_id": str(assembly_id),
+            "assembly_code": assembly.code,
+            "bid_factor": assembly.bid_factor,
+            "region": region,
+            # When converted, the position now holds project-currency
+            # values, so its currency IS the project currency. When
+            # not converted it stays in the assembly's own currency.
+            "currency": (project_currency if currency_converted else assembly.currency),
+            "resources": resources,
+            # Standard key the BOQ UI reads to render the M/L/E
+            # mini-badge - see ``backend/app/modules/boq/models.py``
+            # docstring for the metadata vocabulary.
+            "resource_breakdown": resource_breakdown,
+            # Audit trail: exactly one of these is present when the
+            # assembly currency differed from the project's - a
+            # ``currency_converted`` record (FX applied) or a
+            # non-blocking ``currency_mismatch`` flag (Issue #128).
+            **({"currency_converted": currency_converted} if currency_converted else {}),
+            **({"currency_mismatch": currency_warning} if currency_warning else {}),
+            # Issue #365 provenance - the parameter definitions and the
+            # input values used to expand this position (present only for a
+            # parametric assembly / when values were supplied).
+            **({"parameters": assembly_parameters} if assembly_parameters else {}),
+            **({"parameter_values": parameter_values} if parameter_values else {}),
+            # Issue #457 - present only when the assembly was built from a
+            # production norm; see the note above the dict.
+            **norm_provenance,
+            # Issue #559 - per-unit split of the cost into net, tax in cost and recoverable tax;
+            # present only for a project that uses component tax. The bill's own tax markups are separate.
+            **(
+                {"component_tax": assembly_metadata["tax_totals"]}
+                if isinstance(assembly_metadata.get("tax_totals"), dict)
+                and await self.tax_context(assembly) is not None
+                else {}
+            ),
+        }
+        return assembly, effective_rate, metadata
+
+    async def apply_to_position(
+        self,
+        assembly_id: uuid.UUID,
+        data: ApplyToPositionRequest,
+        *,
+        actor_id: uuid.UUID | None = None,
+    ) -> dict[str, Any]:
+        """Price an existing BOQ position from an assembly, or preview that with ``dry_run``.
+
+        The assembly is priced exactly as :meth:`apply_to_boq` prices a new
+        position. Its resource rows are scaled by ``factor`` (how many assembly
+        units one position unit takes) and either replace the position's rows or
+        are added to them. The position keeps its ordinal, description, unit and
+        quantity; its unit rate becomes the sum of the resulting rows.
+
+        Args:
+            assembly_id: Source assembly identifier.
+            data: Target position, factor, mode, optional region and parameters.
+            actor_id: Caller, for the BOQ activity log.
+
+        Returns:
+            Preview or result: rate and total before and after, the rows the
+            assembly contributes, warnings, and on a real apply the position's
+            previous metadata and unit rate so the client can undo it.
+
+        Raises:
+            HTTPException 404 if the assembly or position is missing, 409 if the
+            bill is locked, 422 when rows would be added to a position whose rows
+            are entered for the whole position.
+        """
+        from app.modules.boq.resource_basis import BASIS_KEY, PER_POSITION, resource_basis
+        from app.modules.boq.schemas import PositionUpdate
+        from app.modules.boq.service import BOQService, _derived_unit_rate_str
 
         boq_service = BOQService(self.session)
-        position = await boq_service.add_position(position_data)
+        position = await boq_service.position_repo.get_by_id(data.position_id)
+        if position is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=translate("errors.position_not_found", locale=get_locale()),
+            )
+        if not data.dry_run:
+            await boq_service._ensure_boq_writable(position.boq_id)
+
+        assembly, _rate, priced = await self._price_for_boq(
+            assembly_id,
+            boq_id=position.boq_id,
+            region=data.region,
+            parameter_values=dict(data.parameter_values),
+        )
+
+        factor = Decimal(str(data.factor))
+        mismatch = priced.get("currency_mismatch")
+        added_rows: list[dict[str, Any]] = []
+        for src in priced.get("resources") or []:
+            row = dict(src)
+            row["quantity"] = float(Decimal(str(src.get("quantity") or 0)) * factor)
+            row["total"] = float(Decimal(str(src.get("total") or 0)) * factor)
+            row["assembly_code"] = assembly.code
+            # An unconverted foreign-currency assembly keeps its currency on each
+            # row, so the bill's FX rollup converts or excludes it visibly.
+            if mismatch:
+                row["currency"] = priced.get("currency")
+            added_rows.append(row)
+
+        stored_meta = dict(position.metadata_) if isinstance(position.metadata_, dict) else {}
+        old_rows = [dict(r) for r in (stored_meta.get("resources") or []) if isinstance(r, dict)]
+        if data.mode == "append" and old_rows and resource_basis(stored_meta) == PER_POSITION:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=(
+                    "The resources of this position are entered for the whole position; "
+                    "replace them, or switch the position to per-unit resources first."
+                ),
+            )
+
+        new_rows = added_rows if data.mode == "replace" else [*old_rows, *added_rows]
+        new_meta = dict(stored_meta)
+        new_meta["resources"] = new_rows
+        if data.mode == "replace":
+            new_meta.pop(BASIS_KEY, None)
+        breakdown: dict[str, Decimal] = {}
+        for row in new_rows:
+            rtype = str(row.get("type") or "material")
+            try:
+                sub = Decimal(str(row.get("quantity") or 0)) * Decimal(str(row.get("unit_rate") or 0))
+            except (InvalidOperation, ValueError):
+                continue
+            if sub.is_finite():
+                breakdown[rtype] = breakdown.get(rtype, Decimal("0")) + sub
+        subtotal = sum(breakdown.values(), Decimal("0"))
+        new_meta["resource_breakdown"] = (
+            {k: {"total": float(v), "pct": float(v / subtotal * Decimal("100"))} for k, v in breakdown.items()}
+            if subtotal > 0
+            else {}
+        )
+        for key in (
+            "currency_converted",
+            "currency_mismatch",
+            "parameters",
+            "parameter_values",
+            "norm_id",
+            "work_key",
+            "component_tax",
+        ):
+            if key in priced:
+                new_meta[key] = priced[key]
+        new_meta["assembly_id"] = str(assembly_id)
+        new_meta["assembly_code"] = assembly.code
+        new_meta["applied_assembly"] = {
+            "assembly_id": str(assembly_id),
+            "code": assembly.code,
+            "name": assembly.name,
+            "unit": assembly.unit,
+            "factor": str(factor),
+            "mode": data.mode,
+        }
+
+        base_ccy, fx_map = await boq_service._resolve_project_fx(position.boq_id)
+        quantity = Decimal(str(position.quantity or 0))
+        before_rate = Decimal(str(position.unit_rate or 0))
+        assembly_rate = Decimal(_derived_unit_rate_str(added_rows, {}, quantity, fx_map, base_ccy or ""))
+        after_rate = Decimal(_derived_unit_rate_str(new_rows, new_meta, quantity, fx_map, base_ccy or ""))
+
+        warnings: list[dict[str, str]] = []
+        pos_unit = (position.unit or "").strip().lower()
+        asm_unit = (assembly.unit or "").strip().lower()
+        if pos_unit and asm_unit and pos_unit != asm_unit:
+            warnings.append({"code": "unit_mismatch", "assembly_unit": assembly.unit, "position_unit": position.unit})
+        if mismatch:
+            warnings.append(
+                {
+                    "code": "currency_mismatch",
+                    "assembly_currency": str(mismatch.get("assembly_currency", "")),
+                    "project_currency": str(mismatch.get("project_currency", "")),
+                }
+            )
+        if not added_rows:
+            warnings.append({"code": "no_components"})
+
+        result: dict[str, Any] = {
+            "position_id": str(position.id),
+            "boq_id": str(position.boq_id),
+            "assembly_id": str(assembly_id),
+            "assembly_code": assembly.code,
+            "assembly_name": assembly.name,
+            "assembly_unit": assembly.unit,
+            "position_unit": position.unit,
+            "mode": data.mode,
+            "factor": str(factor),
+            "dry_run": data.dry_run,
+            "currency": base_ccy or str(priced.get("currency") or ""),
+            "quantity": str(quantity),
+            "assembly_rate": str(assembly_rate),
+            "before": {
+                "unit_rate": str(before_rate),
+                "total": str(before_rate * quantity),
+                "resource_count": len(old_rows),
+            },
+            "after": {
+                "unit_rate": str(after_rate),
+                "total": str(after_rate * quantity),
+                "resource_count": len(new_rows),
+            },
+            "resources": added_rows,
+            "warnings": warnings,
+        }
+        if data.dry_run:
+            return result
+
+        updated = await boq_service.update_position(
+            position.id,
+            PositionUpdate(metadata=new_meta, unit_rate=after_rate, version=data.version),
+            actor_id=actor_id,
+        )
+        landed = Decimal(str(updated.unit_rate or 0))
+        result["after"]["unit_rate"] = str(landed)
+        result["after"]["total"] = str(Decimal(str(updated.total or 0)))
+        result["previous"] = {"unit_rate": str(before_rate), "metadata": stored_meta}
 
         await _safe_publish(
-            "assemblies.applied_to_boq",
-            {
-                "assembly_id": str(assembly_id),
-                "boq_id": str(data.boq_id),
-                "position_id": str(position.id),
-            },
+            "assemblies.applied_to_position",
+            {"assembly_id": str(assembly_id), "boq_id": str(position.boq_id), "position_id": str(position.id)},
             source_module="oe_assemblies",
         )
-
-        logger.info(
-            "Assembly %s applied to BOQ %s as position %s",
-            assembly.code,
-            data.boq_id,
-            position.id,
-        )
-        return position
+        logger.info("Assembly %s applied to position %s (%s, x%s)", assembly.code, position.id, data.mode, factor)
+        return result
 
     async def clone_assembly(
         self,
@@ -1674,6 +2033,11 @@ class AssemblyService:
                 factor=comp.factor,
                 quantity=comp.quantity,
                 quantity_formula=comp.quantity_formula,
+                tax_code=comp.tax_code,
+                tax_rate=comp.tax_rate,
+                tax_status=comp.tax_status,
+                price_includes_tax=comp.price_includes_tax,
+                input_tax_treatment=comp.input_tax_treatment,
                 unit=comp.unit,
                 unit_cost=comp.unit_cost,
                 total=comp.total,
@@ -1937,6 +2301,13 @@ class AssemblyService:
                     "sort_order": comp.sort_order,
                     "cost_item_id": str(comp.cost_item_id) if comp.cost_item_id else None,
                     "metadata": dict(comp.metadata_) if comp.metadata_ else {},
+                    # Optional input-tax profile (issue #559): only written when set,
+                    # so an export of an assembly that does not use it is unchanged.
+                    **{
+                        name: getattr(comp, name)
+                        for name in ("tax_code", "tax_rate", "tax_status", "price_includes_tax", "input_tax_treatment")
+                        if getattr(comp, name) is not None
+                    },
                 }
             )
 
@@ -2008,6 +2379,17 @@ class AssemblyService:
             res_type_raw = comp_data.get("resource_type")
             res_type = str(res_type_raw).lower() if isinstance(res_type_raw, str) and res_type_raw else None
             comp_meta = comp_data.get("metadata") if isinstance(comp_data.get("metadata"), dict) else {}
+            # A breakdown carried in the file is a stale figure; it is recomputed when the project uses component tax.
+            comp_meta = {k: v for k, v in comp_meta.items() if k != "tax"}
+            try:
+                tax_profile = TaxProfile.model_validate(
+                    {n: comp_data[n] for n in _COMPONENT_TAX_FIELDS if comp_data.get(n) is not None}
+                ).model_dump()
+            except ValueError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail=f"components[{idx}]: invalid tax profile ({exc.errors()[0]['msg'] if hasattr(exc, 'errors') else exc})",
+                ) from exc
             sort_raw = comp_data.get("sort_order", idx)
             # Issue #365 - carry the per-component quantity formula (empty -> NULL).
             qf_raw = comp_data.get("quantity_formula")
@@ -2027,6 +2409,7 @@ class AssemblyService:
                     "unit": str(comp_data.get("unit", data.unit) or data.unit),
                     "metadata": comp_meta,
                     "sort_order": sort_raw if isinstance(sort_raw, int) else idx,
+                    "tax": tax_profile,
                 }
             )
 
@@ -2084,22 +2467,23 @@ class AssemblyService:
                 unit_cost=float(pc["unit_cost"]),
                 metadata=pc["metadata"],
             )
-            components_to_create.append(
-                Component(
-                    assembly_id=assembly.id,
-                    cost_item_id=pc["cost_item_id"],
-                    description=pc["description"],
-                    resource_type=pc["resource_type"],
-                    factor=str(pc["factor"]),
-                    quantity=str(pc["quantity"]),
-                    quantity_formula=pc["quantity_formula"],
-                    unit=pc["unit"],
-                    unit_cost=str(pc["unit_cost"]),
-                    total=total,
-                    sort_order=pc["sort_order"],
-                    metadata_=pc["metadata"],
-                )
+            imported = Component(
+                assembly_id=assembly.id,
+                cost_item_id=pc["cost_item_id"],
+                description=pc["description"],
+                resource_type=pc["resource_type"],
+                factor=str(pc["factor"]),
+                quantity=str(pc["quantity"]),
+                quantity_formula=pc["quantity_formula"],
+                unit=pc["unit"],
+                unit_cost=str(pc["unit_cost"]),
+                total=total,
+                sort_order=pc["sort_order"],
+                metadata_=pc["metadata"],
+                **pc["tax"],
             )
+            await self.tax_price_new_component(assembly, imported)
+            components_to_create.append(imported)
 
         if components_to_create:
             await self.component_repo.bulk_create(components_to_create)

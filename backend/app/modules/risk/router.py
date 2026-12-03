@@ -109,6 +109,7 @@ def _risk_to_response(item: object) -> RiskResponse:
         metadata=getattr(item, "metadata_", {}),  # type: ignore[attr-defined]
         created_at=item.created_at,  # type: ignore[attr-defined]
         updated_at=item.updated_at,  # type: ignore[attr-defined]
+        validation_warnings=getattr(item, "validation_warnings", None) or [],
     )
 
 
@@ -160,10 +161,12 @@ async def get_matrix(
 async def create_risk(
     data: RiskCreate,
     user_id: CurrentUserId,
+    session: SessionDep,
     _perm: None = Depends(RequirePermission("risk.create")),
     service: RiskService = Depends(_get_service),
 ) -> RiskResponse:
     """Create a new risk item."""
+    await verify_project_access(data.project_id, user_id, session)
     try:
         item = await service.create_risk(data, user_id=str(user_id) if user_id else None)
         return _risk_to_response(item)
@@ -259,8 +262,28 @@ async def simulate_risks(
         project_id,
         iterations=body.iterations,
         mode=body.mode,
+        confidence=body.confidence,
+        range_low_pct=body.range_low_pct,
+        range_high_pct=body.range_high_pct,
     )
     return RiskSimulationResult(**data)
+
+
+@router.get(
+    "/projects/{project_id}/simulate/last",
+    response_model=RiskSimulationResult | None,
+    dependencies=[Depends(RequirePermission("risk.read"))],
+)
+async def last_simulation(
+    project_id: uuid.UUID,
+    user_id: CurrentUserId,
+    session: SessionDep,
+    service: RiskService = Depends(_get_service),
+) -> RiskSimulationResult | None:
+    """The project's last simulation with the settings it ran at, or null before the first run."""
+    await verify_project_access(project_id, user_id, session)
+    data = await service.last_simulation(project_id)
+    return RiskSimulationResult(**data) if data else None
 
 
 # ── Risk-based contingency (EMV vs the finance contingency line) ─────────

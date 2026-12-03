@@ -288,14 +288,14 @@ export function SmartViewsPanel({
       <div className="flex items-center justify-between px-3 py-2 border-b border-border-light">
         <div className="flex items-center gap-1.5">
           <Sparkles size={14} className="text-oe-blue" />
-          <h3 className="text-sm font-semibold text-content-primary">
+          <h3 className="oe-card-title">
             {t('smartViews.title', { defaultValue: 'Smart Views' })}
           </h3>
         </div>
         <button
           type="button"
           onClick={onClose}
-          className="rounded-md p-1 text-content-tertiary hover:bg-surface-secondary"
+          className="rounded-lg p-1 text-content-tertiary hover:bg-surface-secondary"
           aria-label={t('common.close', { defaultValue: 'Close' })}
           data-testid="smart-views-panel-close"
         >
@@ -428,15 +428,15 @@ export function SmartViewsPanel({
                     type="button"
                     onClick={() => toggleFolder(group.folder as string)}
                     aria-expanded={!collapsedFolders.has(group.folder)}
-                    className="flex w-full items-center gap-1.5 rounded-md px-1 py-1 text-xs font-semibold text-content-secondary hover:bg-surface-secondary hover:text-content-primary"
+                    className="flex w-full items-center gap-1.5 rounded-lg px-1 py-1 text-xs font-semibold text-content-secondary hover:bg-surface-secondary hover:text-content-primary"
                     data-testid={`smart-views-folder-toggle-${group.folder}`}
                   >
                     {collapsedFolders.has(group.folder) ? (
-                      <ChevronRight size={13} />
+                      <ChevronRight size={14} />
                     ) : (
-                      <ChevronDown size={13} />
+                      <ChevronDown size={14} />
                     )}
-                    <Folder size={13} className="text-oe-blue/70" />
+                    <Folder size={14} className="text-oe-blue/70" />
                     <span className="truncate">{group.folder}</span>
                     <span className="ms-auto font-normal text-content-tertiary">
                       {group.views.length}

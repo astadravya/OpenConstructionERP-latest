@@ -571,6 +571,23 @@ _module_state._resolve_data_dir = _resolve_data_dir_for_suite
 _pack_discovery._resolve_data_dir = _resolve_data_dir_for_suite
 _pack_state._resolve_data_dir = _resolve_data_dir_for_suite
 
+# A test that sets OE_DATA_DIR starts with a fresh data dir, and the legacy
+# home-state migration then copied the developer's ~/.openestimator/uploads (and
+# applied pack) into it: gigabytes per app start. The real home reads as empty;
+# a test that fakes ``Path.home`` keeps its fake.
+import app.core.home_state as _home_state  # noqa: E402
+
+_REAL_HOME = Path.home()
+_SUITE_LEGACY_HOME = Path(tempfile.mkdtemp(prefix="oe-tests-legacy-home-"))
+
+
+def _legacy_home_dir_for_suite(root: str, *parts: str) -> Path:
+    home = Path.home()
+    return (_SUITE_LEGACY_HOME if home == _REAL_HOME else home).joinpath(root, *parts)
+
+
+_home_state.legacy_home_dir = _legacy_home_dir_for_suite
+
 import app.core.audit  # noqa: E402,F401
 
 # Audit-log model needs to be registered with Base.metadata before
@@ -789,6 +806,16 @@ def _semantic_switch_state_in_tmp(tmp_path, monkeypatch):
     state_dir = tmp_path / "_semantic_switch"
     monkeypatch.setattr(semantic_switch, "_state_path", lambda: state_dir / semantic_switch.STATE_FILENAME)
     monkeypatch.setattr(semantic_switch, "_cache", None)
+
+
+@pytest.fixture(autouse=True)
+def _fresh_notification_mail_budget():
+    """Each test starts with an untouched daily mail budget; the counters are process-wide."""
+    from app.core.email.budget import reset_notification_mail_budget
+
+    reset_notification_mail_budget()
+    yield
+    reset_notification_mail_budget()
 
 
 @pytest.fixture(autouse=True)
@@ -1141,3 +1168,19 @@ def sample_cad_elements():
             "quantities": {"area": 85.0, "volume": 17.0},
         },
     ]
+
+
+@pytest.fixture
+def no_cde_naming_hooks(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Run with core's naming/numbering hook registries empty.
+
+    Booting the app (any lifespan test) registers the CDE naming mask into
+    process-global registries; unit tests that hand the code under test a
+    stub session must not reach it.
+    """
+    from app.core import cde_naming
+
+    monkeypatch.setattr(cde_naming, "_NAME_EVALUATORS", {})
+    monkeypatch.setattr(cde_naming, "_CHECKERS", {})
+    monkeypatch.setattr(cde_naming, "_GOVERNS", {})
+    monkeypatch.setattr(cde_naming, "_DEFERS", set())

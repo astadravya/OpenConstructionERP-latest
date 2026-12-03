@@ -64,13 +64,13 @@ const CATEGORY_ICON: Record<ProcessCategory, LucideIcon> = {
 };
 
 const STATUS_STYLE: Record<ProcessStatus, string> = {
-  running: 'bg-emerald-500/10 text-emerald-700 ring-emerald-500/30 dark:text-emerald-300',
-  disabled: 'bg-slate-500/10 text-content-secondary ring-slate-500/25',
-  idle: 'bg-sky-500/10 text-sky-700 ring-sky-500/30 dark:text-sky-300',
-  starting: 'bg-amber-500/10 text-amber-700 ring-amber-500/30 dark:text-amber-300',
-  stopping: 'bg-amber-500/10 text-amber-700 ring-amber-500/30 dark:text-amber-300',
-  degraded: 'bg-amber-500/10 text-amber-700 ring-amber-500/30 dark:text-amber-300',
-  error: 'bg-rose-500/10 text-rose-700 ring-rose-500/30 dark:text-rose-300',
+  running: 'bg-semantic-success/10 text-semantic-success ring-semantic-success/30',
+  disabled: 'bg-content-tertiary text-content-secondary ring-border',
+  idle: 'bg-semantic-info/10 text-semantic-info ring-semantic-info/30',
+  starting: 'bg-semantic-warning/10 text-semantic-warning ring-semantic-warning/30',
+  stopping: 'bg-semantic-warning/10 text-semantic-warning ring-semantic-warning/30',
+  degraded: 'bg-semantic-warning/10 text-semantic-warning ring-semantic-warning/30',
+  error: 'bg-semantic-error/10 text-semantic-error ring-semantic-error/30',
 };
 
 export function statusLabel(t: TFunction, s: ProcessStatus): string {
@@ -150,7 +150,7 @@ function Toggle({
       className={clsx(
         'relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors',
         'focus:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue/50',
-        on ? 'bg-oe-blue' : 'bg-slate-300 dark:bg-slate-600',
+        on ? 'bg-oe-blue' : 'bg-border',
         disabled && 'cursor-not-allowed opacity-50',
       )}
     >
@@ -222,7 +222,7 @@ function ProcessRow({
       className="rounded-xl border border-border-light bg-surface-elevated p-3"
     >
       <div className="flex items-start gap-3">
-        <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-oe-blue/10 text-oe-blue dark:text-sky-300">
+        <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-oe-blue/10 text-oe-blue-text ">
           <Icon size={16} aria-hidden />
         </span>
         <div className="min-w-0 flex-1">
@@ -339,13 +339,13 @@ function ProcessRow({
             </p>
           )}
           {p.last_error && (
-            <div role="alert" className="rounded-lg bg-rose-500/10 p-2 text-rose-800 dark:text-rose-200">
+            <div role="alert" className="rounded-lg bg-semantic-error/10 p-2 text-semantic-error">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-semibold">{t('processes.last_error', { defaultValue: 'Last error' })}</span>
                 <button
                   type="button"
                   onClick={copyError}
-                  className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-rose-500/10"
+                  className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-semantic-error/10"
                 >
                   {copied ? <Check size={12} aria-hidden /> : <Copy size={12} aria-hidden />}
                   {copied
@@ -459,7 +459,7 @@ export function ProcessesPanel() {
   const title = t('processes.title', { defaultValue: 'Background services' });
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex justify-end" data-testid="processes-panel">
+    <div className="fixed inset-0 z-drawer flex justify-end" data-testid="processes-panel">
       <div className="absolute inset-0 bg-black/30 backdrop-blur-[2px]" onClick={close} aria-hidden />
       <div
         ref={panelRef}
@@ -470,7 +470,7 @@ export function ProcessesPanel() {
       >
         <header className="flex items-start gap-3 border-b border-border-light px-4 py-3 sm:px-5">
           <div className="min-w-0 flex-1">
-            <h2 id="processes-panel-title" className="text-base font-semibold text-content-primary">
+            <h2 id="processes-panel-title" className="oe-section-title">
               {title}
             </h2>
             <p className="mt-0.5 text-xs text-content-secondary">
@@ -499,7 +499,7 @@ export function ProcessesPanel() {
           )}
 
           {isError && !data && (
-            <div role="alert" className="rounded-xl bg-rose-500/10 p-3 text-sm text-rose-800 dark:text-rose-200">
+            <div role="alert" className="rounded-xl bg-semantic-error/10 p-3 text-sm text-semantic-error">
               <p>{t('processes.load_failed', { defaultValue: 'Could not read the status of the services.' })}</p>
               <p className="mt-1 text-xs opacity-80">{getErrorMessage(error)}</p>
               <button type="button" onClick={() => refetch()} className="mt-2 text-xs font-semibold underline">
@@ -555,7 +555,7 @@ export function ProcessesPanel() {
                   })}
                 >
                   <div
-                    className={clsx('h-full rounded-full', budgetPct > 80 ? 'bg-amber-500' : 'bg-emerald-500')}
+                    className={clsx('h-full rounded-full', budgetPct > 80 ? 'bg-semantic-warning' : 'bg-semantic-success')}
                     style={{ width: `${budgetPct}%` }}
                   />
                 </div>
@@ -588,7 +588,7 @@ export function ProcessesPanel() {
                 <section key={g.category} className="mt-5" aria-labelledby={`processes-cat-${g.category}`}>
                   <h3
                     id={`processes-cat-${g.category}`}
-                    className="mb-2 text-2xs font-semibold uppercase tracking-wide text-content-tertiary"
+                    className="oe-overline mb-2"
                   >
                     {categoryLabel(t, g.category)}
                   </h3>

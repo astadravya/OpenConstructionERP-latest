@@ -8,14 +8,20 @@ from __future__ import annotations
 
 import json
 import time
+from collections.abc import Iterable
 from typing import Any
 
 import httpx
+import jwt
 from fastapi import HTTPException, status
-from jose import jwt
-from jose.exceptions import JOSEError
+from jwt import PyJWTError
 
 VALID_ROLES = ("admin", "manager", "editor", "viewer")
+# ID tokens are verified with the provider's public keys only: no ``none``, no
+# HMAC, so a token can never ask to be checked against a shared secret.
+ID_TOKEN_ALGORITHMS = frozenset(
+    {"RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "ES256", "ES384", "ES512", "EdDSA"}
+)
 _CACHE_TTL_S = 3600.0
 _discovery_cache: dict[str, tuple[float, dict[str, Any]]] = {}
 _jwks_cache: dict[str, tuple[float, dict[str, Any]]] = {}
@@ -86,29 +92,41 @@ async def verify_id_token(
     invalid = oidc_error(status.HTTP_401_UNAUTHORIZED, "invalid_id_token", "ID token verification failed.")
     try:
         header = jwt.get_unverified_header(id_token)
-    except JOSEError as exc:
+    except PyJWTError as exc:
         raise invalid from exc
     alg = header.get("alg", "")
-    if not alg or alg == "none" or alg.startswith("HS"):
+    if alg not in ID_TOKEN_ALGORITHMS:
         raise invalid
     jwks = await get_jwks(discovery["jwks_uri"])
     kid = header.get("kid")
     if kid and not any(k.get("kid") == kid for k in jwks.get("keys", [])):
         jwks = await get_jwks(discovery["jwks_uri"], refresh=True)  # provider rotated keys
-    keys = [k for k in jwks.get("keys", []) if not kid or k.get("kid") == kid]
+    keys = [
+        k
+        for k in jwks.get("keys", [])
+        if isinstance(k, dict) and (not kid or k.get("kid") == kid) and k.get("alg", alg) == alg
+    ]
     if not keys:
         raise invalid
-    try:
-        claims = jwt.decode(
-            id_token,
-            {"keys": keys},
-            algorithms=[alg],
-            audience=client_id,
-            issuer=discovery["issuer"],
-            options={"verify_at_hash": False},
-        )
-    except JOSEError as exc:
-        raise invalid from exc
+    claims: dict[str, Any] | None = None
+    last_error: PyJWTError | None = None
+    for jwk in keys:
+        try:
+            # Binding the key to the allow-listed alg rejects a key of another type.
+            claims = jwt.decode(
+                id_token,
+                jwt.PyJWK(jwk, algorithm=alg),
+                algorithms=[alg],
+                audience=client_id,
+                issuer=discovery["issuer"],
+            )
+            break
+        except (jwt.InvalidSignatureError, jwt.InvalidKeyError, jwt.PyJWKError) as exc:
+            last_error = exc
+        except PyJWTError as exc:
+            raise invalid from exc
+    if claims is None:
+        raise invalid from last_error
     if not nonce or claims.get("nonce") != nonce:
         raise invalid
     return claims
@@ -144,6 +162,15 @@ def extract_groups(claim_names: str, id_claims: dict[str, Any], userinfo: dict[s
     return found
 
 
+def most_privileged(roles: Iterable[str]) -> str | None:
+    """The most privileged valid role among *roles*, or None; shared by OIDC and SCIM."""
+    matched = set(roles)
+    for role in VALID_ROLES:
+        if role in matched:
+            return role
+    return None
+
+
 def resolve_role(groups: list[str], group_role_map: str) -> str | None:
     """Map groups to a local role; the most privileged match wins."""
     if not group_role_map:
@@ -154,8 +181,4 @@ def resolve_role(groups: list[str], group_role_map: str) -> str | None:
         return None
     if not isinstance(mapping, dict):
         return None
-    matched = {mapping[g] for g in groups if mapping.get(g) in VALID_ROLES}
-    for role in VALID_ROLES:
-        if role in matched:
-            return role
-    return None
+    return most_privileged(mapping[g] for g in groups if mapping.get(g) in VALID_ROLES)

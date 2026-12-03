@@ -48,18 +48,18 @@ const STATUS_META: Record<
 > = {
   green: {
     icon: ShieldCheck,
-    badge: 'bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300',
-    dot: 'bg-green-500',
+    badge: 'bg-semantic-success-bg text-semantic-success',
+    dot: 'bg-semantic-success',
   },
   yellow: {
     icon: ShieldAlert,
-    badge: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-300',
-    dot: 'bg-yellow-500',
+    badge: 'bg-semantic-warning-bg text-semantic-warning',
+    dot: 'bg-semantic-warning',
   },
   red: {
     icon: ShieldX,
-    badge: 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300',
-    dot: 'bg-red-500',
+    badge: 'bg-semantic-error-bg text-semantic-error',
+    dot: 'bg-semantic-error',
   },
   unknown: {
     icon: Shield,
@@ -109,7 +109,7 @@ function RateRow({
         <span className="text-sm font-medium text-content-secondary">{label}</span>
       </div>
       <div className="flex items-center gap-2 text-sm">
-        <span className="font-bold tabular-nums text-content-primary">
+        <span className="font-semibold tabular-nums text-content-primary">
           {current === null ? '—' : current}
         </span>
         <span className="text-xs text-content-tertiary">
@@ -245,8 +245,8 @@ export function SafetyThresholdWidget({ projectId }: SafetyThresholdWidgetProps)
       <div className="p-4">
         <div className="mb-2 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <HeadlineIcon size={18} className="text-content-secondary" />
-            <h3 className="text-sm font-semibold text-content-primary">
+            <HeadlineIcon size={20} className="text-content-secondary" />
+            <h3 className="oe-card-title">
               {t('safety.threshold_title', { defaultValue: 'Safety thresholds' })}
             </h3>
           </div>
@@ -259,7 +259,7 @@ export function SafetyThresholdWidget({ projectId }: SafetyThresholdWidgetProps)
                 ? t('common.collapse', { defaultValue: 'Collapse' })
                 : t('common.expand', { defaultValue: 'Expand' })
             }
-            className="flex h-7 w-7 items-center justify-center rounded-md text-content-tertiary hover:bg-surface-secondary hover:text-content-primary"
+            className="flex h-7 w-7 items-center justify-center rounded-lg text-content-tertiary hover:bg-surface-secondary hover:text-content-primary"
             data-testid="threshold-expand-toggle"
           >
             {expanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}

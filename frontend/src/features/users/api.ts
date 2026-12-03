@@ -6,7 +6,7 @@
 
 import { apiGet, apiPatch, apiPost, apiDelete } from '@/shared/lib/api';
 
-export type UserRole = 'admin' | 'manager' | 'editor' | 'viewer';
+export type UserRole = 'admin' | 'manager' | 'editor' | 'surveyor' | 'viewer';
 export type ModuleAccessLevel = 'none' | 'view' | 'edit' | 'full';
 
 export interface User {
@@ -46,6 +46,19 @@ export interface UserModuleAccessPayload {
   custom_role_name?: string | null;
 }
 
+const USERS_PAGE = 500;
+
+/** Every user, paged: the directory is not silently cut at one page. */
+export async function fetchAllUsers(params?: { is_active?: boolean }): Promise<User[]> {
+  const all: User[] = [];
+  for (let offset = 0; offset < 50 * USERS_PAGE; offset += USERS_PAGE) {
+    const page = await fetchUsers({ ...params, limit: USERS_PAGE, offset });
+    all.push(...page);
+    if (page.length < USERS_PAGE) break;
+  }
+  return all;
+}
+
 export async function fetchUsers(params?: {
   is_active?: boolean;
   limit?: number;
@@ -61,6 +74,11 @@ export async function fetchUsers(params?: {
 
 export async function updateUser(id: string, data: UserAdminUpdate): Promise<User> {
   return apiPatch<User>(`/v1/users/${id}`, data);
+}
+
+/** Confirmation link of a pending self-registered account, for an admin to pass on. */
+export async function getVerificationLink(id: string): Promise<{ url: string; expires_in_hours: number }> {
+  return apiGet<{ url: string; expires_in_hours: number }>(`/v1/users/${id}/verification-link/`);
 }
 
 /**

@@ -23,7 +23,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.background import BackgroundTask
 
 from app.core.content_disposition import attachment_disposition
-from app.dependencies import CurrentUserId, CurrentUserPayload, RequireRole, SessionDep, SettingsDep
+from app.dependencies import (
+    CurrentUserId,
+    CurrentUserPayload,
+    RequirePermission,
+    RequireRole,
+    SessionDep,
+    SettingsDep,
+)
 from app.modules.finance.variance import expected_outturn
 from app.modules.projects import profile_service
 from app.modules.projects.bundle_export import (
@@ -179,6 +186,23 @@ async def _verify_project_access(
 
     if uid is not None and await is_project_member(session, project_id, uid):
         return project
+
+    # A person who works for a company of the group is told why, rather than
+    # shown "not found": they know the group's projects exist. Nobody else is.
+    if uid is not None:
+        try:
+            from app.modules.legal_entities.access import member_entity_ids
+
+            if await member_entity_ids(session, uid):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail={
+                        "code": "legal_entities.forbidden",
+                        "message": "This project belongs to a company you are not a member of.",
+                    },
+                )
+        except ImportError:
+            pass
 
     raise HTTPException(
         status_code=status.HTTP_404_NOT_FOUND,
@@ -1044,10 +1068,17 @@ async def dashboard_cards(
             boq_counts[str(pid)] = cnt
 
         # Get all BOQ IDs grouped by project
-        boq_rows = (await session.execute(select(BOQ.id, BOQ.project_id).where(BOQ.project_id.in_(project_ids)))).all()
+        boq_rows = (
+            await session.execute(
+                select(BOQ.id, BOQ.project_id, BOQ.status, BOQ.approved_at, BOQ.created_at).where(
+                    BOQ.project_id.in_(project_ids)
+                )
+            )
+        ).all()
         boq_id_to_project: dict[str, str] = {}
-        for bid, pid in boq_rows:
+        for bid, pid, *_rest in boq_rows:
             boq_id_to_project[str(bid)] = str(pid)
+        governing_boq_ids = {str(bid) for bid in governing_boq_id_set(boq_rows)}
 
         if boq_id_to_project:
             all_boq_ids = [uuid.UUID(bid) for bid in boq_id_to_project]
@@ -1064,6 +1095,8 @@ async def dashboard_cards(
                 if not pid:
                     continue
                 position_counts[pid] = position_counts.get(pid, 0) + 1
+                if str(boq_id) not in governing_boq_ids:
+                    continue
                 code = _position_currency(SimpleNamespace(metadata_=metadata))
                 converted = _position_total_in_base(
                     total,
@@ -1208,6 +1241,44 @@ async def dashboard_cards(
     return result
 
 
+def governing_boq_id_set(rows: list) -> list[uuid.UUID]:
+    """Pick the bill that defines each project's budget from ``(id, project_id, status, approved_at, created_at)`` rows.
+
+    Per project, the latest approved (``final``) bill governs, ordered by
+    approval time and then creation time. A project with no approved bill
+    falls back to every bill that is not archived (the pre-approval working
+    state). Archived bills never count.
+    """
+    by_project: dict[str, list] = {}
+    for row in rows:
+        if row[2] == "archived":
+            continue
+        by_project.setdefault(str(row[1]), []).append(row)
+    chosen: list[uuid.UUID] = []
+    for group in by_project.values():
+        finals = [r for r in group if r[2] == "final"]
+        if finals:
+            finals.sort(key=lambda r: (str(r[3] or ""), str(r[4] or "")), reverse=True)
+            chosen.append(finals[0][0])
+        else:
+            chosen.extend(r[0] for r in group)
+    return chosen
+
+
+async def _governing_boq_ids(session: AsyncSession, project_id: uuid.UUID) -> list[uuid.UUID]:
+    """Return the ids of the bill(s) that define one project's budget."""
+    from app.modules.boq.models import BOQ
+
+    rows = (
+        await session.execute(
+            select(BOQ.id, BOQ.project_id, BOQ.status, BOQ.approved_at, BOQ.created_at).where(
+                BOQ.project_id == project_id
+            )
+        )
+    ).all()
+    return governing_boq_id_set(rows)
+
+
 # ── Project Dashboard (cross-module aggregation) ───────────────────────
 
 
@@ -1311,9 +1382,13 @@ async def project_dashboard(
                 )
             ).scalar_one()
 
+            # The budget is what the governing bill says, not the sum of every
+            # bill: a project routinely holds a detailed bill and its approved
+            # budget copy, and adding them double-counts the same scope.
+            governing_ids = await _governing_boq_ids(session, project_id)
             total_result = (
                 await session.execute(
-                    select(func.sum(numeric_value(Position.total))).where(Position.boq_id.in_(boq_ids))
+                    select(func.sum(numeric_value(Position.total))).where(Position.boq_id.in_(governing_ids or boq_ids))
                 )
             ).scalar_one()
             boq_total_value = round(total_result or 0.0, 2)
@@ -1621,15 +1696,13 @@ async def project_dashboard(
         "pending_transmittals": 0,
     }
     try:
+        from app.modules.cde.organisations import document_visible, org_scope
         from app.modules.documents.models import Document
 
-        doc_rows = (
-            await session.execute(
-                select(Document.cde_state, func.count(Document.id))
-                .where(Document.project_id == project_id)
-                .group_by(Document.cde_state)
-            )
-        ).all()
+        doc_stmt = select(Document.cde_state, func.count(Document.id)).where(Document.project_id == project_id)
+        if (visible := document_visible(await org_scope(session, project_id, user_id))) is not None:
+            doc_stmt = doc_stmt.where(visible)
+        doc_rows = (await session.execute(doc_stmt.group_by(Document.cde_state))).all()
         doc_total = 0
         for doc_state, cnt in doc_rows:
             doc_total += cnt
@@ -2174,10 +2247,14 @@ async def analytics_overview(
     session: SessionDep,
     _user_id: CurrentUserId,
     payload: CurrentUserPayload,
+    phase: str | None = Query(default=None, max_length=50, description="Phase filter; '__unset__' = no phase."),
+    project_type: str | None = Query(default=None, max_length=50, description="Project type filter."),
 ) -> dict:
     """Cross-project analytics - aggregated KPIs across all projects.
 
     Scoped to the current user's owned projects; admins see every project.
+    ``phase`` / ``project_type`` narrow the project set once, so the headline
+    totals, currency subtotals and rows are all computed from the same set.
     """
     from sqlalchemy import func, select
 
@@ -2205,7 +2282,10 @@ async def analytics_overview(
             return {}
         proj_stmt = proj_stmt.where((Project.owner_id == _uid) | (Project.id.in_(member_project_ids_subquery(_uid))))
     proj_result = await session.execute(proj_stmt)
-    all_projects = list(proj_result.scalars().all())
+    in_scope_projects = list(proj_result.scalars().all())
+    from app.modules.projects.facets import filter_by_facets
+
+    all_projects = filter_by_facets(in_scope_projects, phase, project_type)
 
     project_ids = [p.id for p in all_projects]
     proj_count = len(all_projects)
@@ -2397,6 +2477,9 @@ async def analytics_overview(
                 "gross_floor_area": gfa,
                 "cost_per_sqm": cost_per_sqm,
                 "phase": getattr(p, "phase", None),
+                # ``status`` above is budget health; these are the project's own fields (#567).
+                "project_status": getattr(p, "status", None),
+                "project_type": getattr(p, "project_type", None),
             }
         )
 
@@ -2405,6 +2488,12 @@ async def analytics_overview(
 
     return {
         "total_projects": proj_count,
+        "unfiltered_total": len(in_scope_projects),
+        # Phase/type of every in-scope project, so the filter options do not shrink with the filter.
+        "facet_projects": [
+            {"phase": getattr(p, "phase", None), "project_type": getattr(p, "project_type", None)}
+            for p in in_scope_projects
+        ],
         "projects_with_budget": projects_with_budget,
         # Legacy flat scalars kept for backward compatibility. When
         # ``multi_currency`` is true these mix currencies and must NOT be
@@ -2492,8 +2581,8 @@ async def list_wbs_nodes(
     session: SessionDep,
     service: ProjectService = Depends(_get_service),
 ) -> list[WBSResponse]:
-    """List all WBS nodes for a project."""
-    await _verify_project_owner(service, project_id, user_id, payload)
+    """List all WBS nodes for a project (owner, admin or team member)."""
+    await _verify_project_access(service, project_id, user_id, session, payload)
 
     from sqlalchemy import select
 
@@ -3136,6 +3225,10 @@ async def post_import_bundle(
       bundled table, then insert the bundle verbatim. Destructive - the
       UI must confirm.
     """
+    # An import creates or rewrites a whole project, so it needs the same role
+    # as creating or editing one; a viewer may not import.
+    await RequirePermission("projects.create" if mode == "new_project" else "projects.update")(payload)
+
     # merge_into_existing / replace_existing write into (and replace_existing
     # WIPES) an existing project, so the caller must own it (or be admin).
     # Without this any authenticated user could pass another user's project

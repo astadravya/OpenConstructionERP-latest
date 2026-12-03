@@ -1,5 +1,7 @@
 // DDC-CWICR-OE: DataDrivenConstruction · OpenConstructionERP​‌‍⁠​‌‍⁠​‌‍⁠​‌‍⁠
 // Copyright (c) 2026 Artem Boiko / DataDrivenConstruction
+import { ProjectColorDot } from './ProjectColorField';
+import { projectColor } from '@/shared/lib/projectColor';
 import React, { useState, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -8,7 +10,7 @@ import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useOpenProject } from './useOpenProject';
 import {
   FolderPlus, FolderOpen, ArrowRight, MoreHorizontal, Copy, Trash2, Archive, ArchiveRestore, ExternalLink,
-  Search, ChevronDown, ArrowUpDown, Star, Map as MapIcon, CloudSun,
+  Search, ArrowUpDown, Star, Map as MapIcon, CloudSun,
   Building2, DollarSign, Euro, PoundSterling, Globe2, MapPin, Layers, AlertTriangle,
 } from 'lucide-react';
 import { formatDistanceToNowStrict, isValid as isValidDate, parseISO } from 'date-fns';
@@ -17,6 +19,7 @@ import { PageHeader } from '@/shared/ui/PageHeader';
 import { DismissibleInfo, IntroRichText } from '@/shared/ui/DismissibleInfo';
 import { useWidgetSettingsStore } from '@/stores/useWidgetSettingsStore';
 import { fmtNumber, getIntlLocale, fmtFixed } from '@/shared/lib/formatters';
+import { formatSecondaryDate } from '@/shared/lib/secondaryCalendar';
 import { toNum } from '@/shared/lib/money';
 import { useNameCollator } from '@/shared/lib/collator';
 import { getDateFnsLocale } from '@/shared/lib/dateFnsLocale';
@@ -30,9 +33,21 @@ import { CreateProjectModal } from './CreateProjectPage';
 import { projectsGuide } from './projectsGuide';
 import { ProjectStatusBadge, CURATED_PROJECT_STATUSES, useProjectStatusLabel } from './ProjectStatusBadge';
 import { BIMConverterStatusBanner } from '../bim/BIMConverterStatusBanner';
-import { getNumberLocale } from '@/stores/usePreferencesStore';
+import { getNumberLocale, useSecondaryCalendar } from '@/stores/usePreferencesStore';
 import { invalidateProjectLists } from './invalidateProjectLists';
 import { DemoSeedingHint } from '@/features/processes/DemoSeedingHint';
+import { useDemoScope } from '@/shared/lib/useDemoScope';
+import { DemoScopeNotice } from '@/shared/ui/DemoScopeNotice';
+import { effectiveEntityId } from '@/features/legal-entities/api';
+import { CompanyFilterSelect } from '@/features/legal-entities/CompanyFilterSelect';
+import { useCompaniesUi } from '@/features/legal-entities/useCompanies';
+import { ProjectFacetSelects } from '@/shared/ui/ProjectFacetSelects';
+import {
+  FACET_ALL,
+  applyProjectFacets,
+  isFacetFilterActive,
+  type ProjectFacetFilters,
+} from '@/shared/lib/projectFacets';
 
 const LIVE_DEFAULT_MIGRATED_KEY = 'oe_projects_filters_live_default';
 
@@ -102,9 +117,12 @@ export function isProjectFilterActive(
   searchQuery: string,
   statusFilter: StatusFilter,
   regionFilter: string,
+  facets?: Partial<ProjectFacetFilters>,
 ): boolean {
   // 'active' is the default view, so it is not a filter the user applied.
-  return Boolean(searchQuery) || statusFilter !== 'active' || regionFilter !== 'all';
+  return (
+    Boolean(searchQuery) || statusFilter !== 'active' || regionFilter !== 'all' || isFacetFilterActive(facets)
+  );
 }
 
 // Region tags + colours are derived from actual project data — no
@@ -114,11 +132,11 @@ export function isProjectFilterActive(
 const REGION_AVATAR_PALETTE = [
   'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300',
   'bg-purple-100 text-purple-700 dark:bg-purple-900/40 dark:text-purple-300',
-  'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300',
-  'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300',
-  'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300',
+  'bg-semantic-error-bg text-semantic-error',
+  'bg-semantic-warning-bg text-semantic-warning',
+  'bg-semantic-success-bg text-semantic-success',
   'bg-cyan-100 text-cyan-700 dark:bg-cyan-900/40 dark:text-cyan-300',
-  'bg-gray-100 text-gray-700 dark:bg-gray-900/40 dark:text-gray-300',
+  'bg-surface-secondary text-content-secondary',
 ];
 
 function getRegionAvatarClass(region?: string): string {
@@ -167,6 +185,9 @@ export function ProjectsPage() {
     status: 'active' as StatusFilter,
     region: 'all',
     sort: 'newest' as SortOption,
+    company: 'all',
+    phase: FACET_ALL,
+    project_type: FACET_ALL,
   });
   // One-time move for browsers that saved the old 'all' default: without it
   // the deleted projects would stay on screen for every existing user.
@@ -186,6 +207,22 @@ export function ProjectsPage() {
   const setStatusFilter = (v: StatusFilter) => setFilters((p) => ({ ...p, status: v }));
   const setRegionFilter = (v: string) => setFilters((p) => ({ ...p, region: v }));
   const setSortOption = (v: SortOption) => setFilters((p) => ({ ...p, sort: v }));
+  // Saved filters from before companies existed carry no `company` key.
+  const companyFilter = filters.company ?? 'all';
+  const setCompanyFilter = (v: string) => setFilters((p) => ({ ...p, company: v }));
+  const companiesUi = useCompaniesUi();
+  // Settings links here with ?company=<id> from the companies table.
+  useEffect(() => {
+    const fromUrl = new URLSearchParams(window.location.search).get('company');
+    if (fromUrl) setFilters((p) => ({ ...p, company: fromUrl }));
+    // Runs once on mount by design.
+  }, []);
+  // Filters saved before #567 have no phase/type; read them as "all".
+  const facetFilters: ProjectFacetFilters = useMemo(
+    () => ({ phase: filters.phase ?? FACET_ALL, project_type: filters.project_type ?? FACET_ALL }),
+    [filters.phase, filters.project_type],
+  );
+  const setFacetFilters = (v: ProjectFacetFilters) => setFilters((p) => ({ ...p, ...v }));
   const [page, setPage] = useState(1);
 
   const {
@@ -339,9 +376,17 @@ export function ProjectsPage() {
     return set.size > 1;
   }, [projects]);
 
+  const demoScope = useDemoScope();
+  const demoProjectId = demoScope.projectId;
   const filtered = useMemo(() => {
     if (!projects) return [];
     let list = [...projects];
+
+    // On the hosted demo the open demo's project comes first, alone, until
+    // the visitor asks for every demo project.
+    if (demoProjectId) {
+      list = list.filter((p) => p.id === demoProjectId);
+    }
 
     // Search by name and description
     if (searchQuery) {
@@ -364,6 +409,12 @@ export function ProjectsPage() {
     if (regionFilter !== 'all') {
       list = list.filter((p) => p.region === regionFilter);
     }
+
+    // Company filter: a project naming no company belongs to the default one.
+    if (companiesUi.multiCompany && companyFilter !== 'all') {
+      list = list.filter((p) => effectiveEntityId(p, companiesUi.defaultEntityId) === companyFilter);
+    }
+    list = applyProjectFacets(list, facetFilters);
 
     // Sort — pinned first, then locale priority (en → de → others)
     // so the US and German demo projects anchor the top of the list,
@@ -410,12 +461,12 @@ export function ProjectsPage() {
     });
 
     return list;
-  }, [projects, searchQuery, statusFilter, regionFilter, sortOption, boqStatsMap, pinnedIds, hasMultipleCurrencies, compareNames]);
+  }, [projects, demoProjectId, searchQuery, statusFilter, regionFilter, companyFilter, companiesUi.multiCompany, companiesUi.defaultEntityId, facetFilters, sortOption, boqStatsMap, pinnedIds, hasMultipleCurrencies, compareNames]);
 
   // Reset page when filters change
   useEffect(() => {
     setPage(1);
-  }, [searchQuery, statusFilter, regionFilter, sortOption]);
+  }, [searchQuery, statusFilter, regionFilter, facetFilters, sortOption]);
 
   // Pagination
   const totalPages = Math.max(1, Math.ceil(filtered.length / ITEMS_PER_PAGE));
@@ -429,7 +480,7 @@ export function ProjectsPage() {
   // the filter toolbar mounted when a filtered view (e.g. Archived) comes
   // back empty, so the user can always switch back to Active. Without this
   // guard an empty Archived view hid the toolbar and trapped the user (#284).
-  const hasActiveFilter = isProjectFilterActive(searchQuery, statusFilter, regionFilter);
+  const hasActiveFilter = isProjectFilterActive(searchQuery, statusFilter, regionFilter, facetFilters);
 
   // With every project deleted, the default view is empty; the toolbar must
   // still show so the Archived filter (and its Restore buttons) is reachable.
@@ -614,6 +665,8 @@ export function ProjectsPage() {
         }
       />
 
+      <DemoScopeNotice scope={demoScope} />
+
       <DismissibleInfo
         storageKey="projects"
         title={t('projects.intro_title', { defaultValue: "One home for every project's numbers" })}
@@ -687,7 +740,7 @@ export function ProjectsPage() {
               <div className="text-2xs font-medium text-content-tertiary uppercase tracking-wider">
                 {t('projects.stats_total', { defaultValue: 'Total Projects' })}
               </div>
-              <div className="mt-1 text-xl font-bold text-content-primary tabular-nums leading-none">
+              <div className="mt-1 text-xl font-semibold text-content-primary tabular-nums leading-none">
                 {stats.totalProjects}
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-1">
@@ -713,7 +766,7 @@ export function ProjectsPage() {
               <div className="text-2xs font-medium text-content-tertiary uppercase tracking-wider">
                 {t('projects.stats_boqs', { defaultValue: 'Total BOQs' })}
               </div>
-              <div className="mt-1 text-xl font-bold text-content-primary tabular-nums leading-none">
+              <div className="mt-1 text-xl font-semibold text-content-primary tabular-nums leading-none">
                 {boqStats ? stats.totalBoqs.toLocaleString(getNumberLocale()) : (
                   <Skeleton width={40} height={20} className="inline-block align-middle" />
                 )}
@@ -740,12 +793,12 @@ export function ProjectsPage() {
                   <Skeleton width={64} height={20} className="inline-block align-middle" />
                 </div>
               ) : stats.valueByCurrency.length === 0 ? (
-                <div className="mt-1 text-xl font-bold text-content-primary tabular-nums leading-none">
+                <div className="mt-1 text-xl font-semibold text-content-primary tabular-nums leading-none">
                   {currencyFmt.format(0)}
                 </div>
               ) : stats.multiCurrency ? (
                 <>
-                  <div className="mt-1 text-sm font-bold text-content-primary leading-none">
+                  <div className="mt-1 text-sm font-semibold text-content-primary leading-none">
                     {t('projects.stats_value_mixed', { defaultValue: 'Mixed currencies' })}
                   </div>
                   <div className="mt-2 flex flex-wrap gap-1">
@@ -765,7 +818,7 @@ export function ProjectsPage() {
               ) : (
                 <>
                   <div className="mt-1 flex items-baseline gap-1.5 leading-none">
-                    <span className="text-xl font-bold text-content-primary tabular-nums">
+                    <span className="text-xl font-semibold text-content-primary tabular-nums">
                       {formatBigValue(stats.valueByCurrency[0]!.total)}
                     </span>
                     <span className="text-2xs font-semibold uppercase tracking-wider text-content-tertiary">
@@ -791,12 +844,12 @@ export function ProjectsPage() {
                   <Skeleton width={64} height={20} className="inline-block align-middle" />
                 </div>
               ) : stats.valueByCurrency.length === 0 ? (
-                <div className="mt-1 text-xl font-bold text-content-primary tabular-nums leading-none">
+                <div className="mt-1 text-xl font-semibold text-content-primary tabular-nums leading-none">
                   {currencyFmt.format(0)}
                 </div>
               ) : stats.multiCurrency ? (
                 <>
-                  <div className="mt-1 text-sm font-bold text-content-primary leading-none">
+                  <div className="mt-1 text-sm font-semibold text-content-primary leading-none">
                     {t('projects.stats_value_mixed', { defaultValue: 'Mixed currencies' })}
                   </div>
                   <div className="mt-2 flex flex-wrap gap-1">
@@ -816,7 +869,7 @@ export function ProjectsPage() {
               ) : (
                 <>
                   <div className="mt-1 flex items-baseline gap-1.5 leading-none">
-                    <span className="text-xl font-bold text-content-primary tabular-nums">
+                    <span className="text-xl font-semibold text-content-primary tabular-nums">
                       {formatBigValue(stats.valueByCurrency[0]!.avg)}
                     </span>
                     <span className="text-2xs font-semibold uppercase tracking-wider text-content-tertiary">
@@ -847,12 +900,12 @@ export function ProjectsPage() {
           an empty list, and hiding the toolbar there would strand the user on
           the Archived view with no Active/Archived switch to get back. */}
       {((projects && projects.length > 0) || hasActiveFilter || hasArchivedOnly) && (
-        <Card padding="none" className="mb-6">
-          <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
+        <Card padding="none">
+          <div className="flex flex-col gap-2 p-3 sm:flex-row sm:items-center">
             {/* Search */}
             <div className="relative flex-1">
-              <div className="pointer-events-none absolute inset-y-0 start-0 flex items-center pl-3 text-content-tertiary">
-                <Search size={16} />
+              <div className="pointer-events-none absolute inset-y-0 start-0 flex items-center ps-3 text-content-tertiary">
+                <Search size={14} />
               </div>
               <input
                 type="text"
@@ -862,7 +915,7 @@ export function ProjectsPage() {
                   defaultValue: 'Search projects...',
                 })}
                 aria-label={t('projects.search_placeholder', { defaultValue: 'Search projects...' })}
-                className="h-10 w-full rounded-lg border border-border bg-surface-primary ps-10 pe-3 text-sm text-content-primary placeholder:text-content-tertiary focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent"
+                className="oe-input ps-9"
               />
             </div>
 
@@ -878,7 +931,7 @@ export function ProjectsPage() {
                 aria-label={t('a11y.projects.status_filter', {
                   defaultValue: 'Filter projects by status',
                 })}
-                className="h-10 appearance-none rounded-lg border border-border bg-surface-primary ps-3 pe-9 text-sm text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue sm:w-36"
+                className="oe-select sm:w-36"
               >
                 {availableStatuses.map((s) => (
                   <option key={s} value={s}>
@@ -892,10 +945,9 @@ export function ProjectsPage() {
                   </option>
                 ))}
               </select>
-              <div className="pointer-events-none absolute inset-y-0 end-0 flex items-center pe-2.5 text-content-tertiary">
-                <ChevronDown size={14} />
-              </div>
             </div>
+
+            <CompanyFilterSelect value={companyFilter} onChange={setCompanyFilter} />
 
             {/* Region filter */}
             <div className="relative">
@@ -905,7 +957,7 @@ export function ProjectsPage() {
                 aria-label={t('a11y.projects.region_filter', {
                   defaultValue: 'Filter projects by region',
                 })}
-                className="h-10 appearance-none rounded-lg border border-border bg-surface-primary ps-3 pe-9 text-sm text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue sm:w-40"
+                className="oe-select sm:w-40"
               >
                 {availableRegions.map((r) => (
                   <option key={r} value={r}>
@@ -915,10 +967,10 @@ export function ProjectsPage() {
                   </option>
                 ))}
               </select>
-              <div className="pointer-events-none absolute inset-y-0 end-0 flex items-center pe-2.5 text-content-tertiary">
-                <ChevronDown size={14} />
-              </div>
             </div>
+
+            {/* Phase and project type: options come from the projects themselves. */}
+            <ProjectFacetSelects projects={projects ?? []} value={facetFilters} onChange={setFacetFilters} />
 
             {/* Sort buttons */}
             <div className="flex items-center gap-1 shrink-0">
@@ -927,7 +979,7 @@ export function ProjectsPage() {
                   key={opt.value}
                   onClick={() => setSortOption(opt.value)}
                   title={opt.title}
-                  className={`flex items-center gap-1 rounded-md px-2 py-1.5 text-2xs font-medium transition-colors ${
+                  className={`flex h-7 items-center gap-1 rounded-lg px-2 text-xs font-medium transition-colors ${
                     sortOption === opt.value
                       ? 'bg-oe-blue-subtle text-oe-blue-text'
                       : 'text-content-tertiary hover:text-content-secondary hover:bg-surface-secondary'
@@ -973,8 +1025,7 @@ export function ProjectsPage() {
             label: t('projects.show_active', { defaultValue: 'Show active projects' }),
             onClick: () => {
               setSearchQuery('');
-              setStatusFilter('active');
-              setRegionFilter('all');
+              setFilters((p) => ({ ...p, status: 'active', region: 'all', company: 'all', phase: FACET_ALL, project_type: FACET_ALL }));
             },
           }}
         />
@@ -1016,14 +1067,14 @@ export function ProjectsPage() {
           {boqStatsError && (
             <div
               role="status"
-              className="mb-4 flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-900/20 dark:border-amber-800 px-3 py-2"
+              className="mb-4 flex items-start gap-2 rounded-lg border border-semantic-warning/30 bg-semantic-warning-bg px-3 py-2"
             >
               <AlertTriangle
                 size={16}
-                className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5"
+                className="text-semantic-warning shrink-0 mt-0.5"
               />
               <div className="flex-1 min-w-0">
-                <p className="text-sm text-amber-900 dark:text-amber-100">
+                <p className="text-sm text-semantic-warning">
                   {t('projects.rollup_error', {
                     defaultValue:
                       'Could not load aggregated stats. Showing individual project data only.',
@@ -1290,6 +1341,7 @@ export function ProjectCard({
     birimfiyat: 'Birim Fiyat',
     nlsfb: 'NL/SfB',
     knr: 'KNR',
+    hksmm4: 'HKSMM4',
   };
 
   // Currency symbol icon — falls back to neutral DollarSign for unknown codes
@@ -1320,6 +1372,11 @@ export function ProjectCard({
   const absoluteModified = modifiedDate && isValidDate(modifiedDate)
     ? modifiedDate.toLocaleDateString(getIntlLocale())
     : '';
+  const secondaryCalendar = useSecondaryCalendar();
+  const secondaryModified =
+    modifiedDate && isValidDate(modifiedDate)
+      ? formatSecondaryDate(modifiedDate, getIntlLocale(), secondaryCalendar)
+      : '';
 
   // Variations marker — rendered only when project metadata exposes a
   // non-zero count. Acts as a passive warning chip; clicking the card
@@ -1350,14 +1407,14 @@ export function ProjectCard({
       // would also catch project-card-view-on-map on the button inside.
       data-testid="project-card"
       padding="none"
-      className={`group relative animate-card-in overflow-hidden rounded-xl bg-gradient-to-b from-surface-elevated to-surface-primary hover:shadow-xl hover:border-oe-blue/40 focus-within:ring-2 focus-within:ring-oe-blue/30 motion-safe:transition-all ${isArchived ? 'cursor-default opacity-90' : 'cursor-pointer'}`}
+      className={`group relative animate-card-in overflow-hidden rounded-xl bg-gradient-to-b from-surface-elevated to-surface-primary hover:shadow-sm hover:border-oe-blue/40 focus-within:ring-2 focus-within:ring-oe-blue/30 motion-safe:transition-all ${isArchived ? 'cursor-default opacity-90' : 'cursor-pointer'}`}
       style={style}
       // An archived (deleted) project has no page to open: the project route
       // answers 404 for it. Its card offers Restore instead.
       onClick={isArchived ? undefined : () => void openProject(project.id, project.name)}
     >
       {mapEnabled && !isArchived && (
-        <div className="relative" onClick={(e) => e.stopPropagation()}>
+        <div className="relative min-h-24" onClick={(e) => e.stopPropagation()}>
           <ProjectMap
             variant="card"
             lat={project.address?.lat ?? null}
@@ -1379,7 +1436,7 @@ export function ProjectCard({
             <Link
               to={`/projects/${project.id}/geo`}
               onClick={(e) => e.stopPropagation()}
-              className="absolute top-2 right-2 z-10 inline-flex items-center gap-1 rounded-full border border-white/40 bg-white/85 px-2.5 py-1 text-2xs font-semibold text-oe-blue shadow-sm backdrop-blur-md transition-all hover:bg-white hover:shadow-md hover:scale-[1.03] focus:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue/60 dark:border-white/10 dark:bg-slate-900/70 dark:text-sky-300 dark:hover:bg-slate-900/90"
+              className="absolute top-2 right-2 z-10 inline-flex items-center gap-1 rounded-full border border-white/40 bg-white/85 px-2.5 py-1 text-2xs font-semibold text-oe-blue shadow-sm backdrop-blur-md transition-all hover:bg-white hover:shadow-md hover:scale-[1.03] focus:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue/60 dark:text-sky-300"
               title={t('projects.card.fly_to_on_map', {
                 defaultValue: 'Fly camera to {{name}} on the globe',
                 name: project.name,
@@ -1390,15 +1447,15 @@ export function ProjectCard({
               })}
               data-testid="project-card-view-on-map"
             >
-              <Globe2 size={11} strokeWidth={2.25} />
+              <Globe2 size={12} strokeWidth={2.25} />
               {t('projects.card.view_on_map', { defaultValue: 'On map' })}
             </Link>
           )}
         </div>
       )}
-      <div className="p-5">
+      <div className="p-4">
         <div className="flex items-start justify-between gap-3">
-          <div className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-base font-bold ring-1 ring-inset ring-white/40 dark:ring-white/5 shadow-sm transition-transform duration-normal ease-oe group-hover:scale-105 ${getRegionAvatarClass(project.region)}`}>
+          <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-sm font-semibold ring-1 ring-inset ring-white/40 dark:ring-white/5 ${getRegionAvatarClass(project.region)}`}>
             {project.name.charAt(0).toUpperCase()}
           </div>
           <div className="flex items-center gap-1.5">
@@ -1499,7 +1556,7 @@ export function ProjectCard({
         {confirmDelete &&
           createPortal(
             <div
-              className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4"
+              className="fixed inset-0 z-modal flex items-center justify-center bg-black/50 p-4"
               onClick={(e) => e.stopPropagation()}
             >
               <div
@@ -1509,7 +1566,7 @@ export function ProjectCard({
               >
                 <div className="mb-3 flex items-center gap-3">
                   <div className="flex h-10 w-10 items-center justify-center rounded-full bg-semantic-error-bg">
-                    <Trash2 size={18} className="text-semantic-error" />
+                    <Trash2 size={20} className="text-semantic-error" />
                   </div>
                   <p className="text-base font-semibold text-content-primary">
                     {t('projects.purge_title', { defaultValue: 'Delete this project permanently?' })}
@@ -1532,7 +1589,7 @@ export function ProjectCard({
                   value={typedName}
                   onChange={(e) => setTypedName(e.target.value)}
                   autoFocus
-                  className="mb-4 w-full rounded-lg border border-border-light bg-surface-primary px-3 py-2 text-sm text-content-primary"
+                  className="oe-input mb-4"
                 />
                 <div className="flex items-center justify-end gap-2">
                   <Button
@@ -1560,8 +1617,9 @@ export function ProjectCard({
             document.body,
           )}
 
-        <h3 className="mt-4 text-base font-semibold tracking-tight text-content-primary truncate">
-          {project.name}
+        <h3 className="oe-card-title mt-4 flex items-center gap-2">
+          <ProjectColorDot color={projectColor(project)} />
+          <span className="truncate">{project.name}</span>
         </h3>
         {isArchived && (
           <div
@@ -1591,22 +1649,22 @@ export function ProjectCard({
         )}
         <div className="mt-3.5 flex flex-wrap items-center gap-1.5">
           <span className="inline-flex items-center gap-1 rounded-full border border-oe-blue/20 bg-oe-blue-subtle px-2 py-0.5 text-2xs font-medium text-oe-blue-text">
-            <Building2 size={11} strokeWidth={2.25} />
+            <Building2 size={12} strokeWidth={2.25} />
             {standardLabels[project.classification_standard] ?? project.classification_standard}
           </span>
           <span className="inline-flex items-center gap-1 rounded-full border border-border-light bg-surface-secondary px-2 py-0.5 text-2xs font-medium text-content-secondary">
-            <CurrencyIcon size={11} strokeWidth={2.25} />
+            <CurrencyIcon size={12} strokeWidth={2.25} />
             {project.currency}
           </span>
           {project.region && (
             <span className="inline-flex items-center gap-1 rounded-full border border-border-light bg-surface-secondary px-2 py-0.5 text-2xs font-medium text-content-secondary">
-              <Globe2 size={11} strokeWidth={2.25} />
+              <Globe2 size={12} strokeWidth={2.25} />
               {project.region}
             </span>
           )}
           {project.address?.city && (
             <span className="inline-flex items-center gap-1 rounded-full border border-border-light bg-surface-secondary px-2 py-0.5 text-2xs font-medium text-content-secondary">
-              <MapPin size={11} strokeWidth={2.25} />
+              <MapPin size={12} strokeWidth={2.25} />
               {project.address.city}
             </span>
           )}
@@ -1628,7 +1686,7 @@ export function ProjectCard({
               })}
               data-testid="project-card-view-on-map-inline"
             >
-              <Globe2 size={11} strokeWidth={2.25} />
+              <Globe2 size={12} strokeWidth={2.25} />
               {t('projects.card.view_on_map', { defaultValue: 'On map' })}
             </Link>
           )}
@@ -1644,11 +1702,11 @@ export function ProjectCard({
       {boqStats && boqStats.boqCount > 0 && boqStats.totalValue > 0 && (
         <div className="relative px-5 pb-3">
           <div className="rounded-xl border border-border-light bg-gradient-to-br from-oe-blue-subtle/60 via-surface-elevated to-surface-elevated px-4 py-3">
-            <div className="text-[10px] font-medium uppercase tracking-wider text-content-tertiary">
+            <div className="text-2xs font-medium uppercase tracking-wider text-content-tertiary">
               {t('projects.card_total_value', { defaultValue: 'Total value' })}
             </div>
             <div className="mt-0.5 flex items-baseline gap-1.5">
-              <span className="text-xl font-bold tabular-nums text-content-primary">
+              <span className="text-xl font-semibold tabular-nums text-content-primary">
                 {currencyFmt.format(boqStats.totalValue)}
               </span>
               <span className="text-2xs font-semibold uppercase tracking-wider text-content-tertiary">
@@ -1673,9 +1731,10 @@ export function ProjectCard({
             {relativeModified && (
               <span
                 className="text-2xs text-content-tertiary"
-                title={absoluteModified}
+                title={secondaryModified ? `${absoluteModified} / ${secondaryModified}` : absoluteModified}
               >
                 {relativeModified}
+                {secondaryModified && <span className="block">{secondaryModified}</span>}
               </span>
             )}
             {boqStats && boqStats.boqCount > 0 && (
@@ -1689,7 +1748,7 @@ export function ProjectCard({
             )}
             {openVariations > 0 && (
               <span
-                className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-1.5 py-0.5 text-2xs font-semibold text-amber-700 ring-1 ring-amber-200/60 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-500/20"
+                className="inline-flex items-center gap-1 rounded-md bg-semantic-warning-bg px-1.5 py-0.5 text-2xs font-semibold text-semantic-warning ring-1 ring-semantic-warning/30"
                 title={t('projects.card_open_variations', {
                   defaultValue: 'Open variations',
                 })}
@@ -1763,7 +1822,7 @@ function PinButton({ projectId }: { projectId: string }) {
     <button
       className={`flex h-7 w-7 min-h-[44px] min-w-[44px] items-center justify-center rounded-md transition-colors ${
         isPinned
-          ? 'text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-500/10'
+          ? 'text-semantic-warning hover:bg-semantic-warning-bg'
           : 'text-content-tertiary hover:bg-surface-secondary hover:text-content-secondary'
       }`}
       onClick={(e) => {

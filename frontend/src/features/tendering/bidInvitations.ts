@@ -3,14 +3,14 @@
 /**
  * Staff API for bidder price-entry links (authenticated).
  *
- * Backed by /api/v1/tendering/packages/{id}/bid-invitations/ and
+ * Backed by /api/v1/bid-management/tenders/main-contract/packages/{id}/bid-invitations/ and
  * /recipients/{rid}/bid-link/. The token itself is returned once, inside
  * `url`, by `createBidLink`; listings never carry it.
  */
 
 import { apiDelete, apiGet, apiPost, apiPut } from '@/shared/lib/api';
 
-export type BidInvitationStatus = 'not_opened' | 'opened' | 'submitted' | 'expired' | 'revoked';
+export type BidInvitationStatus = 'not_opened' | 'opened' | 'submitted' | 'declined' | 'expired' | 'revoked';
 
 export interface BidInvitation {
   id: string;
@@ -24,6 +24,11 @@ export interface BidInvitation {
   draft_saved_at: string | null;
   submitted_at: string | null;
   revoked_at: string | null;
+  /** The firm said it will not bid, and why. */
+  declined_at?: string | null;
+  decline_reason?: string | null;
+  /** Offer files the firm uploaded through its link. */
+  file_count?: number;
   bid_id: string | null;
   created_at: string;
   contact_id?: string | null;
@@ -55,7 +60,7 @@ export interface BidInvitationCreated extends BidInvitation {
 }
 
 export function listBidInvitations(packageId: string): Promise<{ items: BidInvitation[]; total: number }> {
-  return apiGet(`/v1/tendering/packages/${packageId}/bid-invitations/`);
+  return apiGet(`/v1/bid-management/tenders/main-contract/packages/${packageId}/bid-invitations/`);
 }
 
 /**
@@ -69,19 +74,19 @@ export function createBidLink(
 ): Promise<BidInvitationCreated> {
   const query = options.reopen ? '?reopen=true' : '';
   return apiPost<BidInvitationCreated>(
-    `/v1/tendering/packages/${packageId}/recipients/${encodeURIComponent(recipientId)}/bid-link/${query}`,
+    `/v1/bid-management/tenders/main-contract/packages/${packageId}/recipients/${encodeURIComponent(recipientId)}/bid-link/${query}`,
     {},
   );
 }
 
 /** Link an invited firm to a directory contact (a person's decision, confidence 1). */
 export function linkInvitationParty(packageId: string, invitationId: string, contactId: string): Promise<PartyLinkResult> {
-  return apiPut<PartyLinkResult>(`/v1/tendering/packages/${packageId}/bid-invitations/${invitationId}/party/`, { contact_id: contactId });
+  return apiPut<PartyLinkResult>(`/v1/bid-management/tenders/main-contract/packages/${packageId}/bid-invitations/${invitationId}/party/`, { contact_id: contactId });
 }
 
 /** Remove the link. The contact itself is untouched. */
 export function unlinkInvitationParty(packageId: string, invitationId: string): Promise<PartyLinkResult> {
-  return apiDelete<PartyLinkResult>(`/v1/tendering/packages/${packageId}/bid-invitations/${invitationId}/party/`);
+  return apiDelete<PartyLinkResult>(`/v1/bid-management/tenders/main-contract/packages/${packageId}/bid-invitations/${invitationId}/party/`);
 }
 
 /** Confirm (true) or reject (false) the matcher's suggestion. */
@@ -89,4 +94,10 @@ export function decidePartySuggestion(reviewId: string, confirm: boolean): Promi
   return confirm
     ? apiPost(`/v1/contacts/parties/review/${reviewId}/confirm/`, {})
     : apiPost(`/v1/contacts/parties/review/${reviewId}/reject/`, {});
+}
+
+/** A link for a bid the buyer entered by hand; the firm's submission updates that bid. */
+export function createBidLinkForBid(bidId: string, options: { reopen?: boolean } = {}): Promise<BidInvitationCreated> {
+  const query = options.reopen ? '?reopen=true' : '';
+  return apiPost<BidInvitationCreated>(`/v1/bid-management/tenders/main-contract/bids/${bidId}/bid-link/${query}`, {});
 }

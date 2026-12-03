@@ -74,7 +74,9 @@ def _split_service(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Any:
     monkeypatch.setattr(documents_service, "DocumentRepository", _Documents)
     monkeypatch.setattr(documents_service, "_register_version_safely", AsyncMock(return_value=None))
     service = documents_service.SheetService(MagicMock())
-    service.repo = SimpleNamespace(create_many=AsyncMock(side_effect=lambda rows: rows))
+    service.repo = SimpleNamespace(
+        create_many=AsyncMock(side_effect=lambda rows: rows), current_by_chain_key=AsyncMock(return_value={})
+    )
     monkeypatch.setattr(service, "_supersede_previous_sheets", AsyncMock(return_value=0))
     return service
 
@@ -475,6 +477,7 @@ async def test_msp_xml_is_serialised_off_the_loop(monkeypatch: pytest.MonkeyPatc
             wbs_code="1.1",
             constraint_type=None,
             constraint_date=None,
+            calendar_id=None,
             dependencies=deps,
         )
 
@@ -483,7 +486,10 @@ async def test_msp_xml_is_serialised_off_the_loop(monkeypatch: pytest.MonkeyPatc
         activity(second, "Blinding concrete", [{"activity_id": str(first), "type": "FS", "lag_days": 1}]),
     ]
     service = SimpleNamespace(
-        get_schedule=AsyncMock(return_value=SimpleNamespace(name="Riverside programme")),
+        get_schedule=AsyncMock(
+            return_value=SimpleNamespace(id=uuid.uuid4(), name="Riverside programme", project_id=uuid.uuid4())
+        ),
+        resolve_project_region=AsyncMock(return_value=None),
         list_activities_for_schedule=AsyncMock(return_value=(activities, len(activities))),
     )
     no_relationships = MagicMock()

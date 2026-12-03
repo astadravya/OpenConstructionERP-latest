@@ -2,6 +2,8 @@
 // Copyright (c) 2026 Artem Boiko / DataDrivenConstruction
 import { useSolutionPackages } from '@/features/solution_packages/api';
 import { isRouteHiddenByPackages } from '@/features/solution_packages/logic';
+import { useWorkspaceMarketScope } from '@/features/market/api';
+import { isRouteHiddenByMarket } from '@/features/market/logic';
 import { useState, useCallback, useEffect, useMemo, useRef, Fragment, Suspense, lazy } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -36,13 +38,20 @@ import {
   Github,
   Loader2,
   LayoutGrid,
-  GraduationCap,
   Palette,
   RotateCcw,
   type LucideIcon,
 } from 'lucide-react';
-import { LEARN_GROUP_ID, navGroups, type NavGroup, type NavItem } from './navCatalog';
+import {
+  LEARN_GROUP_ID,
+  canonicalGroupId,
+  navGroups,
+  type NavGroup,
+  type NavItem,
+} from './navCatalog';
+import { isRowInDemo, useDemoModules, useDemoServer } from '@/shared/lib/useDemoModules';
 import { LEARN_ANCHOR_ATTR, anchorRect, flyLearn } from './learnFlight';
+import { SidebarToolsCollapse } from './SidebarToolsCollapse';
 import { PRESET_WORKSPACES, resolveWorkspace, shownTab, workspaceSectionByRoute } from './workspaces';
 import { useCompanyWorkspace } from './useCompanyWorkspace';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -50,6 +59,7 @@ import { useModuleStore } from '@/stores/useModuleStore';
 import { useToastStore } from '@/stores/useToastStore';
 import { apiGet } from '@/shared/lib/api';
 import { UpdateBadge, UpdateNotification } from '@/shared/ui/UpdateChecker';
+import { AcademyMark } from '@/shared/ui/Logo';
 import { useViewModeStore } from '@/stores/useViewModeStore';
 import { useNavPendingStore } from '@/shared/lib/navigationProgress';
 import { useRecentStore } from '@/stores/useRecentStore';
@@ -71,6 +81,8 @@ import {
   SIDEBAR_WIDTH_FULL,
   SIDEBAR_WIDTH_ICON,
 } from '@/stores/useSidebarCollapseStore';
+import { SIDEBAR_DEFAULT_WIDTH, useSidebarPrefsStore } from '@/stores/useSidebarPrefsStore';
+import { SidebarResizeHandle } from './SidebarResizeHandle';
 import { RequestCustomModuleDialog } from '@/features/modules/RequestCustomModuleDialog';
 import {
   useActiveProjectProfile,
@@ -81,12 +93,15 @@ import { useAppearanceStore } from '@/stores/useAppearanceStore';
 import { sectionTone, useMenuIcon } from './menuIcons';
 import { applyOrder, modeItems } from './menuLayout';
 import { useMenuLayoutStore } from './useMenuLayoutStore';
+import { SidebarLayoutsPanel } from './SidebarLayoutsPanel';
+import type { SidebarLayoutData } from './sidebarLayouts';
 import { suggestMenuChanges } from './menuUsage';
 import { NavItemBadge } from './NavItemBadge';
 import { MenuModeBar, MenuSuggestionCard, RailFlyoutGroup } from './MenuModeBar';
 import { MenuOrganizer } from './MenuOrganizer';
 import { BRAND } from '@/config/brand';
 import { chordForRoute, chordKey, chordRoutes, gChordPref } from '@/shared/lib/gChords';
+import { publicAsset } from '@/shared/lib/publicAsset';
 
 // The picker carries the curated icon catalogue; both load on first use.
 const MenuIconPicker = lazy(() => import('./MenuIconPicker'));
@@ -215,16 +230,9 @@ const GROUP_ID_BY_ROUTE: Record<string, string> = (() => {
   return map;
 })();
 
-/** Legacy → current group-id aliases. The ProductTour steps reference the
- *  pre-redesign group ids (`property`, `cad_bim_analytics`) when they fire
- *  `oe:tour-reveal`. The v6.10.0 redesign renamed every group, so the
- *  tour-reveal handler maps any incoming legacy id to its current id before
- *  expanding, keeping the onboarding spotlight working without editing the
- *  tour definition. New code should dispatch the current `grp_*` ids. */
-const LEGACY_GROUP_ID_ALIASES: Record<string, string> = {
-  property: 'grp_real_estate',
-  cad_bim_analytics: 'grp_coordination',
-};
+/** Group ids the catalogue has today; a stored hidden id it no longer has
+ *  (a group folded into another) hides nothing. */
+const KNOWN_GROUP_IDS: ReadonlySet<string> = new Set(navGroups.map((group) => group.id));
 
 /** Minimal shape of a backend module entry returned by `GET /v1/modules/`.
  *  We only read the fields needed to reconcile sidebar visibility with the
@@ -265,26 +273,37 @@ export const ROUTE_BACKEND_MODULE: Record<string, string | readonly string[]> = 
   '/coordination': 'oe_coordination_hub',
   '/bim/federations': 'oe_bim_hub',
   '/clash': 'oe_clash',
+  '/openings': 'oe_openings',
   '/bim/rules': 'oe_bim_hub',
   '/bim/rules?mode=requirements': ['oe_requirements', 'oe_bim_requirements'],
   '/requirements/matrix': 'oe_requirements',
   '/geo': 'oe_geo_hub',
   // AI & tools
   '/ai-agents': 'oe_ai_agents',
+  '/ai-agents/catalogue': 'oe_ai_agents',
+  '/document-assistant': 'oe_doc_assistant',
+  '/project-skills': 'oe_project_skills',
   '/advisor': 'oe_ai',
   '/chat': 'oe_erp_chat',
   '/pipelines': 'oe_pipelines',
   // Commercial
   '/crm': 'oe_crm',
   '/contracts': 'oe_contracts',
+  '/framework-agreements': 'oe_framework_agreements',
+  '/central-purchasing': 'oe_central_purchasing',
   '/payment-clock': 'oe_payment_clock',
   '/tax-withholding': 'oe_tax_withholding',
+  '/china-tax': 'oe_china_pack',
   '/einvoice-clearance': 'oe_einvoice_clearance',
   '/cost-match': 'oe_cost_match',
   '/full-evm': 'oe_full_evm',
   '/fx': 'oe_fx',
   '/subcontractors': 'oe_subcontractors',
   '/bid-management': 'oe_bid_management',
+  '/tenders': 'oe_bid_management',
+  '/win-loss': 'oe_win_loss',
+  '/norms-registry': 'oe_norms_registry',
+  '/estimate-archive': 'oe_estimate_archive',
   '/tendering': 'oe_tendering',
   '/quotes': 'oe_quote_capture',
   '/variations': 'oe_variations',
@@ -296,11 +315,21 @@ export const ROUTE_BACKEND_MODULE: Record<string, string | readonly string[]> = 
   '/property-dev': 'oe_property_dev',
   '/accommodation': 'oe_accommodation',
   '/leasing': 'oe_leasing',
+  '/measurement-book': 'oe_measurement_book',
   '/service-charges': 'oe_service_charges',
+  // Design
+  '/design/overview': 'oe_design',
+  '/design/editor': 'oe_design',
+  '/design/brief': 'oe_design',
+  '/design/revisions': 'oe_design',
+  '/design/acceptance': 'oe_design',
+  '/design/estimate': 'oe_design',
+  '/design/start': 'oe_design',
   // Planning
   '/schedule': 'oe_schedule',
   '/schedule-advanced': 'oe_schedule_advanced',
   '/portfolio': 'oe_portfolio',
+  '/capital-plan': 'oe_capital_plan',
   '/takt': 'oe_schedule_advanced',
   '/tasks': 'oe_tasks',
   '/5d': 'oe_costmodel',
@@ -312,7 +341,9 @@ export const ROUTE_BACKEND_MODULE: Record<string, string | readonly string[]> = 
   '/field-time': 'oe_field_time',
   '/site-sensors': 'oe_site_sensors',
   '/equipment': 'oe_equipment',
+  '/haul-tickets': 'oe_haul_tickets',
   '/resources': 'oe_resources',
+  '/dispatch': 'oe_dispatch',
   '/payroll': 'oe_payroll',
   '/cost-benchmarks': 'oe_cost_benchmarks',
   '/certified-payroll': 'oe_certified_payroll',
@@ -324,6 +355,7 @@ export const ROUTE_BACKEND_MODULE: Record<string, string | readonly string[]> = 
   '/construction-control': 'oe_construction_control',
   '/ncr': 'oe_ncr',
   '/punchlist': 'oe_punchlist',
+  '/site-notices': 'oe_site_notices',
   '/closeout': 'oe_closeout',
   '/qms': 'oe_qms',
   // Safety & HSE
@@ -369,6 +401,7 @@ export const ROUTE_BACKEND_MODULE: Record<string, string | readonly string[]> = 
   '/defects-liability': 'oe_defects_liability',
   '/portfolio/guarantees': 'oe_guarantees',
   '/condition': 'oe_condition',
+  '/accounting-sync': 'oe_accounting_sync',
   // International delivery / authority modules (frontends added this wave).
   '/authority-submissions': 'oe_authority_submission',
   '/review-authority': 'oe_review_authority',
@@ -382,6 +415,45 @@ export const ROUTE_BACKEND_MODULE: Record<string, string | readonly string[]> = 
   '/funding': 'oe_funding',
   '/rebar-schedule': 'oe_rebar_schedule',
   '/value': 'oe_value',
+  // Optional modules a pack focus leaves off (no row used to be tied to them, so the focus never hid them).
+  '/ai-estimate': 'oe_ai_estimator',
+  '/ai-estimator': 'oe_ai_estimator',
+  '/estimate-copilot': 'oe_ai_estimator',
+  '/allowances': 'oe_allowances',
+  '/assets': 'oe_assets',
+  '/bcf': 'oe_bcf',
+  '/benchmarks': 'oe_cost_benchmarks',
+  '/cases': 'oe_cases',
+  '/change-intelligence': 'oe_change_intelligence',
+  '/claims-evidence': 'oe_claims_evidence',
+  '/compliance/builder': 'oe_compliance',
+  '/connectors': 'oe_connectors',
+  '/cost-explorer': 'oe_cost_explorer',
+  '/cutting': 'oe_cutting',
+  '/drawing-compare': 'oe_drawing_compare',
+  '/estimate-basis': 'oe_estimate_basis',
+  '/labor-rates': 'oe_labor_rates',
+  '/match-elements': 'oe_match_elements',
+  '/methodologies': 'oe_methodology',
+  '/module-builder': 'oe_module_builder',
+  '/norm-expansion': 'oe_norm_expansion',
+  '/phone-log': 'oe_phonelog',
+  '/plan-room': 'oe_plan_room',
+  '/pointcloud': 'oe_pointcloud',
+  '/portfolio/capacity': 'oe_portfolio',
+  '/portfolio/leveling': 'oe_portfolio',
+  '/portfolio/guarantees/register': 'oe_guarantees',
+  '/price-index': 'oe_price_index',
+  '/property-dev/dashboards': 'oe_property_dev',
+  '/property-dev/settings/document-templates': 'oe_property_dev',
+  '/property-dev/settings/house-types': 'oe_property_dev',
+  '/reconciliation': 'oe_reconciliation',
+  '/resource-summary': 'oe_resource_summary',
+  '/rfq-bidding': 'oe_rfq_bidding',
+  '/rom-estimate': 'oe_rom_estimate',
+  '/waste-factors': 'oe_waste_factors',
+  '/workflows': 'oe_enterprise_workflows',
+  '/admin/legal-entities': 'oe_legal_entities',
 };
 
 // localStorage key for collapsed state
@@ -456,6 +528,7 @@ const PRODUCT_TOUR_NAV_TESTIDS: Record<string, string> = {
   '/property-dev': 'sidebar-nav-property-dev',
   '/accommodation': 'sidebar-nav-accommodation',
   '/leasing': 'sidebar-nav-leasing',
+  '/measurement-book': 'sidebar-nav-measurement-book',
   '/service-charges': 'sidebar-nav-service-charges',
   '/geo': 'sidebar-nav-geo-hub',
 };
@@ -558,7 +631,15 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
   // Hidden whole-sections (nav groups) the user has switched off via the
   // "Edit menu". Persisted in useModuleStore alongside module state; here we
   // read the list and the bulk setter the Save action commits to.
-  const hiddenGroups = useModuleStore((s) => s.hiddenGroups);
+  const storedHiddenGroups = useModuleStore((s) => s.hiddenGroups);
+  const hiddenGroups = useMemo(
+    () => storedHiddenGroups.filter((id) => KNOWN_GROUP_IDS.has(id)),
+    [storedHiddenGroups],
+  );
+  // In a demo the menu shows the modules its cards cover, nothing else.
+  const demoModules = useDemoModules();
+  const demoServer = useDemoServer();
+  const demoSet = useMemo(() => (demoModules ? new Set(demoModules) : null), [demoModules]);
   const setHiddenGroups = useModuleStore((s) => s.setHiddenGroups);
   // The Learn card at the top hides and comes back in one click, outside the
   // Edit-menu working copy, so it writes straight through to the store.
@@ -654,6 +735,7 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
   // Modules the tenant's solution packages switched off (fail-open while loading).
   const { data: packageListing } = useSolutionPackages(isAuthenticated);
   const packageState = packageListing?.state;
+  const { data: marketScope } = useWorkspaceMarketScope(isAuthenticated);
 
   // True when the sidebar route's backing backend module is disabled, on the
   // server or by the tenant's solution packages.
@@ -663,10 +745,12 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
       const owner = ROUTE_BACKEND_MODULE[to] ?? ROUTE_BACKEND_MODULE[path];
       if (!owner) return false;
       if (isRouteHiddenByPackages(owner, packageState)) return true;
+      // Rows owned by another market's modules never show (fail-open while loading).
+      if (isRouteHiddenByMarket(owner, marketScope)) return true;
       if (typeof owner === 'string') return disabledBackendModules.has(owner);
       return owner.every((name) => disabledBackendModules.has(name));
     },
-    [disabledBackendModules, packageState],
+    [disabledBackendModules, packageState, marketScope],
   );
 
   // Role-gate the admin grid. Items without a `roleGate` always show;
@@ -686,12 +770,13 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
   // reset it to the full width when the component unmounts only if it
   // was the one that shrunk it, to avoid stranding a 64px gutter when
   // the user logs out.
+  const prefWidth = useSidebarPrefsStore((s) => s.width);
   useEffect(() => {
     document.documentElement.style.setProperty(
       '--oe-sidebar-width',
-      iconified ? SIDEBAR_WIDTH_ICON : SIDEBAR_WIDTH_FULL,
+      iconified ? SIDEBAR_WIDTH_ICON : prefWidth === SIDEBAR_DEFAULT_WIDTH ? SIDEBAR_WIDTH_FULL : `${prefWidth}px`,
     );
-  }, [iconified]);
+  }, [iconified, prefWidth]);
 
   // Map route paths → open-item counts for sidebar badges
   const badgeMap: Record<string, number> = {
@@ -787,6 +872,38 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
     setEditingHidden([]);
     setEditingHiddenGroups([]);
   }, [editingHidden, editingHiddenGroups, setHiddenModules, setHiddenGroups]);
+
+  // Named layouts: what "Save current" captures (the Edit-menu working copy
+  // while editing) and what switching to one writes back.
+  const layoutSnapshot = useMemo<SidebarLayoutData>(
+    () => ({
+      hiddenModules: editMode ? editingHidden : hiddenModules,
+      hiddenGroups: editMode ? editingHiddenGroups : hiddenGroups,
+      pinned,
+      menu: {
+        order: menuLayout.order,
+        groupOrder: menuLayout.groupOrder,
+        userGroups: menuLayout.userGroups,
+        modes: menuLayout.modes,
+        activeMode: menuLayout.activeMode,
+      },
+      viewMode: isAdvanced ? 'advanced' : 'simple',
+    }),
+    [editMode, editingHidden, editingHiddenGroups, hiddenModules, hiddenGroups, pinned, menuLayout, isAdvanced],
+  );
+
+  const applyLayout = useCallback(
+    (data: SidebarLayoutData) => {
+      setHiddenModules(data.hiddenModules);
+      setHiddenGroups(data.hiddenGroups);
+      setEditingHidden(data.hiddenModules);
+      setEditingHiddenGroups(data.hiddenGroups);
+      setPinned(data.pinned.slice(0, MAX_PINNED));
+      dispatchMenu({ type: 'replace', menu: data.menu });
+      useViewModeStore.getState().setMode(data.viewMode);
+    },
+    [setHiddenModules, setHiddenGroups, dispatchMenu],
+  );
 
   const toggleItemHidden = useCallback((route: string) => {
     setEditingHidden((prev) =>
@@ -892,7 +1009,8 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
           (!item.moduleKey || isModuleEnabled(item.moduleKey)) &&
           (!item.advancedOnly || showAdvancedRows) &&
           !isRouteBackendDisabled(item.to) &&
-          !hiddenModules.includes(item.to);
+          !hiddenModules.includes(item.to) &&
+          (!demoSet || isRowInDemo(item, demoSet));
         if (visible) shown += 1;
       }
     }
@@ -900,7 +1018,7 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
     // `enabledModules` is a dep so the count reacts to enable/disable; it feeds
     // `isModuleEnabled` even though that function reference is stable.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showAdvancedRows, userRole, hiddenModules, hiddenGroups, enabledModules, isRouteBackendDisabled]);
+  }, [showAdvancedRows, userRole, hiddenModules, hiddenGroups, enabledModules, isRouteBackendDisabled, demoSet]);
 
   // Custom-module request dialog — opens from the "Request a custom
   // module" CTA at the bottom of the nav (below the "+ Add module"
@@ -935,7 +1053,7 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
       const raw = (evt as CustomEvent<{ groupId?: string }>).detail?.groupId;
       if (!raw) return;
       // Translate legacy tour group ids to the current redesigned ids.
-      const groupId = LEGACY_GROUP_ID_ALIASES[raw] ?? raw;
+      const groupId = canonicalGroupId(raw);
       setCollapsed((prev) => ({ ...prev, [groupId]: false }));
       // With a workspace every group already renders under "More modules", so
       // opening that is enough and the user keeps the mode they chose.
@@ -1046,6 +1164,7 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
     .map((route) => PINNABLE_ITEMS[route])
     .filter((item): item is NavItem => Boolean(item))
     .filter((item) => !isRouteBackendDisabled(item.to))
+    .filter((item) => editMode || !demoSet || isRowInDemo(item, demoSet))
     .filter((item) => editMode || !hiddenModules.includes(item.to));
 
   // Pick a single winning route for highlighting. Without this, both
@@ -1124,14 +1243,15 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
       }));
     // Pages of ZIP-installed modules; the server lists only loaded, enabled ones.
     const runtimeItems: NavItem[] = (runtimeUiEntries ?? [])
-      .filter((e) => e.group === group.id)
+      .filter((e) => canonicalGroupId(e.group) === group.id)
       .map((e) => ({
         labelKey: `module_packages.nav.${e.module}`,
         defaultLabel: e.label,
         to: runtimeModuleRoute(e.module),
         icon: RUNTIME_MODULE_ICONS[e.icon] ?? RUNTIME_MODULE_ICONS.package!,
       }));
-    return [...group.items, ...dynamicItems, ...runtimeItems];
+    const rows = [...group.items, ...dynamicItems, ...runtimeItems];
+    return rows.length === 0 && group.emptyItem ? [group.emptyItem] : rows;
   };
 
   // The gates every row passes whatever the mode: module-enabled, admin and
@@ -1163,6 +1283,8 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
     // its sidebar route here so we never link to a broken/blank
     // surface. This is an admin control, not the onboarding profile.
     !isRouteBackendDisabled(item.to) &&
+    // An open demo keeps the rows its cards cover; Edit menu still lists all.
+    (editMode || !demoSet || isRowInDemo(item, demoSet)) &&
     // Menu-editor filter — in normal mode, drop user-hidden
     // rows; in edit mode `effectiveHidden` is empty so every
     // row renders (muted via the editingHidden state below).
@@ -1214,7 +1336,9 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
   const modeRows = (activeModeRoutes ?? [])
     .map((route) => ALL_NAV_ITEMS[route])
     .filter((item): item is NavItem => item != null && passesRowGates(item) && !pinned.includes(item.to));
-  const userGroupRows = menuLayout.userGroups.map((group) => ({
+  // The public demo shows its own menu, the full-platform one included; groups made in
+  // this browser stay out of it.
+  const userGroupRows = (demoSet || demoServer ? [] : menuLayout.userGroups).map((group) => ({
     group,
     rows: group.items
       .map((route) => ALL_NAV_ITEMS[route])
@@ -1250,8 +1374,12 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
   // Edit mode opens "More modules" so a row hidden in there can be found and
   // switched back on.
   const moreExpanded = moreOpen || editMode;
+  // Switched on by the person (Design): stays in view next to a workspace or work mode.
+  const groupsOnScreen = !(workspaceActive || modeActive)
+    ? loopGroups
+    : loopGroups.filter((group) => group.keepInView || moreExpanded);
   const moreCount = workspaceActive || modeActive
-    ? loopGroups.reduce((sum, group) => sum + visibleGroupItems(group).length, 0)
+    ? loopGroups.filter((group) => !group.keepInView).reduce((sum, group) => sum + visibleGroupItems(group).length, 0)
     : 0;
 
   // Local usage counts feed the suggestion card; nothing changes until Accept.
@@ -1466,19 +1594,19 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
           type="button"
           onClick={() => openSearch()}
           className={clsx(
-            'group flex items-center gap-2 rounded-md border border-border-light bg-surface-secondary/60 text-[12px] text-content-tertiary hover:border-content-quaternary/30 hover:bg-surface-secondary hover:text-content-secondary transition-colors',
+            'group flex items-center gap-2 rounded-md border border-border-light bg-surface-secondary/60 text-xs text-content-tertiary hover:border-content-quaternary/30 hover:bg-surface-secondary hover:text-content-secondary transition-colors',
             iconified ? 'h-8 w-8 justify-center' : 'w-full px-2.5 py-1.5',
           )}
           aria-label={t('common.search', { defaultValue: 'Search' })}
           title={iconified ? t('common.search', { defaultValue: 'Search' }) : undefined}
         >
-          <Search size={13} strokeWidth={1.75} className="shrink-0" />
+          <Search size={14} strokeWidth={1.75} className="shrink-0" />
           {!iconified && (
             <>
               <span className="truncate">
                 {t('common.search', { defaultValue: 'Search' })}
               </span>
-              <kbd className="ms-auto hidden sm:inline-flex items-center gap-0.5 rounded border border-border-light bg-surface-primary px-1 py-px text-[9px] font-medium text-content-quaternary group-hover:text-content-tertiary">
+              <kbd className="ms-auto hidden sm:inline-flex items-center gap-0.5 rounded border border-border-light bg-surface-primary px-1 py-px text-2xs font-medium text-content-quaternary group-hover:text-content-tertiary">
                 ⌘K
               </kbd>
             </>
@@ -1546,7 +1674,7 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
             onHide={hideLearn}
             onToggleGroupHidden={() => toggleGroupHidden(LEARN_GROUP_ID)}
           >
-            <ul className="space-y-0.5">{learnItems.map(renderRow)}</ul>
+            <ul className="space-y-px">{learnItems.map(renderRow)}</ul>
           </LearnSection>
         )}
         {/* Pinned section — appears at the top when the user has
@@ -1562,7 +1690,7 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
                 </span>
               </div>
             )}
-            <ul className="space-y-0.5">
+            <ul className="space-y-px">
               {pinnedItems.map((item, i) => (
                 <li
                   key={item.to}
@@ -1603,7 +1731,7 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
                             title={label}
                             className="flex h-3.5 w-5 items-center justify-center rounded text-content-tertiary hover:bg-surface-secondary hover:text-content-primary disabled:opacity-30"
                           >
-                            {delta < 0 ? <ChevronUp size={11} /> : <ChevronDown size={11} />}
+                            {delta < 0 ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
                           </button>
                         );
                       })}
@@ -1630,7 +1758,7 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
                 onToggle={() => toggleGroup(`user:${group.id}`)}
                 iconified={iconified}
               >
-                <ul className="space-y-0.5">{rows.map(renderRow)}</ul>
+                <ul className="space-y-px">{rows.map(renderRow)}</ul>
               </NavGroupSection>
             </div>
           ),
@@ -1643,7 +1771,7 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
               onToggle={() => toggleGroup('mode')}
               iconified={iconified}
             >
-              <ul className="space-y-0.5">{modeRows.map(renderRow)}</ul>
+              <ul className="space-y-px">{modeRows.map(renderRow)}</ul>
             </NavGroupSection>
           </div>
         )}
@@ -1658,7 +1786,7 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
               onToggle={() => toggleGroup(`workspace:${workspace.presetKey}`)}
               iconified={iconified}
             >
-              <ul className="space-y-0.5">
+              <ul className="space-y-px">
                 {visibleWorkspaceItems.flatMap((item, i) => {
                   // A heading above the first row of each section that is on
                   // screen. A section whose rows are all gated out gets none.
@@ -1674,7 +1802,7 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
                       // Sentence case as written, not CSS uppercase: that maps
                       // the Turkish dotless and dotted i wrongly unless the
                       // document language is set to match.
-                      className="px-2.5 pb-0.5 pt-2.5 text-[11px] font-semibold text-content-quaternary"
+                      className="px-2.5 pb-0.5 pt-2.5 text-2xs font-semibold text-content-quaternary"
                     >
                       {t(section.labelKey, { defaultValue: section.defaultLabel })}
                     </li>,
@@ -1708,15 +1836,15 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
                 iconified ? 'h-8 w-8 justify-center' : 'w-full gap-2 px-2.5 py-1.5',
               )}
             >
-              <LayoutGrid size={13} strokeWidth={2} className="shrink-0 text-content-tertiary" aria-hidden />
+              <LayoutGrid size={14} strokeWidth={2} className="shrink-0 text-content-tertiary" aria-hidden />
               {!iconified && (
                 <>
-                  <span className="min-w-0 flex-1 truncate text-left text-[12px] font-medium">
+                  <span className="min-w-0 flex-1 truncate text-left text-xs font-medium">
                     {t('sidebar.more_modules', { defaultValue: 'More modules' })}
                   </span>
-                  <span className="shrink-0 text-[11px] tabular-nums text-content-tertiary">{moreCount}</span>
+                  <span className="shrink-0 text-2xs tabular-nums text-content-tertiary">{moreCount}</span>
                   <ChevronDown
-                    size={11}
+                    size={12}
                     strokeWidth={2}
                     className={clsx(
                       'shrink-0 text-content-quaternary transition-transform duration-200',
@@ -1741,9 +1869,9 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
                 iconified ? 'h-8 w-8 justify-center' : 'w-full gap-2 px-2.5 py-1.5',
               )}
             >
-              <Plus size={13} strokeWidth={2} className="shrink-0 text-content-tertiary" aria-hidden />
+              <Plus size={14} strokeWidth={2} className="shrink-0 text-content-tertiary" aria-hidden />
               {!iconified && (
-                <span className="min-w-0 flex-1 truncate text-left text-[12px] font-medium">
+                <span className="min-w-0 flex-1 truncate text-left text-xs font-medium">
                   {t('packs.focus_more', { defaultValue: 'Show more modules' })}
                 </span>
               )}
@@ -1755,7 +1883,7 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
             reordering. Each row is only annotated: needed → sequence
             number; not needed → smaller + greyed; unconstrained → as
             default. Focus OFF / no profile → every row is default. */}
-        {(!(workspaceActive || modeActive) || moreExpanded) && loopGroups.map((group) => {
+        {groupsOnScreen.map((group) => {
           const visibleItems = visibleGroupItems(group);
 
           // Skip group if no visible items. In normal mode this means
@@ -1775,7 +1903,7 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
                 label={t(group.labelKey, { defaultValue: group.defaultLabel ?? group.id })}
                 icon={<FirstIcon size={16} strokeWidth={1.75} aria-hidden />}
               >
-                <ul className="space-y-0.5">{visibleItems.map((item, i) => renderRowAs(item, i, false))}</ul>
+                <ul className="space-y-px">{visibleItems.map((item, i) => renderRowAs(item, i, false))}</ul>
               </RailFlyoutGroup>
             );
           }
@@ -1800,11 +1928,12 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
               isCollapsed={isCollapsed}
               onToggle={() => toggleGroup(group.id)}
               iconified={iconified}
+              brand={group.brand}
               editMode={editMode}
               isGroupHidden={editingHiddenGroups.includes(group.id)}
               onToggleGroupHidden={() => toggleGroupHidden(group.id)}
             >
-              <ul className="space-y-0.5">{visibleItems.map(renderRow)}</ul>
+              <ul className="space-y-px">{visibleItems.map(renderRow)}</ul>
             </NavGroupSection>
             </Fragment>
           );
@@ -1827,7 +1956,7 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
             <button
               type="button"
               onClick={enterEditMode}
-              className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-border-light bg-surface-secondary/30 px-2.5 py-1.5 text-[11px] font-medium text-content-secondary hover:border-content-tertiary hover:bg-surface-secondary hover:text-content-primary transition-colors"
+              className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-border-light bg-surface-secondary/30 px-2.5 py-1.5 text-2xs font-medium text-content-secondary hover:border-content-tertiary hover:bg-surface-secondary hover:text-content-primary transition-colors"
               title={t('sidebar.show_hidden', { defaultValue: 'Show hidden' })}
             >
               <Eye size={12} strokeWidth={2} />
@@ -1865,11 +1994,11 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
               aria-hidden
             />
             {iconified ? (
-              <span className="text-[9px] font-semibold tabular-nums leading-none text-content-secondary">
+              <span className="text-2xs font-semibold tabular-nums leading-none text-content-secondary">
                 {moduleCounts.shown}/{moduleCounts.total}
               </span>
             ) : (
-              <span className="text-[11px] font-medium tabular-nums">
+              <span className="text-2xs font-medium tabular-nums">
                 <span className="font-semibold text-content-primary">{moduleCounts.shown}</span>
                 <span className="text-content-tertiary"> / {moduleCounts.total} </span>
                 {t('sidebar.module_count_label', { defaultValue: 'modules' })}
@@ -1914,7 +2043,7 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
             >
               <Pencil size={12} strokeWidth={2} aria-hidden />
               {!iconified && (
-                <span className="text-[11px] font-medium">
+                <span className="text-2xs font-medium">
                   {t('sidebar.edit_menu', { defaultValue: 'Edit menu' })}
                 </span>
               )}
@@ -1935,7 +2064,7 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
             title={iconified ? t('nav.add_module', { defaultValue: 'Add module' }) : undefined}
             className={clsx(
               'group flex items-center rounded-lg border border-dashed border-oe-blue/40 bg-gradient-to-br from-oe-blue/5 via-transparent to-blue-50/40 dark:from-oe-blue/10 dark:via-transparent dark:to-slate-900/30 hover:border-oe-blue hover:from-oe-blue/10 hover:shadow-sm transition-all',
-              iconified ? 'h-9 w-9 justify-center' : 'gap-2.5 px-2.5 py-2',
+              iconified ? 'h-9 w-9 justify-center' : 'gap-2 px-2.5 py-2',
             )}
           >
             <span className="shrink-0 flex h-7 w-7 items-center justify-center rounded-md bg-oe-blue/10 text-oe-blue group-hover:bg-oe-blue group-hover:text-white transition-colors">
@@ -1946,7 +2075,7 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
                 <span className="block text-xs font-semibold text-content-primary leading-tight">
                   {t('nav.add_module', { defaultValue: 'Add module' })}
                 </span>
-                <span className="block text-[10px] text-content-tertiary leading-tight mt-0.5 truncate">
+                <span className="block text-2xs text-content-tertiary leading-tight mt-0.5 truncate">
                   {t('nav.add_module_hint', { defaultValue: 'Build your own · developer guide' })}
                 </span>
               </span>
@@ -1980,7 +2109,7 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
             }
             className={clsx(
               'group flex items-center rounded-lg border border-dashed border-purple-400/40 bg-gradient-to-br from-purple-500/5 via-transparent to-purple-50/40 dark:from-purple-500/10 dark:via-transparent dark:to-slate-900/30 hover:border-purple-500 hover:from-purple-500/10 hover:shadow-sm transition-all text-left',
-              iconified ? 'h-9 w-9 justify-center' : 'w-full gap-2.5 px-2.5 py-2',
+              iconified ? 'h-9 w-9 justify-center' : 'w-full gap-2 px-2.5 py-2',
             )}
             aria-haspopup="dialog"
             aria-expanded={customModuleOpen}
@@ -1995,7 +2124,7 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
                     defaultValue: 'Request a custom module',
                   })}
                 </span>
-                <span className="block text-[10px] text-content-tertiary leading-tight mt-0.5 truncate">
+                <span className="block text-2xs text-content-tertiary leading-tight mt-0.5 truncate">
                   {t('nav.request_custom_module_hint', {
                     defaultValue: 'Missing something? Tell us what you need',
                   })}
@@ -2024,6 +2153,7 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
             iconified ? 'left-2 right-2' : 'left-3 right-3',
           )}
         />
+        <SidebarToolsCollapse iconified={iconified} forceOpen={editMode}>
         <AdminGrid
           items={adminGridWithEdit}
           activeRoute={activeRoute}
@@ -2068,6 +2198,8 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
           </div>
         )}
 
+        {!iconified && editMode && <SidebarLayoutsPanel current={layoutSnapshot} onApply={applyLayout} />}
+
         {/* Update notification — compact clickable card in the sidebar; the
             whole card opens a full-screen modal with highlights + install
             commands when the user clicks it. In icon-only mode the card is
@@ -2104,7 +2236,7 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
                 aria-label={t('sidebar.github_repo', { defaultValue: 'GitHub repository' })}
                 className="flex h-8 w-8 items-center justify-center rounded-md border border-border-light bg-surface-primary hover:bg-surface-elevated transition-all"
               >
-                <Github size={13} strokeWidth={1.75} className="text-content-secondary" />
+                <Github size={14} strokeWidth={1.75} className="text-content-secondary" />
               </a>
             )}
             {(!BRAND.showUpstreamCommunity || footerPrefs.community ? false : true) && (
@@ -2150,7 +2282,7 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
                     )}
                   >
                     <Github size={14} strokeWidth={1.75} aria-hidden className="shrink-0 text-content-secondary" />
-                    <span className="min-w-0 flex-1 text-[11px] font-medium leading-none whitespace-nowrap overflow-hidden text-ellipsis text-content-secondary">
+                    <span className="min-w-0 flex-1 text-2xs font-medium leading-none whitespace-nowrap overflow-hidden text-ellipsis text-content-secondary">
                       GitHub
                     </span>
                   </a>
@@ -2171,7 +2303,7 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
                     <svg viewBox="0 0 24 24" fill="currentColor" className="h-[14px] w-[14px] shrink-0 text-content-secondary" aria-hidden>
                       <path d="M9.78 18.65l.28-4.23 7.68-6.92c.34-.31-.07-.46-.52-.19L7.74 13.3 3.64 12c-.88-.25-.89-.86.2-1.3l15.97-6.16c.73-.33 1.43.18 1.15 1.3l-2.72 12.81c-.19.91-.74 1.13-1.5.71l-4.14-3.06-1.99 1.93c-.23.23-.42.42-.83.42z" />
                     </svg>
-                    <span className="min-w-0 flex-1 text-[11px] font-medium leading-none whitespace-nowrap overflow-hidden text-ellipsis text-content-secondary">
+                    <span className="min-w-0 flex-1 text-2xs font-medium leading-none whitespace-nowrap overflow-hidden text-ellipsis text-content-secondary">
                       {t('sidebar.community_title', { defaultValue: 'Community' })}
                     </span>
                   </a>
@@ -2192,6 +2324,7 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
             </div>
           </div>
         )}
+        </SidebarToolsCollapse>
       </div>
       {/* Mounted at the aside root so the dialog escapes any
           z-index / overflow trap imposed by the inner nav scroller.
@@ -2227,6 +2360,7 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
           />
         </Suspense>
       )}
+      {!iconified && wideScreen && <SidebarResizeHandle rtl={isRTL} />}
     </aside>
   );
 }
@@ -2286,7 +2420,7 @@ function RowIconMenu({
       ref={ref}
       role="menu"
       aria-label={t('settings.menu_icons_row_menu', { defaultValue: 'Menu item icon' })}
-      className="fixed z-[70] w-52 rounded-lg border border-border-light bg-surface-elevated p-1 shadow-lg animate-fade-in"
+      className="fixed z-popover w-52 rounded-lg border border-border-light bg-surface-elevated p-1 shadow-lg animate-fade-in"
       style={{ left, top }}
     >
       <button type="button" role="menuitem" onClick={onCustomise} className={itemClass}>
@@ -2304,6 +2438,24 @@ function RowIconMenu({
   );
 }
 
+// The Learn card's frame and padding in the product colour: the section reads as its own product.
+const BRAND_TINT = clsx(
+  'rounded-xl p-1.5 border border-[color-mix(in_srgb,var(--oe-brand-design)_15%,transparent)]',
+  'bg-gradient-to-br from-[color-mix(in_srgb,var(--oe-brand-design)_7%,transparent)] via-[color-mix(in_srgb,var(--oe-brand-design)_3%,transparent)] to-transparent',
+  'dark:border-[color-mix(in_srgb,var(--oe-brand-design)_25%,transparent)] dark:from-[color-mix(in_srgb,var(--oe-brand-design)_14%,transparent)]',
+);
+
+/** The product's mark from the unmodified brand-kit SVGs, light or dark with the theme. */
+function BrandMark({ brand }: { brand: 'design' }) {
+  const src = (tone: 'light' | 'dark') => publicAsset(`/brand/${brand}/${brand}-mark-${tone}.svg`);
+  return (
+    <span className="relative inline-block h-4 w-4 shrink-0" aria-hidden>
+      <img src={src('light')} alt="" draggable={false} className="block h-full w-full dark:hidden" />
+      <img src={src('dark')} alt="" draggable={false} className="hidden h-full w-full dark:block" />
+    </span>
+  );
+}
+
 function NavGroupSection({
   label,
   description,
@@ -2314,9 +2466,12 @@ function NavGroupSection({
   editMode,
   isGroupHidden,
   onToggleGroupHidden,
+  brand,
 }: {
   label: string;
   description?: string;
+  /** Product group: its brand mark replaces the dot and the section sits on a light tint of the brand colour. */
+  brand?: 'design';
   isCollapsed: boolean;
   onToggle: () => void;
   children: React.ReactNode;
@@ -2350,7 +2505,7 @@ function NavGroupSection({
   }
   if (headers === 'divider' || headers === 'none') {
     return (
-      <div className={clsx('oe-nav-group mt-3 mb-0.5', editMode && isGroupHidden && 'opacity-50')}>
+      <div className={clsx('oe-nav-group mt-3 mb-0.5', brand && BRAND_TINT, editMode && isGroupHidden && 'opacity-50')}>
         <div className="mb-0.5 flex items-center gap-0.5">
           <button
             onClick={onToggle}
@@ -2366,13 +2521,14 @@ function NavGroupSection({
               'transition-colors duration-150',
             )}
           >
+            {brand && <BrandMark brand={brand} />}
             {/* Sentence case as written: CSS uppercase maps the Turkish i wrongly. */}
-            <span className="max-w-[75%] truncate text-[11px] font-medium text-content-tertiary group-hover:text-content-secondary">
+            <span className="max-w-[75%] truncate text-2xs font-medium text-content-tertiary group-hover:text-content-secondary">
               {label}
             </span>
             <span className="h-px min-w-[1rem] flex-1 bg-border-light" aria-hidden />
             <ChevronDown
-              size={11}
+              size={12}
               strokeWidth={2}
               className={clsx(
                 'shrink-0 text-content-quaternary transition-transform duration-200 group-hover:text-content-secondary',
@@ -2407,7 +2563,7 @@ function NavGroupSection({
   // keyboard focus shows a clean ring without bleeding outside the
   // padded box.
   return (
-    <div className={clsx('oe-nav-group mt-3 mb-0.5', editMode && isGroupHidden && 'opacity-50')}>
+    <div className={clsx('oe-nav-group mt-3 mb-0.5', brand && BRAND_TINT, editMode && isGroupHidden && 'opacity-50')}>
       {/* Header row — the collapse toggle plus, in Edit-menu mode, a
           section-level Eye / EyeOff control. Kept as sibling buttons (not
           nested) so both stay valid, focusable controls. */}
@@ -2431,7 +2587,7 @@ function NavGroupSection({
         <span className="flex items-center gap-1.5 min-w-0">
           {/* Small leading dot — provides a calm visual rhythm down the
               sidebar so users can pick out group starts at a glance. */}
-          <span
+          {brand ? <BrandMark brand={brand} /> : <span
             className={clsx(
               'h-1 w-1 rounded-full shrink-0 transition-colors duration-150',
               isCollapsed
@@ -2439,13 +2595,13 @@ function NavGroupSection({
                 : 'bg-oe-blue/55 group-hover:bg-oe-blue',
             )}
             aria-hidden
-          />
-          <span className="text-[10px] font-semibold uppercase tracking-[0.085em] text-content-tertiary group-hover:text-content-secondary transition-colors truncate">
+          />}
+          <span className="text-2xs font-semibold uppercase tracking-wider text-content-tertiary group-hover:text-content-secondary transition-colors truncate">
             {label}
           </span>
         </span>
         <ChevronDown
-          size={11}
+          size={12}
           strokeWidth={2}
           className={clsx(
             'shrink-0 text-content-quaternary group-hover:text-content-secondary',
@@ -2485,7 +2641,7 @@ function NavGroupSection({
       )}
       </div>
       {!isCollapsed && description && (
-        <p className="mb-1 px-2 text-[10px] leading-snug text-content-quaternary">
+        <p className="mb-1 px-2 text-2xs leading-snug text-content-quaternary">
           {description}
         </p>
       )}
@@ -2553,13 +2709,13 @@ function LearnSection({
       <div className="group/learnhead relative flex items-center gap-1.5 px-1.5 pb-1 pt-0.5">
         <span
           {...{ [LEARN_ANCHOR_ATTR]: 'sidebar' }}
-          className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-oe-blue/15 text-oe-blue"
+          className="flex h-5 w-5 shrink-0 items-center justify-center"
           aria-hidden
         >
-          <GraduationCap size={12} strokeWidth={2.25} />
+          <AcademyMark className="h-4 w-4" />
         </span>
         <span
-          className="min-w-0 flex-1 truncate text-[10px] font-semibold uppercase tracking-[0.085em] text-oe-blue/80 dark:text-oe-blue"
+          className="min-w-0 flex-1 truncate text-2xs font-semibold uppercase tracking-wider text-oe-blue/80 dark:text-oe-blue"
         >
           {label}
         </span>
@@ -2590,7 +2746,7 @@ function LearnSection({
               aria-label={t('sidebar.learn.hide', { defaultValue: 'Hide video guides & use cases' })}
               aria-describedby={hintId}
               className={clsx(
-                'flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-[10px] font-medium text-content-tertiary',
+                'flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-2xs font-medium text-content-tertiary',
                 'hover:bg-oe-blue/10 hover:text-oe-blue',
                 'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-oe-blue/40',
                 // Fades in with the header's hover or keyboard focus; always
@@ -2611,8 +2767,8 @@ function LearnSection({
               role="tooltip"
               className={clsx(
                 'pointer-events-none absolute inset-x-0 top-full z-20 mt-1',
-                'rounded-lg bg-slate-900 px-2.5 py-2 text-[11px] leading-snug text-white shadow-lg',
-                'ring-1 ring-black/5 dark:bg-slate-700 dark:ring-white/10',
+                'rounded-lg bg-slate-900 px-2.5 py-2 text-2xs leading-snug text-white shadow-lg',
+                'ring-1 ring-black/5 dark:ring-white/10',
                 'invisible translate-y-1 opacity-0 transition-all duration-150',
                 'group-hover/learnhead:visible group-hover/learnhead:translate-y-0 group-hover/learnhead:opacity-100 group-hover/learnhead:delay-300',
                 'group-focus-within/learnhead:visible group-focus-within/learnhead:translate-y-0 group-focus-within/learnhead:opacity-100',
@@ -2667,6 +2823,7 @@ function SidebarItem({
   onRowMenu?: (target: IconTarget, x: number, y: number) => void;
 }) {
   const { t } = useTranslation();
+  const labelMode = useSidebarPrefsStore((s) => s.labelMode);
   const Icon = useMenuIcon(item.to, item.icon);
   const tone = sectionTone(item.to);
   const handleContextMenu = (e: React.MouseEvent<HTMLElement>) => {
@@ -2808,8 +2965,8 @@ function SidebarItem({
             'relative flex items-center rounded-md border-l-2 border-transparent',
             'transition-colors duration-fast ease-oe',
             compact
-              ? 'gap-1.5 pl-2 pr-1.5 py-[3px] text-[12px]'
-              : 'gap-2 pl-[10px] pr-2.5 py-1 text-[13px]',
+              ? 'gap-1.5 pl-2 pr-1.5 py-[3px] text-xs'
+              : 'gap-1.5 pl-2 pr-2 py-1 text-sm',
             item.highlight && !active
               ? 'font-medium bg-gradient-to-r from-[#7c3aed]/10 to-[#0ea5e9]/10 text-[#6d28d9] hover:from-[#7c3aed]/15 hover:to-[#0ea5e9]/15'
               : active
@@ -2825,7 +2982,7 @@ function SidebarItem({
         {seq != null && (
           <span
             className={clsx(
-              'shrink-0 flex h-3.5 min-w-[14px] items-center justify-center rounded-full px-1 text-[9px] font-bold tabular-nums opacity-60 transition-colors',
+              'shrink-0 flex h-3.5 min-w-[14px] items-center justify-center rounded-full px-1 text-2xs font-semibold tabular-nums opacity-60 transition-colors',
               isActive
                 ? 'bg-oe-blue/20 text-oe-blue'
                 : 'bg-content-tertiary/15 text-content-tertiary',
@@ -2849,7 +3006,10 @@ function SidebarItem({
             overflow a single 264px line, so labels may wrap onto a second
             line instead of clipping mid-word. The title tooltip stays as
             the safety net for labels that exceed even two lines. */}
-        <span className="min-w-0 line-clamp-2 break-words leading-snug" title={label}>
+        <span
+          className={clsx('min-w-0 leading-snug', labelMode === 'single' ? 'truncate whitespace-nowrap' : 'break-words')}
+          title={label}
+        >
           {label}
         </span>
         {/* Right-edge cluster — kbd hint first, badges last, so the
@@ -2864,7 +3024,7 @@ function SidebarItem({
           {!compact && (
             <span
               className={clsx(
-                'hidden lg:inline-flex justify-end items-center gap-0.5 text-[9px] font-medium tracking-wide tabular-nums',
+                'hidden lg:inline-flex justify-end items-center gap-0.5 text-2xs font-medium tracking-wide tabular-nums',
                 kbdHint ? 'min-w-[26px]' : 'min-w-0',
                 isActive ? 'text-oe-blue/60' : 'text-content-quaternary',
               )}
@@ -2880,7 +3040,7 @@ function SidebarItem({
           {numericBadge != null && numericBadge > 0 && (
             <span
               className={clsx(
-                'flex h-4 min-w-[1.25rem] items-center justify-center rounded-full text-2xs font-bold px-1 transition-colors',
+                'flex h-4 min-w-[1.25rem] items-center justify-center rounded-full text-2xs font-semibold px-1 transition-colors',
                 isActive
                   ? 'bg-oe-blue text-white'
                   : 'bg-surface-tertiary text-content-secondary',
@@ -2894,7 +3054,7 @@ function SidebarItem({
             <span
               className={clsx(
                 item.badge === 'BETA'
-                  ? 'text-[9px] font-medium uppercase tracking-wide px-1.5 py-px rounded text-content-quaternary bg-surface-tertiary/60 dark:bg-surface-tertiary/40'
+                  ? 'text-2xs font-medium uppercase tracking-wide px-1.5 py-px rounded text-content-quaternary bg-surface-tertiary/60 dark:bg-surface-tertiary/40'
                   : item.highlight
                     ? 'text-2xs font-semibold px-1.5 py-0.5 rounded-full bg-gradient-to-r from-[#7c3aed] to-[#0ea5e9] text-white'
                     : 'text-2xs font-semibold px-1.5 py-0.5 rounded-full text-content-tertiary',
@@ -3116,12 +3276,12 @@ function AdminGrid({
                 aria-hidden
                 className="shrink-0"
               />
-              <span className="min-w-0 flex-1 text-[11px] font-medium leading-none whitespace-nowrap overflow-hidden text-ellipsis">
+              <span className="min-w-0 flex-1 text-2xs font-medium leading-none whitespace-nowrap overflow-hidden text-ellipsis">
                 {label}
               </span>
               {editable && (
                 <span aria-hidden className="shrink-0 text-content-quaternary">
-                  {isHidden ? <EyeOff size={11} strokeWidth={2} /> : <Eye size={11} strokeWidth={2} />}
+                  {isHidden ? <EyeOff size={12} strokeWidth={2} /> : <Eye size={12} strokeWidth={2} />}
                 </span>
               )}
             </button>
@@ -3177,11 +3337,11 @@ export function FloatingRecentButton() {
                     to={item.url}
                     onClick={() => setOpen(false)}
                     title={item.title}
-                    className="flex items-center gap-2.5 px-4 py-2 text-[13px] font-medium text-content-secondary hover:bg-surface-secondary hover:text-content-primary transition-all"
+                    className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-content-secondary hover:bg-surface-secondary hover:text-content-primary transition-all"
                   >
                     <Icon size={14} strokeWidth={1.75} className="shrink-0 text-content-tertiary" />
                     <span className="truncate flex-1">{item.title}</span>
-                    <span className="text-[10px] text-content-quaternary shrink-0 tabular-nums">
+                    <span className="text-2xs text-content-quaternary shrink-0 tabular-nums">
                       {new Date(item.visitedAt).toLocaleTimeString(getIntlLocale(), { hour: '2-digit', minute: '2-digit' })}
                     </span>
                   </NavLink>
@@ -3206,7 +3366,7 @@ export function FloatingRecentButton() {
         )}
         title={t('nav.recent', { defaultValue: 'Recent' })}
       >
-        <History size={18} strokeWidth={2} aria-hidden="true" />
+        <History size={20} strokeWidth={2} aria-hidden="true" />
       </button>
     </div>
   );

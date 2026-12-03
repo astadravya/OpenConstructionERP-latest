@@ -1,4 +1,11 @@
 {
+  "document_tables.rules.empty_ok": "Table {table} has rows.",
+  "document_tables.rules.empty_fail": "Table {table} is empty.",
+  "document_tables.rules.no_tables": "No tables were found.",
+  "document_tables.rules.numeric_ok": "Every number column of table {table} holds numbers.",
+  "document_tables.rules.numeric_fail": "Table {table}, column {column}: \"{value}\" is not a number.",
+  "document_tables.rules.header_ok": "Table {table} has a header row.",
+  "document_tables.rules.header_fail": "Table {table} has no header row; its columns are numbered.",
   "costs.catalog_name_unavailable": "This name cannot be used for a new catalogue. Choose another name.",
   "app": {
     "name": "OpenConstructionERP",
@@ -788,7 +795,8 @@
         "no_rejections": "Nothing was rejected.",
         "sig_delivered_by": "Delivered by",
         "counterparty_tax_id": "Tax ID",
-        "counterparty_address": "Address"
+        "counterparty_address": "Address",
+        "delivery_address": "Delivery address"
       },
       "labels": {
         "po_status": {
@@ -861,7 +869,8 @@
         "gross_settled": "Gross amount settled",
         "no_withholding": "Nothing was withheld from this payment.",
         "counterparty_tax_id": "Tax ID",
-        "counterparty_address": "Address"
+        "counterparty_address": "Address",
+        "supply_date": "Date of supply"
       },
       "labels": {
         "invoice_status": {
@@ -1393,6 +1402,49 @@
     },
     "boq_pdf": {
       "strings": {
+        "offer_item": "Item",
+        "offer_description": "Description",
+        "offer_qty": "Qty",
+        "offer_unit": "Unit",
+        "offer_unit_price": "Unit price",
+        "offer_total": "Total",
+        "offer_optional": "Optional",
+        "offer_alternative": "Alternative to {ref}",
+        "offer_provisional": "Provisional sum",
+        "offer_lump_sum": "Lump sum",
+        "offer_daywork": "Day rate",
+        "offer_by_others": "by others",
+        "offer_not_included": "Not included in the total",
+        "offer_schedule": "Payment schedule",
+        "offer_instalment": "Instalment",
+        "offer_percent": "%",
+        "offer_amount": "Net",
+        "offer_gross": "Gross",
+        "offer_due": "Due",
+        "offer_acceptance": "Acceptance",
+        "offer_accepted_on": "Date",
+        "offer_signature": "Signature and name",
+        "offer_number": "Offer no.",
+        "offer_date": "Date",
+        "offer_valid_until": "Valid until",
+        "offer_reference": "Your reference",
+        "offer_project": "Project",
+        "offer_site": "Site",
+        "offer_contact": "Contact",
+        "offer_licence": "Licence no.",
+        "offer_subtotal": "Subtotal {name}",
+        "offer_net_total": "Net total",
+        "offer_tax_on": "{label} {rate}% on {base}",
+        "offer_exclusions": "Exclusions",
+        "offer_assumptions": "Assumptions",
+        "offer_preliminaries": "Preliminaries",
+        "offer_draft": "DRAFT",
+        "offer_attn": "Attn.",
+        "offer_reverse_charge": "Reverse charge: tax due by the recipient",
+        "offer_tax_exempt": "Tax exempt",
+        "offer_signing": "On signing",
+        "offer_completion": "On completion",
+        "offer_days_after": "{days} days after {event}",
         "ai_generated": "AI-generated",
         "drawing": "Drawing",
         "cost_estimate": "COST ESTIMATE",
@@ -1431,7 +1483,12 @@
         "status_final": "Final",
         "status_archived": "Archived",
         "subject": "Bill of Quantities",
-        "tax_vat": "VAT"
+        "tax_vat": "VAT",
+        "tax_included_in_prices": "{tax} included in prices",
+        "client": "Client",
+        "client_address": "Client address",
+        "project_number": "Project number",
+        "payment_terms": "Payment terms"
       }
     },
     "report": {
@@ -1550,6 +1607,221 @@
         "date_format": "%Y-%m-%d",
         "decimal_separator": ".",
         "group_separator": ","
+      }
+    },
+    "site_sensors_evidence": {
+      "strings": {
+        "register_title": "Sensor Evidence",
+        "register_filename": "sensor-evidence",
+        "empty_register": "No readings were recorded in this period.",
+        "device": "Device",
+        "sensor_kind": "Kind",
+        "limit": "Limit",
+        "period_from": "From (UTC)",
+        "period_to": "To (UTC)",
+        "reading_count": "Readings",
+        "peak": "Highest value",
+        "lowest": "Lowest value",
+        "mean": "Mean value",
+        "over_limit": "Limit exceedances raised",
+        "csv_digest": "Integrity code of the CSV file (SHA-256)",
+        "summarised": "Shown as hourly summaries of {total} readings. The CSV file holds every reading.",
+        "col_time": "Time (UTC)",
+        "col_value": "Value",
+        "col_min": "Lowest",
+        "col_max": "Highest",
+        "col_count": "Readings"
+      }
+    },
+    "site_sensors_pour_record": {
+      "strings": {
+        "title": "Pour record",
+        "element": "Element",
+        "sensor": "Sensor",
+        "pour": "Pour",
+        "mix": "Mix",
+        "cast_at": "Cast at",
+        "struck_at": "Struck at",
+        "target": "Target strength (MPa)",
+        "strength": "Strength at strike (MPa)",
+        "maturity": "Maturity at strike",
+        "struck_by": "Struck by",
+        "reason": "Reason for striking below target",
+        "no_reason": "Struck at or above target strength.",
+        "curve": "Temperature and maturity",
+        "time": "Time",
+        "temp": "Temperature (°C)",
+        "index_c_h": "Maturity (°C·h)",
+        "index_h": "Equivalent age (h)",
+        "status": "STRUCK",
+        "page": "Page {page} of {total}",
+        "generated": "Generated {timestamp}"
+      }
+    },
+    "gantt_pdf": {
+      "strings": {
+        "title": "Schedule (Gantt chart)",
+        "project": "Project",
+        "schedule": "Schedule",
+        "baseline": "Baseline",
+        "no_baseline": "none",
+        "exported": "Exported",
+        "data_date": "Data date",
+        "col_wbs": "WBS",
+        "col_activity": "Activity",
+        "col_start": "Start",
+        "col_finish": "Finish",
+        "col_duration": "Days",
+        "legend_current": "Current plan",
+        "legend_progress": "Progress",
+        "legend_critical": "Critical path",
+        "legend_baseline": "Baseline plan",
+        "legend_actual": "Actual",
+        "legend_milestone": "Milestone",
+        "legend_summary": "Summary",
+        "week_short": "W{n}",
+        "quarter_short": "Q{n}",
+        "sheet_of": "Sheet {page} of {total}",
+        "no_activities": "This schedule has no activities yet."
+      }
+    },
+    "contracts": {
+      "strings": {
+        "doc_title": "Contract",
+        "col_code": "Code",
+        "col_title": "Title",
+        "col_type": "Contract type",
+        "col_role": "Contract side",
+        "col_counterparty": "Counterparty",
+        "col_original_value": "Original value",
+        "col_total_value": "Contract value",
+        "col_retention": "Retention",
+        "col_start": "Start date",
+        "col_end": "End date",
+        "col_signed": "Signed on",
+        "line_code": "Code",
+        "line_description": "Description",
+        "line_unit": "Unit",
+        "line_quantity": "Quantity",
+        "line_unit_rate": "Unit rate",
+        "lines": "Schedule of values",
+        "signer_company": "For the company"
+      },
+      "labels": {
+        "status": {
+          "draft": "Draft",
+          "active": "Active",
+          "suspended": "Suspended",
+          "completed": "Completed",
+          "terminated": "Terminated"
+        },
+        "type": {
+          "lump_sum": "Lump sum",
+          "gmp": "GMP",
+          "cost_plus": "Cost plus",
+          "tm": "Time and materials",
+          "unit_price": "Unit price",
+          "design_build": "Design and build",
+          "combination": "Combination",
+          "remeasurement": "Remeasurement",
+          "framework": "Framework",
+          "call_off": "Call-off"
+        },
+        "party": {
+          "client": "Client contract",
+          "subcontractor": "Subcontract"
+        }
+      }
+    },
+    "opening_register": {
+      "strings": {
+        "register_title": "Opening Register",
+        "col_number": "No.",
+        "col_level": "Level",
+        "col_host": "Host element",
+        "col_title": "Description",
+        "col_system": "System",
+        "col_size": "Size (mm)",
+        "col_fire": "Fire rating",
+        "col_seal": "Seal system",
+        "col_decided": "Decided",
+        "col_requesting": "Requesting discipline",
+        "col_host_stable_id": "Host element ID",
+        "col_coordinates": "Coordinates (m)",
+        "register_filename": "opening_register"
+      },
+      "labels": {
+        "status": {
+          "draft": "Draft",
+          "submitted": "Submitted",
+          "under_review": "Under review",
+          "approved": "Approved",
+          "approved_with_changes": "Approved with changes",
+          "rejected": "Rejected",
+          "built": "Built",
+          "verified": "Verified",
+          "withdrawn": "Withdrawn",
+          "resolved": "Resolved"
+        },
+        "system": {
+          "duct": "Duct",
+          "pipe": "Pipe",
+          "cable_tray": "Cable tray",
+          "conduit": "Conduit",
+          "busbar": "Busbar",
+          "sprinkler": "Sprinkler",
+          "drainage": "Drainage",
+          "gas": "Gas",
+          "other": "Other"
+        }
+      }
+    },
+    "issues_register": {
+      "strings": {
+        "register_title": "Issues Register",
+        "col_reference": "Ref.",
+        "col_source": "Source",
+        "col_title": "Issue",
+        "col_status": "Status",
+        "col_priority": "Priority",
+        "col_assignee": "Assignee",
+        "col_company": "Company",
+        "col_due": "Due",
+        "col_location": "Location",
+        "col_revision": "Raised on rev.",
+        "empty_register": "No issues match this register.",
+        "register_filename": "issues-register"
+      },
+      "labels": {
+        "source": {
+          "punch": "Punch item",
+          "ncr": "NCR",
+          "rfi": "RFI",
+          "clash": "Clash",
+          "bcf": "BCF topic",
+          "inspection": "Inspection",
+          "supervision": "Supervision remark",
+          "task": "Task",
+          "defect": "Defect",
+          "commissioning": "Commissioning",
+          "neighbour": "Neighbour complaint",
+          "markup": "Markup",
+          "opening": "Opening request",
+          "site_notice": "Site notice"
+        },
+        "status": {
+          "open": "Open",
+          "in_progress": "In progress",
+          "resolved": "Resolved",
+          "closed": "Closed"
+        },
+        "priority": {
+          "critical": "Critical",
+          "high": "High",
+          "medium": "Medium",
+          "low": "Low",
+          "none": "None"
+        }
       }
     }
   },
@@ -1978,7 +2250,25 @@
       "notifications.variation.rejected.title": "Variation rejected: {code}",
       "notifications.variation.rejected_reason.body": "Variation {code} \"{title}\" on {project} was rejected and returned to you. Reason: {reason}",
       "notifications.variation.submitted.body": "Variation {code} \"{title}\" on {project} was submitted and is waiting for a decision.",
-      "notifications.variation.submitted.title": "Variation awaiting decision: {code}"
+      "notifications.variation.submitted.title": "Variation awaiting decision: {code}",
+      "dispatch.notify.plan_title": "Your daily plan is ready",
+      "dispatch.notify.plan_body": "Plan for {day}: {lines} lines.",
+      "notifications.monitoring.alert.title": "Monitoring alert",
+      "notifications.monitoring.action.title": "Monitoring action level",
+      "notifications.monitoring.alarm.title": "Monitoring alarm",
+      "notifications.monitoring.crossed.body": "Point {point}: {displacement} mm, {rate} mm/day.",
+      "notifications.bi.dashboard_snapshot.title": "Dashboard snapshot filed",
+      "notifications.bi.dashboard_snapshot.body": "A PDF snapshot of {dashboard} is in the project CDE.",
+      "notification.opening_submitted_title": "Opening request to review",
+      "notification.opening_submitted_body": "{number} - {title}, due {due_date}",
+      "notification.opening_approved_title": "Opening request approved",
+      "notification.opening_approved_with_changes_title": "Opening approved with changes",
+      "notification.opening_rejected_title": "Opening request rejected",
+      "notification.opening_decided_body": "{number} - {title}",
+      "notifications.issues.assigned.title": "An issue was assigned to you",
+      "notifications.issues.assigned.body": "{source}: {title}",
+      "notifications.issues.guest_response.title": "External reply on an issue",
+      "notifications.issues.guest_response.body": "{guest} ({company}) replied on \"{title}\"."
     },
     "schedule_headers": {
       "headers": {
@@ -2552,5 +2842,122 @@
         "cumulative": "Cumulative position"
       }
     }
+  },
+  "photos": {
+    "errors": {
+      "not_found": "Photo not found",
+      "no_files": "Choose at least one photo to upload",
+      "too_many_files": "Upload at most {max} photos at a time",
+      "target_not_found": "The record to link was not found in this project",
+      "link_not_found": "This photo is not linked to that record",
+      "album_not_found": "Album not found",
+      "album_name_required": "Give the album a name",
+      "album_exists": "An album named '{name}' already exists in this project",
+      "plan_room_unavailable": "Drawing pins need the Plan Room module",
+      "document_not_found": "Drawing not found in this project",
+      "compare_same_photo": "Pick two different photos to compare",
+      "compare_not_found": "Comparison not found",
+      "suggestion_not_found": "Suggestion not found",
+      "suggestion_reviewed": "This suggestion was already reviewed",
+      "suggestion_invalid": "The edited suggestion is not valid",
+      "bad_source": "Unknown photo source",
+      "bad_device": "The device capture data could not be read",
+      "target_incomplete": "Give both the record type and the record id",
+      "rate_limited": "Too many requests, try again in a minute",
+      "export_not_found": "Export not found",
+      "export_not_ready": "The export is not ready yet",
+      "gps_pair": "Set latitude and longitude together",
+      "bad_ai_kinds": "Choose caption, tags, progress or hazard",
+      "file_missing": "The photo file is not in storage",
+      "walk_not_found": "Site walk not found",
+      "walk_point_not_found": "Capture point not found on this walk",
+      "walk_route_not_found": "No walk with this route exists in the project",
+      "walk_too_many_points": "A walk can have at most {max} points",
+      "walk_station_taken": "Station {station} is already used on this walk",
+      "walk_reorder_mismatch": "The new order must list every point of the walk exactly once",
+      "issue_module_unavailable": "The module for this issue type is not installed",
+      "walk_without_sheet": "This walk is not placed on a drawing sheet"
+    },
+    "validation": {
+      "taken_at_missing": "Photo '{name}' has no capture time",
+      "taken_at_missing_fix": "Enter the date the photo was taken, or retake it in the app",
+      "taken_at_future": "Photo '{name}' is dated {taken_at}, in the future",
+      "taken_at_before_project": "Photo '{name}' is dated {taken_at}, more than a year before the project start",
+      "taken_at_fix": "Correct the capture date or check the camera clock",
+      "gps_inaccurate": "Location of '{name}' is only accurate to {accuracy} m",
+      "gps_off_site": "Photo '{name}' was taken {distance_km} km from the site",
+      "gps_fix": "Check the location or retake the photo on site with location enabled",
+      "link_missing": "Photo '{name}' is linked to a {kind} that no longer exists in this project",
+      "link_missing_fix": "Remove the link or link the photo to the right record",
+      "duplicate": "Photo '{name}' is archived {count} more time(s)",
+      "duplicate_fix": "Keep one copy and link it where it is needed",
+      "evidence_weak": "Photo '{name}' has evidence grade '{grade}'",
+      "evidence_weak_fix": "Take the photo in the app with location enabled",
+      "ai_unreviewed": "An AI {kind} suggestion has waited more than {days} days for review",
+      "ai_unreviewed_fix": "Accept or reject the suggestion",
+      "hazard_open": "Accepted hazard '{hazard}' has no safety observation",
+      "hazard_open_fix": "Record a safety observation and link the photo to it",
+      "file_missing": "File of photo '{name}' is missing from storage",
+      "file_missing_fix": "Upload the photo again or restore it from a backup"
+    },
+    "walk_validation": {
+      "point_off_sheet": "Point {station} lies outside the sheet",
+      "point_off_sheet_fix": "Move the point onto the drawing",
+      "heading_missing": "Point {station} has no heading",
+      "heading_missing_fix": "Set the direction the panorama centre faces",
+      "point_not_captured": "Point {station} has no photo yet",
+      "point_not_captured_fix": "Capture a panorama at this point",
+      "not_panorama": "The photo at point {station} is not a 360 panorama",
+      "not_panorama_fix": "Capture a 360 photo or mark the photo as a panorama",
+      "panorama_small": "The panorama at point {station} is {width} px wide, below {min} px",
+      "panorama_small_fix": "Use a higher capture resolution"
+    }
+  },
+  "capital_plan": {
+    "export": {
+      "sheet": "Capital plan",
+      "col": {
+        "title": "Project",
+        "priority": "Priority",
+        "status": "Status",
+        "total": "Total cost"
+      },
+      "row": {
+        "envelope": "Envelope",
+        "demand": "Demand",
+        "gap": "Gap"
+      }
+    }
+  },
+  "monitoring.crossed.fail": "Point {id} displacement {d} mm or rate {r} mm/day crossed {level}",
+  "monitoring.crossed.suggestion": "Check the point and the structure, then acknowledge the alert with a note.",
+  "monitoring.level.ok": "OK",
+  "monitoring.level.alert": "Alert",
+  "monitoring.level.action": "Action",
+  "monitoring.level.alarm": "Alarm",
+  "monitoring.risk.title": "Monitoring point {id} at {level}",
+  "monitoring.risk.description": "Displacement {d} mm, rate {r} mm/day against {profile}. Draft opened by monitoring: review it and name an owner.",
+  "monitoring.report.title": "Monitoring alarm report",
+  "monitoring.report.project": "Project",
+  "monitoring.report.crs": "Coordinate system",
+  "monitoring.report.profile": "Threshold profile",
+  "monitoring.report.generated": "Generated",
+  "monitoring.report.point": "Point",
+  "monitoring.report.baseline": "Baseline (m)",
+  "monitoring.report.latest": "Latest (m)",
+  "monitoring.report.displacement": "Displacement (mm)",
+  "monitoring.report.rate": "Rate (mm/day)",
+  "monitoring.report.level": "Level",
+  "monitoring.report.acknowledged": "Acknowledged",
+  "monitoring.report.counts": "Alarm: {alarm} · Action: {action} · Alert: {alert} · OK: {ok}",
+  "monitoring.report.findings": "Findings",
+  "monitoring.report.no_profile": "No profile, set one",
+  "monitoring.report.ack_yes": "Yes",
+  "monitoring.report.ack_no": "No",
+  "issues_register": {
+    "overdue": "Issue '{title}' is open and was due on {due}",
+    "unassigned": "Issue '{title}' is open with nobody assigned",
+    "stale": "Issue '{title}' was raised on {raised}; the current revision is {current}",
+    "urgent_no_due": "Urgent issue '{title}' has no due date"
   }
 }

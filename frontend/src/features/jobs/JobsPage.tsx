@@ -7,12 +7,12 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
-  Download,
   Loader2,
   ListChecks,
   Search,
   X,
   XCircle,
+  Upload,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { getIntlLocale, fmtFixed } from '@/shared/lib/formatters';
@@ -114,7 +114,7 @@ function JobsExplainer() {
   return (
     <CollapsibleSection
       storageKey="jobs.how"
-      icon={<ListChecks size={15} className="text-oe-blue" />}
+      icon={<ListChecks size={16} className="text-oe-blue" />}
       title={t('jobs.flow_title', { defaultValue: 'How background jobs work' })}
     >
       <p className="text-xs text-content-tertiary">
@@ -126,7 +126,7 @@ function JobsExplainer() {
       <ol className="mt-3 space-y-2">
         {steps.map((s) => (
           <li key={s.num} className="flex gap-3 text-xs">
-            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-oe-blue/10 text-[10px] font-bold text-oe-blue-text">
+            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-oe-blue/10 text-2xs font-semibold text-oe-blue-text">
               {s.num}
             </span>
             <div>
@@ -258,15 +258,13 @@ export function JobsPage() {
       {/* Filter bar */}
       <div className="flex flex-wrap items-center gap-3">
         <div className="relative min-w-[200px] flex-1">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-content-tertiary" />
           <input
             type="text"
             placeholder={t('jobs.search', { defaultValue: 'Search jobs...' })}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full rounded-lg border border-gray-200 bg-white py-2 pe-4 ps-10 text-sm
-              focus:border-oe-blue focus:outline-none focus:ring-1 focus:ring-oe-blue
-              dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100"
+            className="w-full oe-input pe-4 ps-10"
           />
           {search && (
             <button
@@ -274,7 +272,7 @@ export function JobsPage() {
               className="absolute right-3 top-1/2 -translate-y-1/2"
               aria-label={t('common.clear_search', { defaultValue: 'Clear search' })}
             >
-              <X className="h-4 w-4 text-gray-400 hover:text-gray-600" aria-hidden />
+              <X className="h-4 w-4 text-content-tertiary hover:text-content-secondary" aria-hidden />
             </button>
           )}
         </div>
@@ -282,8 +280,7 @@ export function JobsPage() {
         <select
           value={statusFilter}
           onChange={(e) => { setStatusFilter(e.target.value as JobStatus | ''); setOffset(0); }}
-          className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm
-            dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100"
+          className="oe-select"
         >
           <option value="">{t('jobs.all_statuses', { defaultValue: 'All statuses' })}</option>
           {STATUS_OPTIONS.map((s) => (
@@ -296,8 +293,7 @@ export function JobsPage() {
         <select
           value={kindFilter}
           onChange={(e) => { setKindFilter(e.target.value); setOffset(0); }}
-          className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm
-            dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100"
+          className="oe-select"
         >
           <option value="">{t('jobs.all_kinds', { defaultValue: 'All kinds' })}</option>
           {kinds.map((k) => (
@@ -308,7 +304,7 @@ export function JobsPage() {
 
       {/* Loading */}
       {isLoading && (
-        <div className="py-16 text-center text-gray-500">
+        <div className="py-16 text-center text-content-tertiary">
           <Clock className="mx-auto mb-2 h-6 w-6 animate-spin" />
           {t('common.loading', { defaultValue: 'Loading...' })}
         </div>
@@ -316,7 +312,7 @@ export function JobsPage() {
 
       {/* Error */}
       {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">
+        <div className="rounded-lg border border-semantic-error/30 bg-semantic-error-bg p-4 text-sm text-semantic-error">
           {t('jobs.load_error', { defaultValue: 'Could not load background jobs' })}
         </div>
       )}
@@ -334,19 +330,19 @@ export function JobsPage() {
 
       {/* Table */}
       {!isLoading && filtered.length > 0 && (
-        <div className="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-gray-200 bg-gray-50 text-xs font-medium uppercase text-gray-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400">
+        <div className="overflow-x-auto rounded-lg border border-border-light">
+          <table className="oe-table">
+            <thead>
               <tr>
-                <th className="px-4 py-3">{t('jobs.col_kind', { defaultValue: 'Kind' })}</th>
-                <th className="px-4 py-3">{t('jobs.col_status', { defaultValue: 'Status' })}</th>
-                <th className="px-4 py-3">{t('jobs.col_progress', { defaultValue: 'Progress' })}</th>
-                <th className="px-4 py-3">{t('jobs.col_created', { defaultValue: 'Created' })}</th>
-                <th className="px-4 py-3">{t('jobs.col_duration', { defaultValue: 'Duration' })}</th>
-                <th className="px-4 py-3">{t('jobs.col_actions', { defaultValue: 'Actions' })}</th>
+                <th>{t('jobs.col_kind', { defaultValue: 'Kind' })}</th>
+                <th>{t('jobs.col_status', { defaultValue: 'Status' })}</th>
+                <th>{t('jobs.col_progress', { defaultValue: 'Progress' })}</th>
+                <th>{t('jobs.col_created', { defaultValue: 'Created' })}</th>
+                <th>{t('jobs.col_duration', { defaultValue: 'Duration' })}</th>
+                <th>{t('jobs.col_actions', { defaultValue: 'Actions' })}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+            <tbody>
               {filtered.map((job) => (
                 <tr
                   key={job.id}
@@ -354,36 +350,36 @@ export function JobsPage() {
                   className={`cursor-pointer transition-colors
                     ${selectedId === job.id
                       ? 'bg-blue-50 dark:bg-blue-950/30'
-                      : 'bg-white hover:bg-gray-50 dark:bg-gray-900 dark:hover:bg-gray-800/50'}`}
+                      : 'bg-surface-primary hover:bg-surface-secondary'}`}
                 >
-                  <td className="px-4 py-3 font-medium text-gray-900 dark:text-gray-100">
+                  <td className="font-medium">
                     {job.kind}
                   </td>
-                  <td className="px-4 py-3">
+                  <td>
                     <Badge variant={STATUS_BADGE_VARIANT[job.status]} dot size="sm">
                       {t(`jobs.status_${job.status}`, {
                         defaultValue: job.status.charAt(0).toUpperCase() + job.status.slice(1),
                       })}
                     </Badge>
                   </td>
-                  <td className="px-4 py-3">
+                  <td>
                     <ProgressCell job={job} />
                   </td>
-                  <td className="whitespace-nowrap px-4 py-3 text-gray-500 dark:text-gray-400">
+                  <td className="whitespace-nowrap text-content-tertiary">
                     {fullDateTime(job.created_at)}
                   </td>
-                  <td className="whitespace-nowrap px-4 py-3 text-gray-500 dark:text-gray-400">
+                  <td className="whitespace-nowrap text-content-tertiary">
                     {durationLabel(job.started_at, job.finished_at)}
                   </td>
-                  <td className="px-4 py-3">
+                  <td>
                     <div className="flex items-center gap-2">
                       {canCancel(job.status) && (
                         <button
                           onClick={(e) => { e.stopPropagation(); handleCancel(job.id); }}
                           disabled={cancelMutation.isPending}
                           className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium
-                            text-red-600 hover:bg-red-50 disabled:opacity-50
-                            dark:text-red-400 dark:hover:bg-red-950/30"
+                            text-semantic-error hover:bg-semantic-error-bg disabled:opacity-50
+                            "
                           title={t('jobs.cancel', { defaultValue: 'Cancel job' })}
                         >
                           {cancelMutation.isPending ? (
@@ -398,11 +394,11 @@ export function JobsPage() {
                         <button
                           onClick={(e) => { e.stopPropagation(); handleExportResult(job); }}
                           className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-medium
-                            text-gray-600 hover:bg-gray-100
-                            dark:text-gray-400 dark:hover:bg-gray-800"
+                            text-content-secondary hover:bg-surface-secondary
+                            "
                           title={t('jobs.export_result', { defaultValue: 'Download result JSON' })}
                         >
-                          <Download className="h-3.5 w-3.5" aria-hidden />
+                          <Upload className="h-3.5 w-3.5" aria-hidden />
                           JSON
                         </button>
                       )}
@@ -428,7 +424,7 @@ export function JobsPage() {
 
       {/* Pagination */}
       {total > LIMIT && (
-        <div className="mt-4 flex items-center justify-between text-sm text-gray-500">
+        <div className="mt-4 flex items-center justify-between text-sm text-content-tertiary">
           <span>
             {t('jobs.showing', {
               defaultValue: '{{from}}-{{to}} of {{total}}',
@@ -441,7 +437,7 @@ export function JobsPage() {
             <button
               onClick={() => setOffset(Math.max(0, offset - LIMIT))}
               disabled={offset === 0}
-              className="rounded p-1.5 hover:bg-gray-100 disabled:opacity-30 dark:hover:bg-gray-800"
+              className="rounded p-1.5 hover:bg-surface-secondary disabled:opacity-30"
               aria-label={t('common.previous_page', { defaultValue: 'Previous page' })}
             >
               <ChevronLeft className="h-4 w-4" aria-hidden />
@@ -450,7 +446,7 @@ export function JobsPage() {
             <button
               onClick={() => setOffset(offset + LIMIT)}
               disabled={offset + LIMIT >= total}
-              className="rounded p-1.5 hover:bg-gray-100 disabled:opacity-30 dark:hover:bg-gray-800"
+              className="rounded p-1.5 hover:bg-surface-secondary disabled:opacity-30"
               aria-label={t('common.next_page', { defaultValue: 'Next page' })}
             >
               <ChevronRight className="h-4 w-4" aria-hidden />
@@ -470,19 +466,19 @@ function ProgressCell({ job }: { job: JobRun }) {
   const { t } = useTranslation();
 
   if (job.status !== 'started' && job.status !== 'pending') {
-    return <span className="text-xs text-gray-400">-</span>;
+    return <span className="text-xs text-content-tertiary">-</span>;
   }
 
   const pct = job.progress_pct ?? 0;
   return (
     <div className="flex items-center gap-2">
-      <div className="h-2 w-24 overflow-hidden rounded-full bg-gray-200 dark:bg-gray-700">
+      <div className="h-2 w-24 overflow-hidden rounded-full bg-surface-secondary">
         <div
           className="h-full rounded-full bg-blue-500 transition-all duration-300"
           style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
         />
       </div>
-      <span className="text-xs text-gray-500 dark:text-gray-400">
+      <span className="text-xs text-content-tertiary">
         {pct > 0 ? `${pct}%` : t('jobs.waiting', { defaultValue: 'Waiting' })}
       </span>
     </div>
@@ -507,25 +503,25 @@ function JobDetailPanel({
   return (
     <div className="mt-4 rounded-lg border border-blue-200 bg-blue-50/50 p-4 dark:border-blue-900 dark:bg-blue-950/30">
       <div className="mb-3 flex items-center justify-between">
-        <h3 className="text-sm font-semibold text-gray-900 dark:text-gray-100">
+        <h3 className="oe-card-title">
           {t('jobs.detail_title', { defaultValue: 'Job Details' })}
         </h3>
         <button onClick={onClose} aria-label={t('common.close', { defaultValue: 'Close' })}>
-          <X className="h-4 w-4 text-gray-400 hover:text-gray-600" aria-hidden />
+          <X className="h-4 w-4 text-content-tertiary hover:text-content-secondary" aria-hidden />
         </button>
       </div>
 
       <div className="grid gap-2 text-sm sm:grid-cols-2">
         <div>
-          <span className="text-gray-500">{t('jobs.detail_id', { defaultValue: 'ID' })}:</span>{' '}
+          <span className="text-content-tertiary">{t('jobs.detail_id', { defaultValue: 'ID' })}:</span>{' '}
           <span className="font-mono text-xs">{job.id}</span>
         </div>
         <div>
-          <span className="text-gray-500">{t('jobs.detail_kind', { defaultValue: 'Kind' })}:</span>{' '}
+          <span className="text-content-tertiary">{t('jobs.detail_kind', { defaultValue: 'Kind' })}:</span>{' '}
           <span className="font-medium">{job.kind}</span>
         </div>
         <div>
-          <span className="text-gray-500">{t('jobs.detail_status', { defaultValue: 'Status' })}:</span>{' '}
+          <span className="text-content-tertiary">{t('jobs.detail_status', { defaultValue: 'Status' })}:</span>{' '}
           <Badge variant={STATUS_BADGE_VARIANT[job.status]} dot size="sm">
             {t(`jobs.status_${job.status}`, {
               defaultValue: job.status.charAt(0).toUpperCase() + job.status.slice(1),
@@ -533,24 +529,24 @@ function JobDetailPanel({
           </Badge>
         </div>
         <div>
-          <span className="text-gray-500">{t('jobs.detail_created', { defaultValue: 'Created' })}:</span>{' '}
+          <span className="text-content-tertiary">{t('jobs.detail_created', { defaultValue: 'Created' })}:</span>{' '}
           <span className="font-medium">{fullDateTime(job.created_at)}</span>
         </div>
         <div>
-          <span className="text-gray-500">{t('jobs.detail_started', { defaultValue: 'Started' })}:</span>{' '}
+          <span className="text-content-tertiary">{t('jobs.detail_started', { defaultValue: 'Started' })}:</span>{' '}
           <span className="font-medium">{fullDateTime(job.started_at)}</span>
         </div>
         <div>
-          <span className="text-gray-500">{t('jobs.detail_finished', { defaultValue: 'Finished' })}:</span>{' '}
+          <span className="text-content-tertiary">{t('jobs.detail_finished', { defaultValue: 'Finished' })}:</span>{' '}
           <span className="font-medium">{fullDateTime(job.finished_at)}</span>
         </div>
         <div>
-          <span className="text-gray-500">{t('jobs.detail_duration', { defaultValue: 'Duration' })}:</span>{' '}
+          <span className="text-content-tertiary">{t('jobs.detail_duration', { defaultValue: 'Duration' })}:</span>{' '}
           <span className="font-medium">{durationLabel(job.started_at, job.finished_at)}</span>
         </div>
         {job.celery_task_id && (
           <div>
-            <span className="text-gray-500">{t('jobs.detail_celery_id', { defaultValue: 'Celery Task' })}:</span>{' '}
+            <span className="text-content-tertiary">{t('jobs.detail_celery_id', { defaultValue: 'Celery Task' })}:</span>{' '}
             <span className="font-mono text-xs">{job.celery_task_id}</span>
           </div>
         )}
@@ -558,10 +554,10 @@ function JobDetailPanel({
         {/* Progress for active jobs */}
         {canCancel(job.status) && (
           <div className="sm:col-span-2">
-            <span className="text-gray-500">{t('jobs.detail_progress', { defaultValue: 'Progress' })}:</span>{' '}
+            <span className="text-content-tertiary">{t('jobs.detail_progress', { defaultValue: 'Progress' })}:</span>{' '}
             <ProgressCell job={job} />
             {job.progress_message && (
-              <p className="mt-1 text-xs text-gray-500">{job.progress_message}</p>
+              <p className="mt-1 text-xs text-content-tertiary">{job.progress_message}</p>
             )}
           </div>
         )}
@@ -569,8 +565,8 @@ function JobDetailPanel({
         {/* Result data */}
         {job.result_jsonb && Object.keys(job.result_jsonb).length > 0 && (
           <div className="sm:col-span-2">
-            <p className="mb-1 text-gray-500">{t('jobs.detail_result', { defaultValue: 'Result' })}:</p>
-            <pre className="max-h-48 overflow-auto rounded bg-gray-100 p-2 text-xs text-gray-700 dark:bg-gray-800 dark:text-gray-300">
+            <p className="mb-1 text-content-tertiary">{t('jobs.detail_result', { defaultValue: 'Result' })}:</p>
+            <pre className="max-h-48 overflow-auto rounded bg-surface-secondary p-2 text-xs text-content-secondary">
               {JSON.stringify(job.result_jsonb, null, 2)}
             </pre>
           </div>
@@ -579,8 +575,8 @@ function JobDetailPanel({
         {/* Error data */}
         {job.error_jsonb && Object.keys(job.error_jsonb).length > 0 && (
           <div className="sm:col-span-2">
-            <p className="mb-1 text-red-600 dark:text-red-400">{t('jobs.detail_error', { defaultValue: 'Error' })}:</p>
-            <pre className="max-h-48 overflow-auto rounded bg-red-50 p-2 text-xs text-red-700 dark:bg-red-950/50 dark:text-red-300">
+            <p className="mb-1 text-semantic-error">{t('jobs.detail_error', { defaultValue: 'Error' })}:</p>
+            <pre className="max-h-48 overflow-auto rounded bg-semantic-error-bg p-2 text-xs text-semantic-error">
               {JSON.stringify(job.error_jsonb, null, 2)}
             </pre>
           </div>
@@ -592,7 +588,7 @@ function JobDetailPanel({
             <button
               onClick={() => onCancel(job.id)}
               disabled={cancelPending}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-700 disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-semantic-error px-3 py-1.5 text-xs font-medium text-white hover:bg-semantic-error disabled:opacity-50"
             >
               {cancelPending ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
@@ -605,9 +601,9 @@ function JobDetailPanel({
           {(job.result_jsonb || job.error_jsonb) && (
             <button
               onClick={() => onExport(job)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-xs font-medium text-gray-600 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-400 dark:hover:bg-gray-800"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border-light px-3 py-1.5 text-xs font-medium text-content-secondary hover:bg-surface-secondary"
             >
-              <Download className="h-3.5 w-3.5" aria-hidden />
+              <Upload className="h-3.5 w-3.5" aria-hidden />
               {t('jobs.export_result', { defaultValue: 'Download JSON' })}
             </button>
           )}

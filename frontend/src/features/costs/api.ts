@@ -76,6 +76,13 @@ export interface VariantStats {
    *  the distinguishing variable part. Optional - empty for pre-v2.6.30
    *  imports that didn't capture this column. */
   common_start?: string;
+  /** "list": min/max/mean/median are taken from the listed variant prices. */
+  basis?: string;
+  /** Factor the listed prices were multiplied by to sit on the base's own
+   *  price level (the source listed them on another one). */
+  scale?: number;
+  /** Unit the variants' `price_per_unit` refers to (e.g. "m3"). */
+  per_unit?: string;
 }
 
 /**
@@ -117,6 +124,16 @@ export interface CostItemMetadata {
   material_cost?: number;
   labor_hours?: number;
   workers_per_unit?: number;
+  /** Labour hours per unit by trade (CWICR). */
+  labor_hours_workers?: number;
+  labor_hours_operators?: number;
+  labor_hours_engineers?: number;
+  /** Crew: people per day on this work item (CWICR). */
+  people_per_day?: number;
+  mass_value?: number;
+  mass_unit?: string;
+  /** Ordered steps describing how the work is performed. */
+  scope_of_work?: string[];
   variants?: CostVariant[];
   variant_stats?: VariantStats;
   // Open-ended - module extensions may attach additional keys.
@@ -398,6 +415,29 @@ export async function fetchUsageCounts(
   if (ids.length === 0) return {};
   return apiPost<Record<string, number>, { ids: string[] }>(
     '/v1/costs/usage-counts/',
+    { ids },
+  );
+}
+
+/** How many BOQ lines applied a rate and the spread they applied it at.
+ *  Amounts are exact decimal strings in the item's currency. */
+export interface AppliedRateStats {
+  boq_lines: number;
+  rate_count: number;
+  min: string | null;
+  avg: string | null;
+  max: string | null;
+  currency: string | null;
+}
+
+/** Batch-fetch applied-rate stats for a page of cost items; ids never
+ *  applied in a BOQ line are omitted. */
+export async function fetchUsageStats(
+  ids: string[],
+): Promise<Record<string, AppliedRateStats>> {
+  if (ids.length === 0) return {};
+  return apiPost<Record<string, AppliedRateStats>, { ids: string[] }>(
+    '/v1/costs/usage-stats/',
     { ids },
   );
 }

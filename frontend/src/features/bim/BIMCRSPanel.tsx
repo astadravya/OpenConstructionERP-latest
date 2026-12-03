@@ -83,12 +83,12 @@ export function BIMCRSPanel({
   // Confidence colour bands match the dashboard traffic-light: green ≥80%,
   // amber 50-79%, red <50%.
   const confidenceClass = !hasCRS
-    ? 'border-amber-300 bg-amber-50 dark:bg-amber-950/20 text-amber-700 dark:text-amber-300'
+    ? 'border-semantic-warning/30 bg-semantic-warning-bg text-semantic-warning'
     : confidencePct == null || confidencePct >= 80
-      ? 'border-emerald-300 bg-emerald-50 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-300'
+      ? 'border-semantic-success/30 bg-semantic-success-bg text-semantic-success'
       : confidencePct >= 50
-        ? 'border-amber-300 bg-amber-50 dark:bg-amber-950/20 text-amber-700 dark:text-amber-300'
-        : 'border-red-300 bg-red-50 dark:bg-red-950/20 text-red-700 dark:text-red-300';
+        ? 'border-semantic-warning/30 bg-semantic-warning-bg text-semantic-warning'
+        : 'border-semantic-error/30 bg-semantic-error-bg text-semantic-error';
 
   const handlePick = (next: number) => {
     if (onSetCRS) onSetCRS(next);
@@ -118,17 +118,17 @@ export function BIMCRSPanel({
     >
       <div className="flex items-center gap-1.5 mb-1">
         <Globe2 size={12} className="shrink-0" />
-        <span className="text-[10px] font-semibold uppercase tracking-wide">
+        <span className="oe-overline">
           {t('bim.crs.label', { defaultValue: 'Detected CRS' })}
         </span>
       </div>
 
       {hasCRS ? (
         <>
-          <div className="text-[11px] font-semibold leading-tight truncate" title={name ?? ''}>
+          <div className="text-2xs font-semibold leading-tight truncate" title={name ?? ''}>
             {name || `EPSG:${epsg}`}
           </div>
-          <div className="text-[10px] opacity-80 mt-0.5 tabular-nums">
+          <div className="text-2xs opacity-80 mt-0.5 tabular-nums">
             EPSG:{epsg}
             {confidencePct != null && (
               <>
@@ -145,7 +145,7 @@ export function BIMCRSPanel({
           </div>
         </>
       ) : (
-        <div className="text-[11px] leading-snug">
+        <div className="text-2xs leading-snug">
           {t('bim.crs.unknown', {
             defaultValue:
               'CRS could not be auto-detected - model uses local coordinates.',
@@ -157,7 +157,7 @@ export function BIMCRSPanel({
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
-          className="mt-1.5 inline-flex items-center gap-1 text-[10px] font-medium
+          className="mt-1.5 inline-flex items-center gap-1 text-2xs font-medium
                      px-2 py-0.5 rounded border border-current hover:bg-black/5 dark:hover:bg-white/10
                      transition-colors"
           data-testid="bim-crs-set-button"
@@ -169,11 +169,11 @@ export function BIMCRSPanel({
 
       {open && (
         <div
-          className="absolute top-full left-0 mt-1 z-50 w-64
+          className="absolute top-full left-0 mt-1 z-dropdown w-64
                      rounded-lg border border-border-light bg-surface-primary
                      shadow-lg overflow-hidden text-content-primary"
         >
-          <div className="px-3 py-2 text-[10px] uppercase tracking-wide
+          <div className="px-3 py-2 text-2xs uppercase tracking-wide
                           text-content-tertiary border-b border-border-light">
             {t('bim.crs.pick_or_paste', { defaultValue: 'Pick a CRS or paste EPSG' })}
           </div>
@@ -184,11 +184,11 @@ export function BIMCRSPanel({
                 type="button"
                 onClick={() => handlePick(opt.epsg)}
                 className="w-full text-left px-3 py-1.5 hover:bg-surface-secondary
-                           text-[11px] flex items-center gap-2"
+                           text-2xs flex items-center gap-2"
               >
-                {opt.epsg === epsg && <Check size={10} className="text-emerald-500" />}
+                {opt.epsg === epsg && <Check size={10} className="text-semantic-success" />}
                 <span className="truncate flex-1">{opt.label}</span>
-                <span className="text-[9px] text-content-tertiary tabular-nums">
+                <span className="text-2xs text-content-tertiary tabular-nums">
                   EPSG:{opt.epsg}
                 </span>
               </button>
@@ -210,13 +210,12 @@ export function BIMCRSPanel({
                   handleManual();
                 }
               }}
-              className="flex-1 text-[11px] px-2 py-1 rounded border border-border-light
-                         bg-surface-primary focus:outline-none focus:ring-1 focus:ring-oe-blue"
+              className="oe-input-sm flex-1"
             />
             <button
               type="button"
               onClick={handleManual}
-              className="text-[11px] px-2 py-1 rounded bg-oe-blue text-white
+              className="text-2xs px-2 py-1 rounded bg-oe-blue text-white
                          hover:bg-oe-blue/90"
             >
               {t('bim.crs.apply', { defaultValue: 'Apply' })}

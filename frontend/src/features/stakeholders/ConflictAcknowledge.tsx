@@ -15,7 +15,7 @@ import { Button } from '@/shared/ui/Button';
 import { fmtList } from '@/shared/lib/formatters';
 
 import { putRoleHolders, type HolderInput, type RoleHolder } from './api';
-import { FIELD_CLASS, RefusalBox, useWrite, type Refusal } from './StakeholderBits';
+import { RefusalBox, useWrite, type Refusal } from './StakeholderBits';
 import { useRoles } from './hooks';
 import { LETTER, nameOf, vocab } from './labels';
 import type { Screen } from './screen';
@@ -121,7 +121,7 @@ export function ConflictAcknowledge({ screen, refusal, onAcknowledged }: Conflic
   return (
     <div
       role="alert"
-      className="space-y-2 rounded-md border border-semantic-warning/40 bg-surface-secondary p-3 text-sm"
+      className="space-y-2 rounded-lg border border-semantic-warning/40 bg-surface-secondary p-3 text-sm"
       data-testid="conflict-acknowledge"
     >
       <p className="flex items-start gap-1.5 font-medium text-content-primary">
@@ -148,7 +148,7 @@ export function ConflictAcknowledge({ screen, refusal, onAcknowledged }: Conflic
             {t('stakeholders.ui.conflict.reason', { defaultValue: 'Why this is accepted on this project' })}
             <textarea
               rows={2}
-              className={FIELD_CLASS}
+              className="oe-textarea"
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               data-testid="conflict-reason"

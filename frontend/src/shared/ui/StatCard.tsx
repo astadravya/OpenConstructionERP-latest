@@ -29,7 +29,7 @@ const ICON_CHIP_TONES: Record<StatCardTone, string> = {
   default: 'bg-surface-tertiary text-content-tertiary',
   blue: 'bg-oe-blue/10 text-oe-blue-text',
   success: 'bg-semantic-success/10 text-semantic-success',
-  warning: 'bg-amber-500/10 text-amber-600 dark:text-amber-400',
+  warning: 'bg-semantic-warning/10 text-semantic-warning',
   danger: 'bg-semantic-error/10 text-semantic-error',
 };
 
@@ -37,7 +37,7 @@ const VALUE_TONES: Record<StatCardTone, string> = {
   default: 'text-content-primary',
   blue: 'text-oe-blue-text',
   success: 'text-semantic-success',
-  warning: 'text-amber-600 dark:text-amber-400',
+  warning: 'text-semantic-warning',
   danger: 'text-semantic-error',
 };
 
@@ -79,22 +79,22 @@ export function StatCard({
     <div
       className={clsx(
         // 90% surface, no blur - see the design contract in the header.
-        'rounded-xl border border-border-light bg-surface-elevated/90 shadow-xs',
+        'rounded-xl border border-border-light bg-surface-elevated/90',
         'transition-shadow duration-normal ease-oe hover:shadow-sm',
-        size === 'sm' ? 'p-3' : 'p-4',
+        size === 'sm' ? 'px-3 py-2.5' : 'px-4 py-3',
         className,
       )}
       {...props}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="truncate text-2xs font-medium uppercase tracking-wide text-content-tertiary">
+          <div className="line-clamp-2 break-words text-2xs font-medium uppercase leading-tight tracking-wide text-content-tertiary">
             {label}
           </div>
           <div
             className={clsx(
               'mt-1 truncate font-semibold tabular-nums leading-tight',
-              size === 'sm' ? 'text-lg' : 'text-2xl',
+              size === 'sm' ? 'text-lg' : 'text-xl',
               tintValue ? VALUE_TONES[tone] : 'text-content-primary',
             )}
           >
@@ -125,6 +125,7 @@ export function StatCard({
               ICON_CHIP_TONES[tone],
             )}
             aria-hidden
+            data-decorative-icon
           >
             <Icon size={16} />
           </span>

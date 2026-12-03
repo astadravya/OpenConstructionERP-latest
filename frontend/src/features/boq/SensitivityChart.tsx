@@ -72,7 +72,7 @@ export function SensitivityChart({ boqId, locale = 'de-DE' }: { boqId: string; l
         aria-label={t('boq.sensitivity_title', { defaultValue: 'Sensitivity Analysis' })}
         className="flex w-full items-center justify-between px-5 py-3.5 hover:bg-surface-secondary/50 transition-colors"
       >
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2">
           <BarChart3 size={16} className="text-content-tertiary" strokeWidth={1.75} />
           <span className="text-sm font-semibold text-content-primary">
             {t('boq.sensitivity_title', { defaultValue: 'Sensitivity Analysis' })}
@@ -99,7 +99,7 @@ export function SensitivityChart({ boqId, locale = 'de-DE' }: { boqId: string; l
           ) : isError ? (
             <div className="px-5 py-8 text-center">
               <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-semantic-error/10 mx-auto mb-2">
-                <Inbox size={18} className="text-semantic-error" />
+                <Inbox size={20} className="text-semantic-error" />
               </div>
               <p className="text-xs text-content-secondary">
                 {t('boq.sensitivity_error', { defaultValue: 'Failed to load sensitivity analysis. Please try again.' })}
@@ -109,7 +109,7 @@ export function SensitivityChart({ boqId, locale = 'de-DE' }: { boqId: string; l
             <div className="px-5 pb-5 pt-1">
               <div className="flex flex-col items-center gap-2 py-6 text-center">
                 <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-surface-secondary">
-                  <Inbox size={18} className="text-content-tertiary" />
+                  <Inbox size={20} className="text-content-tertiary" />
                 </div>
                 <p className="text-xs text-content-tertiary">
                   {t('boq.sensitivity_empty', {
@@ -180,11 +180,11 @@ export function SensitivityChart({ boqId, locale = 'de-DE' }: { boqId: string; l
                             {/* Left bar (savings / green) */}
                             <div className="flex-1 flex justify-end">
                               <div
-                                className="h-5 rounded-l-sm bg-emerald-500/70 group-hover:bg-emerald-500 transition-colors relative"
+                                className="h-5 rounded-l-sm bg-semantic-success/70 group-hover:bg-semantic-success transition-colors relative"
                                 style={{ width: `${lowPct}%`, minWidth: lowPct > 0 ? '2px' : '0' }}
                               >
                                 {lowPct > 15 && (
-                                  <span className="absolute inset-0 flex items-center justify-center text-[10px] font-medium text-white tabular-nums">
+                                  <span className="absolute inset-0 flex items-center justify-center text-2xs font-medium text-white tabular-nums">
                                     {fmtCompact(lowVal, fmt)}
                                   </span>
                                 )}
@@ -197,11 +197,11 @@ export function SensitivityChart({ boqId, locale = 'de-DE' }: { boqId: string; l
                             {/* Right bar (overrun / red) */}
                             <div className="flex-1 flex justify-start">
                               <div
-                                className="h-5 rounded-r-sm bg-rose-500/70 group-hover:bg-rose-500 transition-colors relative"
+                                className="h-5 rounded-r-sm bg-semantic-error/70 group-hover:bg-semantic-error transition-colors relative"
                                 style={{ width: `${highPct}%`, minWidth: highPct > 0 ? '2px' : '0' }}
                               >
                                 {highPct > 15 && (
-                                  <span className="absolute inset-0 flex items-center justify-center text-[10px] font-medium text-white tabular-nums">
+                                  <span className="absolute inset-0 flex items-center justify-center text-2xs font-medium text-white tabular-nums">
                                     +{fmtCompact(highVal, fmt)}
                                   </span>
                                 )}
@@ -216,7 +216,7 @@ export function SensitivityChart({ boqId, locale = 'de-DE' }: { boqId: string; l
                                 <span className="block text-2xs font-semibold text-content-secondary tabular-nums">
                                   {fmt.format(item.variance_contribution_pct)}%
                                 </span>
-                                <span className="block text-[9px] text-content-quaternary">
+                                <span className="block text-2xs text-content-quaternary">
                                   {t('boq.sensitivity_variance', { defaultValue: 'variance' })}
                                 </span>
                               </>
@@ -235,13 +235,13 @@ export function SensitivityChart({ boqId, locale = 'de-DE' }: { boqId: string; l
                 {/* Legend */}
                 <div className="flex items-center justify-center gap-6 mt-4 pt-3 border-t border-border-light">
                   <div className="flex items-center gap-1.5">
-                    <div className="h-2.5 w-5 rounded-sm bg-emerald-500/70" />
+                    <div className="h-2.5 w-5 rounded-sm bg-semantic-success/70" />
                     <span className="text-2xs text-content-tertiary">
                       {t('boq.sensitivity_savings', { defaultValue: 'Cost decrease' })}
                     </span>
                   </div>
                   <div className="flex items-center gap-1.5">
-                    <div className="h-2.5 w-5 rounded-sm bg-rose-500/70" />
+                    <div className="h-2.5 w-5 rounded-sm bg-semantic-error/70" />
                     <span className="text-2xs text-content-tertiary">
                       {t('boq.sensitivity_overrun', { defaultValue: 'Cost increase' })}
                     </span>
@@ -251,33 +251,33 @@ export function SensitivityChart({ boqId, locale = 'de-DE' }: { boqId: string; l
 
               {/* Detail table */}
               <div className="border-t border-border-light overflow-x-auto">
-                <table className="w-full text-xs">
+                <table className="oe-table-compact w-full">
                   <thead>
                     <tr className="bg-surface-tertiary/50">
-                      <th className="px-4 py-2 text-left font-medium text-content-secondary">
+                      <th>
                         {t('boq.ordinal')}
                       </th>
-                      <th className="px-4 py-2 text-left font-medium text-content-secondary">
+                      <th>
                         {t('boq.description')}
                       </th>
-                      <th className="px-4 py-2 text-right font-medium text-content-secondary">
+                      <th className="text-right">
                         {t('boq.total')}
                       </th>
-                      <th className="px-4 py-2 text-right font-medium text-content-secondary">
+                      <th className="text-right">
                         {t('boq.sensitivity_share', { defaultValue: 'Share' })}
                       </th>
-                      <th className="px-4 py-2 text-right font-medium text-content-secondary">
+                      <th className="text-right">
                         {t('boq.cost_risk_variance_share', { defaultValue: 'Variance Share' })}
                       </th>
-                      <th className="px-4 py-2 text-right font-medium text-content-secondary">
+                      <th className="text-right">
                         {t('boq.sensitivity_impact_low', { defaultValue: 'Impact (-)' })}
                       </th>
-                      <th className="px-4 py-2 text-right font-medium text-content-secondary">
+                      <th className="text-right">
                         {t('boq.sensitivity_impact_high', { defaultValue: 'Impact (+)' })}
                       </th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-border-light">
+                  <tbody>
                     {items.map((item, idx) => (
                       <tr
                         key={`${item.ordinal}-${idx}`}
@@ -285,27 +285,27 @@ export function SensitivityChart({ boqId, locale = 'de-DE' }: { boqId: string; l
                           idx % 2 === 0 ? 'bg-surface-primary/50' : ''
                         }`}
                       >
-                        <td className="px-4 py-2 font-mono text-content-tertiary">
+                        <td className="font-mono text-content-tertiary">
                           {item.ordinal}
                         </td>
-                        <td className="px-4 py-2 text-content-primary max-w-[240px] truncate" title={item.description}>
+                        <td className="max-w-[240px] truncate" title={item.description}>
                           {item.description || '-'}
                         </td>
-                        <td className="px-4 py-2 text-right tabular-nums text-content-primary font-medium">
+                        <td className="text-right tabular-nums font-medium">
                           {fmtCompact(item.total, fmt)}
                         </td>
-                        <td className="px-4 py-2 text-right tabular-nums text-content-secondary">
+                        <td className="text-right tabular-nums text-content-secondary">
                           {fmt.format(item.share_pct)}%
                         </td>
-                        <td className="px-4 py-2 text-right tabular-nums text-content-secondary">
+                        <td className="text-right tabular-nums text-content-secondary">
                           {item.variance_contribution_pct != null
                             ? `${fmt.format(item.variance_contribution_pct)}%`
                             : '-'}
                         </td>
-                        <td className="px-4 py-2 text-right tabular-nums text-emerald-600 font-medium">
+                        <td className="text-right tabular-nums text-semantic-success font-medium">
                           {fmtCompact(item.impact_low, fmt)}
                         </td>
-                        <td className="px-4 py-2 text-right tabular-nums text-rose-600 font-medium">
+                        <td className="text-right tabular-nums text-semantic-error font-medium">
                           +{fmtCompact(item.impact_high, fmt)}
                         </td>
                       </tr>

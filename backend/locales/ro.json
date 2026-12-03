@@ -1,4 +1,11 @@
 {
+  "document_tables.rules.empty_ok": "Tabelul {table} are rânduri.",
+  "document_tables.rules.empty_fail": "Tabelul {table} este gol.",
+  "document_tables.rules.no_tables": "Nu au fost găsite tabele.",
+  "document_tables.rules.numeric_ok": "Fiecare coloană numerică a tabelului {table} conține numere.",
+  "document_tables.rules.numeric_fail": "Tabelul {table}, coloana {column}: „{value}” nu este un număr.",
+  "document_tables.rules.header_ok": "Tabelul {table} are rând de antet.",
+  "document_tables.rules.header_fail": "Tabelul {table} nu are rând de antet; coloanele sale sunt numerotate.",
   "costs.catalog_name_unavailable": "Acest nume nu poate fi folosit pentru un catalog nou. Alegeți alt nume.",
   "app": {
     "name": "OpenConstructionERP",
@@ -1388,6 +1395,49 @@
     },
     "boq_pdf": {
       "strings": {
+        "offer_item": "Poz.",
+        "offer_description": "Descriere",
+        "offer_qty": "Cant.",
+        "offer_unit": "U.M.",
+        "offer_unit_price": "Preț unitar",
+        "offer_total": "Total",
+        "offer_optional": "Opțional",
+        "offer_alternative": "Alternativă la {ref}",
+        "offer_provisional": "Sumă provizorie",
+        "offer_lump_sum": "Sumă forfetară",
+        "offer_daywork": "Tarif zilnic",
+        "offer_by_others": "de către terți",
+        "offer_not_included": "Neinclus în total",
+        "offer_schedule": "Grafic de plăți",
+        "offer_instalment": "Tranșă",
+        "offer_percent": "%",
+        "offer_amount": "Net",
+        "offer_gross": "Brut",
+        "offer_due": "Scadență",
+        "offer_acceptance": "Acceptare",
+        "offer_accepted_on": "Data",
+        "offer_signature": "Semnătură și nume",
+        "offer_number": "Nr. ofertă",
+        "offer_date": "Data",
+        "offer_valid_until": "Valabilă până la",
+        "offer_reference": "Referința dvs.",
+        "offer_project": "Proiect",
+        "offer_site": "Șantier",
+        "offer_contact": "Contact",
+        "offer_licence": "Nr. licență",
+        "offer_subtotal": "Subtotal {name}",
+        "offer_net_total": "Total net",
+        "offer_tax_on": "{label} {rate}% din {base}",
+        "offer_exclusions": "Excluderi",
+        "offer_assumptions": "Ipoteze",
+        "offer_preliminaries": "Lucrări pregătitoare",
+        "offer_draft": "CIORNĂ",
+        "offer_attn": "În atenția",
+        "offer_reverse_charge": "Taxare inversă: taxa este datorată de beneficiar",
+        "offer_tax_exempt": "Scutit de taxă",
+        "offer_signing": "La semnare",
+        "offer_completion": "La finalizare",
+        "offer_days_after": "{days} zile după {event}",
         "ai_generated": "Generat de AI",
         "drawing": "Desen",
         "cost_estimate": "DEVIZ ESTIMATIV",
@@ -1426,7 +1476,12 @@
         "status_final": "Final",
         "status_archived": "Arhivat",
         "subject": "Devizul de cantități",
-        "tax_vat": "TVA"
+        "tax_vat": "TVA",
+        "tax_included_in_prices": "{tax} inclus în prețuri",
+        "client": "Client",
+        "client_address": "Adresa clientului",
+        "project_number": "Număr proiect",
+        "payment_terms": "Condiții de plată"
       }
     },
     "einvoice_pdf": {
@@ -1597,7 +1652,8 @@
         "no_rejections": "Nu s-a respins nimic.",
         "sig_delivered_by": "Livrat de",
         "counterparty_tax_id": "CUI/CIF",
-        "counterparty_address": "Adresă"
+        "counterparty_address": "Adresă",
+        "delivery_address": "Adresa de livrare"
       },
       "labels": {
         "po_status": {
@@ -1670,7 +1726,8 @@
         "gross_settled": "Valoare brută decontată",
         "no_withholding": "Nu s-a reținut nimic din această plată.",
         "counterparty_tax_id": "CUI/CIF",
-        "counterparty_address": "Adresă"
+        "counterparty_address": "Adresă",
+        "supply_date": "Data livrării"
       },
       "labels": {
         "invoice_status": {
@@ -1689,6 +1746,221 @@
         "payment_status": {
           "completed": "Finalizată",
           "refunded": "Rambursată"
+        }
+      }
+    },
+    "site_sensors_pour_record": {
+      "strings": {
+        "title": "Proces-verbal de betonare",
+        "element": "Element",
+        "sensor": "Senzor",
+        "pour": "Etapă",
+        "mix": "Rețetă",
+        "cast_at": "Turnat la",
+        "struck_at": "Decofrat la",
+        "target": "Rezistență țintă (MPa)",
+        "strength": "Rezistență la decofrare (MPa)",
+        "maturity": "Maturitate la decofrare",
+        "struck_by": "Decofrat de",
+        "reason": "Motivul decofrării sub rezistența țintă",
+        "no_reason": "Decofrat la rezistența țintă sau peste.",
+        "curve": "Temperatură și maturitate",
+        "time": "Ora",
+        "temp": "Temperatură (°C)",
+        "index_c_h": "Maturitate (°C·h)",
+        "index_h": "Vârstă echivalentă (h)",
+        "status": "DECOFRAT",
+        "page": "Pagina {page} din {total}",
+        "generated": "Generat {timestamp}"
+      }
+    },
+    "site_sensors_evidence": {
+      "strings": {
+        "register_title": "Dovadă senzor",
+        "register_filename": "sensor-evidence",
+        "empty_register": "Nicio citire în această perioadă.",
+        "device": "Dispozitiv",
+        "sensor_kind": "Tip",
+        "limit": "Limită",
+        "period_from": "De la (UTC)",
+        "period_to": "Până la (UTC)",
+        "reading_count": "Citiri",
+        "peak": "Valoare maximă",
+        "lowest": "Valoare minimă",
+        "mean": "Valoare medie",
+        "over_limit": "Depășiri semnalate",
+        "csv_digest": "Cod de integritate al fișierului CSV (SHA-256)",
+        "summarised": "Rezumate orare din {total} citiri. Fișierul CSV conține fiecare citire.",
+        "col_time": "Ora (UTC)",
+        "col_value": "Valoare",
+        "col_min": "Min.",
+        "col_max": "Max.",
+        "col_count": "Citiri"
+      }
+    },
+    "gantt_pdf": {
+      "strings": {
+        "title": "Grafic de execuție (diagramă Gantt)",
+        "project": "Proiect",
+        "schedule": "Grafic",
+        "baseline": "Plan de referință",
+        "no_baseline": "niciunul",
+        "exported": "Exportat",
+        "data_date": "Data stării",
+        "col_wbs": "WBS",
+        "col_activity": "Activitate",
+        "col_start": "Început",
+        "col_finish": "Sfârșit",
+        "col_duration": "Zile",
+        "legend_current": "Plan curent",
+        "legend_progress": "Progres",
+        "legend_critical": "Drum critic",
+        "legend_baseline": "Plan de referință",
+        "legend_actual": "Real",
+        "legend_milestone": "Jalon",
+        "legend_summary": "Rezumat",
+        "week_short": "S{n}",
+        "quarter_short": "T{n}",
+        "sheet_of": "Foaia {page} din {total}",
+        "no_activities": "Acest grafic nu are încă activități."
+      }
+    },
+    "contracts": {
+      "strings": {
+        "doc_title": "Contract",
+        "col_code": "Cod",
+        "col_title": "Titlu",
+        "col_type": "Tip contract",
+        "col_role": "Partea contractului",
+        "col_counterparty": "Contraparte",
+        "col_original_value": "Valoare inițială",
+        "col_total_value": "Valoarea contractului",
+        "col_retention": "Reținere",
+        "col_start": "Data începerii",
+        "col_end": "Data finalizării",
+        "col_signed": "Semnat la data de",
+        "line_code": "Cod",
+        "line_description": "Descriere",
+        "line_unit": "UM",
+        "line_quantity": "Cantitate",
+        "line_unit_rate": "Preț unitar",
+        "lines": "Situația valorilor",
+        "signer_company": "Pentru societate"
+      },
+      "labels": {
+        "status": {
+          "draft": "Ciornă",
+          "active": "Activ",
+          "suspended": "Suspendat",
+          "completed": "Finalizat",
+          "terminated": "Reziliat"
+        },
+        "type": {
+          "lump_sum": "Sumă forfetară",
+          "gmp": "GMP",
+          "cost_plus": "Cost plus",
+          "tm": "Timp și materiale",
+          "unit_price": "Preț unitar",
+          "design_build": "Proiectare și execuție",
+          "combination": "Combinat",
+          "remeasurement": "Remăsurare",
+          "framework": "Acord-cadru",
+          "call_off": "Comandă subsecventă"
+        },
+        "party": {
+          "client": "Contract cu beneficiarul",
+          "subcontractor": "Subcontract"
+        }
+      }
+    },
+    "opening_register": {
+      "strings": {
+        "register_title": "Registrul golurilor",
+        "col_number": "Nr.",
+        "col_level": "Nivel",
+        "col_host": "Element gazdă",
+        "col_title": "Descriere",
+        "col_system": "Sistem",
+        "col_size": "Dimensiune (mm)",
+        "col_fire": "Rezistență la foc",
+        "col_seal": "Sistem de etanșare",
+        "col_decided": "Decis",
+        "col_requesting": "Specialitate solicitantă",
+        "col_host_stable_id": "ID element",
+        "col_coordinates": "Coordonate (m)",
+        "register_filename": "registrul-golurilor"
+      },
+      "labels": {
+        "status": {
+          "draft": "Ciornă",
+          "submitted": "Trimisă",
+          "under_review": "În analiză",
+          "approved": "Aprobată",
+          "approved_with_changes": "Aprobată cu modificări",
+          "rejected": "Respinsă",
+          "built": "Executat",
+          "verified": "Verificat",
+          "withdrawn": "Retrasă",
+          "resolved": "Rezolvată"
+        },
+        "system": {
+          "duct": "Tubulatură",
+          "pipe": "Țeavă",
+          "cable_tray": "Jgheab de cabluri",
+          "conduit": "Tub de protecție",
+          "busbar": "Bară capsulată",
+          "sprinkler": "Sprinkler",
+          "drainage": "Canalizare",
+          "gas": "Gaz",
+          "other": "Altele"
+        }
+      }
+    },
+    "issues_register": {
+      "strings": {
+        "register_title": "Registrul problemelor",
+        "col_reference": "Ref.",
+        "col_source": "Sursă",
+        "col_title": "Problemă",
+        "col_status": "Stare",
+        "col_priority": "Prioritate",
+        "col_assignee": "Responsabil",
+        "col_company": "Companie",
+        "col_due": "Termen",
+        "col_location": "Locație",
+        "col_revision": "Ridicată în rev.",
+        "empty_register": "Nicio problemă nu corespunde acestui registru.",
+        "register_filename": "registrul-problemelor"
+      },
+      "labels": {
+        "source": {
+          "punch": "Punct de remediat",
+          "ncr": "NCR",
+          "rfi": "RFI",
+          "clash": "Coliziune",
+          "bcf": "Subiect BCF",
+          "inspection": "Inspecție",
+          "supervision": "Observație de supraveghere",
+          "task": "Sarcină",
+          "defect": "Defecțiune",
+          "commissioning": "Punere în funcțiune",
+          "neighbour": "Reclamație de la vecini",
+          "markup": "Marcaj",
+          "opening": "Cerere de goluri",
+          "site_notice": "Notificare de șantier"
+        },
+        "status": {
+          "open": "Deschisă",
+          "in_progress": "În curs",
+          "resolved": "Rezolvată",
+          "closed": "Închisă"
+        },
+        "priority": {
+          "critical": "Critică",
+          "high": "Ridicată",
+          "medium": "Medie",
+          "low": "Scăzută",
+          "none": "Niciuna"
         }
       }
     }
@@ -1978,7 +2250,25 @@
       "notifications.portal.user_invited.title": "Utilizator de portal invitat",
       "notifications.portal.user_invited.body": "{portal_user_email} a fost invitat cu rolul: {portal_role}.",
       "notifications.portal.message_received.title": "Mesaj nou în portal",
-      "notifications.portal.message_received.body": "Mesaj trimis de {buyer_name}."
+      "notifications.portal.message_received.body": "Mesaj trimis de {buyer_name}.",
+      "dispatch.notify.plan_title": "Your daily plan is ready",
+      "dispatch.notify.plan_body": "Plan for {day}: {lines} lines.",
+      "notifications.monitoring.alert.title": "Alertă de monitorizare",
+      "notifications.monitoring.action.title": "Nivel de acțiune al monitorizării",
+      "notifications.monitoring.alarm.title": "Alarmă de monitorizare",
+      "notifications.monitoring.crossed.body": "Punctul {point}: {displacement} mm, {rate} mm/day.",
+      "notifications.bi.dashboard_snapshot.title": "Captura tabloului de bord a fost arhivată",
+      "notifications.bi.dashboard_snapshot.body": "O captură PDF a {dashboard} este în CDE-ul proiectului.",
+      "notification.opening_submitted_title": "Cerere de gol de analizat",
+      "notification.opening_submitted_body": "{number} - {title}, termen {due_date}",
+      "notification.opening_approved_title": "Cerere de gol aprobată",
+      "notification.opening_approved_with_changes_title": "Gol aprobat cu modificări",
+      "notification.opening_rejected_title": "Cerere de gol respinsă",
+      "notification.opening_decided_body": "{number} - {title}",
+      "notifications.issues.assigned.title": "Vi s-a atribuit o problemă",
+      "notifications.issues.assigned.body": "{source}: {title}",
+      "notifications.issues.guest_response.title": "Răspuns extern la o problemă",
+      "notifications.issues.guest_response.body": "{guest} ({company}) a răspuns la „{title}”."
     },
     "schedule_headers": {
       "headers": {
@@ -2534,5 +2824,122 @@
         "cumulative": "Poziție cumulată"
       }
     }
+  },
+  "photos": {
+    "errors": {
+      "not_found": "Fotografia nu a fost găsită",
+      "no_files": "Alegeți cel puțin o fotografie de încărcat",
+      "too_many_files": "Încărcați cel mult {max} fotografii o dată",
+      "target_not_found": "Înregistrarea de asociat nu a fost găsită în acest proiect",
+      "link_not_found": "Această fotografie nu este asociată cu acea înregistrare",
+      "album_not_found": "Albumul nu a fost găsit",
+      "album_name_required": "Dați albumului un nume",
+      "album_exists": "Există deja un album numit '{name}' în acest proiect",
+      "plan_room_unavailable": "Pinurile pe desene necesită modulul Plan Room",
+      "document_not_found": "Desenul nu a fost găsit în acest proiect",
+      "compare_same_photo": "Alegeți două fotografii diferite de comparat",
+      "compare_not_found": "Comparația nu a fost găsită",
+      "suggestion_not_found": "Sugestia nu a fost găsită",
+      "suggestion_reviewed": "Această sugestie a fost deja revizuită",
+      "suggestion_invalid": "Sugestia editată nu este validă",
+      "bad_source": "Sursă necunoscută a fotografiei",
+      "bad_device": "Datele de captură ale dispozitivului nu au putut fi citite",
+      "target_incomplete": "Indicați atât tipul, cât și ID-ul înregistrării",
+      "rate_limited": "Prea multe cereri, încercați din nou peste un minut",
+      "export_not_found": "Exportul nu a fost găsit",
+      "export_not_ready": "Exportul nu este încă gata",
+      "gps_pair": "Indicați împreună latitudinea și longitudinea",
+      "bad_ai_kinds": "Alegeți descriere, etichete, progres sau pericol",
+      "file_missing": "Fișierul fotografiei lipsește din stocare",
+      "walk_not_found": "Inspecția de șantier nu a fost găsită",
+      "walk_point_not_found": "Punctul de captură nu a fost găsit în această inspecție",
+      "walk_route_not_found": "Nu există nicio inspecție cu acest traseu în proiect",
+      "walk_too_many_points": "O inspecție poate avea cel mult {max} puncte",
+      "walk_station_taken": "Stația {station} este deja folosită în această inspecție",
+      "walk_reorder_mismatch": "Noua ordine trebuie să conțină fiecare punct al inspecției exact o dată",
+      "issue_module_unavailable": "Modulul pentru acest tip de problemă nu este instalat",
+      "walk_without_sheet": "Această inspecție nu este plasată pe o planșă"
+    },
+    "validation": {
+      "taken_at_missing": "Fotografia '{name}' nu are ora capturii",
+      "taken_at_missing_fix": "Introduceți data fotografiei sau refaceți fotografia în aplicație",
+      "taken_at_future": "Fotografia '{name}' are data {taken_at}, adică în viitor",
+      "taken_at_before_project": "Fotografia '{name}' are data {taken_at}, cu mai mult de un an înainte de începerea proiectului",
+      "taken_at_fix": "Corectați data capturii sau verificați ceasul camerei",
+      "gps_inaccurate": "Locația '{name}' este precisă doar până la {accuracy} m",
+      "gps_off_site": "Fotografia '{name}' a fost făcută la {distance_km} km de șantier",
+      "gps_fix": "Verificați locația sau refaceți fotografia pe șantier cu localizarea activată",
+      "link_missing": "Fotografia '{name}' este asociată cu un element ({kind}) care nu mai există în acest proiect",
+      "link_missing_fix": "Eliminați asocierea sau asociați fotografia cu înregistrarea corectă",
+      "duplicate": "Fotografia '{name}' este arhivată încă de {count} ori",
+      "duplicate_fix": "Păstrați o copie și asociați-o unde este nevoie",
+      "evidence_weak": "Fotografia '{name}' are gradul de dovadă '{grade}'",
+      "evidence_weak_fix": "Faceți fotografia în aplicație cu localizarea activată",
+      "ai_unreviewed": "O sugestie AI ({kind}) așteaptă revizuirea de peste {days} zile",
+      "ai_unreviewed_fix": "Acceptați sau respingeți sugestia",
+      "hazard_open": "Pericolul acceptat '{hazard}' nu are observație de securitate",
+      "hazard_open_fix": "Înregistrați o observație de securitate și asociați fotografia cu ea",
+      "file_missing": "Fișierul fotografiei '{name}' lipsește din stocare",
+      "file_missing_fix": "Încărcați din nou fotografia sau restaurați-o dintr-o copie de rezervă"
+    },
+    "walk_validation": {
+      "point_off_sheet": "Punctul {station} se află în afara planșei",
+      "point_off_sheet_fix": "Mutați punctul pe desen",
+      "heading_missing": "Punctul {station} nu are orientare",
+      "heading_missing_fix": "Setați direcția centrului panoramei",
+      "point_not_captured": "Punctul {station} nu are încă fotografie",
+      "point_not_captured_fix": "Realizați o panoramă în acest punct",
+      "not_panorama": "Fotografia din punctul {station} nu este o panoramă 360°",
+      "not_panorama_fix": "Realizați o fotografie 360° sau marcați-o ca panoramă",
+      "panorama_small": "Panorama din punctul {station} are {width} px lățime, sub {min} px",
+      "panorama_small_fix": "Folosiți o rezoluție de captură mai mare"
+    }
+  },
+  "capital_plan": {
+    "export": {
+      "sheet": "Plan de investiții",
+      "col": {
+        "title": "Proiect",
+        "priority": "Prioritate",
+        "status": "Stare",
+        "total": "Cost total"
+      },
+      "row": {
+        "envelope": "Buget anual",
+        "demand": "Cerere",
+        "gap": "Diferență"
+      }
+    }
+  },
+  "monitoring.crossed.fail": "Punctul {id}: deplasarea {d} mm sau viteza {r} mm/zi a depășit nivelul {level}",
+  "monitoring.crossed.suggestion": "Verificați punctul și construcția, apoi confirmați alerta cu o notă.",
+  "monitoring.level.ok": "OK",
+  "monitoring.level.alert": "Atenționare",
+  "monitoring.level.action": "Acțiune",
+  "monitoring.level.alarm": "Alarmă",
+  "monitoring.risk.title": "Punctul de monitorizare {id} la nivelul {level}",
+  "monitoring.risk.description": "Deplasare {d} mm, viteză {r} mm/zi față de {profile}. Ciornă deschisă de monitorizare: verificați-o și desemnați un responsabil.",
+  "monitoring.report.title": "Raport de alarmă monitorizare",
+  "monitoring.report.project": "Proiect",
+  "monitoring.report.crs": "Sistem de coordonate",
+  "monitoring.report.profile": "Profil de limite",
+  "monitoring.report.generated": "Generat",
+  "monitoring.report.point": "Punct",
+  "monitoring.report.baseline": "Valoare de referință (m)",
+  "monitoring.report.latest": "Ultima valoare (m)",
+  "monitoring.report.displacement": "Deplasare (mm)",
+  "monitoring.report.rate": "Viteză (mm/zi)",
+  "monitoring.report.level": "Nivel",
+  "monitoring.report.acknowledged": "Confirmat",
+  "monitoring.report.counts": "Alarmă: {alarm} · Acțiune: {action} · Atenționare: {alert} · OK: {ok}",
+  "monitoring.report.findings": "Constatări",
+  "monitoring.report.no_profile": "Niciun profil, setați unul",
+  "monitoring.report.ack_yes": "Da",
+  "monitoring.report.ack_no": "Nu",
+  "issues_register": {
+    "overdue": "Problema '{title}' este deschisă și termenul era {due}",
+    "unassigned": "Problema '{title}' este deschisă fără persoană alocată",
+    "stale": "Problema '{title}' a fost ridicată la {raised}; revizia curentă este {current}",
+    "urgent_no_due": "Problema urgentă '{title}' nu are termen"
   }
 }

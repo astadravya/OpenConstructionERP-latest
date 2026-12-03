@@ -19,6 +19,8 @@
 
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useSearchParams } from 'react-router-dom';
+import { useRoleGate } from '@/shared/lib/useRoleGate';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Plus,
@@ -48,7 +50,9 @@ import {
   type NcrSeverity,
 } from '../api';
 import { ElementLinks, SectionToolbar, StatusBadge, inputCls, labelCls, textareaCls } from './shared';
+import { LocationPicker } from '@/features/locations/LocationPicker';
 import { useSingleFlight } from '@/shared/hooks/useSingleFlight';
+import { useDismiss } from '@/shared/hooks/useDismiss';
 
 // English fallbacks for the computed `construction_control.accuracy_class.*` keys. The default used to be
 // the raw value, so until the key lands in a locale the screen shows the bare
@@ -132,17 +136,30 @@ interface SectionProps {
 
 type ActionKind = 'survey' | 'verify' | 'sign';
 
+/** Zone as the readiness KPI groups it: metadata zone, else level, else location text. */
+export function recordZone(r: Pick<AsBuiltRecord, 'metadata' | 'location_description'>): string {
+  const meta = r.metadata ?? {};
+  for (const k of ['zone', 'level']) {
+    const v = meta[k];
+    if (typeof v === 'string' && v) return v;
+  }
+  return r.location_description ?? '';
+}
+
 export function AsBuiltSection({ projectId }: SectionProps) {
   const { t } = useTranslation();
+  const write = useRoleGate('editor');
+  const manage = useRoleGate('manager');
   const qc = useQueryClient();
   const addToast = useToastStore((s) => s.addToast);
   const [showCreate, setShowCreate] = useState(false);
   const [showImport, setShowImport] = useState(false);
+  const [locationFilter, setLocationFilter] = useState<string | null>(null);
   const [action, setAction] = useState<{ kind: ActionKind; record: AsBuiltRecord } | null>(null);
 
   const recordsQuery = useQuery({
-    queryKey: ['cc', 'asbuilt', projectId],
-    queryFn: () => listAsBuilt(projectId),
+    queryKey: ['cc', 'asbuilt', projectId, locationFilter],
+    queryFn: () => listAsBuilt(projectId, { location_id: locationFilter }),
     enabled: !!projectId,
   });
 
@@ -152,7 +169,21 @@ export function AsBuiltSection({ projectId }: SectionProps) {
     enabled: !!projectId,
   });
 
-  const records = recordsQuery.data ?? [];
+  // ``?discipline=`` narrows the list, as a dashboard drill-down links here.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const disciplineFilter = searchParams.get('discipline');
+  const zoneFilter = searchParams.get('zone');
+  const allRecords = recordsQuery.data ?? [];
+  const records = allRecords.filter(
+    (r) =>
+      (!disciplineFilter || (r.discipline ?? '') === disciplineFilter) &&
+      (!zoneFilter || recordZone(r) === zoneFilter),
+  );
+  const clearFilter = (param: 'discipline' | 'zone') => {
+    const next = new URLSearchParams(searchParams);
+    next.delete(param);
+    setSearchParams(next, { replace: true });
+  };
   const criteria = useMemo(() => criteriaQuery.data ?? [], [criteriaQuery.data]);
 
   const invalidate = () => {
@@ -317,10 +348,14 @@ export function AsBuiltSection({ projectId }: SectionProps) {
         title={t('construction_control.asbuilt_heading', { defaultValue: 'As-built records' })}
         count={records.length}
       >
+        <div className="w-44" aria-label={t('locations.filter_location', { defaultValue: 'Location' })}>
+          <LocationPicker projectId={projectId} value={locationFilter} onChange={(id) => setLocationFilter(id)} />
+        </div>
         <Button
           variant="secondary"
           size="sm"
           icon={<ScanLine className="h-4 w-4" />}
+          disabledReason={write.reason}
           onClick={() => setShowImport(true)}
         >
           {t('construction_control.asbuilt.import', { defaultValue: 'Import from scan' })}
@@ -329,11 +364,38 @@ export function AsBuiltSection({ projectId }: SectionProps) {
           variant="primary"
           size="sm"
           icon={<Plus className="h-4 w-4" />}
+          disabledReason={write.reason}
           onClick={() => setShowCreate(true)}
         >
           {t('construction_control.asbuilt.new', { defaultValue: 'New record' })}
         </Button>
       </SectionToolbar>
+      {disciplineFilter && (
+        <button
+          type="button"
+          onClick={() => clearFilter('discipline')}
+          className="inline-flex items-center gap-1 rounded-full bg-oe-blue/10 px-2.5 py-1 text-xs font-medium text-oe-blue hover:bg-oe-blue/20"
+        >
+          {t('construction_control.asbuilt.filter_discipline', {
+            defaultValue: 'Discipline: {{discipline}}',
+            discipline: disciplineFilter,
+          })}
+          <X size={10} />
+        </button>
+      )}
+      {zoneFilter && (
+        <button
+          type="button"
+          onClick={() => clearFilter('zone')}
+          className="inline-flex items-center gap-1 rounded-full bg-oe-blue/10 px-2.5 py-1 text-xs font-medium text-oe-blue hover:bg-oe-blue/20"
+        >
+          {t('construction_control.asbuilt.filter_zone', {
+            defaultValue: 'Zone: {{zone}}',
+            zone: zoneFilter,
+          })}
+          <X size={10} />
+        </button>
+      )}
 
       {recordsQuery.isLoading ? (
         <SkeletonTable rows={4} columns={6} />
@@ -363,25 +425,25 @@ export function AsBuiltSection({ projectId }: SectionProps) {
       ) : (
         <Card>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="oe-table w-full">
               <thead>
-                <tr className="border-b border-border-light text-left text-xs text-content-tertiary">
-                  <th className="px-4 py-2.5 font-medium">
+                <tr className="text-left">
+                  <th>
                     {t('construction_control.col.number', { defaultValue: 'Number' })}
                   </th>
-                  <th className="px-4 py-2.5 font-medium">
+                  <th>
                     {t('construction_control.col.title', { defaultValue: 'Title' })}
                   </th>
-                  <th className="px-4 py-2.5 font-medium">
+                  <th>
                     {t('construction_control.col.capture', { defaultValue: 'Capture' })}
                   </th>
-                  <th className="px-4 py-2.5 font-medium">
+                  <th>
                     {t('construction_control.col.tolerance_result', { defaultValue: 'Tolerance' })}
                   </th>
-                  <th className="px-4 py-2.5 font-medium">
+                  <th>
                     {t('construction_control.col.status', { defaultValue: 'Status' })}
                   </th>
-                  <th className="px-4 py-2.5 text-right font-medium">
+                  <th className="text-right">
                     {t('construction_control.col.actions', { defaultValue: 'Actions' })}
                   </th>
                 </tr>
@@ -397,10 +459,10 @@ export function AsBuiltSection({ projectId }: SectionProps) {
                       className="border-b border-border-light/60 last:border-b-0 align-top"
                       data-testid={`cc-asbuilt-row-${r.id}`}
                     >
-                      <td className="px-4 py-3 font-mono text-xs text-content-secondary whitespace-nowrap">
+                      <td className="font-mono text-content-secondary whitespace-nowrap">
                         {r.record_number}
                       </td>
-                      <td className="px-4 py-3">
+                      <td>
                         <div className="font-medium text-content-primary">{r.title}</div>
                         {r.discipline && (
                           <div className="text-xs text-content-tertiary">{r.discipline}</div>
@@ -414,7 +476,7 @@ export function AsBuiltSection({ projectId }: SectionProps) {
                           <ElementLinks elements={r.elements} />
                         </div>
                       </td>
-                      <td className="px-4 py-3 whitespace-nowrap text-content-secondary">
+                      <td className="whitespace-nowrap text-content-secondary">
                         {r.capture_method.replace(/_/g, ' ')}
                         {r.measured_value && (
                           <div className="text-2xs text-content-tertiary">
@@ -425,14 +487,14 @@ export function AsBuiltSection({ projectId }: SectionProps) {
                           </div>
                         )}
                       </td>
-                      <td className="px-4 py-3">
+                      <td>
                         {r.tolerance_result ? (
                           <StatusBadge status={r.tolerance_result} variants={TOLERANCE_VARIANTS} />
                         ) : (
                           <span className="text-content-tertiary">-</span>
                         )}
                       </td>
-                      <td className="px-4 py-3">
+                      <td>
                         <div className="flex items-center gap-1.5">
                           <StatusBadge status={r.status} variants={ASBUILT_STATUS_VARIANTS} />
                           {r.valid_for_legal_record && (
@@ -447,7 +509,7 @@ export function AsBuiltSection({ projectId }: SectionProps) {
                           )}
                         </div>
                       </td>
-                      <td className="px-4 py-3">
+                      <td>
                         <div className="flex items-center justify-end gap-2">
                           {r.raised_ncr_id && (
                             <span className="inline-flex items-center gap-1 rounded-md bg-semantic-error-bg px-2 py-0.5 text-2xs font-medium text-semantic-error">
@@ -459,6 +521,7 @@ export function AsBuiltSection({ projectId }: SectionProps) {
                             <Button
                               variant="secondary"
                               size="sm"
+                              disabledReason={write.reason}
                               onClick={() => setAction({ kind: 'survey', record: r })}
                             >
                               {t('construction_control.asbuilt.record_survey', {
@@ -470,6 +533,7 @@ export function AsBuiltSection({ projectId }: SectionProps) {
                             <Button
                               variant="secondary"
                               size="sm"
+                              disabledReason={manage.reason}
                               onClick={() => setAction({ kind: 'verify', record: r })}
                             >
                               {t('construction_control.asbuilt.verify', { defaultValue: 'Verify' })}
@@ -480,6 +544,7 @@ export function AsBuiltSection({ projectId }: SectionProps) {
                               variant="primary"
                               size="sm"
                               icon={<ShieldCheck className="h-4 w-4" />}
+                              disabledReason={manage.reason}
                               onClick={() => setAction({ kind: 'sign', record: r })}
                             >
                               {t('construction_control.asbuilt.sign', {
@@ -554,6 +619,7 @@ interface CreateForm {
   title: string;
   discipline: string;
   location_description: string;
+  location_id: string | null;
   capture_method: CaptureMethod;
   accuracy_class: AccuracyClass;
   instrument: string;
@@ -570,6 +636,7 @@ const EMPTY_CREATE: CreateForm = {
   title: '',
   discipline: '',
   location_description: '',
+  location_id: null,
   capture_method: 'total_station',
   accuracy_class: 'standard',
   instrument: '',
@@ -598,6 +665,7 @@ function CreateRecordModal({
     title: string;
     discipline?: string | null;
     location_description?: string | null;
+    location_id?: string | null;
     capture_method: CaptureMethod;
     accuracy_class: AccuracyClass;
     instrument?: string | null;
@@ -626,6 +694,7 @@ function CreateRecordModal({
       title: form.title.trim(),
       discipline: form.discipline.trim() || null,
       location_description: form.location_description.trim() || null,
+      location_id: form.location_id,
       capture_method: form.capture_method,
       accuracy_class: form.accuracy_class,
       instrument: form.instrument.trim() || null,
@@ -735,6 +804,18 @@ function CreateRecordModal({
               })}
             />
           </div>
+        </div>
+
+        <div>
+          <label htmlFor="cc-ab-location-id" className={labelCls}>
+            {t('locations.field_location', { defaultValue: 'Location' })}
+          </label>
+          <LocationPicker
+            id="cc-ab-location-id"
+            projectId={projectId}
+            value={form.location_id}
+            onChange={(id) => set('location_id', id)}
+          />
         </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -1457,16 +1538,17 @@ function ModalShell({
   children: React.ReactNode;
 }) {
   const { t } = useTranslation();
+  const dismiss = useDismiss({ onClose });
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+    <div {...dismiss} className="fixed inset-0 z-modal flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-border bg-surface-elevated shadow-xl"
+        className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-border bg-surface-elevated shadow-xl"
       >
         <div className="flex items-center justify-between border-b border-border-light px-6 py-4">
-          <h3 className="text-lg font-semibold text-content-primary">{title}</h3>
+          <h3 className="oe-section-title">{title}</h3>
           <button
             type="button"
             onClick={onClose}

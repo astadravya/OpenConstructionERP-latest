@@ -10,7 +10,8 @@ import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowRight, CheckCircle2, EyeOff, Layers3, Loader2, Rocket } from 'lucide-react';
-import { Breadcrumb, Button } from '@/shared/ui';
+import { fmtList } from '@/shared/lib/formatters';
+import { Breadcrumb, Button, EmptyState, ErrorState, Skeleton } from '@/shared/ui';
 import { packNameSlug } from '@/shared/lib/regionalPack';
 import { moduleDisplayNameKey } from '@/features/modules/moduleDisplayName';
 import { ROUTE_BACKEND_MODULE } from '@/app/layout/Sidebar';
@@ -51,7 +52,7 @@ function stepLabel(t: ReturnType<typeof useTranslation>['t'], step: FirstStep): 
         : t('packs.step_boq', { defaultValue: 'See the bill of quantities with prices' });
     case 'validation':
       return step.param
-        ? t('packs.step_validation_rules', { defaultValue: 'Run validation with the pack rules ({{rules}})', rules: step.param.split(/,\s*/).map((r) => standardLabel(r, t)).join(', ') })
+        ? t('packs.step_validation_rules', { defaultValue: 'Run validation with the pack rules ({{rules}})', rules: fmtList(step.param.split(/,\s*/).map((r) => standardLabel(r, t))) })
         : t('packs.step_validation', { defaultValue: 'Run validation and fix what it finds' });
     case 'export_gaeb':
       return t('packs.step_export_gaeb', { defaultValue: 'Export the bill as GAEB XML for the tender' });
@@ -99,27 +100,28 @@ export function PackFocusSummary({ preview, modules }: { preview: FocusPreview; 
 
   return (
     <div className="space-y-5" data-testid="pack-focus-summary">
-      <section className="rounded-2xl border border-border-light bg-surface-elevated p-5 shadow-sm sm:p-6">
+      <section className="rounded-xl border border-border-light bg-surface-elevated p-4">
         <p className="inline-flex items-center gap-1.5 text-sm font-medium text-semantic-success">
           <CheckCircle2 size={16} aria-hidden />
           {t('packs.focus_installed', { defaultValue: '{{pack}} is set up', pack: packName })}
         </p>
-        <h1 className="mt-2 text-xl font-bold text-content-primary" data-testid="pack-focus-headline">
+        <h1 className="sr-only">{t('nav.packs', { defaultValue: 'Packs' })}</h1>
+        <h2 className="oe-section-title mt-2" data-testid="pack-focus-headline">
           {t('packs.focus_headline', {
             defaultValue: '{{on}} modules are on for {{pack}}. {{hidden}} others are hidden.',
             on: on.length,
             hidden: hidden.length,
             pack: packName,
           })}
-        </h1>
+        </h2>
         <p className="mt-1 max-w-3xl text-sm text-content-secondary">
           {t('packs.focus_explain', {
             defaultValue: 'Hidden modules are not removed and keep their data. Add any of them back below with one click, or show everything again.',
           })}
         </p>
         <div className="mt-4 flex flex-wrap gap-2">
-          <a href="#more-modules" className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-oe-blue px-3 text-sm font-medium text-content-inverse hover:bg-oe-blue-hover">
-            <Layers3 size={15} aria-hidden />
+          <a href="#more-modules" className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-oe-blue px-3 text-sm font-medium text-content-inverse hover:bg-oe-blue-hover">
+            <Layers3 size={16} aria-hidden />
             {t('packs.focus_more', { defaultValue: 'Show more modules' })}
           </a>
           <Button variant="secondary" onClick={() => void showAll()} disabled={resetting} data-testid="pack-focus-show-all">
@@ -130,8 +132,8 @@ export function PackFocusSummary({ preview, modules }: { preview: FocusPreview; 
       </section>
 
       {steps.length > 0 && (
-        <section className="rounded-2xl border border-border-light bg-surface-elevated p-5 shadow-sm">
-          <h2 className="mb-3 inline-flex items-center gap-2 text-base font-semibold text-content-primary">
+        <section className="rounded-xl border border-border-light bg-surface-elevated p-4">
+          <h2 className="oe-section-title mb-3 inline-flex items-center gap-2">
             <Rocket size={16} aria-hidden className="text-oe-blue" />
             {t('packs.focus_start', { defaultValue: 'Start here' })}
           </h2>
@@ -154,15 +156,15 @@ export function PackFocusSummary({ preview, modules }: { preview: FocusPreview; 
         </section>
       )}
 
-      <section className="rounded-2xl border border-border-light bg-surface-elevated p-5 shadow-sm">
-        <h2 className="mb-3 text-base font-semibold text-content-primary">
+      <section className="rounded-xl border border-border-light bg-surface-elevated p-4">
+        <h2 className="oe-section-title mb-3">
           {t('packs.focus_on_title', { defaultValue: 'On in your menu' })}
         </h2>
         <FocusModuleList modules={on} testId="pack-focus-on" />
       </section>
 
-      <section id="more-modules" className="scroll-mt-20 rounded-2xl border border-border-light bg-surface-elevated p-5 shadow-sm">
-        <h2 className="mb-1 inline-flex items-center gap-2 text-base font-semibold text-content-primary">
+      <section id="more-modules" className="scroll-mt-20 rounded-xl border border-border-light bg-surface-elevated p-4">
+        <h2 className="oe-section-title mb-1 inline-flex items-center gap-2">
           <EyeOff size={16} aria-hidden className="text-content-tertiary" />
           {t('packs.focus_hidden_title', { defaultValue: 'Hidden modules' })}
         </h2>
@@ -183,7 +185,9 @@ export function PackFocusSummary({ preview, modules }: { preview: FocusPreview; 
 
 export function PackFocusPage() {
   const { t } = useTranslation();
-  const { data, isLoading } = useSolutionPackages();
+  const packages = useSolutionPackages();
+  const { data, isLoading } = packages;
+  const navigate = useNavigate();
   const slug = data?.state.focus_pack ?? null;
   const preview = useFocusPreview(slug);
 
@@ -197,25 +201,47 @@ export function PackFocusPage() {
   );
 
   if (isLoading || (slug && preview.isLoading)) {
-    return <Loader2 className="animate-spin text-oe-blue" aria-label={t('common.loading', { defaultValue: 'Loading' })} />;
+    return (
+      <div className="space-y-5" aria-busy="true" aria-label={t('common.loading', { defaultValue: 'Loading' })} data-testid="pack-focus-loading">
+        {crumbs}
+        <Skeleton height={148} rounded="lg" />
+        <Skeleton height={180} rounded="lg" />
+        <Skeleton height={120} rounded="lg" />
+      </div>
+    );
+  }
+  if (packages.isError || (slug && preview.isError)) {
+    return (
+      <div className="space-y-5 animate-fade-in">
+        {crumbs}
+        <ErrorState
+          title={t('common.load_failed', { defaultValue: 'Could not load this page' })}
+          onRetry={() => {
+            void packages.refetch();
+            if (slug) void preview.refetch();
+          }}
+        />
+      </div>
+    );
   }
   if (!slug || !preview.data || !data) {
     return (
-      <div className="space-y-4">
+      <div className="space-y-5 animate-fade-in">
         {crumbs}
-        <div className="rounded-2xl border border-border-light bg-surface-elevated p-6 text-center" data-testid="pack-focus-empty">
-          <p className="text-sm text-content-secondary">
-            {t('packs.focus_none', { defaultValue: 'Your menu shows every module. Install a pack to keep only what it needs.' })}
-          </p>
-          <Link to="/packs" className="mt-3 inline-flex text-sm font-medium text-oe-blue hover:underline">
-            {t('packs.all_packs', { defaultValue: 'All packs' })}
-          </Link>
-        </div>
+        <EmptyState
+          icon={<Layers3 size={40} />}
+          title={t('packs.focus_none', { defaultValue: 'Your menu shows every module. Install a pack to keep only what it needs.' })}
+          action={
+            <Button variant="primary" onClick={() => navigate('/packs')} data-testid="pack-focus-empty">
+              {t('packs.all_packs', { defaultValue: 'All packs' })}
+            </Button>
+          }
+        />
       </div>
     );
   }
   return (
-    <div className="space-y-4 animate-fade-in">
+    <div className="space-y-5 animate-fade-in">
       {crumbs}
       <PackFocusSummary preview={preview.data} modules={data.state.modules} />
     </div>

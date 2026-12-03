@@ -45,6 +45,7 @@ import {
   DismissibleInfo,
   IntroRichText,
   ModuleGuideButton,
+  KpiBand,
 } from '@/shared/ui';
 import { RequiresProject } from '@/shared/auth/RequiresProject';
 import {
@@ -52,6 +53,7 @@ import {
   WideModalSection,
   WideModalField,
 } from '@/shared/ui/WideModal';
+import { SideDrawer } from '@/shared/ui/SideDrawer';
 import { MoneyDisplay } from '@/shared/ui/MoneyDisplay';
 import { MultiCurrencyTotal } from '@/shared/ui/MultiCurrencyTotal';
 import { DateDisplay } from '@/shared/ui/DateDisplay';
@@ -70,6 +72,7 @@ import { ContractExpiryBadge } from './ContractExpiryBadge';
 import { ComplianceGate } from './ComplianceGate';
 import { ContractPartiesPanel } from './ContractPartiesPanel';
 import { ContractSecuritiesPanel } from './ContractSecuritiesPanel';
+import { ContractSealCard } from '@/features/estimate-archive/SealedEstimateEntry';
 import {
   RetentionReleasePanel,
   retentionEventLabel,
@@ -80,6 +83,8 @@ import { SovReconcilePanel } from './SovReconcilePanel';
 import { contractsGuide } from './contractsGuide';
 import { bidPackageDeepLink, boqDeepLink, contractSource, tenderPackageDeepLink } from '@/shared/lib/awardChainLinks';
 import { useToastStore } from '@/stores/useToastStore';
+import { useLayoutCustomizer } from '@/features/doc-templates';
+import { RecordPdfButton } from '@/shared/ui/RegisterExport';
 import { useActiveProjectId } from '@/shared/hooks/useActiveProjectId';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { getErrorMessage } from '@/shared/lib/api';
@@ -103,6 +108,7 @@ import {
   closeContract,
   cloneContract,
   deleteContract,
+  downloadContractPdf,
   contractDeleteRefusal,
   listClauseTemplates,
   submitClaim,
@@ -144,6 +150,7 @@ import { ClaimPeriod } from './ClaimPeriod';
 import { fmtList, fmtPercent } from '@/shared/lib/formatters';
 import { matchesSearch } from '@/shared/lib/highlightMatch';
 import { getNumberLocale } from '@/stores/usePreferencesStore';
+import { RunAgentButton } from '@/features/ai-agents/components/RunAgentButton';
 
 // English fallbacks for the computed `contracts.type_*` keys. The default used to be
 // the raw value, so until the key lands in a locale the screen shows the bare
@@ -151,7 +158,8 @@ import { getNumberLocale } from '@/stores/usePreferencesStore';
 // through to the previous default.
 const CONTRACTS_TYPE_LABELS: Record<string, string> = {
   lump_sum: 'Lump sum', gmp: 'GMP', cost_plus: 'Cost plus', tm: 'T&M', unit_price: 'Unit price',
-  design_build: 'Design and build', combination: 'Combination', remeasurement: 'Remeasurement'
+  design_build: 'Design and build', combination: 'Combination', remeasurement: 'Remeasurement',
+  framework: 'Framework agreement', call_off: 'Call-off order'
 };
 
 
@@ -163,19 +171,21 @@ const CONTRACT_TYPE_COLORS: Record<
 > = {
   lump_sum: { bg: 'bg-blue-50 dark:bg-blue-950/40', ring: 'ring-blue-200 dark:ring-blue-800', text: 'text-blue-700 dark:text-blue-300' },
   gmp: { bg: 'bg-violet-50 dark:bg-violet-950/40', ring: 'ring-violet-200 dark:ring-violet-800', text: 'text-violet-700 dark:text-violet-300' },
-  cost_plus: { bg: 'bg-amber-50 dark:bg-amber-950/40', ring: 'ring-amber-200 dark:ring-amber-800', text: 'text-amber-700 dark:text-amber-300' },
-  tm: { bg: 'bg-emerald-50 dark:bg-emerald-950/40', ring: 'ring-emerald-200 dark:ring-emerald-800', text: 'text-emerald-700 dark:text-emerald-300' },
-  unit_price: { bg: 'bg-sky-50 dark:bg-sky-950/40', ring: 'ring-sky-200 dark:ring-sky-800', text: 'text-sky-700 dark:text-sky-300' },
+  cost_plus: { bg: 'bg-semantic-warning-bg', ring: 'ring-semantic-warning/30', text: 'text-semantic-warning' },
+  tm: { bg: 'bg-semantic-success-bg', ring: 'ring-semantic-success/30', text: 'text-semantic-success' },
+  unit_price: { bg: 'bg-semantic-info-bg', ring: 'ring-semantic-info/30', text: 'text-semantic-info' },
   design_build: { bg: 'bg-fuchsia-50 dark:bg-fuchsia-950/40', ring: 'ring-fuchsia-200 dark:ring-fuchsia-800', text: 'text-fuchsia-700 dark:text-fuchsia-300' },
-  combination: { bg: 'bg-slate-50 dark:bg-slate-800/60', ring: 'ring-slate-200 dark:ring-slate-700', text: 'text-slate-700 dark:text-slate-300' },
+  combination: { bg: 'bg-surface-secondary', ring: 'ring-slate-200 dark:ring-slate-700', text: 'text-content-secondary' },
   remeasurement: { bg: 'bg-teal-50 dark:bg-teal-950/40', ring: 'ring-teal-200 dark:ring-teal-800', text: 'text-teal-700 dark:text-teal-300' },
+  framework: { bg: 'bg-semantic-info-bg', ring: 'ring-semantic-info/30', text: 'text-semantic-info' },
+  call_off: { bg: 'bg-surface-secondary', ring: 'ring-slate-200 dark:ring-slate-700', text: 'text-content-secondary' },
 };
 
 /** Neutral fallback so an unknown/missing contract type never crashes the chip. */
 const CONTRACT_TYPE_FALLBACK = {
-  bg: 'bg-slate-50 dark:bg-slate-800/60',
+  bg: 'bg-surface-secondary',
   ring: 'ring-slate-200 dark:ring-slate-700',
-  text: 'text-slate-700 dark:text-slate-300',
+  text: 'text-content-secondary',
 };
 
 const CONTRACT_STATUS_VARIANT: Record<
@@ -211,6 +221,10 @@ const CONTRACT_TYPES: ContractType[] = [
   'combination',
   'remeasurement',
 ];
+
+// Framework agreements and their call-off orders are created in their own module; the
+// register can still filter by them.
+const CONTRACT_FILTER_TYPES: ContractType[] = [...CONTRACT_TYPES, 'framework', 'call_off'];
 
 const CONTRACT_STATUSES: ContractStatus[] = [
   'draft',
@@ -280,7 +294,7 @@ function retentionDirectionLabel(t: TFunction, direction: string): string {
 }
 
 const inputCls =
-  'h-9 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue';
+  'w-full';
 
 function toNum(v: number | string | null | undefined): number {
   if (v === null || v === undefined) return 0;
@@ -462,7 +476,7 @@ function HowContractsWork() {
   return (
     <CollapsibleSection
       storageKey="contracts.how"
-      icon={<Network size={15} className="text-oe-blue" />}
+      icon={<Network size={16} className="text-oe-blue" />}
       title={t('contracts.flow_title', { defaultValue: 'How contracts fit together' })}
     >
       <p className="text-xs text-content-tertiary">
@@ -472,12 +486,12 @@ function HowContractsWork() {
         })}
       </p>
 
-      <ol className="mt-3 flex flex-col gap-2 lg:flex-row lg:items-stretch">
+      <ol className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 2xl:flex 2xl:flex-row 2xl:items-stretch">
         {steps.map((s, i) => (
           <Fragment key={s.title}>
             <li className="flex-1 rounded-lg border border-border-light bg-surface-secondary/40 p-3">
               <div className="flex items-center gap-2">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-oe-blue-subtle text-2xs font-bold text-oe-blue-text">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-oe-blue-subtle text-2xs font-semibold text-oe-blue-text">
                   {i + 1}
                 </span>
                 <span className="flex items-center gap-1 text-xs font-semibold text-content-primary">
@@ -490,7 +504,7 @@ function HowContractsWork() {
             {i < steps.length - 1 && (
               <li
                 aria-hidden="true"
-                className="hidden shrink-0 items-center self-center text-content-quaternary lg:flex"
+                className="hidden shrink-0 items-center self-center text-content-quaternary 2xl:flex"
               >
                 <ArrowRight size={16} />
               </li>
@@ -568,6 +582,27 @@ export function ContractsPage() {
   const [projectId, setProjectId] = useState<string>('');
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState<ContractType | ''>('');
+  // Which side of the business the register shows. Client contracts are income
+  // and subcontracts are cost, so they are never listed or summed as one.
+  const [sideFilter, setSideFilter] = useState<CounterpartyType | ''>('');
+  const [deleteTarget, setDeleteTarget] = useState<ContractItem | null>(null);
+  const pageQc = useQueryClient();
+  const pageToast = useToastStore((s) => s.addToast);
+  const deleteRowMut = useMutation({
+    mutationFn: (id: string) => deleteContract(id),
+    onSuccess: () => {
+      setDeleteTarget(null);
+      pageQc.invalidateQueries({ queryKey: ['contracts', 'list'] });
+      pageToast({
+        type: 'success',
+        title: t('contracts.deleted_ok', { defaultValue: 'Draft contract deleted' }),
+      });
+    },
+    onError: (err) => {
+      setDeleteTarget(null);
+      pageToast({ type: 'error', title: contractDeleteRefusalText(t, err) ?? getErrorMessage(err) });
+    },
+  });
   const [statusFilter, setStatusFilter] = useState<string>('');
   // A tab click clears the filters itself (below). A tab reached through the
   // URL, a menu row clicked while this page is open, has to clear them too:
@@ -634,7 +669,7 @@ export function ContractsPage() {
   // Module Insights - reads the loaded contract register (charts, KPIs). Kept
   // among the top hooks, above every conditional render, so hook order is
   // stable no matter which tab or drawer is open.
-  const insights = useModuleInsights('contracts', { defaultOpen: true });
+  const insights = useModuleInsights('contracts');
   const { datasets: insightDatasets, builtins: insightBuiltins } = useMemo(
     () =>
       buildContractsInsights(
@@ -659,10 +694,11 @@ export function ContractsPage() {
         return false;
       }
       if (typeFilter && c.contract_type !== typeFilter) return false;
+      if (sideFilter && c.counterparty_type !== sideFilter) return false;
       if (statusFilter && c.status !== statusFilter) return false;
       return matchesSearch(search, c.code, c.title);
     });
-  }, [contracts, search, typeFilter, statusFilter, counterpartyFilter]);
+  }, [contracts, search, typeFilter, sideFilter, statusFilter, counterpartyFilter]);
 
   const filteredClaims = useMemo(() => {
     const items = claimsQ.data?.items ?? [];
@@ -722,6 +758,7 @@ export function ContractsPage() {
         actions={
           <>
             <InsightsToggleButton open={insights.open} onClick={insights.toggle} />
+            <RunAgentButton agent="clause_reviewer" />
             <ModuleGuideButton content={contractsGuide} />
             <Button
               variant="primary"
@@ -785,9 +822,57 @@ export function ContractsPage() {
 
       <HowContractsWork />
 
+      {tab === 'contracts' && projectId && contracts.length > 0 && (
+        <KpiBand
+          columns={5}
+          items={[
+            {
+              key: 'all',
+              label: t('contracts.tab_contracts', { defaultValue: 'Contracts' }),
+              value: contracts.length,
+            },
+            {
+              key: 'active',
+              label: contractStatusLabel(t, 'active'),
+              value: contracts.filter((c) => c.status === 'active').length,
+              tone: 'success',
+            },
+            {
+              key: 'draft',
+              label: contractStatusLabel(t, 'draft'),
+              value: contracts.filter((c) => c.status === 'draft').length,
+            },
+            {
+              key: 'value_client',
+              label: t('contracts.side_client', { defaultValue: 'Client contracts' }),
+              value: (
+                <MultiCurrencyTotal
+                  items={contracts
+                    .filter((c) => c.counterparty_type === 'client')
+                    .map((c) => ({ amount: c.total_value, currency: c.currency }))}
+                  variant="inline"
+                />
+              ),
+            },
+            {
+              key: 'value_sub',
+              label: t('contracts.side_subcontract', { defaultValue: 'Subcontracts' }),
+              value: (
+                <MultiCurrencyTotal
+                  items={contracts
+                    .filter((c) => c.counterparty_type !== 'client')
+                    .map((c) => ({ amount: c.total_value, currency: c.currency }))}
+                  variant="inline"
+                />
+              ),
+            },
+          ]}
+        />
+      )}
+
       {/* Tabs */}
       <div className="border-b border-border-light">
-        <nav className="flex gap-1 -mb-px">
+        <nav className="flex gap-1 -mb-px overflow-x-auto whitespace-nowrap">
           {(
             [
               {
@@ -837,6 +922,62 @@ export function ContractsPage() {
         </nav>
       </div>
 
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onConfirm={() => deleteTarget && deleteRowMut.mutate(deleteTarget.id)}
+        onCancel={() => setDeleteTarget(null)}
+        title={t('contracts.delete_title', { defaultValue: 'Delete draft contract' })}
+        message={t('contracts.delete_row_message', {
+          defaultValue:
+            'Delete draft contract {{code}}? This removes the draft and everything held under it, including its lines, variations, progress claims and retention. This action cannot be undone.',
+          code: deleteTarget?.code ?? '',
+        })}
+        confirmLabel={t('contracts.delete', { defaultValue: 'Delete' })}
+        cancelLabel={t('common.cancel', { defaultValue: 'Cancel' })}
+        variant="danger"
+        loading={deleteRowMut.isPending}
+      />
+
+      {tab === 'contracts' && projectId && contracts.length > 0 && (
+        <div
+          role="group"
+          aria-label={t('contracts.counterparty', { defaultValue: 'Counterparty' })}
+          data-testid="contracts-side-filter"
+          className="inline-flex rounded-lg border border-border-light bg-surface-secondary p-0.5 text-sm"
+        >
+          {(
+            [
+              { id: '', label: t('common.all', { defaultValue: 'All' }), count: contracts.length },
+              {
+                id: 'client',
+                label: t('contracts.side_client', { defaultValue: 'Client contracts' }),
+                count: contracts.filter((c) => c.counterparty_type === 'client').length,
+              },
+              {
+                id: 'subcontractor',
+                label: t('contracts.side_subcontract', { defaultValue: 'Subcontracts' }),
+                count: contracts.filter((c) => c.counterparty_type !== 'client').length,
+              },
+            ] as { id: CounterpartyType | ''; label: string; count: number }[]
+          ).map((o) => (
+            <button
+              key={o.id || 'all'}
+              type="button"
+              aria-pressed={sideFilter === o.id}
+              onClick={() => setSideFilter(o.id)}
+              className={clsx(
+                'rounded-md px-3 py-1.5 font-medium transition-colors',
+                sideFilter === o.id
+                  ? 'bg-surface-elevated text-content-primary shadow-sm'
+                  : 'text-content-secondary hover:text-content-primary',
+              )}
+            >
+              {o.label} <span className="text-content-tertiary">({o.count})</span>
+            </button>
+          ))}
+        </div>
+      )}
+
       {/* Filters — the project is chosen in the global top bar, so the
           previous in-page project select is gone; only entity-level filters
           (search / type / status) remain here. */}
@@ -851,7 +992,7 @@ export function ContractsPage() {
             placeholder={t('common.search', { defaultValue: 'Search…' })}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className={clsx(inputCls, 'pl-8')}
+            className={clsx('oe-input', inputCls, 'pl-8')}
           />
         </div>
 
@@ -862,12 +1003,12 @@ export function ContractsPage() {
             aria-label={t('a11y.contracts.type_filter', {
               defaultValue: 'Filter contracts by type',
             })}
-            className={clsx(inputCls, 'max-w-[200px]')}
+            className={clsx('oe-select', inputCls, 'max-w-[200px]')}
           >
             <option value="">
               {t('contracts.all_types', { defaultValue: 'All types' })}
             </option>
-            {CONTRACT_TYPES.map((tp) => (
+            {CONTRACT_FILTER_TYPES.map((tp) => (
               <option key={tp} value={tp}>
                 {t(`contracts.type_${tp}`, {
                   defaultValue: CONTRACTS_TYPE_LABELS[tp] ?? (tp === 'tm' ? 'T&M' : tp.replace(/_/g, ' ')),
@@ -884,7 +1025,7 @@ export function ContractsPage() {
             aria-label={t('a11y.contracts.claims_contract_filter', {
               defaultValue: 'Filter by claims contract',
             })}
-            className={clsx(inputCls, 'max-w-[260px]')}
+            className={clsx('oe-select', inputCls, 'max-w-[260px]')}
           >
             {contracts.map((c) => (
               <option key={c.id} value={c.id}>
@@ -904,7 +1045,7 @@ export function ContractsPage() {
             aria-label={t('a11y.contracts.status_filter', {
               defaultValue: 'Filter contracts by status',
             })}
-            className={clsx(inputCls, 'max-w-[180px]')}
+            className={clsx('oe-select', inputCls, 'max-w-[180px]')}
           >
             <option value="">
               {t('common.all_statuses', { defaultValue: 'All statuses' })}
@@ -985,6 +1126,7 @@ export function ContractsPage() {
           <ContractTable
             rows={filteredContracts}
             onSelect={setSelectedContractId}
+            onDelete={setDeleteTarget}
             emptyAction={() => setCreateOpen(true)}
           />
         ) : tab === 'claims' ? (
@@ -1038,10 +1180,12 @@ export function ContractsPage() {
 function ContractTable({
   rows,
   onSelect,
+  onDelete,
   emptyAction,
 }: {
   rows: ContractItem[];
   onSelect: (id: string) => void;
+  onDelete: (row: ContractItem) => void;
   emptyAction: () => void;
 }) {
   const { t } = useTranslation();
@@ -1112,27 +1256,28 @@ function ContractTable({
   }
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-sm">
-        <thead className="bg-surface-secondary text-content-tertiary text-xs uppercase tracking-wide">
+      <table className="oe-table w-full">
+        <thead>
           <tr>
-            <th className="px-4 py-2.5 text-left">
+            <th>
               {t('contracts.code', { defaultValue: 'Code' })}
             </th>
-            <th className="px-4 py-2.5 text-left">
+            <th>
               {t('contracts.title_col', { defaultValue: 'Title' })}
             </th>
-            <th className="px-4 py-2.5 text-left">
+            <th>
               {t('contracts.type', { defaultValue: 'Type' })}
             </th>
-            <th className="px-4 py-2.5 text-left">
+            <th>
               {t('contracts.counterparty', { defaultValue: 'Counterparty' })}
             </th>
-            <th className="px-4 py-2.5 text-left">
+            <th>
               {t('contracts.status', { defaultValue: 'Status' })}
             </th>
-            <th className="px-4 py-2.5 text-right">
+            <th className="text-right">
               {t('contracts.value', { defaultValue: 'Value' })}
             </th>
+            <th className="w-10" />
           </tr>
         </thead>
         <tbody>
@@ -1140,18 +1285,18 @@ function ContractTable({
             <tr
               key={r.id}
               onClick={() => onSelect(r.id)}
-              className="border-t border-border-light hover:bg-surface-secondary cursor-pointer"
+              className="cursor-pointer"
             >
-              <td className="px-4 py-2 font-mono text-xs text-content-secondary">
+              <td className="font-mono text-content-secondary">
                 {r.code}
               </td>
               <td
-                className="px-4 py-2 font-medium text-content-primary truncate max-w-[320px]"
+                className="font-medium truncate max-w-[320px]"
                 title={r.title || undefined}
               >
                 {r.title || '—'}
               </td>
-              <td className="px-4 py-2">
+              <td>
                 <ContractTypeChip type={r.contract_type} />
               </td>
               {/* The register printed `counterparty_type` here, so the column
@@ -1161,12 +1306,12 @@ function ContractTable({
                   type word when it cannot; the list uses it too rather than
                   keeping a second, worse answer. The click guard keeps the deep
                   link from also opening the row drawer underneath it. */}
-              <td className="px-4 py-2 text-xs text-content-secondary">
+              <td className="text-content-secondary">
                 <span onClick={(e) => e.stopPropagation()}>
                   <CounterpartyLink type={r.counterparty_type} id={r.counterparty_id} />
                 </span>
               </td>
-              <td className="px-4 py-2">
+              <td>
                 <div className="flex items-center gap-2">
                   <Badge variant={CONTRACT_STATUS_VARIANT[r.status]} dot>
                     {contractStatusLabel(t, r.status)}
@@ -1175,11 +1320,37 @@ function ContractTable({
                   <ContractExpiryBadge endDate={r.end_date} status={r.status} />
                 </div>
               </td>
-              <td className="px-4 py-2 text-right">
+              <td className="text-right">
                 <MoneyDisplay
                   amount={toNum(r.total_value)}
                   currency={r.currency || undefined}
                 />
+              </td>
+              {/* Only a draft can be deleted (the server enforces it too); a
+                  signed contract shows the button disabled with the reason, so
+                  nobody hunts for a delete that is not there. */}
+              <td className="text-right" onClick={(e) => e.stopPropagation()}>
+                <button
+                  type="button"
+                  data-testid={`contract-row-delete-${r.id}`}
+                  disabled={r.status !== 'draft'}
+                  onClick={() => onDelete(r)}
+                  aria-label={t('contracts.delete_row', {
+                    defaultValue: 'Delete contract {{code}}',
+                    code: r.code,
+                  })}
+                  title={
+                    r.status === 'draft'
+                      ? t('contracts.delete', { defaultValue: 'Delete' })
+                      : t('contracts.delete_only_draft', {
+                          defaultValue:
+                            'Only a draft can be deleted. Close or terminate a signed contract instead.',
+                        })
+                  }
+                  className="rounded p-1.5 text-content-tertiary hover:bg-surface-secondary hover:text-semantic-error disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-content-tertiary"
+                >
+                  <Trash2 size={14} />
+                </button>
               </td>
             </tr>
           ))}
@@ -1188,30 +1359,40 @@ function ContractTable({
             currencies into a single number (the previous footer would
             have done arithmetic on €+$ values without warning). */}
         <tfoot className="bg-surface-secondary/60">
-          <tr className="border-t border-border-light">
-            <td colSpan={5} className="px-4 py-2 text-xs uppercase tracking-wide text-content-tertiary">
-              {t('contracts.register_total', { defaultValue: 'Register total' })}
-              <span className="ml-2 normal-case text-content-secondary">
-                ({t('contracts.register_count', {
-                  count: rows.length,
-                  defaultValue_one: '{{count}} contract',
-                  defaultValue_other: '{{count}} contracts',
-                })})
-              </span>
-            </td>
-            <td className="px-4 py-2 text-right text-sm font-medium">
-              {/* Not compacted: the Value column above prints every figure in
-                  full, and a register total written to a different precision
-                  than the column it sums makes the reader do the conversion. */}
-              <MultiCurrencyTotal
-                items={rows.map((r) => ({
-                  amount: r.total_value,
-                  currency: r.currency,
-                }))}
-                variant="inline"
-              />
-            </td>
-          </tr>
+          {/* One total per side. Client contracts are what the firm will bill,
+              subcontracts what it will pay; adding them gave a number that
+              meant neither. */}
+          {(['client', 'subcontractor'] as const)
+            .map((side) => ({
+              side,
+              list: rows.filter((r) =>
+                side === 'client' ? r.counterparty_type === 'client' : r.counterparty_type !== 'client',
+              ),
+            }))
+            .filter((g) => g.list.length > 0)
+            .map((g) => (
+              <tr key={g.side} data-testid={`contracts-total-${g.side}`}>
+                <td colSpan={5} className="text-content-tertiary">
+                  {g.side === 'client'
+                    ? t('contracts.side_client', { defaultValue: 'Client contracts' })
+                    : t('contracts.side_subcontract', { defaultValue: 'Subcontracts' })}
+                  <span className="ml-2 normal-case text-content-secondary">
+                    ({t('contracts.register_count', {
+                      count: g.list.length,
+                      defaultValue_one: '{{count}} contract',
+                      defaultValue_other: '{{count}} contracts',
+                    })})
+                  </span>
+                </td>
+                <td className="text-right font-medium">
+                  <MultiCurrencyTotal
+                    items={g.list.map((r) => ({ amount: r.total_value, currency: r.currency }))}
+                    variant="inline"
+                  />
+                </td>
+                <td />
+              </tr>
+            ))}
         </tfoot>
       </table>
     </div>
@@ -1263,25 +1444,25 @@ function ClaimsTable({
   }
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-sm">
-        <thead className="bg-surface-secondary text-content-tertiary text-xs uppercase tracking-wide">
+      <table className="oe-table w-full">
+        <thead>
           <tr>
-            <th className="px-4 py-2.5 text-left">
+            <th>
               {t('contracts.claim_number', { defaultValue: 'Claim #' })}
             </th>
-            <th className="px-4 py-2.5 text-left">
+            <th>
               {t('contracts.period', { defaultValue: 'Period' })}
             </th>
-            <th className="px-4 py-2.5 text-right">
+            <th className="text-right">
               {t('contracts.gross', { defaultValue: 'Gross' })}
             </th>
-            <th className="px-4 py-2.5 text-right">
+            <th className="text-right">
               {t('contracts.retention', { defaultValue: 'Retention' })}
             </th>
-            <th className="px-4 py-2.5 text-right">
+            <th className="text-right">
               {t('contracts.net_due', { defaultValue: 'Net due' })}
             </th>
-            <th className="px-4 py-2.5 text-left">
+            <th>
               {t('contracts.status', { defaultValue: 'Status' })}
             </th>
           </tr>
@@ -1459,22 +1640,22 @@ function FinalAccountsView({
   }
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-sm">
-        <thead className="bg-surface-secondary text-content-tertiary text-xs uppercase tracking-wide">
+      <table className="oe-table w-full">
+        <thead>
           <tr>
-            <th className="px-4 py-2.5 text-left">
+            <th>
               {t('contracts.code', { defaultValue: 'Code' })}
             </th>
-            <th className="px-4 py-2.5 text-left">
+            <th>
               {t('contracts.title_col', { defaultValue: 'Title' })}
             </th>
-            <th className="px-4 py-2.5 text-left">
+            <th>
               {t('contracts.type', { defaultValue: 'Type' })}
             </th>
-            <th className="px-4 py-2.5 text-left">
+            <th>
               {t('contracts.status', { defaultValue: 'Status' })}
             </th>
-            <th className="px-4 py-2.5 text-right">
+            <th className="text-right">
               {t('contracts.value', { defaultValue: 'Value' })}
             </th>
           </tr>
@@ -1484,21 +1665,21 @@ function FinalAccountsView({
             <tr
               key={c.id}
               onClick={() => onSelect(c.id)}
-              className="border-t border-border-light hover:bg-surface-secondary cursor-pointer"
+              className="cursor-pointer"
             >
-              <td className="px-4 py-2 font-mono text-xs text-content-secondary">
+              <td className="font-mono text-content-secondary">
                 {c.code}
               </td>
-              <td className="px-4 py-2 font-medium">{c.title || '—'}</td>
-              <td className="px-4 py-2">
+              <td className="font-medium">{c.title || '—'}</td>
+              <td>
                 <ContractTypeChip type={c.contract_type} />
               </td>
-              <td className="px-4 py-2">
+              <td>
                 <Badge variant={CONTRACT_STATUS_VARIANT[c.status]} dot>
                   {contractStatusLabel(t, c.status)}
                 </Badge>
               </td>
-              <td className="px-4 py-2 text-right">
+              <td className="text-right">
                 <MoneyDisplay
                   amount={toNum(c.total_value)}
                   currency={c.currency || undefined}
@@ -1695,7 +1876,7 @@ function SoVLineRow({
             type="text"
             value={draft.code}
             onChange={(e) => setDraft((p) => ({ ...p, code: e.target.value }))}
-            className={lineInputCls}
+            className="oe-input-sm w-full"
             aria-label={t('contracts.code', { defaultValue: 'Code' })}
           />
         </td>
@@ -1704,7 +1885,7 @@ function SoVLineRow({
             type="text"
             value={draft.description}
             onChange={(e) => setDraft((p) => ({ ...p, description: e.target.value }))}
-            className={lineInputCls}
+            className="oe-input-sm w-full"
             aria-label={t('contracts.description', { defaultValue: 'Description' })}
             autoFocus
           />
@@ -1850,6 +2031,10 @@ export function ContractDetailDrawer({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
+  const contractLayout = useLayoutCustomizer(
+    'contracts.contract',
+    t('contracts.tab_contracts', { defaultValue: 'Contracts' }),
+  );
   const qc = useQueryClient();
   const canCostContract = useHasPermission('costmodel.write');
   const addToast = useToastStore((s) => s.addToast);
@@ -2017,14 +2202,6 @@ export function ContractDetailDrawer({
     },
   });
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [onClose]);
-
   if (!contract) return null;
 
   const lineTotal = (linesQ.data ?? []).reduce(
@@ -2045,47 +2222,28 @@ export function ContractDetailDrawer({
   const someLineBilled = (linesQ.data ?? []).some((l) => l.billed === true);
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
-      {/* Close-on-backdrop lives on the backdrop itself, not on the wrapper.
-          The wrapper is also the React parent of the modals this drawer opens,
-          and a portal delivers its events to the React parent rather than to
-          whatever DOM node it was mounted under. A handler up here therefore
-          sees every click inside those modals and closes the drawer, taking
-          the modal down with it. The panel below needs no stopPropagation for
-          the same reason: nothing above it is listening any more. */}
-      <div className="absolute inset-0 bg-black/30" onClick={onClose} />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="contract-drawer-title"
-        className="relative h-full w-full max-w-2xl overflow-y-auto bg-surface-elevated shadow-xl"
-      >
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-border-light bg-surface-elevated px-5 py-3">
-          <div>
-            <div className="flex items-center gap-1">
-              <h2 id="contract-drawer-title" className="text-base font-semibold">
-                {contract.code} —{' '}
-                {contract.title || t('contracts.untitled', { defaultValue: 'Untitled' })}
-              </h2>
-              <ContractCodeRename key={contract.code} contract={contract} />
-            </div>
-            <div className="mt-1 flex flex-wrap items-center gap-2">
-              <ContractTypeChip type={contract.contract_type} />
-              <Badge variant={CONTRACT_STATUS_VARIANT[contract.status]} dot>
-                {contractStatusLabel(t, contract.status)}
-              </Badge>
-              <ContractStatusPipeline status={contract.status} />
-              <ContractExpiryBadge endDate={contract.end_date} status={contract.status} />
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded p-1 hover:bg-surface-secondary"
-            aria-label={t('common.close', { defaultValue: 'Close' })}
-          >
-            <X size={16} />
-          </button>
+    <SideDrawer
+      open
+      onClose={onClose}
+      busy={gateOpen || deleteOpen}
+      widthClass="max-w-2xl"
+      aria-labelledby="contract-drawer-title"
+      title={
+        <>
+          {contract.code} —{' '}
+          {contract.title || t('contracts.untitled', { defaultValue: 'Untitled' })}
+        </>
+      }
+      headerActions={<ContractCodeRename key={contract.code} contract={contract} />}
+    >
+      <div data-check-ref={contract.id}>
+        <div className="flex flex-wrap items-center gap-2 border-b border-border-light px-5 py-2.5">
+          <ContractTypeChip type={contract.contract_type} />
+          <Badge variant={CONTRACT_STATUS_VARIANT[contract.status]} dot>
+            {contractStatusLabel(t, contract.status)}
+          </Badge>
+          <ContractStatusPipeline status={contract.status} />
+          <ContractExpiryBadge endDate={contract.end_date} status={contract.status} />
         </div>
 
         <div className="space-y-4 p-5">
@@ -2167,6 +2325,11 @@ export function ContractDetailDrawer({
 
           {/* Workflow buttons */}
           <div className="flex flex-wrap gap-2 pt-1">
+            <RecordPdfButton
+              download={(locale) => downloadContractPdf(contract.id, locale, contract.code)}
+              testId="contract-pdf"
+              onCustomize={contractLayout.open({ recordId: contract.id, projectId: contract.project_id })}
+            />
             {contract.status === 'draft' && (
               <>
                 <Button
@@ -2324,7 +2487,7 @@ export function ContractDetailDrawer({
 
           {/* Header fields */}
           <Card padding="sm">
-            <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary mb-2">
+            <p className="oe-overline mb-2">
               {t('contracts.section_header', { defaultValue: 'Header' })}
             </p>
             <div className="grid grid-cols-2 gap-3 text-sm">
@@ -2395,7 +2558,7 @@ export function ContractDetailDrawer({
           {/* The payment terms beside the rate, each marked where the
               project's country filled it in. */}
           <Card padding="sm">
-            <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary mb-2">
+            <p className="oe-overline mb-2">
               {t('contracts.payment_terms.section', { defaultValue: 'Payment terms' })}
             </p>
             <ContractPaymentTermsCard contract={contract} />
@@ -2414,7 +2577,7 @@ export function ContractDetailDrawer({
               committed on it as one line, and lines that name no cost line
               of their own take it. */}
           <Card padding="sm">
-            <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary mb-1">
+            <p className="oe-overline mb-1">
               {t('contracts.cost_account', { defaultValue: 'Cost line of the contract' })}
             </p>
             <p className="mb-2 text-xs text-content-tertiary">
@@ -2439,7 +2602,7 @@ export function ContractDetailDrawer({
 
           {/* SoV */}
           <Card padding="sm">
-            <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary mb-2">
+            <p className="oe-overline mb-2">
               {t('contracts.sov', { defaultValue: 'Schedule of Values' })}
               <span className="ml-2 text-content-tertiary normal-case">
                 ({(linesQ.data ?? []).length}{' '}
@@ -2471,25 +2634,25 @@ export function ContractDetailDrawer({
               </p>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead className="text-xs uppercase tracking-wide text-content-tertiary">
+                <table className="oe-table-compact w-full">
+                  <thead>
                     <tr>
-                      <th className="text-left py-1">
+                      <th>
                         {t('contracts.code', { defaultValue: 'Code' })}
                       </th>
-                      <th className="text-left py-1">
+                      <th>
                         {t('contracts.description', { defaultValue: 'Description' })}
                       </th>
-                      <th className="text-right py-1">
+                      <th className="text-right">
                         {t('contracts.qty', { defaultValue: 'Qty' })}
                       </th>
-                      <th className="text-right py-1">
+                      <th className="text-right">
                         {t('contracts.unit_rate', { defaultValue: 'Rate' })}
                       </th>
-                      <th className="text-right py-1">
+                      <th className="text-right">
                         {t('contracts.total', { defaultValue: 'Total' })}
                       </th>
-                      {linesEditable && <th className="py-1" />}
+                      {linesEditable && <th />}
                     </tr>
                   </thead>
                   <tbody>
@@ -2507,45 +2670,45 @@ export function ContractDetailDrawer({
                   </tbody>
                   {addingLine && (
                     <tfoot>
-                      <tr className="border-t border-border-light">
-                        <td className="py-1">
+                      <tr>
+                        <td>
                           <input
                             type="text"
                             placeholder={t('contracts.description', { defaultValue: 'Description' })}
                             value={newLine.description}
                             onChange={(e) => setNewLine((p) => ({ ...p, description: e.target.value }))}
-                            className="w-full rounded border border-border-light bg-surface-elevated px-2 py-1 text-sm"
+                            className="oe-input-sm w-full"
                             autoFocus
                           />
                         </td>
-                        <td className="py-1" colSpan={2}>
+                        <td colSpan={2}>
                           <div className="flex gap-1">
                             <input
                               type="number"
                               placeholder={t('contracts.qty', { defaultValue: 'Qty' })}
                               value={newLine.quantity}
                               onChange={(e) => setNewLine((p) => ({ ...p, quantity: e.target.value }))}
-                              className="w-20 rounded border border-border-light bg-surface-elevated px-2 py-1 text-sm text-right"
+                              className="oe-input-sm w-20 text-right"
                             />
                             <input
                               type="text"
                               placeholder={t('boq.unit', { defaultValue: 'Unit' })}
                               value={newLine.unit}
                               onChange={(e) => setNewLine((p) => ({ ...p, unit: e.target.value }))}
-                              className="w-16 rounded border border-border-light bg-surface-elevated px-2 py-1 text-sm"
+                              className="oe-input-sm w-16"
                             />
                           </div>
                         </td>
-                        <td className="py-1">
+                        <td>
                           <input
                             type="number"
                             placeholder={t('contracts.unit_rate', { defaultValue: 'Rate' })}
                             value={newLine.unit_rate}
                             onChange={(e) => setNewLine((p) => ({ ...p, unit_rate: e.target.value }))}
-                            className="w-24 rounded border border-border-light bg-surface-elevated px-2 py-1 text-sm text-right"
+                            className="oe-input-sm w-24 text-right"
                           />
                         </td>
-                        <td className="py-1 text-right" colSpan={linesEditable ? 2 : 1}>
+                        <td className="text-right" colSpan={linesEditable ? 2 : 1}>
                           <div className="flex gap-1 justify-end">
                             <Button size="sm" onClick={() => addLineMut.mutate()} loading={addLineMut.isPending}>
                               {t('common.save', { defaultValue: 'Save' })}
@@ -2587,7 +2750,7 @@ export function ContractDetailDrawer({
               retention_held scalar. */}
           <Card padding="sm">
             <div className="mb-2 flex items-center justify-between gap-2">
-              <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary">
+              <p className="oe-overline">
                 {t('contracts.retention_ledger', { defaultValue: 'Retention ledger' })}
               </p>
               <span className="text-2xs text-content-tertiary">
@@ -2660,7 +2823,7 @@ export function ContractDetailDrawer({
 
           {/* Claim history */}
           <Card padding="sm">
-            <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary mb-2">
+            <p className="oe-overline mb-2">
               {t('contracts.claim_history', { defaultValue: 'Claim history' })}
               {/* The count beside the heading names the whole claim
                   history rather than the rows on this page. It is read
@@ -2707,7 +2870,7 @@ export function ContractDetailDrawer({
           {/* Gainshare (only for GMP) */}
           {contract.contract_type === 'gmp' && (
             <Card padding="sm">
-              <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary mb-2">
+              <p className="oe-overline mb-2">
                 {t('contracts.gainshare', { defaultValue: 'Gainshare config' })}
               </p>
               <p className="text-sm text-content-secondary">
@@ -2743,6 +2906,10 @@ export function ContractDetailDrawer({
             currency={contract.currency}
           />
 
+          {contract.counterparty_type === 'client' && (
+            <ContractSealCard projectId={contract.project_id} contractId={contractId} />
+          )}
+
           {/* Retention, and the way it goes back. It sits under the bonds
               because a release at substantial completion regularly needs the
               surety's consent, which is a row in the register above. */}
@@ -2776,6 +2943,7 @@ export function ContractDetailDrawer({
       {/* Compliance gate (Item #27) — runs the project rule packs before
           allowing the draft → active signature. Rendered via a portal so it
           stacks above the detail drawer. */}
+      {contractLayout.drawer}
       {gateOpen && (
         <ComplianceGate
           contractId={contractId}
@@ -2805,14 +2973,14 @@ export function ContractDetailDrawer({
         variant="danger"
         loading={deleteMut.isPending}
       />
-    </div>
+    </SideDrawer>
   );
 }
 
 function KPI({ label, value }: { label: React.ReactNode; value: React.ReactNode }) {
   return (
     <div className="rounded-lg border border-border-light bg-surface-secondary px-3 py-2">
-      <p className="text-[10px] uppercase tracking-wide text-content-tertiary">
+      <p className="text-2xs uppercase tracking-wide text-content-tertiary">
         {label}
       </p>
       <p className="mt-0.5 text-sm font-semibold text-content-primary">
@@ -3040,7 +3208,7 @@ export function CreateContractModal({
           <input
             value={form.code}
             onChange={(e) => setForm({ ...form, code: e.target.value })}
-            className={inputCls}
+            className={`oe-input ${inputCls}`}
             placeholder="C-2026-001"
           />
         </WideModalField>
@@ -3050,7 +3218,7 @@ export function CreateContractModal({
           <input
             value={form.title}
             onChange={(e) => setForm({ ...form, title: e.target.value })}
-            className={inputCls}
+            className={`oe-input ${inputCls}`}
           />
         </WideModalField>
         <WideModalField label={t('contracts.type', { defaultValue: 'Type' })}>
@@ -3059,7 +3227,7 @@ export function CreateContractModal({
             onChange={(e) =>
               setForm({ ...form, contract_type: e.target.value as ContractType })
             }
-            className={inputCls}
+            className={`oe-select ${inputCls}`}
           >
             {CONTRACT_TYPES.map((tp) => (
               <option key={tp} value={tp}>
@@ -3081,7 +3249,7 @@ export function CreateContractModal({
                 counterparty_type: e.target.value as CounterpartyType,
               })
             }
-            className={inputCls}
+            className={`oe-select ${inputCls}`}
           >
             <option value="client">
               {t('contracts.cp_client', { defaultValue: 'Client' })}
@@ -3106,7 +3274,7 @@ export function CreateContractModal({
           <select
             value={form.template_code}
             onChange={(e) => setForm({ ...form, template_code: e.target.value })}
-            className={inputCls}
+            className={`oe-select ${inputCls}`}
           >
             <option value="">
               {t('contracts.tpl_none', { defaultValue: 'No template' })}
@@ -3130,7 +3298,7 @@ export function CreateContractModal({
             type="number"
             value={form.total_value}
             onChange={(e) => setForm({ ...form, total_value: e.target.value })}
-            className={inputCls}
+            className={`oe-input ${inputCls}`}
           />
         </WideModalField>
         <WideModalField
@@ -3139,7 +3307,7 @@ export function CreateContractModal({
           <input
             value={form.currency}
             onChange={(e) => setForm({ ...form, currency: e.target.value })}
-            className={inputCls}
+            className={`oe-input ${inputCls}`}
             maxLength={3}
           />
         </WideModalField>
@@ -3158,7 +3326,7 @@ export function CreateContractModal({
             // typing 5 over a 5 used to append and read 55.
             onFocus={(e) => e.currentTarget.select()}
             data-testid="contract-retention"
-            className={inputCls}
+            className={`oe-input ${inputCls}`}
           />
           {defaultHint('retention_percent')}
           {knownDefaults?.subdivision_missing ? (
@@ -3228,7 +3396,7 @@ export function CreateContractModal({
             onChange={(e) => setTerm('retention_cap_percent', e.target.value)}
             placeholder={t('contracts.payment_terms.no_cap', { defaultValue: 'No cap' })}
             data-testid="contract-retention-cap"
-            className={inputCls}
+            className={`oe-input ${inputCls}`}
           />
           {defaultHint('retention_cap_percent')}
         </WideModalField>
@@ -3245,7 +3413,7 @@ export function CreateContractModal({
             value={termValue('payment_period_days')}
             onChange={(e) => setTerm('payment_period_days', e.target.value)}
             data-testid="contract-payment-days"
-            className={inputCls}
+            className={`oe-input ${inputCls}`}
           />
           {defaultHint('payment_period_days')}
         </WideModalField>
@@ -3258,7 +3426,7 @@ export function CreateContractModal({
             value={termValue('valuation_interval')}
             onChange={(e) => setTerm('valuation_interval', e.target.value)}
             data-testid="contract-valuation-interval"
-            className={inputCls}
+            className={`oe-select ${inputCls}`}
           >
             <option value="">
               {t('contracts.payment_terms.not_stated', { defaultValue: 'Not stated' })}
@@ -3281,7 +3449,7 @@ export function CreateContractModal({
             value={termValue('retention_release_split')}
             onChange={(e) => setTerm('retention_release_split', e.target.value)}
             data-testid="contract-release-split"
-            className={inputCls}
+            className={`oe-select ${inputCls}`}
           >
             <option value="">
               {t('contracts.payment_terms.not_stated', { defaultValue: 'Not stated' })}
@@ -3332,7 +3500,7 @@ export function CreateContractModal({
             onChange={(e) => setTerm('certificate_name', e.target.value)}
             maxLength={200}
             data-testid="contract-certificate-name"
-            className={inputCls}
+            className={`oe-input ${inputCls}`}
           />
           {defaultHint('certificate_name')}
         </WideModalField>
@@ -3349,7 +3517,7 @@ export function CreateContractModal({
             type="date"
             value={form.start_date}
             onChange={(e) => setForm({ ...form, start_date: e.target.value })}
-            className={inputCls}
+            className={`oe-input ${inputCls}`}
           />
         </WideModalField>
         <WideModalField
@@ -3359,7 +3527,7 @@ export function CreateContractModal({
             type="date"
             value={form.end_date}
             onChange={(e) => setForm({ ...form, end_date: e.target.value })}
-            className={inputCls}
+            className={`oe-input ${inputCls}`}
           />
         </WideModalField>
       </WideModalSection>
@@ -3486,7 +3654,7 @@ export function NewClaimModal({
           <select
             value={form.contract_id}
             onChange={(e) => setForm({ ...form, contract_id: e.target.value })}
-            className={inputCls}
+            className={`oe-select ${inputCls}`}
           >
             <option value="">
               — {t('common.select', { defaultValue: 'Select' })} —
@@ -3504,7 +3672,7 @@ export function NewClaimModal({
           <input
             value={form.claim_number}
             onChange={(e) => setForm({ ...form, claim_number: e.target.value })}
-            className={inputCls}
+            className={`oe-input ${inputCls}`}
             placeholder={t('contracts.auto', { defaultValue: 'auto' })}
           />
         </WideModalField>
@@ -3514,7 +3682,7 @@ export function NewClaimModal({
           <input
             value={currency}
             onChange={(e) => setForm({ ...form, currency: e.target.value })}
-            className={inputCls}
+            className={`oe-input ${inputCls}`}
             maxLength={3}
             data-testid="claim-currency"
           />
@@ -3526,7 +3694,7 @@ export function NewClaimModal({
             type="date"
             value={form.period_start}
             onChange={(e) => setForm({ ...form, period_start: e.target.value })}
-            className={inputCls}
+            className={`oe-input ${inputCls}`}
           />
         </WideModalField>
         <WideModalField
@@ -3536,7 +3704,7 @@ export function NewClaimModal({
             type="date"
             value={form.period_end}
             onChange={(e) => setForm({ ...form, period_end: e.target.value })}
-            className={inputCls}
+            className={`oe-input ${inputCls}`}
           />
         </WideModalField>
       </WideModalSection>

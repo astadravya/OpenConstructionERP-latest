@@ -6,10 +6,32 @@ import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
-  Search, Plus, Layers, ChevronDown, ChevronLeft, ChevronRight, MoreHorizontal,
-  Copy, Trash2, Download, ExternalLink, FileSpreadsheet, X, Sparkles, Loader2,
-  Upload, Tag, Eye, Share2, LayoutGrid, Table2, ArrowUpDown, BarChart3, AlertCircle,
-  CheckSquare, Square as SquareIcon, Library,
+  Search,
+  Plus,
+  Layers,
+  ChevronLeft,
+  ChevronRight,
+  MoreHorizontal,
+  Copy,
+  Trash2,
+  Download,
+  ExternalLink,
+  FileSpreadsheet,
+  X,
+  Sparkles,
+  Loader2,
+  Upload,
+  Tag,
+  Eye,
+  Share2,
+  LayoutGrid,
+  Table2,
+  ArrowUpDown,
+  BarChart3,
+  AlertCircle,
+  CheckSquare,
+  Square as SquareIcon,
+  Library,
 } from 'lucide-react';
 import { Button, Card, Badge, DismissibleInfo, IntroRichText, EmptyState, SkeletonGrid, Breadcrumb, ModuleGuideButton } from '@/shared/ui';
 import { PageHeader } from '@/shared/ui/PageHeader';
@@ -18,6 +40,7 @@ import { fmtList, getIntlLocale } from '@/shared/lib/formatters';
 import { useNameCollator } from '@/shared/lib/collator';
 import { unitLabel } from '@/shared/lib/unitLabels';
 import { copyToClipboard } from '@/shared/lib/browser';
+import { usePermissionReason } from '@/shared/lib/permissionReason';
 import { useToastStore } from '@/stores/useToastStore';
 import {
   assembliesApi,
@@ -85,6 +108,7 @@ function downloadFile(content: string, filename: string, mimeType: string) {
 
 export function AssembliesPage() {
   const { t } = useTranslation();
+  const editReason = usePermissionReason('assemblies.update');
   const navigate = useNavigate();
   const location = useLocation();
   const queryClient = useQueryClient();
@@ -416,13 +440,13 @@ export function AssembliesPage() {
             <Button
               variant="secondary"
               size="sm"
-              icon={<Download size={14} />}
+              icon={<Upload size={14} />}
               onClick={() => setShowExportMenu((p) => !p)}
             >
               {t('common.export')}
             </Button>
             {showExportMenu && (
-              <div className="absolute right-0 top-full mt-1 z-50 w-44 rounded-lg border border-border-light bg-surface-elevated shadow-md animate-fade-in">
+              <div className="absolute right-0 top-full mt-1 z-dropdown w-44 overflow-hidden rounded-lg border border-border-light bg-surface-elevated shadow-md animate-fade-in">
                 <button
                   onClick={async () => {
                     setShowExportMenu(false);
@@ -451,9 +475,9 @@ export function AssembliesPage() {
                       addToast({ type: 'error', title: t('common.export_failed', { defaultValue: 'Export failed' }) });
                     }
                   }}
-                  className="flex w-full items-center gap-2.5 px-3 py-2.5 text-sm text-content-primary hover:bg-surface-secondary transition-colors rounded-t-lg"
+                  className="flex w-full items-center gap-2.5 px-3 py-2.5 text-sm text-content-primary hover:bg-surface-secondary transition-colors"
                 >
-                  <FileSpreadsheet size={15} className="text-content-tertiary" />
+                  <FileSpreadsheet size={16} className="text-content-tertiary" />
                   CSV (.csv)
                 </button>
                 <button
@@ -467,9 +491,9 @@ export function AssembliesPage() {
                       addToast({ type: 'error', title: t('common.export_failed', { defaultValue: 'Export failed' }) });
                     }
                   }}
-                  className="flex w-full items-center gap-2.5 px-3 py-2.5 text-sm text-content-primary hover:bg-surface-secondary transition-colors rounded-b-lg"
+                  className="flex w-full items-center gap-2.5 px-3 py-2.5 text-sm text-content-primary hover:bg-surface-secondary transition-colors"
                 >
-                  <Download size={15} className="text-content-tertiary" />
+                  <Download size={16} className="text-content-tertiary" />
                   JSON (.json)
                 </button>
               </div>
@@ -489,7 +513,8 @@ export function AssembliesPage() {
           <Button
             variant="secondary"
             size="sm"
-            icon={<Upload size={14} />}
+            icon={<Download size={14} />}
+            disabledReason={editReason}
             onClick={() => setShowImportModal(true)}
           >
             {t('assemblies.import', { defaultValue: 'Import' })}
@@ -499,6 +524,7 @@ export function AssembliesPage() {
             variant="secondary"
             size="sm"
             icon={<Sparkles size={14} />}
+            disabledReason={editReason}
             onClick={() => setShowAiGenerate(true)}
           >
             {t('assemblies.ai_generate', { defaultValue: 'AI Generate' })}
@@ -508,6 +534,7 @@ export function AssembliesPage() {
             variant="primary"
             size="sm"
             icon={<Plus size={14} />}
+            disabledReason={editReason}
             onClick={() => setCreateModalOpen(true)}
           >
             {t('assemblies.new_assembly', 'New Assembly')}
@@ -682,7 +709,7 @@ export function AssembliesPage() {
                     }`}
                     title={t('assemblies.filter_by_tag', { defaultValue: 'Filter by tag' })}
                   >
-                    <Tag size={11} />
+                    <Tag size={12} />
                     {tag}
                     <span className={active ? 'text-white/80' : 'text-violet-400'}>({count})</span>
                   </button>
@@ -695,14 +722,14 @@ export function AssembliesPage() {
 
       {/* Search & Filters — flat toolbar (was a Card with internal p-4
           giving a card-in-card look). 32px less vertical chrome. */}
-      <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-end">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           {/* Search input */}
           <div className="relative flex-1">
             <label htmlFor="assemblies-search" className="sr-only">
               {t('common.search', { defaultValue: 'Search' })}
             </label>
             <div className="pointer-events-none absolute inset-y-0 start-0 flex items-center ps-3 text-content-tertiary">
-              <Search size={16} />
+              <Search size={14} />
             </div>
             <input
               id="assemblies-search"
@@ -714,7 +741,7 @@ export function AssembliesPage() {
                 'Search by name or code...',
               )}
               aria-label={t('assemblies.search_placeholder', { defaultValue: 'Search by name or code...' })}
-              className="h-10 w-full rounded-lg border border-border bg-surface-primary ps-10 pe-9 text-sm text-content-primary placeholder:text-content-tertiary transition-all duration-fast ease-oe focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent hover:border-content-tertiary"
+              className="oe-input ps-9 pe-9"
             />
             {query && (
               <button
@@ -735,7 +762,7 @@ export function AssembliesPage() {
               aria-label={t('a11y.assemblies.category_filter', {
                 defaultValue: 'Filter assemblies by category',
               })}
-              className="h-10 w-full appearance-none rounded-lg border border-border bg-surface-primary ps-3 pe-9 text-sm text-content-primary transition-all duration-fast ease-oe focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent hover:border-content-tertiary sm:w-44"
+              className="oe-select sm:w-44"
             >
               {CATEGORY_VALUES.map((c) => (
                 <option key={c.value} value={c.value}>
@@ -743,9 +770,6 @@ export function AssembliesPage() {
                 </option>
               ))}
             </select>
-            <div className="pointer-events-none absolute inset-y-0 end-0 flex items-center pe-2.5 text-content-tertiary">
-              <ChevronDown size={14} />
-            </div>
           </div>
 
           {/* Tag filter */}
@@ -758,7 +782,7 @@ export function AssembliesPage() {
               value={tagFilter}
               onChange={(e) => { setTagFilter(e.target.value); setOffset(0); }}
               placeholder={t('assemblies.filter_by_tag', { defaultValue: 'Filter by tag...' })}
-              className="h-10 w-full rounded-lg border border-border bg-surface-primary ps-9 pe-3 text-sm text-content-primary placeholder:text-content-tertiary transition-all duration-fast ease-oe focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent hover:border-content-tertiary sm:w-40"
+              className="oe-input ps-9 pe-3 sm:w-40"
             />
           </div>
 
@@ -768,7 +792,7 @@ export function AssembliesPage() {
               {t('assemblies.sort_label', { defaultValue: 'Sort' })}
             </label>
             <div className="pointer-events-none absolute inset-y-0 start-0 flex items-center ps-2.5 text-content-tertiary">
-              <ArrowUpDown size={13} />
+              <ArrowUpDown size={14} />
             </div>
             <select
               id="assemblies-sort"
@@ -779,7 +803,7 @@ export function AssembliesPage() {
                 setSortDir(d);
               }}
               aria-label={t('assemblies.sort_label', { defaultValue: 'Sort' })}
-              className="h-10 appearance-none rounded-lg border border-border bg-surface-primary ps-8 pe-7 text-sm text-content-primary transition-all duration-fast ease-oe focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent hover:border-content-tertiary"
+              className="oe-select w-auto ps-8" 
             >
               <option value="updated_at:desc">{t('assemblies.sort_recent', { defaultValue: 'Recently updated' })}</option>
               <option value="updated_at:asc">{t('assemblies.sort_oldest', { defaultValue: 'Oldest updated' })}</option>
@@ -792,20 +816,17 @@ export function AssembliesPage() {
               <option value="usage_count:desc">{t('assemblies.sort_usage_hi', { defaultValue: 'Most used' })}</option>
               <option value="component_count:desc">{t('assemblies.sort_comp_hi', { defaultValue: 'Most components' })}</option>
             </select>
-            <div className="pointer-events-none absolute inset-y-0 end-0 flex items-center pe-2 text-content-tertiary">
-              <ChevronDown size={13} />
-            </div>
           </div>
 
           {/* Grid / table view toggle — segmented control. Persisted to
               localStorage so power users get their preference back. */}
-          <div className="inline-flex h-10 rounded-lg border border-border bg-surface-primary p-0.5 shrink-0">
+          <div className="inline-flex h-8 rounded-lg border border-border bg-surface-primary p-0.5 shrink-0">
             <button
               type="button"
               onClick={() => setViewMode('grid')}
               aria-pressed={viewMode === 'grid'}
               title={t('assemblies.view_grid', { defaultValue: 'Card grid' })}
-              className={`flex items-center justify-center px-2.5 rounded-md transition-colors ${
+              className={`flex items-center justify-center px-2.5 rounded-sm transition-colors ${
                 viewMode === 'grid'
                   ? 'bg-oe-blue text-white shadow-sm'
                   : 'text-content-tertiary hover:text-content-primary'
@@ -818,7 +839,7 @@ export function AssembliesPage() {
               onClick={() => setViewMode('table')}
               aria-pressed={viewMode === 'table'}
               title={t('assemblies.view_table', { defaultValue: 'Compact table' })}
-              className={`flex items-center justify-center px-2.5 rounded-md transition-colors ${
+              className={`flex items-center justify-center px-2.5 rounded-sm transition-colors ${
                 viewMode === 'table'
                   ? 'bg-oe-blue text-white shadow-sm'
                   : 'text-content-tertiary hover:text-content-primary'
@@ -846,18 +867,19 @@ export function AssembliesPage() {
             {t('common.clear', { defaultValue: 'Clear' })}
           </button>
           <span className="ml-auto flex flex-wrap items-center gap-1.5">
-            <Button variant="secondary" size="sm" icon={<Download size={13} />} onClick={handleBulkExport}>
+            <Button variant="secondary" size="sm" icon={<Upload size={14} />} onClick={handleBulkExport}>
               {t('assemblies.bulk_export', { defaultValue: 'Export selected' })}
             </Button>
-            <Button variant="secondary" size="sm" icon={<Tag size={13} />} onClick={() => setShowBulkTag(true)}>
+            <Button variant="secondary" size="sm" icon={<Tag size={14} />} disabledReason={editReason} onClick={() => setShowBulkTag(true)}>
               {t('assemblies.bulk_tag', { defaultValue: 'Add tag' })}
             </Button>
             <Button
               variant="secondary"
               size="sm"
-              icon={<Trash2 size={13} />}
+              icon={<Trash2 size={14} />}
+              disabledReason={editReason}
               onClick={() => setShowBulkConfirmDelete(true)}
-              className="text-red-600 border-red-200 hover:bg-red-50 dark:text-red-400 dark:border-red-800/40 dark:hover:bg-red-900/20"
+              className="text-semantic-error border-semantic-error/30 hover:bg-semantic-error-bg"
             >
               {t('assemblies.bulk_delete', { defaultValue: 'Delete' })}
             </Button>
@@ -895,7 +917,7 @@ export function AssembliesPage() {
       ) : (
         <>
           {viewMode === 'grid' ? (
-            <div data-testid="assemblies-grid" className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+            <div data-testid="assemblies-grid" className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
               {items.map((assembly) => (
                 <AssemblyCard
                   key={assembly.id}
@@ -1092,7 +1114,7 @@ function StatTile({
     active
       ? 'border-oe-blue bg-oe-blue-subtle'
       : highlightTone === 'amber'
-        ? 'border-amber-200/60 bg-amber-50/60 dark:border-amber-700/30 dark:bg-amber-900/15'
+        ? 'border-semantic-warning/30 bg-semantic-warning/10'
         : 'border-border-light bg-surface-secondary';
   const cursor = interactive ? 'cursor-pointer hover:border-content-tertiary' : '';
   const Tag = interactive ? 'button' : 'div';
@@ -1106,7 +1128,7 @@ function StatTile({
         <span
           className={
             highlightTone === 'amber'
-              ? 'text-amber-600 dark:text-amber-400'
+              ? 'text-semantic-warning'
               : 'text-content-tertiary'
           }
         >
@@ -1156,6 +1178,7 @@ function AssemblyTable({
   onDelete: (id: string) => void;
 }) {
   const { t } = useTranslation();
+  const editReason = usePermissionReason('assemblies.update');
   // Two-step inline confirm for per-row delete (id armed for deletion). Keeps
   // the table compact while still guarding against an accidental click.
   const [confirmId, setConfirmId] = useState<string | null>(null);
@@ -1178,8 +1201,8 @@ function AssemblyTable({
   return (
     <div data-testid="assemblies-table" className="overflow-hidden rounded-xl border border-border-light bg-surface-primary">
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead className="bg-surface-secondary border-b border-border-light">
+        <table className="oe-table w-full">
+          <thead>
             <tr>
               <th className={`${headerCellBase} w-10`}>
                 <BulkCheckbox checked={allSelected} indeterminate={someSelected} onChange={onToggleAll} />
@@ -1198,7 +1221,7 @@ function AssemblyTable({
               </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-border-light">
+          <tbody>
             {items.map((a) => {
               const isSel = selected.has(a.id);
               return (
@@ -1210,53 +1233,53 @@ function AssemblyTable({
                   }`}
                   onClick={() => onOpen(a.id)}
                 >
-                  <td className="px-3 py-2 align-middle" onClick={(e) => e.stopPropagation()}>
+                  <td onClick={(e) => e.stopPropagation()}>
                     <BulkCheckbox
                       checked={isSel}
                       indeterminate={false}
                       onChange={() => onToggleSelect(a.id)}
                     />
                   </td>
-                  <td className="px-3 py-2 align-middle">
+                  <td>
                     <span className="font-medium text-content-primary group-hover:text-oe-blue transition-colors">
                       {a.name}
                     </span>
                   </td>
-                  <td className="px-3 py-2 align-middle font-mono text-xs text-content-tertiary">{a.code}</td>
-                  <td className="px-3 py-2 align-middle">
+                  <td className="font-mono text-content-tertiary">{a.code}</td>
+                  <td>
                     {a.category ? (
                       <Badge variant={CATEGORY_COLORS[a.category] ?? 'neutral'} size="sm">{a.category}</Badge>
                     ) : (
                       <span className="text-content-quaternary">—</span>
                     )}
                   </td>
-                  <td className="px-3 py-2 align-middle text-content-secondary uppercase text-xs">{a.unit}</td>
-                  <td className="px-3 py-2 align-middle text-right tabular-nums font-semibold text-content-primary">
+                  <td className="text-content-secondary">{a.unit}</td>
+                  <td className="text-right tabular-nums font-semibold">
                     {a.total_rate > 0 ? fmt(a.total_rate) : <span className="text-content-quaternary font-normal">—</span>}
                   </td>
-                  <td className="px-3 py-2 align-middle text-xs text-content-tertiary">
+                  <td className="text-content-tertiary">
                     {a.currency || (
                       <span title={t('projects.currency_not_set', { defaultValue: 'Currency not set' })}>—</span>
                     )}
                   </td>
-                  <td className="px-3 py-2 align-middle text-right tabular-nums text-content-secondary">{a.component_count ?? 0}</td>
-                  <td className="px-3 py-2 align-middle text-right tabular-nums">
+                  <td className="text-right tabular-nums text-content-secondary">{a.component_count ?? 0}</td>
+                  <td className="text-right tabular-nums">
                     {(a.usage_count ?? 0) > 0 ? (
                       <span className="text-oe-blue font-medium">{a.usage_count}</span>
                     ) : (
                       <span className="text-content-quaternary">0</span>
                     )}
                   </td>
-                  <td className="px-3 py-2 align-middle text-xs text-content-tertiary whitespace-nowrap">
+                  <td className="text-content-tertiary whitespace-nowrap">
                     {new Date(a.updated_at).toLocaleDateString(getIntlLocale())}
                   </td>
-                  <td className="px-3 py-2 align-middle text-right" onClick={(e) => e.stopPropagation()}>
+                  <td className="text-right" onClick={(e) => e.stopPropagation()}>
                     {confirmId === a.id ? (
                       <span className="inline-flex items-center gap-1">
                         <button
                           type="button"
                           onClick={() => { setConfirmId(null); onDelete(a.id); }}
-                          className="rounded-md px-2 py-1 text-xs font-medium text-white bg-red-500 hover:bg-red-600 transition-colors"
+                          className="rounded-md px-2 py-1 text-xs font-medium text-white bg-semantic-error hover:bg-semantic-error transition-colors"
                         >
                           {t('common.delete', { defaultValue: 'Delete' })}
                         </button>
@@ -1272,8 +1295,9 @@ function AssemblyTable({
                       <button
                         type="button"
                         onClick={() => setConfirmId(a.id)}
-                        className="opacity-0 group-hover:opacity-100 focus:opacity-100 inline-flex h-7 w-7 items-center justify-center rounded-md text-content-tertiary hover:bg-red-50 hover:text-red-500 dark:hover:bg-red-900/20 transition-all"
-                        title={t('assemblies.delete_confirm', { defaultValue: 'Delete assembly?' })}
+                        disabled={!!editReason}
+                        className="opacity-0 group-hover:opacity-100 focus:opacity-100 inline-flex h-7 w-7 items-center justify-center rounded-md text-content-tertiary hover:bg-semantic-error-bg hover:text-semantic-error transition-all disabled:cursor-not-allowed disabled:opacity-40"
+                        title={editReason ?? t('assemblies.delete_confirm', { defaultValue: 'Delete assembly?' })}
                         aria-label={t('a11y.assemblies.delete_row', {
                           defaultValue: 'Delete assembly {{name}}',
                           name: a.name,
@@ -1333,7 +1357,7 @@ function BulkTagModal({
   const { t } = useTranslation();
   const [input, setInput] = useState('');
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 animate-fade-in" onClick={onClose}>
+    <div className="fixed inset-0 z-modal flex items-center justify-center bg-black/40 animate-fade-in" onClick={onClose}>
       <div
         className="bg-surface-elevated rounded-2xl border border-border shadow-2xl w-full max-w-md mx-4"
         onClick={(e) => e.stopPropagation()}
@@ -1341,7 +1365,7 @@ function BulkTagModal({
         <div className="flex items-center justify-between px-5 py-3 border-b border-border-light">
           <div className="flex items-center gap-2">
             <Tag size={16} className="text-violet-500" />
-            <h2 className="text-sm font-semibold text-content-primary">
+            <h2 className="oe-card-title">
               {t('assemblies.bulk_tag_title', { defaultValue: `Add tag to ${count} assemblies`, count })}
             </h2>
           </div>
@@ -1365,7 +1389,7 @@ function BulkTagModal({
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder={t('assemblies.bulk_tag_placeholder', { defaultValue: 'e.g. reviewed, q2-2026' })}
-            className="w-full h-10 px-3 rounded-lg border border-border-light bg-surface-primary text-sm text-content-primary placeholder:text-content-quaternary focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent"
+            className="oe-input-lg w-full"
           />
         </div>
         <div className="flex items-center justify-end gap-2 px-5 py-3 border-t border-border-light">
@@ -1402,16 +1426,16 @@ function BulkDeleteConfirm({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 animate-fade-in" onClick={onCancel}>
+    <div className="fixed inset-0 z-modal flex items-center justify-center bg-black/40 animate-fade-in" onClick={onCancel}>
       <div
         className="bg-surface-elevated rounded-2xl border border-border shadow-2xl w-full max-w-md mx-4"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-5 py-4">
-          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-red-50 dark:bg-red-900/20 mb-3">
-            <Trash2 size={18} className="text-red-500" />
+          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-semantic-error-bg mb-3">
+            <Trash2 size={20} className="text-semantic-error" />
           </div>
-          <h2 className="text-sm font-semibold text-content-primary mb-1">
+          <h2 className="oe-card-title mb-1">
             {t('assemblies.bulk_delete_title', { defaultValue: `Delete ${count} assemblies?`, count })}
           </h2>
           <p className="text-xs text-content-tertiary">
@@ -1513,10 +1537,10 @@ function AIGenerateModal({
   // as AI certainty.
   const coverageColor = result
     ? result.confidence >= 0.7
-      ? 'text-emerald-600'
+      ? 'text-semantic-success'
       : result.confidence >= 0.4
-        ? 'text-amber-600'
-        : 'text-red-500'
+        ? 'text-semantic-warning'
+        : 'text-semantic-error'
     : '';
 
   const coverageLabel = result
@@ -1528,7 +1552,7 @@ function AIGenerateModal({
     : '';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 animate-fade-in" onClick={onClose}>
+    <div className="fixed inset-0 z-modal flex items-center justify-center bg-black/40 animate-fade-in" onClick={onClose}>
       <div
         className="bg-surface-elevated rounded-2xl border border-border shadow-2xl w-full max-w-2xl mx-4 max-h-[85vh] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
@@ -1537,10 +1561,10 @@ function AIGenerateModal({
         <div className="flex items-center justify-between px-6 py-4 border-b border-border-light shrink-0">
           <div className="flex items-center gap-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-violet-100 to-blue-100 text-violet-600 dark:from-violet-900/30 dark:to-blue-900/30">
-              <Sparkles size={18} />
+              <Sparkles size={20} />
             </div>
             <div>
-              <h2 className="text-base font-semibold text-content-primary">
+              <h2 className="oe-section-title">
                 {t('assemblies.ai_generate_title', { defaultValue: 'AI Assembly Generator' })}
               </h2>
               <p className="text-xs text-content-tertiary">
@@ -1560,7 +1584,7 @@ function AIGenerateModal({
         {/* Input form */}
         <div className="px-6 py-4 border-b border-border-light shrink-0 space-y-3">
           <div>
-            <label className="block text-sm font-medium text-content-primary mb-1.5">
+            <label className="oe-label">
               {t('assemblies.ai_description_label', { defaultValue: 'Description' })}
             </label>
             <input
@@ -1568,7 +1592,7 @@ function AIGenerateModal({
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder={t('assemblies.ai_description_placeholder', { defaultValue: 'e.g. Reinforced concrete wall C30/37, 25cm thickness' })}
-              className="w-full h-10 px-3 rounded-lg border border-border-light bg-surface-primary text-sm text-content-primary placeholder:text-content-quaternary focus:outline-none focus:ring-2 focus:ring-violet-500/30 focus:border-violet-400"
+              className="oe-input-lg w-full"
               autoFocus
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && description.trim().length >= 3 && !generateMutation.isPending) {
@@ -1579,13 +1603,13 @@ function AIGenerateModal({
           </div>
           <div className="flex gap-3">
             <div className="flex-1">
-              <label className="block text-xs font-medium text-content-tertiary mb-1">
+              <label className="oe-label">
                 {t('assemblies.unit', { defaultValue: 'Unit' })}
               </label>
               <select
                 value={unit}
                 onChange={(e) => setUnit(e.target.value)}
-                className="w-full h-9 px-2.5 rounded-lg border border-border-light bg-surface-primary text-sm text-content-primary focus:outline-none focus:ring-2 focus:ring-violet-500/30 appearance-none cursor-pointer"
+                className="oe-select w-full cursor-pointer"
               >
                 {UNIT_OPTIONS.map((u) => (
                   <option key={u} value={u}>{unitLabel(u, t)}</option>
@@ -1593,7 +1617,7 @@ function AIGenerateModal({
               </select>
             </div>
             <div className="flex-1">
-              <label className="block text-xs font-medium text-content-tertiary mb-1">
+              <label className="oe-label">
                 {t('assemblies.region', { defaultValue: 'Region (optional)' })}
               </label>
               <input
@@ -1601,7 +1625,7 @@ function AIGenerateModal({
                 value={region}
                 onChange={(e) => setRegion(e.target.value)}
                 placeholder={t('assemblies.region_placeholder', { defaultValue: 'e.g. Berlin' })}
-                className="w-full h-9 px-2.5 rounded-lg border border-border-light bg-surface-primary text-sm text-content-primary placeholder:text-content-quaternary focus:outline-none focus:ring-2 focus:ring-violet-500/30"
+                className="oe-input w-full"
               />
             </div>
             <div className="flex items-end">
@@ -1647,7 +1671,7 @@ function AIGenerateModal({
               {/* Summary */}
               <div className="flex items-center justify-between">
                 <div>
-                  <h3 className="text-sm font-semibold text-content-primary">{result.name}</h3>
+                  <h3 className="oe-card-title">{result.name}</h3>
                   <p className="text-xs text-content-tertiary mt-0.5">
                     {result.source_items_count} {t('assemblies.items_found', { defaultValue: 'items found' })}
                     {' / '}
@@ -1664,7 +1688,7 @@ function AIGenerateModal({
                   </p>
                 </div>
                 <div className="text-right">
-                  <p className="text-lg font-bold text-content-primary tabular-nums">
+                  <p className="text-lg font-semibold text-content-primary tabular-nums">
                     {fmt(result.total_rate)}
                     <span className="text-xs font-normal text-content-tertiary ml-1">/ {result.unit}</span>
                   </p>
@@ -1674,36 +1698,36 @@ function AIGenerateModal({
               {/* Components table */}
               {result.components.length > 0 ? (
                 <div className="rounded-lg border border-border-light overflow-hidden">
-                  <table className="w-full text-xs">
+                  <table className="oe-table-compact w-full">
                     <thead>
-                      <tr className="border-b border-border-light bg-surface-tertiary">
-                        <th className="px-3 py-2 text-left font-medium text-content-secondary">{t('boq.description', { defaultValue: 'Description' })}</th>
-                        <th className="px-3 py-2 text-center font-medium text-content-secondary w-16">{t('assemblies.type', { defaultValue: 'Type' })}</th>
-                        <th className="px-3 py-2 text-center font-medium text-content-secondary w-14">{t('boq.unit', { defaultValue: 'Unit' })}</th>
-                        <th className="px-3 py-2 text-right font-medium text-content-secondary w-14">{t('boq.quantity', { defaultValue: 'Qty' })}</th>
-                        <th className="px-3 py-2 text-right font-medium text-content-secondary w-20">{t('assemblies.rate', { defaultValue: 'Rate' })}</th>
-                        <th className="px-3 py-2 text-right font-medium text-content-secondary w-20">{t('boq.total', { defaultValue: 'Total' })}</th>
+                      <tr className="bg-surface-tertiary">
+                        <th>{t('boq.description', { defaultValue: 'Description' })}</th>
+                        <th className="text-center w-16">{t('assemblies.type', { defaultValue: 'Type' })}</th>
+                        <th className="text-center w-14">{t('boq.unit', { defaultValue: 'Unit' })}</th>
+                        <th className="text-right w-14">{t('boq.quantity', { defaultValue: 'Qty' })}</th>
+                        <th className="text-right w-20">{t('assemblies.rate', { defaultValue: 'Rate' })}</th>
+                        <th className="text-right w-20">{t('boq.total', { defaultValue: 'Total' })}</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-border-light">
+                    <tbody>
                       {result.components.map((comp, idx) => {
                         const typeBadge = comp.type === 'labor'
                           ? 'bg-blue-50 text-blue-700 dark:bg-blue-900/20 dark:text-blue-400'
                           : comp.type === 'equipment'
-                            ? 'bg-amber-50 text-amber-700 dark:bg-amber-900/20 dark:text-amber-400'
-                            : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-400';
+                            ? 'bg-semantic-warning-bg text-semantic-warning'
+                            : 'bg-semantic-success-bg text-semantic-success';
                         return (
                           <tr key={`${comp.name}-${comp.type}-${idx}`} className="hover:bg-surface-secondary/50">
-                            <td className="px-3 py-2 text-content-primary truncate max-w-[250px]">{comp.name}</td>
-                            <td className="px-3 py-2 text-center">
-                              <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-medium ${typeBadge}`}>
+                            <td className="truncate max-w-[250px]">{comp.name}</td>
+                            <td className="text-center">
+                              <span className={`inline-block px-1.5 py-0.5 rounded text-2xs font-medium ${typeBadge}`}>
                                 {comp.type}
                               </span>
                             </td>
-                            <td className="px-3 py-2 text-center text-content-secondary font-mono uppercase">{comp.unit}</td>
-                            <td className="px-3 py-2 text-right text-content-primary tabular-nums">{comp.quantity}</td>
-                            <td className="px-3 py-2 text-right text-content-primary tabular-nums">{fmt(comp.unit_rate)}</td>
-                            <td className="px-3 py-2 text-right font-semibold text-content-primary tabular-nums">{fmt(comp.total)}</td>
+                            <td className="text-center text-content-secondary font-mono">{comp.unit}</td>
+                            <td className="text-right tabular-nums">{comp.quantity}</td>
+                            <td className="text-right tabular-nums">{fmt(comp.unit_rate)}</td>
+                            <td className="text-right font-semibold tabular-nums">{fmt(comp.total)}</td>
                           </tr>
                         );
                       })}
@@ -1766,6 +1790,7 @@ function AssemblyCard({
   onToggleSelect: () => void;
 }) {
   const { t } = useTranslation();
+  const editReason = usePermissionReason('assemblies.update');
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -1798,12 +1823,12 @@ function AssemblyCard({
       {/* Delete confirmation overlay */}
       {confirmDelete && (
         <div
-          className="absolute inset-0 z-30 flex items-center justify-center rounded-xl bg-white/95 dark:bg-gray-900/95 backdrop-blur-sm p-4"
+          className="absolute inset-0 z-30 flex items-center justify-center rounded-xl bg-white/95 backdrop-blur-sm p-4"
           onClick={(e) => e.stopPropagation()}
         >
           <div className="text-center">
-            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-red-50 dark:bg-red-900/20 mx-auto mb-3">
-              <Trash2 size={18} className="text-red-500" />
+            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-semantic-error-bg mx-auto mb-3">
+              <Trash2 size={20} className="text-semantic-error" />
             </div>
             <p className="text-sm font-semibold text-content-primary mb-1">{t('assemblies.delete_confirm', { defaultValue: 'Delete assembly?' })}</p>
             <p className="text-xs text-content-tertiary mb-4 max-w-[180px] mx-auto line-clamp-1">{assembly.name}</p>
@@ -1900,6 +1925,8 @@ function AssemblyCard({
             </button>
             <button
               onClick={() => { setMenuOpen(false); onDuplicate(); }}
+              disabled={!!editReason}
+              title={editReason}
               className="flex w-full items-center gap-2 px-3 py-2 text-sm text-content-primary hover:bg-surface-secondary transition-colors"
             >
               <Copy size={14} /> {t('assemblies.duplicate', { defaultValue: 'Duplicate & Edit' })}
@@ -1923,7 +1950,9 @@ function AssemblyCard({
             <div className="h-px bg-border-light" />
             <button
               onClick={() => { setMenuOpen(false); setConfirmDelete(true); }}
-              className="flex w-full items-center gap-2 px-3 py-2 text-sm text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
+              disabled={!!editReason}
+              title={editReason}
+              className="flex w-full items-center gap-2 px-3 py-2 text-sm text-semantic-error hover:bg-semantic-error-bg transition-colors"
             >
               <Trash2 size={14} /> {t('common.delete', { defaultValue: 'Delete' })}
             </button>
@@ -1931,7 +1960,7 @@ function AssemblyCard({
         )}
 
         {/* Name */}
-        <h3 className="text-sm font-semibold text-content-primary leading-snug line-clamp-2 group-hover:text-oe-blue transition-colors">
+        <h3 className="oe-card-title line-clamp-2 group-hover:text-oe-blue transition-colors">
           {assembly.name}
         </h3>
 
@@ -1951,13 +1980,13 @@ function AssemblyCard({
         </div>
 
         {/* Rate */}
-        <p className="mt-1.5 text-base font-bold tabular-nums" style={{ color: assembly.total_rate > 0 ? undefined : 'var(--color-content-tertiary)' }}>
+        <p className="mt-1.5 text-base font-semibold tabular-nums" style={{ color: assembly.total_rate > 0 ? undefined : 'var(--color-content-tertiary)' }}>
           {assembly.total_rate > 0 ? fmt(assembly.total_rate) : '0,00'}
           <span className="ml-1 text-xs font-normal text-content-tertiary">
             / {assembly.unit}
           </span>
           {assembly.total_rate === 0 && (
-            <span className="ml-2 text-2xs font-medium text-amber-500">
+            <span className="ml-2 text-2xs font-medium text-semantic-warning">
               ({t('assemblies.draft', { defaultValue: 'draft' })})
             </span>
           )}
@@ -2029,7 +2058,7 @@ function QuickPreview({
 
   return (
     <div
-      className="absolute inset-0 z-30 flex flex-col rounded-xl bg-white/95 dark:bg-gray-900/95 backdrop-blur-sm p-4 animate-fade-in overflow-hidden"
+      className="absolute inset-0 z-30 flex flex-col rounded-xl bg-white/95 backdrop-blur-sm p-4 animate-fade-in overflow-hidden"
       onClick={(e) => e.stopPropagation()}
     >
       <div className="flex items-center justify-between mb-3">
@@ -2073,7 +2102,7 @@ function QuickPreview({
               <span className="font-medium text-content-secondary">
                 {t('assemblies.total_rate', { defaultValue: 'Total Rate' })}
               </span>
-              <span className="font-bold text-content-primary tabular-nums">
+              <span className="font-semibold text-content-primary tabular-nums">
                 {fmt(data.total_rate)} / {data.unit}
               </span>
             </div>
@@ -2110,7 +2139,7 @@ function HoverComponentsPopover({
       </p>
       {isLoading ? (
         <div className="flex items-center gap-2 py-1 text-xs text-content-tertiary">
-          <Loader2 size={11} className="animate-spin" />
+          <Loader2 size={12} className="animate-spin" />
           {t('common.loading')}
         </div>
       ) : top.length === 0 ? (
@@ -2187,7 +2216,7 @@ function ImportAssemblyModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 animate-fade-in" onClick={onClose}>
+    <div className="fixed inset-0 z-modal flex items-center justify-center bg-black/40 animate-fade-in" onClick={onClose}>
       <div
         className="bg-surface-elevated rounded-2xl border border-border shadow-2xl w-full max-w-lg mx-4 flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
@@ -2196,10 +2225,10 @@ function ImportAssemblyModal({
         <div className="flex items-center justify-between px-6 py-4 border-b border-border-light">
           <div className="flex items-center gap-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-oe-blue-subtle text-oe-blue-text">
-              <Upload size={18} />
+              <Upload size={20} />
             </div>
             <div>
-              <h2 className="text-base font-semibold text-content-primary">
+              <h2 className="oe-section-title">
                 {t('assemblies.import_title', { defaultValue: 'Import Assembly' })}
               </h2>
               <p className="text-xs text-content-tertiary">
@@ -2231,7 +2260,7 @@ function ImportAssemblyModal({
             />
           </div>
           <div>
-            <label className="block text-sm font-medium text-content-primary mb-1.5">
+            <label className="oe-label">
               {t('assemblies.or_paste_json', { defaultValue: 'Or paste JSON' })}
             </label>
             <textarea
@@ -2239,7 +2268,7 @@ function ImportAssemblyModal({
               onChange={(e) => { setJsonText(e.target.value); setError(''); }}
               rows={8}
               placeholder='{"code": "ASM-001", "name": "...", "unit": "m2", "components": [...]}'
-              className="w-full rounded-lg border border-border-light bg-surface-primary px-3 py-2 text-xs font-mono text-content-primary placeholder:text-content-quaternary focus:outline-none focus:ring-2 focus:ring-oe-blue-light/50 focus:border-oe-blue-light resize-none"
+              className="oe-textarea w-full font-mono resize-none"
             />
           </div>
           {error && (
@@ -2259,7 +2288,7 @@ function ImportAssemblyModal({
             onClick={handleImport}
             disabled={!jsonText.trim()}
             loading={importing}
-            icon={<Upload size={15} />}
+            icon={<Download size={16} />}
           >
             {t('assemblies.import_btn', { defaultValue: 'Import' })}
           </Button>

@@ -53,6 +53,8 @@ import {
   // Fleet telematics and site sensors
   Truck,
   Gauge,
+  BookOpen,
+  Video,
 } from 'lucide-react';
 
 export interface DashboardWidgetMeta {
@@ -116,6 +118,16 @@ export const DASHBOARD_WIDGETS: readonly DashboardWidgetMeta[] = [
     descKey: 'dashboard.layout.w_cases_market_desc',
     descDefault: 'Worked cases for the country you work in, with every other market one click away',
     icon: MapPin,
+    defaultSpan: 6,
+  },
+  // Promo and installation videos with a copy-link button per video.
+  {
+    id: 'watch_share',
+    labelKey: 'videos.promo.title',
+    labelDefault: 'Watch and share',
+    descKey: 'dashboard.layout.w_watch_share_desc',
+    descDefault: 'Promo and installation videos you can send to a colleague',
+    icon: Video,
     defaultSpan: 6,
   },
   // ── Core (existing 12) ────────────────────────────────────────────────
@@ -193,6 +205,16 @@ export const DASHBOARD_WIDGETS: readonly DashboardWidgetMeta[] = [
     descDefault: 'Latest validation of every estimate in all your projects, worst first',
     icon: ShieldCheck,
     defaultSpan: 3,
+  },
+  // Accounting connections and the records that failed to sync. Hides itself
+  // when nothing is connected, so a workspace without the module never sees it.
+  {
+    id: 'accounting_sync',
+    labelKey: 'accountingSync.card_title',
+    labelDefault: 'Accounting sync',
+    descKey: 'dashboard.layout.w_accounting_sync_desc',
+    descDefault: 'Accounting connections and records that failed to sync',
+    icon: BookOpen,
   },
   {
     id: 'map',

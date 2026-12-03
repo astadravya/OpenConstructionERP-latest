@@ -104,6 +104,12 @@ _TEMPLATES: dict[str, str] = {
     "notification.meeting_scheduled_body": "{title} on {meeting_date}",
     "notification.ncr_created_title": "Non-conformance raised",
     "notification.ncr_created_body": "NCR {ncr_number} - {title} ({severity})",
+    "notification.opening_submitted_title": "Opening request to review",
+    "notification.opening_submitted_body": "{number} - {title}, due {due_date}",
+    "notification.opening_approved_title": "Opening request approved",
+    "notification.opening_approved_with_changes_title": "Opening approved with changes",
+    "notification.opening_rejected_title": "Opening request rejected",
+    "notification.opening_decided_body": "{number} - {title}",
     "notification.document_uploaded_title": "Document uploaded",
     "notification.document_uploaded_body": "{document_name}",
     # ── File comments (Epic B / B1) ──────────────────────────────────
@@ -123,6 +129,10 @@ _TEMPLATES: dict[str, str] = {
     # ── Punch list (auto-created from clash / inspection) ─────────────
     "notifications.punchlist.auto_created.title": "Punch item created",
     "notifications.punchlist.auto_created.body": "{title}",
+    # ── Dispatch board ───────────────────────────────────────────────
+    # Non-English locales carry this English text until translated (locales/*.json, document_catalogue).
+    "dispatch.notify.plan_title": "Your daily plan is ready",
+    "dispatch.notify.plan_body": "Plan for {day}: {lines} lines.",
     # ── Digests (Epic B / B3) ────────────────────────────────────────
     "notifications.digest.title": "Notification digest",
     "notifications.digest.body": "You have {count} new updates on the {channel} channel.",
@@ -133,6 +143,11 @@ _TEMPLATES: dict[str, str] = {
     "notifications.approval.escalated.body": "Step {step_ordinal} on this {target_kind} escalated to you (level {level}).",
     "notifications.approval.reassigned.title": "Approval reassigned to you",
     "notifications.approval.reassigned.body": "Step {step_ordinal} on this {target_kind} is now yours to decide.",
+    # ── Deformation monitoring (a point crossed a level) ───────────────
+    "notifications.monitoring.alert.title": "Monitoring alert",
+    "notifications.monitoring.action.title": "Monitoring action level",
+    "notifications.monitoring.alarm.title": "Monitoring alarm",
+    "notifications.monitoring.crossed.body": "Point {point}: {displacement} mm, {rate} mm/day.",
     # ── Cross-module overdue escalation (deadlines, item #18) ─────────
     "notifications.deadline.overdue.title": "Overdue: {title}",
     "notifications.deadline.overdue.body": '{module} item "{title}" is {days_overdue} day(s) past due.',
@@ -242,6 +257,14 @@ _TEMPLATES: dict[str, str] = {
     "notifications.portal.user_invited.body": "{portal_user_email} invited as {portal_role}.",
     "notifications.portal.message_received.title": "New portal message",
     "notifications.portal.message_received.body": "{buyer_name} sent a message.",
+    # ── BI dashboards ─────────────────────────────────────────────────
+    "notifications.bi.dashboard_snapshot.title": "Dashboard snapshot filed",
+    "notifications.bi.dashboard_snapshot.body": "A PDF snapshot of {dashboard} is in the project CDE.",
+    # ── Issues register ──────────────────────────────────────────────
+    "notifications.issues.assigned.title": "An issue was assigned to you",
+    "notifications.issues.assigned.body": "{source}: {title}",
+    "notifications.issues.guest_response.title": "External reply on an issue",
+    "notifications.issues.guest_response.body": '{guest} ({company}) replied on "{title}".',
 }
 
 
@@ -262,6 +285,8 @@ _TYPE_TO_ICON: dict[str, str] = {
     "system": "system",
     # Assignments - a person now owes something
     "task_assigned": "warning",
+    "issue_assigned": "warning",
+    "issue_guest_response": "info",
     "rfi_assigned": "warning",
     "risk_assigned": "warning",
     "transmittal_issued": "warning",
@@ -288,6 +313,10 @@ _TYPE_TO_ICON: dict[str, str] = {
     "approval_overdue": "warning",
     "approval_escalated": "error",
     "approval_reassigned": "info",
+    # Deformation monitoring - a crossed level asks for a look, from action up it is urgent
+    "monitoring_alert": "warning",
+    "monitoring_action": "error",
+    "monitoring_alarm": "error",
     # Cross-module deadline sweep (item #18) - overdue warns, escalation errors
     "deadline_overdue": "warning",
     "deadline_escalated": "error",

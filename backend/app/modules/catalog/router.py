@@ -50,13 +50,16 @@ from app.core.i18n import get_locale
 from app.core.validation.messages import translate
 from app.dependencies import (
     CurrentUserId,
+    CurrentUserPayload,
     OptionalUserPayload,
     RequirePermission,
     SessionDep,
 )
+from app.modules.catalog.fx_view import CatalogFxView
 from app.modules.catalog.schemas import (
     CatalogResourceCreate,
     CatalogResourceResponse,
+    CatalogResourceTaxUpdate,
     CatalogSearchResponse,
     CatalogStatsResponse,
 )
@@ -539,7 +542,8 @@ async def import_region_catalog(session: AsyncSession, region: str) -> dict[str,
 
     Raises:
         ValueError: ``region`` has no catalogue in ``REGION_MAP``.
-        RuntimeError: The CSV could be neither found locally nor downloaded.
+        RuntimeError: The CSV could be neither found locally nor downloaded, or
+            it held no importable row (the region is then left unchanged).
     """
     import csv
     import io
@@ -554,17 +558,24 @@ async def import_region_catalog(session: AsyncSession, region: str) -> dict[str,
     logger.info("Catalog CSV for %s resolved from %s (%d bytes)", region, csv_source, len(raw_bytes))
 
     text = raw_bytes.decode("utf-8-sig")
-    reader = csv.DictReader(io.StringIO(text))
+    rows = list(csv.DictReader(io.StringIO(text)))
 
     from sqlalchemy import delete as sql_delete
 
     from app.modules.catalog.models import CatalogResource
 
-    # Delete existing resources for this region (clean reimport)
-    await session.execute(sql_delete(CatalogResource).where(CatalogResource.region == region))
-    await session.flush()
-
-    imported, skipped = await _add_catalog_rows(session, region, reader, source="github_import")
+    # Replace the region's rows inside a savepoint: a file that yields no usable
+    # row must fail the request and leave the existing catalogue as it was,
+    # never report success over an empty or half-replaced region.
+    async with session.begin_nested():
+        await session.execute(sql_delete(CatalogResource).where(CatalogResource.region == region))
+        await session.flush()
+        imported, skipped = await _add_catalog_rows(session, region, rows, source="github_import")
+        if imported == 0:
+            raise RuntimeError(
+                f"The '{region}' catalogue file was read ({len(rows)} rows, {skipped} skipped) "
+                "but no resource could be imported from it. The existing catalogue was left unchanged."
+            )
 
     logger.info(
         "Catalog import complete for %s: %d imported, %d skipped",
@@ -985,8 +996,16 @@ async def search_catalog(
     max_price: float | None = Query(default=None, ge=0, description="Max base price"),
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
+    semantic: bool = Query(
+        default=False,
+        description="Rank the filtered subset by meaning; falls back to text search without a vector index",
+    ),
 ) -> CatalogSearchResponse:
-    """Search and list catalog resources with optional filters."""
+    """Search and list catalog resources with optional filters.
+
+    Type, category, region, unit and price filter in SQL first. With
+    ``semantic`` only that subset is ranked by vector similarity (#563).
+    """
     from app.modules.catalog.schemas import CatalogSearchQuery
 
     query = CatalogSearchQuery(
@@ -999,14 +1018,57 @@ async def search_catalog(
         max_price=max_price,
         limit=limit,
         offset=offset,
+        semantic=semantic,
     )
-    items, total = await service.search_resources(query)
+    items, total, mode = await service.search_resources_ranked(query)
     return CatalogSearchResponse(
         items=[CatalogResourceResponse.model_validate(item) for item in items],
         total=total,
         limit=limit,
         offset=offset,
+        search_mode=mode,
     )
+
+
+@router.post("/vector/reindex/", dependencies=[Depends(RequirePermission("catalog.create"))])
+async def reindex_catalog_vectors(
+    session: SessionDep,
+    payload: CurrentUserPayload,
+    region: str | None = Query(default=None, description="Index one region only"),
+    purge_first: bool = Query(default=False),
+) -> dict[str, Any]:
+    """Embed catalogue resources so semantic search can rank them (administrators)."""
+    if not (payload and payload.get("role") == "admin"):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="A vector reindex requires an administrator.")
+    from sqlalchemy import select
+
+    from app.core.vector_routes import reindex_statement_in_pages
+    from app.modules.catalog.models import CatalogResource
+    from app.modules.catalog.vector_adapter import catalog_resource_adapter
+
+    stmt = select(CatalogResource).where(CatalogResource.is_active.is_(True))
+    if region:
+        stmt = stmt.where(CatalogResource.region == region)
+    return await reindex_statement_in_pages(session, catalog_resource_adapter, stmt, purge_first=purge_first)
+
+
+@router.get("/fx-view/", response_model=CatalogFxView)
+async def catalog_fx_view(
+    session: SessionDep,
+    user_id: CurrentUserId,
+    project_id: uuid.UUID = Query(description="Project whose currency the rates are quoted in"),
+    currencies: str = Query(default="", description="Comma separated ISO 4217 codes present in the listing"),
+) -> CatalogFxView:
+    """Rate from each listed catalogue currency into the project's currency."""
+    from app.dependencies import verify_project_access
+    from app.modules.assemblies.fx_bridge import load_fx_context
+    from app.modules.catalog.fx_view import build_fx_view
+    from app.modules.projects.repository import ProjectRepository
+
+    await verify_project_access(project_id, user_id, session)
+    project = await ProjectRepository(session).get_by_id(project_id)
+    context = await load_fx_context(session, project)
+    return build_fx_view(context, currencies.split(","))
 
 
 # ── Stats ─────────────────────────────────────────────────────────────────
@@ -1150,6 +1212,18 @@ async def get_catalog_resource(
 ) -> CatalogResourceResponse:
     """Get a single catalog resource by ID."""
     resource = await service.get_resource(resource_id)
+    return CatalogResourceResponse.model_validate(resource)
+
+
+@router.patch("/{resource_id}/tax/", response_model=CatalogResourceResponse)
+async def update_catalog_resource_tax(
+    resource_id: uuid.UUID,
+    data: CatalogResourceTaxUpdate,
+    service: CatalogResourceService = Depends(_get_service),
+    _user: str = Depends(RequirePermission("catalog.create")),
+) -> CatalogResourceResponse:
+    """Set the optional input-tax profile of a catalog resource."""
+    resource = await service.update_tax_profile(resource_id, data)
     return CatalogResourceResponse.model_validate(resource)
 
 

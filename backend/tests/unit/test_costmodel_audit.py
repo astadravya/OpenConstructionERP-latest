@@ -86,6 +86,9 @@ class _StubBudgetRepo:
     def set_aggregate(self, **values: str) -> None:
         self._aggregate.update(values)
 
+    async def _project_fx_context(self, project_id: Any) -> tuple[str, dict[str, str]]:
+        return "", {}
+
     async def create(self, line: Any) -> Any:
         if getattr(line, "id", None) is None:
             line.id = uuid.uuid4()
@@ -183,6 +186,8 @@ async def test_generate_budget_is_idempotent_per_boq_position(
             ordinal=f"1.{i}",
             description=f"Position {i}",
             total=str(1000 * (i + 1)),
+            quantity="1",
+            unit_rate=str(1000 * (i + 1)),
         )
         for i, pid in enumerate(pos_ids)
     ]
@@ -311,6 +316,11 @@ async def test_aggregate_by_project_converts_foreign_currency_lines(
         return {}
 
     monkeypatch.setattr(BudgetLineRepository, "_spine_committed_by_cost_line", _no_spine)
+
+    async def _no_explicit(_self: Any, _pid: uuid.UUID, _base: str, _fx: dict[str, str]) -> list[Any]:
+        return []
+
+    monkeypatch.setattr(BudgetLineRepository, "_explicit_commitments", _no_explicit)
 
     aggregates = await repo.aggregate_by_project(project_id)
 

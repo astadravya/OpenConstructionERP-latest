@@ -67,6 +67,185 @@ const UNRELEASED: ChangelogEntry | null = null;
 // carry the long form and are left alone as the record of what shipped.
 const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '20.7.0',
+    date: '2026-12-02',
+    tag: 'NEW',
+    summary:
+      'A full common data environment for site and design teams: organisations with private work in progress, naming masks, one issues register for every source, citable building codes, site notices, zones with progress, opening requests and model federation. Files are shared through signed links, and SAML sign-in is optional.',
+  },
+  {
+    version: '20.6.2',
+    date: '2026-11-30',
+    tag: 'FIX',
+    summary:
+      'A schedule generated from a bill no longer ends one working day late. Every show-in-model link from the bill grid opens the model viewer with the linked elements isolated.',
+  },
+  {
+    version: '20.6.1',
+    date: '2026-11-30',
+    tag: 'FIX',
+    summary:
+      'The full Design editor fills the page and opens by default. Recurring lines in a bill can be linked so an edit on one reaches the others while each keeps its own quantity. The language step is denser and the dark logo shows on login and the client portal.',
+  },
+  {
+    version: '20.6.0',
+    date: '2026-11-29',
+    tag: 'NEW',
+    summary:
+      'DWG, BIM and PDF takeoff are redesigned with one-row headers and new start screens, and the cost database shows every resource variant with hours, crews and price dates. Lines under a model-linked section take their quantities from its elements, each with its own formula.',
+  },
+  {
+    version: '20.5.1',
+    date: '2026-11-28',
+    tag: 'FIX',
+    summary:
+      'Security fixes: equipment rentals check project access, imported documents stay inside their project, and dependencies are updated past known advisories. Bidders can send insurance certificates, and Excel imports flag numbers that would lose digits.',
+  },
+  {
+    version: '20.5.0',
+    date: '2026-11-27',
+    tag: 'NEW',
+    summary:
+      'Budgets split by cost type, orders book to a budget line, and invoices are checked against their commitment line by line. BOQ positions save as cost items, requisitions route by value, and actions a role cannot use stay visible with the reason.',
+  },
+  {
+    version: '20.4.1',
+    date: '2026-11-26',
+    tag: 'NEW',
+    summary:
+      'CVR reports roll up the WBS tree, claims and pay applications get a stage grid, and each commitment opens to the orders behind it. Resource price changes can be previewed before they apply, and menu layouts can be saved by name.',
+  },
+  {
+    version: '20.4.0',
+    date: '2026-11-25',
+    tag: 'NEW',
+    summary:
+      'Design numbers travel from brief and model to estimate, bill, RFQ and change order, and each one shows its source. Model quantities on BOQ positions can be traced and restored, and unlinked elements are listed.',
+  },
+  {
+    version: '20.3.0',
+    date: '2026-11-24',
+    tag: 'NEW',
+    summary:
+      'Data paths open on a plain-words overview with live numbers and the gaps that break the next step. Fourteen more modules show their real inputs and outputs, and forecasts and BIM to LV imports are checked by new validation rules.',
+  },
+  {
+    version: '20.2.1',
+    date: '2026-11-22',
+    tag: 'FIX',
+    summary:
+      'Every demo project opens Design with a confirmed brief and a model, and the editor explains a missing brief instead of loading forever.',
+  },
+  {
+    version: '20.2.0',
+    date: '2026-11-21',
+    tag: 'NEW',
+    summary:
+      'Design gets its own section, from brief and revisions to the estimate, with a full browser editor installed on demand. Every module page opens its data paths, and CRM gains account contacts, lead to deal in one click and revenue by month.',
+  },
+  {
+    version: '20.1.0',
+    date: '2026-11-21',
+    tag: 'NEW',
+    summary:
+      'Surveyors draw and edit points, lines and parcels on one plan shared by every survey screen, five site workflows run from field to payment, and tenders, bid packages and RFQs become one register. Data paths show who works where, live counts and the changes of the last 30 days.',
+  },
+  {
+    version: '20.0.1',
+    date: '2026-11-20',
+    tag: 'FIX',
+    summary: 'In the Docker setup with the bundled nginx, live presence connects as a WebSocket instead of retrying on 404.',
+  },
+  {
+    version: '20.0.0',
+    date: '2026-11-20',
+    tag: 'NEW',
+    summary:
+      'Awards hand their terms to the subcontract, one buyer can purchase for several projects, survey work gains geodesy and calculations, and every module shows where its data comes from and goes.',
+  },
+  {
+    version: '19.9.0',
+    date: '2026-11-19',
+    tag: 'NEW',
+    summary:
+      'Tender packages show their contents before they go out, bids entered by hand can be priced line by line, and drafts can be deleted. Contracts print to PDF and keep client and subcontract values apart, purchase orders can be edited by every role allowed to change them, the CRM tracks deal activities, and a family of survey modules arrives.',
+  },
+  {
+    version: '19.8.0',
+    date: '2026-11-17',
+    tag: 'NEW',
+    summary:
+      'The original estimate can be sealed behind the contract rates, and framework agreements price call-off orders from the agreed rates with a cap meter. A bill of quantities gets numbered revisions to open and compare, and a schedule exports as a printable Gantt PDF, keeps approved baselines B0 and B1, and round-trips through MS Project XML with a revision impact on the bill. Invoices and letters are issued from templates, supplier invoices arrive by scan-to-email or camera, subcontract pay applications run against the schedule of values and subcontract documents get required-document checks, and a module that no longer loads can\'t stop the application from starting. The cost database and the resource catalogue narrow by region, catalogue and category before ranking by meaning, and projects filter by phase and type.',
+  },
+  {
+    version: '19.7.0',
+    date: '2026-11-16',
+    tag: 'NEW',
+    summary: 'Editable estimate templates made from finished estimates, the 19.4 sidebar and sign-in page, videos that open at the right minute, and a calmer, more consistent interface.',
+  },
+  {
+    version: '19.6.0',
+    date: '2026-11-15',
+    tag: 'NEW',
+    summary:
+      'The app opens at once on first start and shows its startup progress. Each hosted demo stays inside its own project with one click to show every module, all six demos carry e-invoice settings, and the German, French, Chinese and Arabic demos speak their language in more modules.',
+  },
+  {
+    version: '19.5.1',
+    date: '2026-11-15',
+    tag: 'FIX',
+    summary: 'The home screen and installed-app icons ship with the app, so the pip package installs again.',
+  },
+  {
+    version: '19.5.0',
+    date: '2026-11-15',
+    tag: 'NEW',
+    summary:
+      'Six company demos with a language and market switch, Paris and Shanghai new, a sidebar grouped by job with demo menus cut to their modules, and photo hexagons in the demo menu. German and French demos speak their language, and the Berlin, Paris, Toronto, London, Riyadh and US demo data is corrected and filled. A calmer onboarding, every module page and popup in one compact design, and courses shown with a site photo and the path of steps. The cost category tree follows the selected catalogue, and DWG takeoff offers DXF when the converter is missing.',
+  },
+  {
+    version: '19.4.0',
+    date: '2026-11-12',
+    tag: 'NEW',
+    summary:
+      'Editable award, rejection and invitation letters, GAEB long texts in the bill editor, input tax on assemblies, your own EPD materials and a five-country demo chooser. X84 bids with German units import cleanly and optional positions stay out of bid totals.',
+  },
+  {
+    version: '19.3.1',
+    date: '2026-11-09',
+    tag: 'NEW',
+    summary:
+      'Move schedule activities with their subtree, keep a dragged Gantt bar where you put it, pick the level of detail when building a plan from a bill, and choose the Gantt table columns. Dropdowns in cards open above the next card.',
+  },
+  {
+    version: '19.3.0',
+    date: '2026-11-08',
+    tag: 'NEW',
+    summary:
+      'A courses page with photos, country flags and filters by country, topic, level and length. Site sensors show when concrete is strong enough to strike and feed the schedule and the daily diary.',
+  },
+  {
+    version: '19.2.0',
+    date: '2026-11-06',
+    tag: 'NEW',
+    summary:
+      'Customer offers with selling prices, terms and a signed PDF, voice input in the AI assistant, and fresh videos and academy courses. Static assets are unpacked once at startup, so small servers stay fast.',
+  },
+  {
+    version: '19.1.0',
+    date: '2026-11-06',
+    tag: 'NEW',
+    summary:
+      'Academy courses linked from the pages they teach, a capital plan, data feeds for BI tools, SCIM provisioning, a photo archive, dispatch, haul tickets, estimate checks and a win-loss ledger. Exact money amounts and the right inspector on completed inspections.',
+  },
+  {
+    version: '19.0.0',
+    date: '2026-11-02',
+    tag: 'NEW',
+    summary:
+      'Solution packages with a focused menu, a Gulf real estate package with leasing, service charges and an Ejar lease export, a measurement book and manual bar bending schedules, and Hijri dates beside Gregorian ones. Third-party module ZIPs install from System Modules, and dependencies with known vulnerabilities are updated.',
+  },
+  {
     version: '18.9.0',
     date: '2026-10-28',
     tag: 'NEW',
@@ -1110,7 +1289,7 @@ export function Changelog({ maxEntries }: { maxEntries?: number } = {}) {
   return (
     <div id="changelog">
       <div className="flex items-baseline justify-between gap-3 mb-4">
-        <h2 className="text-lg font-semibold text-content-primary">
+        <h2 className="oe-section-title">
           {t('about.changelog_title', { defaultValue: 'Changelog' })}
         </h2>
         <span className="text-2xs text-content-tertiary tabular-nums">
@@ -1148,9 +1327,9 @@ export function Changelog({ maxEntries }: { maxEntries?: number } = {}) {
               className={[
                 'mb-3 break-inside-avoid rounded-xl border px-3.5 py-2.5',
                 'bg-white/60 backdrop-blur-xl border-white/40',
-                'dark:bg-slate-900/40 dark:border-white/[0.05]',
-                'transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:bg-white/80 dark:hover:bg-slate-900/60',
-                isCurrent ? 'ring-1 ring-emerald-500/50 bg-emerald-50/60 dark:bg-emerald-900/15 dark:ring-emerald-400/40' : '',
+                '/[0.05]',
+                'transition-all duration-150 hover:-translate-y-0.5 hover:shadow-md hover:bg-white/80',
+                isCurrent ? 'ring-1 ring-semantic-success/50 bg-semantic-success/10' : '',
                 stale ? 'opacity-70' : '',
               ].join(' ')}
             >
@@ -1162,7 +1341,7 @@ export function Changelog({ maxEntries }: { maxEntries?: number } = {}) {
                   {entry.date}
                 </span>
                 {isCurrent && (
-                  <span className="text-2xs font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                  <span className="text-2xs font-semibold uppercase tracking-wider text-semantic-success">
                     {t('about.current_version', { defaultValue: 'Current' })}
                   </span>
                 )}

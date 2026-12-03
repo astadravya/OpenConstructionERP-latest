@@ -27,6 +27,7 @@ import { useThemeStore } from '@/stores/useThemeStore';
 import {
   useBrandingStore,
   BRANDING_MAX_LOGO_BYTES,
+  logoForTheme,
 } from '@/stores/useBrandingStore';
 
 interface CustomBrandingProps {
@@ -81,7 +82,7 @@ export function CustomBranding({ iconified }: CustomBrandingProps) {
   const { t } = useTranslation();
   const { mode, logoDataUrl: lightLogo, companyName, options } = useBrandingStore();
   const isDark = useThemeStore((s) => s.resolved) === 'dark';
-  const logoDataUrl = isDark && options.logoDarkDataUrl ? options.logoDarkDataUrl : lightLogo;
+  const logoDataUrl = logoForTheme(lightLogo, options.logoDarkDataUrl, isDark);
   // The brand is a workspace setting: only an admin edits it, and only while
   // the admin has the quick edit button switched on in Settings > General.
   const isAdmin = useAuthStore((s) => s.userRole) === 'admin';
@@ -126,7 +127,7 @@ export function CustomBranding({ iconified }: CustomBrandingProps) {
 
   return (
     <>
-      <div className="flex w-full items-center gap-1.5">
+      <div className="flex w-full items-center gap-1">
         {/* LEFT — brand area (grows to fill). Clicking opens the
             editor; whole block is a click target. `min-w-0` lets
             flex truncate long company names cleanly. */}
@@ -136,7 +137,7 @@ export function CustomBranding({ iconified }: CustomBrandingProps) {
               type="button"
               onClick={openEditor}
               disabled={!canEdit}
-              className="block w-full text-left rounded-lg p-1 -m-1 hover:bg-surface-secondary/40 transition-colors disabled:cursor-default disabled:hover:bg-transparent"
+              className="block w-full text-left rounded-lg px-1 py-1 -mx-1 hover:bg-surface-secondary/40 transition-colors disabled:cursor-default disabled:hover:bg-transparent"
               aria-label={t('branding.edit', { defaultValue: 'Customise branding' })}
               title={t('branding.edit', { defaultValue: 'Customise branding' })}
             >
@@ -145,12 +146,12 @@ export function CustomBranding({ iconified }: CustomBrandingProps) {
                   <img
                     src={logoDataUrl}
                     alt={companyName || 'Custom logo'}
-                    className="block max-h-[40px] w-auto max-w-full object-contain"
+                    className="block max-h-[28px] w-auto max-w-full object-contain"
                     draggable={false}
                   />
                   {options.showCompanyName && companyName && (
                     <span
-                      className="truncate text-sm font-bold text-content-primary"
+                      className="truncate text-sm font-semibold text-content-primary"
                       data-testid="brand-company-name"
                     >
                       {companyName}
@@ -159,7 +160,7 @@ export function CustomBranding({ iconified }: CustomBrandingProps) {
                 </span>
               ) : (
                 <span
-                  className="block truncate text-[17px] font-extrabold text-content-primary leading-none"
+                  className="block truncate text-[17px] font-semibold text-content-primary leading-none"
                   style={{
                     fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif",
                     letterSpacing: '-0.02em',
@@ -185,8 +186,8 @@ export function CustomBranding({ iconified }: CustomBrandingProps) {
           type="button"
           onClick={() => setEditing(true)}
           className={clsx(
-            'shrink-0 h-8 w-8 flex items-center justify-center rounded-lg',
-            'border border-border-light bg-surface-secondary/30',
+            'shrink-0 h-6 w-6 flex items-center justify-center rounded-lg',
+            'border border-transparent',
             'text-content-tertiary hover:text-oe-blue',
             'hover:border-oe-blue/40 hover:bg-oe-blue/5',
             'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue/40',
@@ -197,7 +198,7 @@ export function CustomBranding({ iconified }: CustomBrandingProps) {
             defaultValue: 'Add your logo or company name',
           })}
         >
-          <Pencil size={13} strokeWidth={2.25} />
+          <Pencil size={13} strokeWidth={2} />
         </button>
         )}
       </div>
@@ -350,7 +351,7 @@ function BrandingEditor({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[110] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-modal flex items-center justify-center bg-black/50 backdrop-blur-sm p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="branding-editor-heading"
@@ -362,7 +363,7 @@ function BrandingEditor({
         <header className="flex items-center justify-between px-5 py-4 border-b border-border-light">
           <h2
             id="branding-editor-heading"
-            className="text-base font-semibold text-content-primary"
+            className="oe-section-title"
           >
             {t('branding.title', { defaultValue: 'Customise branding' })}
           </h2>
@@ -476,7 +477,7 @@ function BrandingEditor({
                         defaultValue: 'Current logo',
                       })}
                     </p>
-                    <p className="text-[11px] text-content-tertiary truncate">
+                    <p className="text-2xs text-content-tertiary truncate">
                       {Math.round(logoDataUrl.length / 1024)} KB
                     </p>
                   </div>
@@ -492,7 +493,7 @@ function BrandingEditor({
             >
               <label
                 htmlFor="branding-company-name"
-                className="block text-xs font-medium text-content-secondary mb-1.5"
+                className="oe-label"
               >
                 {t('branding.name_label', {
                   defaultValue: 'Display name shown in the sidebar',
@@ -513,10 +514,10 @@ function BrandingEditor({
                     defaultValue: 'Acme Construction GmbH',
                   })}
                   maxLength={MAX_NAME_LEN}
-                  className="w-full ps-9 pe-3 py-2 rounded-lg bg-surface-secondary border border-border-light focus:border-oe-blue focus:ring-2 focus:ring-oe-blue/20 focus:outline-none text-sm text-content-primary placeholder:text-content-tertiary"
+                  className="oe-input ps-9"
                 />
               </div>
-              <p className="text-[11px] text-content-tertiary mt-1.5">
+              <p className="text-2xs text-content-tertiary mt-1.5">
                 {nameDraft.length}/{MAX_NAME_LEN}
               </p>
               <button
@@ -540,7 +541,7 @@ function BrandingEditor({
               className="mt-4 inline-flex items-center gap-1.5 text-xs text-oe-blue hover:underline"
               data-testid="branding-documents-link"
             >
-              <FileText size={13} />
+              <FileText size={14} />
               {t('branding.documents_link', {
                 defaultValue: 'Logo and company details for documents',
               })}
@@ -556,7 +557,7 @@ function BrandingEditor({
               onClick={onReset}
               className="inline-flex items-center gap-1.5 text-xs text-content-tertiary hover:text-error-content transition-colors"
             >
-              <Trash2 size={13} />
+              <Trash2 size={14} />
               {t('branding.reset_action', {
                 defaultValue: 'Restore default branding',
               })}

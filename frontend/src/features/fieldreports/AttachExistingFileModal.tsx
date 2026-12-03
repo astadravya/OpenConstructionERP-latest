@@ -22,6 +22,7 @@ import { apiGet, type Page } from '@/shared/lib/api';
 import { TruncationNotice } from '@/shared/ui/TruncationNotice';
 import { useToastStore } from '@/stores/useToastStore';
 import { linkReportDocuments } from './api';
+import { useDismiss } from '@/shared/hooks/useDismiss';
 
 interface ProjectDocument {
   id: string;
@@ -105,22 +106,23 @@ export default function AttachExistingFileModal({
     },
   });
 
+  const dismiss = useDismiss({ onClose });
   return (
-    <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 backdrop-blur-lg p-4"
+    <div {...dismiss}
+      className="fixed inset-0 z-popover flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
       role="dialog"
       aria-modal="true"
       onClick={onClose}
     >
       <div
-        className="bg-surface-primary rounded-xl shadow-2xl w-full max-w-2xl max-h-[85vh] flex flex-col border border-border-light"
+        className="bg-surface-elevated rounded-2xl shadow-xl w-full max-w-2xl max-h-[85vh] flex flex-col border border-border-light"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-border-light shrink-0">
           <div className="flex items-center gap-2">
             <Paperclip size={16} className="text-oe-blue" />
-            <h2 className="text-sm font-semibold text-content-primary">
+            <h2 className="oe-card-title">
               {t('fieldreports.attach_existing_title', {
                 defaultValue: 'Attach a file from project files',
               })}
@@ -139,7 +141,7 @@ export default function AttachExistingFileModal({
         <div className="px-5 py-3 border-b border-border-light shrink-0">
           <div className="relative">
             <Search
-              size={13}
+              size={14}
               className="absolute start-2.5 top-1/2 -translate-y-1/2 text-content-quaternary pointer-events-none"
             />
             <input
@@ -150,7 +152,7 @@ export default function AttachExistingFileModal({
                 defaultValue: 'Search project files by name or category…',
               })}
               autoFocus
-              className="w-full ps-8 pe-3 py-1.5 text-sm rounded border border-border-light bg-surface-primary focus:outline-none focus:ring-1 focus:ring-oe-blue"
+              className="w-full ps-8 pe-3 oe-input"
             />
           </div>
         </div>
@@ -163,7 +165,7 @@ export default function AttachExistingFileModal({
               {t('common.loading', { defaultValue: 'Loading…' })}
             </div>
           ) : filtered.length === 0 ? (
-            <div className="text-center py-8 text-[11px] text-content-tertiary italic">
+            <div className="text-center py-8 text-2xs text-content-tertiary italic">
               {docs.length === 0
                 ? t('fieldreports.no_project_files', {
                     defaultValue: 'No files in this project yet - upload one first.',
@@ -184,7 +186,7 @@ export default function AttachExistingFileModal({
                       type="button"
                       disabled={isAttached}
                       onClick={() => toggle(d.id)}
-                      className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded text-start border transition-colors disabled:opacity-60 disabled:cursor-not-allowed ${
+                      className={`w-full flex items-center gap-2 px-2.5 py-1.5 rounded text-start border transition-colors disabled:opacity-60 disabled:cursor-not-allowed ${
                         isSelected
                           ? 'bg-oe-blue-subtle border-oe-blue/40'
                           : 'border-transparent hover:bg-surface-secondary hover:border-border-light'
@@ -197,7 +199,7 @@ export default function AttachExistingFileModal({
                             : 'border-border-strong'
                         }`}
                       >
-                        {isSelected && <Check size={11} strokeWidth={3} />}
+                        {isSelected && <Check size={12} strokeWidth={3} />}
                       </span>
                       {isImage ? (
                         <ImageIcon size={14} className="shrink-0 text-content-tertiary" />
@@ -210,19 +212,19 @@ export default function AttachExistingFileModal({
                             {d.name}
                           </span>
                           {d.drawing_number && (
-                            <span className="text-[10px] font-mono text-content-tertiary">
+                            <span className="text-2xs font-mono text-content-tertiary">
                               {d.drawing_number}
                             </span>
                           )}
                         </div>
                         {d.category && (
-                          <span className="text-[10px] uppercase tracking-wider text-content-tertiary">
+                          <span className="text-2xs uppercase tracking-wider text-content-tertiary">
                             {d.category}
                           </span>
                         )}
                       </div>
                       {isAttached && (
-                        <span className="text-[10px] text-content-tertiary shrink-0">
+                        <span className="text-2xs text-content-tertiary shrink-0">
                           {t('fieldreports.already_attached', { defaultValue: 'Attached' })}
                         </span>
                       )}

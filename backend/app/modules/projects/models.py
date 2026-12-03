@@ -140,12 +140,22 @@ class Project(Base):
     # Victoria a domestic-building one. NULL means not recorded, and a rule
     # scoped to a subdivision then says it could not run rather than guess.
     subdivision_code: Mapped[str | None] = mapped_column(String(6), nullable=True, default=None)
+    # Optional component-level input tax on assemblies (issue #559). Off by default: an
+    # assembly then prices exactly as before. ``component_tax_treatment`` is the project's
+    # default for a component that does not say (recoverable | cost_incorporated).
+    component_tax_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="0")
+    component_tax_treatment: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="recoverable", server_default="recoverable"
+    )
     # The company in the group that owns the project, a row of the legal
     # entities module. NULL means none was named and the default entity
     # answers. No database foreign key: legal entities is a module that can be
     # left out, and the core project table must build without its table. The
     # module checks the id on write and refuses to delete an entity in use.
     legal_entity_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True, default=None, index=True)
+    # The site (branch, office, yard) of that entity the project runs from. Optional, no
+    # foreign key for the same reason; the module checks it belongs to the entity.
+    legal_entity_branch_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True, default=None)
 
     # Whether the client is a public buyer: "public" or "private", the
     # vocabulary the state packs write their retention rules in. Where a
@@ -154,6 +164,12 @@ class Project(Base):
     # the contract defaults read it here. NULL means not recorded, not
     # private, and every reader keeps the country's neutral figures for it.
     works: Mapped[str | None] = mapped_column(String(16), nullable=True, default=None)
+    # Team-wide project colour, "#rrggbb". NULL means none chosen: the UI then
+    # derives a stable colour from the id, so the default is never stored.
+    color: Mapped[str | None] = mapped_column(String(7), nullable=True, default=None)
+    # Link to the project's folder outside the platform (shared drive, cloud
+    # folder): http(s), file, smb or a UNC path. Validated on write in the schemas.
+    external_folder_url: Mapped[str | None] = mapped_column(String(500), nullable=True, default=None)
 
     # ── Phase 12 expansion fields (all nullable for backward compat) ─────
     project_code: Mapped[str | None] = mapped_column(String(50), nullable=True)

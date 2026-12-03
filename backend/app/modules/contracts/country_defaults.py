@@ -689,6 +689,54 @@ COUNTRY_CONTRACT_DEFAULTS: dict[str, dict[str, Any]] = {
             "The progress payment report the site supervisor and the contractor sign.",
         ),
     },
+    # Peru. The row is the public works profile under Ley 32069, whose figures
+    # a private contract usually follows by agreement. The retention figure and
+    # its release are not read in the regulation text (see the public works
+    # regime pe_lgcp_2025, which flags them for review); the valuation interval,
+    # the certificate name and the payment rule were read in Art. 210 of the
+    # regulation as quoted by an OECE opinion.
+    "PE": {
+        "standard_form": "Ley General de Contrataciones Publicas (Ley 32069) y su Reglamento",
+        "retention_percent": _figure(
+            "10",
+            "industry_practice",
+            "Reglamento de la Ley 32069 (D.S. 009-2025-EF), garantia de fiel cumplimiento; article not read",
+            "Ten percent of the contract is the usual performance guarantee on works, held as a retention from "
+            "each valuation when no guarantee is lodged. Unconfirmed: check the article before relying on it.",
+        ),
+        "retention_cap_percent": _figure(
+            "10",
+            "industry_practice",
+            "Reglamento de la Ley 32069 (D.S. 009-2025-EF), garantia de fiel cumplimiento; article not read",
+            "The retention stops at the ten percent of the contract amount that the guarantee covers.",
+        ),
+        "retention_release_split": _figure(
+            _split(("final_completion", "100")),
+            "industry_practice",
+            "Reglamento de la Ley 32069 (D.S. 009-2025-EF), garantia de fiel cumplimiento; article not read",
+            "Released once the works are received and the final liquidation is approved.",
+        ),
+        "payment_period_days": _figure(
+            None,
+            "statute",
+            "Reglamento de la Ley 32069 (D.S. 009-2025-EF), art. 210.3",
+            "No number of days: the entity evaluates and pays the valuation by the last day of the month in which "
+            "it is presented. The payment clock regime pe_lgcp_art210 counts it.",
+        ),
+        "valuation_interval": _figure(
+            "monthly",
+            "statute",
+            "Reglamento de la Ley 32069 (D.S. 009-2025-EF), art. 210",
+            "The contractor presents the valuation within the first three days of the month after the valued month.",
+        ),
+        "certificate_name": _figure(
+            "Valorizacion",
+            "statute",
+            "Reglamento de la Ley 32069 (D.S. 009-2025-EF), art. 210",
+            "The monthly valuation of the works, a payment on account, prepared jointly by the resident and the "
+            "supervisor.",
+        ),
+    },
     # Egypt. The row is the private profile: FIDIC is the form private and
     # donor-funded works use, and the form leaves the retention figures to the
     # Contract Data, so no Egyptian number stands in for them. Public works are
@@ -773,6 +821,45 @@ COUNTRY_CONTRACT_DEFAULTS: dict[str, dict[str, Any]] = {
             "standard_form",
             "Conditions of Contract 60.1",
             "The Engineer certifies each interim payment on an Interim Payment Certificate.",
+        ),
+    },
+    "HK": {
+        "standard_form": "General Conditions of Contract for Building Works (Hong Kong Government, 1999 edition)",
+        "retention_percent": _figure(
+            "10",
+            "industry_practice",
+            "General Conditions of Contract for Building Works, clause 79 (retention); the figures are set in the Appendix",
+            "Ten percent of the value of each valuation is a common default, set per contract in the Appendix; it is a starting figure, not a rule.",
+        ),
+        "retention_cap_percent": _figure(
+            "5",
+            "industry_practice",
+            "General Conditions of Contract for Building Works, clause 79 (retention); the limit is set in the Appendix",
+            "Retention commonly stops at five percent of the contract sum; the contract states its own limit.",
+        ),
+        "retention_release_split": _figure(
+            None,
+            "industry_practice",
+            "General Conditions of Contract for Building Works, clause 79",
+            "Release events differ by contract, so no split is proposed.",
+        ),
+        "payment_period_days": _figure(
+            60,
+            "statute",
+            "Construction Industry Security of Payment Ordinance (Cap. 652), section 15",
+            "Sixty days after the payment claim is the latest payment deadline the Ordinance allows on a contract it covers; the contract may set an earlier date.",
+        ),
+        "valuation_interval": _figure(
+            "monthly",
+            "statute",
+            "Construction Industry Security of Payment Ordinance (Cap. 652), section 12",
+            "Where the contract names no billing date, a payment claim may be made on the last day of each calendar month.",
+        ),
+        "certificate_name": _figure(
+            "Interim Payment Certificate",
+            "industry_practice",
+            "General Conditions of Contract for Building Works",
+            "The certificate the Architect or Surveyor issues after each valuation; under Cap. 652 it counts as the payment response.",
         ),
     },
 }

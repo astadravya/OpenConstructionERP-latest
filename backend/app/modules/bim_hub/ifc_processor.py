@@ -305,6 +305,9 @@ def _infer_failure_cause(*, reason: str, exit_code: int | None, stderr_text: str
         Reinstall CTA.
       * ``timeout`` - converter hung.
       * ``empty_output`` - converter ran, produced no rows.
+      * the ``cause`` of a known Windows exit status (``runtime_missing``,
+        ``native_crash``, ``blocked_instruction`` ...), see
+        ``app.core.windows_exit_status``.
       * ``unknown`` - anything else; UI shows the generic guidance + Retry.
     """
     lower = stderr_text.lower()
@@ -312,6 +315,11 @@ def _infer_failure_cause(*, reason: str, exit_code: int | None, stderr_text: str
         return "converter_outdated"
     if reason == "timeout":
         return "timeout"
+    from app.core.windows_exit_status import describe_exit_code
+
+    status = describe_exit_code(exit_code)
+    if status is not None:
+        return status.cause
     if reason == "empty_output":
         return "empty_output"
     # A bare exit code (even 15) with no unknown-argument stderr marker is NOT
@@ -745,15 +753,48 @@ _QTO_PREFERENCE: dict[str, tuple[str, ...]] = {
 }
 
 
-def _ifc_quantity_set_values(lc_row: dict[str, Any]) -> dict[str, float]:
+def _quantity_set_rank(set_name: str, ifc_class: str) -> int:
+    """Lower is better: the element's own ``Qto_<Class>BaseQuantities``, any base set, the rest."""
+    lowered = set_name.lower()
+    own = ifc_class.lower().removeprefix("ifc").removesuffix("standardcase")
+    if own and lowered == f"qto_{own}basequantities":
+        return 0
+    if lowered.startswith("qto_") and lowered.endswith("basequantities"):
+        return 1
+    return 2
+
+
+def _merge_quantity_sets(sets: list[tuple[str, dict[str, float]]], ifc_class: str) -> dict[str, float]:
+    """Bare names from the element's canonical set; every set also under ``<set>.<name>``.
+
+    Several IfcElementQuantity sets on one element (a wall with a lintel's beam
+    set, a base set beside a custom one) share names like Length. Merging them
+    flat let whichever came last win, so the canonical set fills the bare names
+    first and others only fill gaps. Set-qualified keys appear only when there
+    is more than one set, so single-set elements keep their shape.
+    """
+    ordered = sorted(enumerate(sets), key=lambda item: (_quantity_set_rank(item[1][0], ifc_class), item[0]))
+    out: dict[str, float] = {}
+    for _, (_, values) in ordered:
+        for name, value in values.items():
+            out.setdefault(name, value)
+    if len({name for name, _ in sets}) > 1:
+        for set_name, values in sets:
+            for name, value in values.items():
+                out.setdefault(f"{set_name}.{name}", value)
+    return out
+
+
+def _ifc_quantity_set_values(lc_row: dict[str, Any], ifc_class: str = "") -> dict[str, float]:
     """Quantities from ``[Qto_*BaseQuantities] <name>`` columns of a flattened IFC row.
 
     IFC4 files name their base quantity sets ``Qto_WallBaseQuantities``,
     ``Qto_SlabBaseQuantities`` and so on; the values are already SI (the
     converter normalises them). Tessellation quantities the RVT converter adds
-    to its own IFC export count as well.
+    to its own IFC export count as well. ``ifc_class`` (e.g. ``IfcWall``)
+    picks which set supplies the bare names; see :func:`_merge_quantity_sets`.
     """
-    found: dict[str, float] = {}
+    found_by_set: dict[str, dict[str, float]] = {}
     for key, val in lc_row.items():
         if not key.startswith("[") or "] " not in key:
             continue
@@ -765,15 +806,66 @@ def _ifc_quantity_set_values(lc_row: dict[str, Any]) -> dict[str, float]:
         except (TypeError, ValueError):
             continue
         if fval and fval == fval:
-            found.setdefault(prop.replace(" ", "").replace("_", ""), fval)
+            found_by_set.setdefault(set_name, {}).setdefault(prop.replace(" ", "").replace("_", ""), fval)
+
+    def normalise(found: dict[str, float]) -> dict[str, float]:
+        out: dict[str, float] = {}
+        for dest, names in _QTO_PREFERENCE.items():
+            for name in names:
+                if name in found:
+                    out[dest] = found[name]
+                    break
+        if "Area" not in out and "surfacearea" in found:
+            out["Surface Area"] = found["surfacearea"]
+        return out
+
+    sets = [(set_name, normalise(found)) for set_name, found in found_by_set.items()]
+    return _merge_quantity_sets([(n, v) for n, v in sets if v], ifc_class)
+
+
+#: Linear quantity columns of a converter row; areas and volumes are not touched
+#: except for drawings, whose areas are in the drawing's square length unit.
+_CONVERTER_LINEAR_KEYS = frozenset(
+    {"Length", "Width", "Height", "Thickness", "Perimeter", "Cut Length", "Unconnected Height"}
+)
+_CONVERTER_AREA_KEYS = frozenset({"Area", "Gross Area", "Floor Area", "Surface Area"})
+_UNIT_COLUMNS = ("length unit", "lengthunit", "length units", "units", "unit")
+_UNIT_TO_M = {"mm": 0.001, "millimetre": 0.001, "millimeter": 0.001, "cm": 0.01, "m": 1.0, "metre": 1.0, "meter": 1.0}
+
+
+def converter_length_unit(lc_row: dict[str, Any], *, revit: bool) -> str | None:
+    """Length unit of a converter row's linear quantities, or ``None`` when unknown.
+
+    A Revit export is millimetres whatever Revit's internal feet (sample outputs: wall
+    4981.25, door 2620). IFC and DWG exports keep the source file's own unit, so a unit
+    column is the only evidence; without one the unit is not guessed.
+    """
+    if revit:
+        return "mm"
+    for col in _UNIT_COLUMNS:
+        raw = str(lc_row.get(col) or "").strip().lower()
+        if raw in _UNIT_TO_M:
+            return raw
+    return None
+
+
+def normalise_converter_quantities(
+    quantities: dict[str, float], *, length_unit: str | None = "mm", drawing: bool = False
+) -> dict[str, float]:
+    """Return ``quantities`` with linear values in metres (drawing areas in m2).
+
+    ``length_unit`` None or unknown leaves every value untouched.
+    """
+    factor = _UNIT_TO_M.get(length_unit or "")
+    if factor is None or factor == 1.0:
+        return dict(quantities)
     out: dict[str, float] = {}
-    for dest, names in _QTO_PREFERENCE.items():
-        for name in names:
-            if name in found:
-                out[dest] = found[name]
-                break
-    if "Area" not in out and "surfacearea" in found:
-        out["Surface Area"] = found["surfacearea"]
+    for key, value in quantities.items():
+        if key in _CONVERTER_LINEAR_KEYS:
+            value *= factor
+        elif drawing and key in _CONVERTER_AREA_KEYS:
+            value *= factor * factor
+        out[key] = value
     return out
 
 
@@ -1158,8 +1250,10 @@ def _excel_elements_to_bim_result(
                     quantities[dest_key] = fval
             except (ValueError, TypeError):
                 pass
+        length_unit = converter_length_unit(lc_row, revit=cat_lower.startswith("ost_"))
+        quantities = normalise_converter_quantities(quantities, length_unit=length_unit, drawing=bool(dwg_classname))
 
-        for dest_key, value in _ifc_quantity_set_values(lc_row).items():
+        for dest_key, value in _ifc_quantity_set_values(lc_row, str(category)).items():
             quantities.setdefault(dest_key, value)
 
         # Stable ID - prefer RVT uniqueid, fall back to type ifcguid, then row index
@@ -1241,6 +1335,8 @@ def _excel_elements_to_bim_result(
         # Use the friendly etype (with spaces) rather than the raw OST_ name.
         if etype and etype.lower() not in ("none", "null", "n/a", "-", "unknown"):
             properties["category"] = etype
+        if length_unit is None and _CONVERTER_LINEAR_KEYS & quantities.keys():
+            properties["quantity_length_unit"] = "unknown"
         raw_family = lc_row.get("family name") or lc_row.get("familyname") or ""
         raw_family = str(raw_family).strip()
         if raw_family and raw_family.lower() not in ("none", "null", "n/a", "-"):
@@ -2074,6 +2170,19 @@ def _convert_dae_to_glb(dae_path: Path, output_dir: Path) -> Path | None:
     return None
 
 
+_TEXT_STEP_FALLBACK: ContextVar[bool] = ContextVar("oe_text_step_fallback", default=True)
+
+
+@contextmanager
+def text_step_fallback_disabled() -> Iterator[None]:
+    """Turn the text STEP parser off for the current context (real user uploads)."""
+    token = _TEXT_STEP_FALLBACK.set(False)
+    try:
+        yield
+    finally:
+        _TEXT_STEP_FALLBACK.reset(token)
+
+
 def process_ifc_file(
     ifc_path: Path,
     output_dir: Path,
@@ -2083,7 +2192,10 @@ def process_ifc_file(
 
     Pipeline:
     1. Try DDC cad2data (full conversion with geometry)
-    2. Fallback: text-based IFC parser (elements only, box geometry)
+    2. Fallback: text-based IFC parser (elements only, box geometry). It exists
+       for demo placeholders and tests; real uploads run inside
+       :func:`text_step_fallback_disabled`, so a missing or failing converter
+       is an error, not a degraded import.
 
     Args:
         conversion_depth: 'standard' (~15 key columns, faster) or
@@ -2110,6 +2222,12 @@ def process_ifc_file(
 
     # Step 2: Fallback to text parser (IFC only)
     ext = ifc_path.suffix.lower()
+    if not _TEXT_STEP_FALLBACK.get():
+        result = _empty_result()
+        if cad_empty_reason:
+            result["empty_reason"] = cad_empty_reason
+            result["raw_row_count"] = cad_raw_row_count
+        return result
     if ext != ".ifc":
         logger.warning("Text parser only supports IFC, not %s. Use cad2data for RVT.", ext)
         result = _empty_result()
@@ -3109,8 +3227,12 @@ def _extract_quantities_for_element(
     SI metres / square metres / cubic metres / kilograms / seconds.
     Callers that pass ``None`` get the raw IFC value (used by the
     legacy regression tests that build entities by hand).
+
+    Each IfcElementQuantity set is read on its own and merged by
+    :func:`_merge_quantity_sets`, so a foreign set never overwrites the
+    element's own base quantities.
     """
-    quantities: dict[str, float] = {}
+    sets: list[tuple[str, dict[str, float]]] = []
 
     for ent in entities.values():
         if ent["type"] != "IFCRELDEFINESBYPROPERTIES":
@@ -3149,6 +3271,10 @@ def _extract_quantities_for_element(
             continue
         # IFCELEMENTQUANTITY args: (GlobalId, OwnerHistory, Name,
         # Description, MethodOfMeasurement, Quantities=(#q1, #q2, …))
+        name_match = re.match(r"\s*'[^']*'\s*,\s*(?:#\d+|\$)\s*,\s*'([^']*)'", pdef["args_raw"])
+        set_name = name_match.group(1) if name_match else f"#{pdef_id}"
+        quantities: dict[str, float] = {}
+        sets.append((set_name, quantities))
         q_refs = re.findall(r"#(\d+)", pdef["args_raw"])
         for qr in q_refs:
             q_ent = entities.get(int(qr))
@@ -3192,7 +3318,8 @@ def _extract_quantities_for_element(
                     quantities[q_name] = val * scale
                     break
 
-    return quantities
+    element = entities.get(element_id)
+    return _merge_quantity_sets([(n, v) for n, v in sets if v], element["type"] if element else "")
 
 
 def _classify_discipline(ifc_type: str) -> str:

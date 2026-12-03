@@ -147,15 +147,70 @@ async def _contract_counts(session: AsyncSession, project_id: uuid.UUID) -> tupl
 
 
 async def _tender_count(session: AsyncSession, project_id: uuid.UUID) -> int | None:
-    """How many tender packages the project has, or ``None`` without the tendering module."""
+    """How many trade tenders the project has (one tender model, copies included), or ``None`` without it."""
     try:
-        from app.modules.tendering.models import TenderPackage
+        from app.modules.bid_management.models import BidPackage
     except ImportError:
         return None
     count = await session.scalar(
-        select(func.count()).select_from(TenderPackage).where(TenderPackage.project_id == project_id)
+        select(func.count())
+        .select_from(BidPackage)
+        .where(BidPackage.project_id == project_id, BidPackage.package_type == "subcontract")
+        .execution_options(include_tender_mirrors=True)
+    )
+    return int(count or 0) + await _uncopied_tender_count(session, project_id)
+
+
+async def _uncopied_tender_count(session: AsyncSession, project_id: uuid.UUID) -> int:
+    """Tendering packages with no canonical copy yet.
+
+    The old tendering routes still write; their mirror is built when the transaction commits, and a
+    mirror that fails to build waits for the next copy run. Until then the package is still a tender.
+    """
+    try:
+        from app.modules.bid_management.models import TenderLegacyMap
+        from app.modules.tendering.models import TenderPackage
+    except ImportError:
+        return 0
+    copied = select(TenderLegacyMap.source_id).where(TenderLegacyMap.source_table == "oe_tendering_package")
+    count = await session.scalar(
+        select(func.count())
+        .select_from(TenderPackage)
+        .where(TenderPackage.project_id == project_id, TenderPackage.id.not_in(copied))
     )
     return int(count or 0)
+
+
+async def _standard_edition(session: AsyncSession, project_id: uuid.UUID) -> str | None:
+    """The bill standard edition the project stored, or ``None`` when it stated none.
+
+    Read from the project tax profile when that module is installed. A missing
+    row is ``None``, never today's edition: an edition is a fact the project
+    records, not one derived from the clock.
+    """
+    try:
+        from app.modules.project_tax.models import ProjectTaxProfile
+    except ImportError:
+        return None
+    try:
+        # A savepoint, so an install whose table is missing does not abort the
+        # caller's transaction on PostgreSQL along with this one read.
+        async with session.begin_nested():
+            value = (
+                await session.execute(
+                    select(ProjectTaxProfile.standard_edition).where(ProjectTaxProfile.project_id == project_id)
+                )
+            ).scalar_one_or_none()
+    except Exception:  # noqa: BLE001 - an unanswerable edition is "not stated"
+        logger.debug("Could not read the standard edition for project=%s", project_id, exc_info=True)
+        return None
+    return str(value) if value else None
+
+
+def _estimate_pricing(metadata: Any) -> dict[str, Any] | None:
+    """The project's estimate-pricing settings, or ``None`` when it has none."""
+    block = metadata.get("estimate_pricing") if isinstance(metadata, dict) else None
+    return dict(block) if isinstance(block, dict) else None
 
 
 async def _project_record(session: AsyncSession, project_id: uuid.UUID) -> dict[str, Any] | None:
@@ -174,6 +229,7 @@ async def _project_record(session: AsyncSession, project_id: uuid.UUID) -> dict[
                 Project.id,
                 Project.name,
                 Project.country_code,
+                Project.subdivision_code,
                 Project.region,
                 Project.currency,
                 Project.classification_standard,
@@ -183,6 +239,7 @@ async def _project_record(session: AsyncSession, project_id: uuid.UUID) -> dict[
                 Project.planned_end_date,
                 Project.client_id,
                 Project.fx_rates,
+                Project.metadata_,
             ).where(Project.id == project_id)
         )
     ).first()
@@ -193,6 +250,7 @@ async def _project_record(session: AsyncSession, project_id: uuid.UUID) -> dict[
         "id": str(row.id),
         "name": row.name,
         "country_code": row.country_code,
+        "subdivision_code": row.subdivision_code,
         "region": row.region,
         "currency": row.currency,
         "classification_standard": row.classification_standard,
@@ -209,6 +267,10 @@ async def _project_record(session: AsyncSession, project_id: uuid.UUID) -> dict[
         "contract_count": contract_count,
         "client_party_count": client_party_count,
         "tender_count": await _tender_count(session, project_id),
+        "standard_edition": await _standard_edition(session, project_id),
+        # Estimate wage, monthly hours, funding class and labour location the
+        # norm_base and public_funding rule sets read; see app.core.norm_bases.
+        "estimate_pricing": _estimate_pricing(row.metadata_),
     }
 
 

@@ -20,6 +20,7 @@ import { certTypeLabel, describeComplianceReasons } from './complianceReasons';
 const STATUS_VARIANT: Record<InsuranceStatus, BadgeVariant> = {
   compliant: 'success',
   expiring: 'warning',
+  awaiting_review: 'warning',
   non_compliant: 'error',
 };
 
@@ -37,6 +38,7 @@ export function InsuranceStatusBadge({ status }: { status: InsuranceStatus }) {
   const label: Record<InsuranceStatus, string> = {
     compliant: t('subcontractors.insurance.status.compliant', { defaultValue: 'Insurance compliant' }),
     expiring: t('subcontractors.insurance.status.expiring', { defaultValue: 'Insurance expiring' }),
+    awaiting_review: t('subcontractors.insurance.status.awaiting_review', { defaultValue: 'Insurance awaiting review' }),
     non_compliant: t('subcontractors.insurance.status.non_compliant', { defaultValue: 'Insurance non-compliant' }),
   };
   return (
@@ -69,7 +71,7 @@ export function InsuranceCertificateRow({ cert }: { cert: InsuranceCertificateVi
   const { t } = useTranslation();
   return (
     <li
-      className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-border-light px-2.5 py-1.5 text-xs"
+      className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-border-light px-2.5 py-1.5 text-xs"
       data-testid="insurance-cert-row"
       data-bucket={cert.bucket}
     >

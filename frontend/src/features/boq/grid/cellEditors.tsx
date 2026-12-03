@@ -11,12 +11,19 @@ import {
   useLayoutEffect,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 import { AlertTriangle, X as XIcon } from 'lucide-react';
 import type { ICellEditorParams } from 'ag-grid-community';
 import { AutocompleteInput } from '../AutocompleteInput';
 import type { CostAutocompleteItem, Position } from '../api';
-import { getUnitsForLocale, saveCustomUnit } from '../boqHelpers';
+import {
+  getUnitsForLocale,
+  loadProjectExtraUnits,
+  rememberProjectExtraUnit,
+  saveCustomUnit,
+  unitsInUse,
+  type UnitsSystem,
+} from '../boqHelpers';
 import { parseDecimalInput, parseMoneyInput } from '@/shared/lib/parseDecimal';
 import { useToastStore } from '@/stores/useToastStore';
 import type { DisplayQuantityApi } from '@/shared/hooks/useDisplayQuantity';
@@ -297,13 +304,13 @@ function toastInvalidNumber(t: TranslateFn): void {
  *   { kind: 'idle' }     — empty input, nothing to show
  *   { kind: 'number' }   — a plain numeric input (not a formula)
  *   { kind: 'ok',  v }   — a valid formula evaluated to v
- *   { kind: 'err', m }   — looks like a formula but failed to parse
+ *   { kind: 'err', m }   — failed to parse; m is an error code the renderer translates
  */
 type FormulaPreview =
   | { kind: 'idle' }
   | { kind: 'number'; v: number }
   | { kind: 'ok'; v: number }
-  | { kind: 'err'; m: string };
+  | { kind: 'err'; m: 'not_number' | 'syntax' };
 
 /**
  * Discriminated result of parsing the editor's raw text (Issue #290).
@@ -335,13 +342,13 @@ function previewFor(input: string, ctx?: FormulaContext, ftInActive = false): Fo
     // Strict numeric check (matches parseInput) so "abc" / a malformed ft-in
     // surfaces as an error instead of a silently truncated number.
     const n = parsePlainNumber(t);
-    return n !== null ? { kind: 'number', v: n } : { kind: 'err', m: 'Not a number' };
+    return n !== null ? { kind: 'number', v: n } : { kind: 'err', m: 'not_number' };
   }
   // Issue #292: evaluate with the FormulaContext threaded from the grid so
   // $VAR / pos(...) / section(...) resolve in the live preview instead of
   // always erroring for a lack of context.
   const r = evalFormulaImpl(t, ctx);
-  if (r === null) return { kind: 'err', m: 'Syntax error or unresolved reference' };
+  if (r === null) return { kind: 'err', m: 'syntax' };
   return { kind: 'ok', v: r };
 }
 
@@ -684,7 +691,7 @@ export const FormulaCellEditor = forwardRef(
 
     const isFormulaMode = isFormula(value);
     const borderClass = preview.kind === 'err'
-      ? 'border-rose-400/70 ring-rose-400/20'
+      ? 'border-semantic-error/70 ring-semantic-error/20'
       : isFormulaMode
         ? 'border-violet-500/70 ring-violet-500/25'
         : 'border-oe-blue/40 ring-oe-blue/20';
@@ -702,7 +709,7 @@ export const FormulaCellEditor = forwardRef(
           {/* fx badge — purple when in formula mode, faint otherwise */}
           <span
             aria-hidden="true"
-            className={`shrink-0 pl-1.5 pr-1 text-[11px] font-bold tracking-wide ${
+            className={`shrink-0 pl-1.5 pr-1 text-2xs font-semibold tracking-wide ${
               isFormulaMode ? 'text-violet-600 dark:text-violet-300' : 'text-content-quaternary'
             }`}
             title={t('boq.formula_hint', { defaultValue: 'Type = to enter a formula. Click ? for help.' })}
@@ -724,7 +731,7 @@ export const FormulaCellEditor = forwardRef(
             type="button"
             tabIndex={-1}
             onMouseDown={(e) => { e.preventDefault(); setShowHelp((v) => !v); }}
-            className="shrink-0 px-1.5 h-full text-[10px] font-bold text-content-quaternary hover:text-violet-600 transition-colors"
+            className="shrink-0 px-1.5 h-full text-2xs font-semibold text-content-quaternary hover:text-violet-600 transition-colors"
             aria-label={t('boq.formula_help', { defaultValue: 'Formula help' })}
             title={t('boq.formula_help', { defaultValue: 'Formula help' })}
           >
@@ -734,18 +741,21 @@ export const FormulaCellEditor = forwardRef(
 
         {/* Live preview row — anchors below the cell, doesn't shift layout */}
         {preview.kind !== 'idle' && (
-          <div className="absolute right-0 top-full mt-0.5 text-[10px] leading-tight tabular-nums pointer-events-none whitespace-nowrap z-10 px-1.5 py-0.5 rounded shadow-sm bg-surface-elevated border border-border-light">
+          <div className="absolute right-0 top-full mt-0.5 text-2xs leading-tight tabular-nums pointer-events-none whitespace-nowrap z-10 px-1.5 py-0.5 rounded shadow-sm bg-surface-elevated border border-border-light">
             {preview.kind === 'ok' && (
-              <span className="text-emerald-600 dark:text-emerald-400 font-semibold">
+              <span className="text-semantic-success font-semibold">
                 = {preview.v.toLocaleString(getNumberLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 4 })}
               </span>
             )}
             {preview.kind === 'number' && isFormulaMode === false && value.trim() !== '' && (
-              <span className="text-content-tertiary">numeric input</span>
+              <span className="text-content-tertiary">{t('boq.formula_numeric_input', { defaultValue: 'numeric input' })}</span>
             )}
             {preview.kind === 'err' && (
-              <span className="inline-flex items-center gap-1 text-rose-600 dark:text-rose-400">
-                <AlertTriangle size={11} strokeWidth={2} /> {preview.m}
+              <span className="inline-flex items-center gap-1 text-semantic-error">
+                <AlertTriangle size={12} strokeWidth={2} />{' '}
+                {preview.m === 'not_number'
+                  ? t('boq.formula_err_not_number', { defaultValue: 'Not a number' })
+                  : t('boq.formula_err_syntax', { defaultValue: 'Syntax error or unresolved reference' })}
               </span>
             )}
           </div>
@@ -754,11 +764,11 @@ export const FormulaCellEditor = forwardRef(
         {/* Help popover — Excel-style cheat sheet */}
         {showHelp && (
           <div
-            className="absolute right-0 top-full mt-7 z-20 w-[320px] rounded-lg border border-border-light bg-surface-elevated shadow-lg p-3 text-[11px] text-content-secondary pointer-events-auto"
+            className="absolute right-0 top-full mt-7 z-20 w-[320px] rounded-lg border border-border-light bg-surface-elevated shadow-lg p-3 text-2xs text-content-secondary pointer-events-auto"
             onMouseDown={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-2">
-              <span className="font-semibold text-content-primary">Formula syntax</span>
+              <span className="font-semibold text-content-primary">{t('boq.formula_help_title', { defaultValue: 'Formula syntax' })}</span>
               <button
                 type="button"
                 onClick={() => setShowHelp(false)}
@@ -768,28 +778,35 @@ export const FormulaCellEditor = forwardRef(
                 <XIcon size={12} strokeWidth={2.25} />
               </button>
             </div>
-            <div className="grid grid-cols-2 gap-x-3 gap-y-1 font-mono text-[10px]">
-              <span className="text-violet-600 dark:text-violet-300">+ − * /</span><span>basic math</span>
-              <span className="text-violet-600 dark:text-violet-300">^ or **</span><span>exponent</span>
-              <span className="text-violet-600 dark:text-violet-300">( )</span><span>grouping</span>
-              <span className="text-violet-600 dark:text-violet-300">PI, E</span><span>constants</span>
-              <span className="text-violet-600 dark:text-violet-300">sqrt(x)</span><span>square root</span>
-              <span className="text-violet-600 dark:text-violet-300">pow(x,y)</span><span>x to the y</span>
-              <span className="text-violet-600 dark:text-violet-300">abs round</span><span>abs / round</span>
-              <span className="text-violet-600 dark:text-violet-300">floor ceil</span><span>floor / ceil</span>
-              <span className="text-violet-600 dark:text-violet-300">min max</span><span>multi-arg</span>
-              <span className="text-violet-600 dark:text-violet-300">sin cos tan</span><span>trig (radians)</span>
+            <div className="grid grid-cols-2 gap-x-3 gap-y-1 font-mono text-2xs">
+              <span className="text-violet-600 dark:text-violet-300">+ − * /</span><span>{t('boq.formula_help_basic_math', { defaultValue: 'basic math' })}</span>
+              <span className="text-violet-600 dark:text-violet-300">^ or **</span><span>{t('boq.formula_help_exponent', { defaultValue: 'exponent' })}</span>
+              <span className="text-violet-600 dark:text-violet-300">( )</span><span>{t('boq.formula_help_grouping', { defaultValue: 'grouping' })}</span>
+              <span className="text-violet-600 dark:text-violet-300">PI, E</span><span>{t('boq.formula_help_constants', { defaultValue: 'constants' })}</span>
+              <span className="text-violet-600 dark:text-violet-300">sqrt(x)</span><span>{t('boq.formula_help_sqrt', { defaultValue: 'square root' })}</span>
+              <span className="text-violet-600 dark:text-violet-300">pow(x,y)</span><span>{t('boq.formula_help_pow', { defaultValue: 'x to the y' })}</span>
+              <span className="text-violet-600 dark:text-violet-300">abs round</span><span>{t('boq.formula_help_abs_round', { defaultValue: 'abs / round' })}</span>
+              <span className="text-violet-600 dark:text-violet-300">floor ceil</span><span>{t('boq.formula_help_floor_ceil', { defaultValue: 'floor / ceil' })}</span>
+              <span className="text-violet-600 dark:text-violet-300">min max</span><span>{t('boq.formula_help_multi_arg', { defaultValue: 'multi-arg' })}</span>
+              <span className="text-violet-600 dark:text-violet-300">sin cos tan</span><span>{t('boq.formula_help_trig', { defaultValue: 'trig (radians)' })}</span>
             </div>
             <div className="mt-2.5 pt-2 border-t border-border-light/70">
-              <div className="font-semibold text-content-primary mb-1">Examples</div>
-              <ul className="font-mono text-[10px] space-y-0.5">
+              <div className="font-semibold text-content-primary mb-1">{t('boq.formula_help_examples', { defaultValue: 'Examples' })}</div>
+              <ul className="font-mono text-2xs space-y-0.5">
                 <li><span className="text-violet-600 dark:text-violet-300">=2*PI()^2*3</span><span className="text-content-tertiary"> → 59.22</span></li>
                 <li><span className="text-violet-600 dark:text-violet-300">=sqrt(144) + 5</span><span className="text-content-tertiary"> → 17</span></li>
                 <li><span className="text-violet-600 dark:text-violet-300">12.5 x 4</span><span className="text-content-tertiary"> → 50</span></li>
               </ul>
             </div>
-            <div className="mt-2 text-[10px] text-content-tertiary">
-              Prefix with <kbd className="px-1 rounded bg-surface-secondary">=</kbd> or just type the expression. Press <kbd className="px-1 rounded bg-surface-secondary">Esc</kbd> to close.
+            <div className="mt-2 text-2xs text-content-tertiary">
+              <Trans
+                i18nKey="boq.formula_help_footer"
+                defaults="Prefix with <eq>=</eq> or just type the expression. Press <esc>Esc</esc> to close."
+                components={{
+                  eq: <kbd className="px-1 rounded bg-surface-secondary" />,
+                  esc: <kbd className="px-1 rounded bg-surface-secondary" />,
+                }}
+              />
             </div>
           </div>
         )}
@@ -1112,6 +1129,8 @@ export const UnitCellEditor = forwardRef((props: ICellEditorParams, ref) => {
   // AG Grid's per-cell ``overflow:hidden`` no longer clips it — the
   // earlier ``open=false`` workaround is replaced by the portal fix.
   const [open, setOpen] = useState(true);
+  // "More units..." lifts the market's units-system filter for this one pick.
+  const [showAllUnits, setShowAllUnits] = useState(false);
   const [activeIdx, setActiveIdx] = useState(0);
   // Whether the estimator moved the highlight with the arrow keys since they
   // last typed. The first suggestion is highlighted on its own, and Enter on
@@ -1137,11 +1156,24 @@ export const UnitCellEditor = forwardRef((props: ICellEditorParams, ref) => {
   // Locale-aware multilingual list + user's custom units. Current value
   // is appended when not already in the list so the existing token still
   // shows up.
+  const unitCtx = props.context as
+    | { projectId?: string | null; unitsSystem?: UnitsSystem; positions?: { unit?: string | null }[] }
+    | undefined;
+  const projectId = unitCtx?.projectId ?? null;
+  const unitsSystem = unitCtx?.unitsSystem;
+  const ctxPositions = unitCtx?.positions;
+  // Units already in the bill and earlier "More units..." picks stay offered.
+  const keepUnits = useMemo(
+    () => [...unitsInUse(ctxPositions), ...loadProjectExtraUnits(projectId)],
+    [ctxPositions, projectId],
+  );
   const allOptions = useMemo(() => {
-    const list = getUnitsForLocale(lang);
+    const list = showAllUnits
+      ? getUnitsForLocale(lang, 'both', keepUnits)
+      : getUnitsForLocale(lang, unitsSystem, keepUnits);
     if (initial && !list.includes(initial)) return [...list, initial];
     return list;
-  }, [lang, initial]);
+  }, [lang, initial, showAllUnits, unitsSystem, keepUnits]);
 
   // Filter as the user types. Empty / unchanged value shows the FULL list
   // (the previous datalist-based implementation hid all-but-one options
@@ -1242,8 +1274,9 @@ export const UnitCellEditor = forwardRef((props: ICellEditorParams, ref) => {
   }, [applyCommit, value]);
 
   const pick = useCallback((u: string) => {
+    if (showAllUnits) rememberProjectExtraUnit(projectId, u);
     applyCommit(u);
-  }, [applyCommit]);
+  }, [applyCommit, showAllUnits, projectId]);
 
   // Scroll the active option into view as the user navigates.
   useEffect(() => {
@@ -1292,17 +1325,23 @@ export const UnitCellEditor = forwardRef((props: ICellEditorParams, ref) => {
       const target = e.target as HTMLElement | null;
       const li = target?.closest?.('li[role="option"]') as HTMLElement | null;
       if (!li || !ul.contains(li)) return;
+      if (li.hasAttribute('data-unit-more')) {
+        e.preventDefault();
+        setShowAllUnits(true);
+        return;
+      }
       const picked = li.getAttribute('data-unit-value');
       if (picked == null) return;
       // Prevent the input from blurring (which would close the editor
       // before our applyCommit runs) and stop AG Grid's outside-click
       // detector via preventDefault on mousedown.
       e.preventDefault();
-      applyCommit(picked);
+      pick(picked);
     };
     ul.addEventListener('mousedown', handler);
     return () => ul.removeEventListener('mousedown', handler);
-  }, [open, applyCommit]);
+    // The list is portalled once anchorRect is known, so re-attach when it mounts.
+  }, [open, pick, anchorRect]);
 
   return (
     <div className="relative w-full h-full">
@@ -1459,6 +1498,17 @@ export const UnitCellEditor = forwardRef((props: ICellEditorParams, ref) => {
                   {u}
                 </li>
               ))}
+              {!showAllUnits && (
+                <li
+                  role="option"
+                  aria-selected={false}
+                  data-unit-more="true"
+                  data-testid="unit-picker-more"
+                  className="cursor-pointer border-t border-border-light px-2 py-1 text-xs text-oe-blue hover:bg-surface-secondary"
+                >
+                  {t('units.more', { defaultValue: 'More units…' })}
+                </li>
+              )}
             </ul>
           );
         })(),

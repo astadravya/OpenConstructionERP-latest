@@ -1,4 +1,27 @@
 {
+  "document_tables.rules.empty_ok": "{table} jadvalida qatorlar bor.",
+  "document_tables.rules.empty_fail": "{table} jadvali bo'sh.",
+  "document_tables.rules.no_tables": "Jadvallar topilmadi.",
+  "document_tables.rules.numeric_ok": "{table} jadvalining har bir son ustunida sonlar bor.",
+  "document_tables.rules.numeric_fail": "{table} jadvali, {column} ustuni: \"{value}\" son emas.",
+  "document_tables.rules.header_ok": "{table} jadvalida sarlavha qatori bor.",
+  "document_tables.rules.header_fail": "{table} jadvalida sarlavha qatori yo'q; ustunlari raqamlangan.",
+  "capital_plan": {
+    "export": {
+      "sheet": "Kapital reja",
+      "col": {
+        "title": "Loyiha",
+        "priority": "Ustuvorlik",
+        "status": "Holat",
+        "total": "Jami xarajat"
+      },
+      "row": {
+        "envelope": "Byudjet chegarasi",
+        "demand": "Talab",
+        "gap": "Tafovut"
+      }
+    }
+  },
   "costs.catalog_name_unavailable": "Bu nomdan yangi katalog uchun foydalanib boʻlmaydi. Boshqa nom tanlang.",
   "app": {
     "name": "OpenConstructionERP",
@@ -1388,6 +1411,49 @@
     },
     "boq_pdf": {
       "strings": {
+        "offer_item": "Poz.",
+        "offer_description": "Tavsif",
+        "offer_qty": "Miqdor",
+        "offer_unit": "Birlik",
+        "offer_unit_price": "Birlik narxi",
+        "offer_total": "Jami",
+        "offer_optional": "Ixtiyoriy",
+        "offer_alternative": "{ref} muqobili",
+        "offer_provisional": "Vaqtinchalik summa",
+        "offer_lump_sum": "Bir martalik summa",
+        "offer_daywork": "Kunlik stavka",
+        "offer_by_others": "boshqalar tomonidan",
+        "offer_not_included": "Jamiga kiritilmagan",
+        "offer_schedule": "Toʻlov jadvali",
+        "offer_instalment": "Qism",
+        "offer_percent": "%",
+        "offer_amount": "Netto",
+        "offer_gross": "Brutto",
+        "offer_due": "Toʻlov muddati",
+        "offer_acceptance": "Qabul qilish",
+        "offer_accepted_on": "Sana",
+        "offer_signature": "Imzo va ism",
+        "offer_number": "Taklif raqami",
+        "offer_date": "Sana",
+        "offer_valid_until": "Amal qilish muddati",
+        "offer_reference": "Sizning havolangiz",
+        "offer_project": "Loyiha",
+        "offer_site": "Obyekt",
+        "offer_contact": "Aloqa",
+        "offer_licence": "Litsenziya raqami",
+        "offer_subtotal": "Oraliq jami {name}",
+        "offer_net_total": "Netto jami",
+        "offer_tax_on": "{base} dan {label} {rate}%",
+        "offer_exclusions": "Istisnolar",
+        "offer_assumptions": "Taxminlar",
+        "offer_preliminaries": "Tayyorgarlik ishlari",
+        "offer_draft": "QORALAMA",
+        "offer_attn": "Eʼtiboriga",
+        "offer_reverse_charge": "Teskari hisoblash: soliqni oluvchi toʻlaydi",
+        "offer_tax_exempt": "Soliqdan ozod",
+        "offer_signing": "Imzolanganda",
+        "offer_completion": "Tugaganda",
+        "offer_days_after": "{event} dan keyin {days} kun",
         "ai_generated": "AI tomonidan yaratilgan",
         "drawing": "Chizma",
         "cost_estimate": "XARAJATLAR SMETASI",
@@ -1426,7 +1492,12 @@
         "status_final": "Yakuniy",
         "status_archived": "Arxivlangan",
         "subject": "Hajmlar ro'yxati (BOQ)",
-        "tax_vat": "QQS"
+        "tax_vat": "QQS",
+        "tax_included_in_prices": "{tax} narxlarga kiritilgan",
+        "client": "Buyurtmachi",
+        "client_address": "Buyurtmachi manzili",
+        "project_number": "Loyiha raqami",
+        "payment_terms": "Toʻlov shartlari"
       }
     },
     "einvoice_pdf": {
@@ -1597,7 +1668,8 @@
         "no_rejections": "Hech narsa rad etilmagan.",
         "sig_delivered_by": "Yetkazib bergan",
         "counterparty_tax_id": "STIR",
-        "counterparty_address": "Manzil"
+        "counterparty_address": "Manzil",
+        "delivery_address": "Yetkazib berish manzili"
       },
       "labels": {
         "po_status": {
@@ -1670,7 +1742,8 @@
         "gross_settled": "Yalpi hisob-kitob summasi",
         "no_withholding": "Ushbu to'lovdan hech narsa ushlab qolinmagan.",
         "counterparty_tax_id": "STIR",
-        "counterparty_address": "Manzil"
+        "counterparty_address": "Manzil",
+        "supply_date": "Yetkazib berish sanasi"
       },
       "labels": {
         "invoice_status": {
@@ -1689,6 +1762,221 @@
         "payment_status": {
           "completed": "Yakunlangan",
           "refunded": "Qaytarilgan"
+        }
+      }
+    },
+    "site_sensors_pour_record": {
+      "strings": {
+        "title": "Betonlash bayonnomasi",
+        "element": "Element",
+        "sensor": "Sensor",
+        "pour": "Uchastka",
+        "mix": "Aralashma tarkibi",
+        "cast_at": "Betonlangan",
+        "struck_at": "Qolip olingan",
+        "target": "Maqsadli mustahkamlik (MPa)",
+        "strength": "Qolip olishdagi mustahkamlik (MPa)",
+        "maturity": "Qolip olishdagi yetilish",
+        "struck_by": "Qolipni olgan",
+        "reason": "Maqsaddan past olish sababi",
+        "no_reason": "Maqsadli mustahkamlikda yoki undan yuqori olindi.",
+        "curve": "Harorat va yetilish",
+        "time": "Vaqt",
+        "temp": "Harorat (°C)",
+        "index_c_h": "Yetilish (°C·soat)",
+        "index_h": "Ekvivalent yosh (soat)",
+        "status": "QOLIP OLINDI",
+        "page": "{page}/{total} sahifa",
+        "generated": "Yaratilgan {timestamp}"
+      }
+    },
+    "site_sensors_evidence": {
+      "strings": {
+        "register_title": "Sensor dalili",
+        "register_filename": "sensor-evidence",
+        "empty_register": "Davrda ko'rsatkich yo'q.",
+        "device": "Qurilma",
+        "sensor_kind": "Turi",
+        "limit": "Chegara",
+        "period_from": "Dan (UTC)",
+        "period_to": "Gacha (UTC)",
+        "reading_count": "Ko'rsatkichlar",
+        "peak": "Eng yuqori",
+        "lowest": "Eng past",
+        "mean": "O'rtacha",
+        "over_limit": "Chegara oshishlari",
+        "csv_digest": "CSV faylining nazorat kodi (SHA-256)",
+        "summarised": "{total} ta ko'rsatkichning soatlik xulosasi. CSV faylida hammasi bor.",
+        "col_time": "Vaqt (UTC)",
+        "col_value": "Qiymat",
+        "col_min": "Eng kam",
+        "col_max": "Eng ko'p",
+        "col_count": "Ko'rsatkichlar"
+      }
+    },
+    "gantt_pdf": {
+      "strings": {
+        "title": "Ish jadvali (Gant diagrammasi)",
+        "project": "Loyiha",
+        "schedule": "Jadval",
+        "baseline": "Bazaviy reja",
+        "no_baseline": "yo'q",
+        "exported": "Eksport qilingan",
+        "data_date": "Hisobot sanasi",
+        "col_wbs": "WBS",
+        "col_activity": "Ish",
+        "col_start": "Boshlanishi",
+        "col_finish": "Tugashi",
+        "col_duration": "Kun",
+        "legend_current": "Joriy reja",
+        "legend_progress": "Bajarilishi",
+        "legend_critical": "Kritik yo'l",
+        "legend_baseline": "Bazaviy reja",
+        "legend_actual": "Haqiqiy",
+        "legend_milestone": "Bosqich",
+        "legend_summary": "Yig'indi",
+        "week_short": "H{n}",
+        "quarter_short": "{n}-chor.",
+        "sheet_of": "{page}/{total}-varaq",
+        "no_activities": "Bu jadvalda hali ishlar yo'q."
+      }
+    },
+    "contracts": {
+      "strings": {
+        "doc_title": "Shartnoma",
+        "col_code": "Kod",
+        "col_title": "Nomi",
+        "col_type": "Shartnoma turi",
+        "col_role": "Shartnoma tomoni",
+        "col_counterparty": "Kontragent",
+        "col_original_value": "Dastlabki qiymat",
+        "col_total_value": "Shartnoma qiymati",
+        "col_retention": "Ushlab qolingan summa",
+        "col_start": "Boshlanish sanasi",
+        "col_end": "Tugash sanasi",
+        "col_signed": "Imzolangan sana",
+        "line_code": "Kod",
+        "line_description": "Tavsif",
+        "line_unit": "Oʻlchov birligi",
+        "line_quantity": "Miqdor",
+        "line_unit_rate": "Birlik narxi",
+        "lines": "Ishlar qiymati roʻyxati",
+        "signer_company": "Kompaniya nomidan"
+      },
+      "labels": {
+        "status": {
+          "draft": "Qoralama",
+          "active": "Amalda",
+          "suspended": "Toʻxtatilgan",
+          "completed": "Bajarilgan",
+          "terminated": "Bekor qilingan"
+        },
+        "type": {
+          "lump_sum": "Qatʼiy summa",
+          "gmp": "GMP",
+          "cost_plus": "Xarajatlar plyus",
+          "tm": "Vaqt va materiallar",
+          "unit_price": "Birlik narxlari boʻyicha",
+          "design_build": "Loyihalash va qurish",
+          "combination": "Aralash",
+          "remeasurement": "Qayta oʻlchash",
+          "framework": "Ramka shartnoma",
+          "call_off": "Ramka shartnoma boʻyicha buyurtma"
+        },
+        "party": {
+          "client": "Buyurtmachi shartnomasi",
+          "subcontractor": "Subpudrat shartnomasi"
+        }
+      }
+    },
+    "opening_register": {
+      "strings": {
+        "register_title": "Teshiklar reyestri",
+        "col_number": "№",
+        "col_level": "Qavat",
+        "col_host": "Asosiy element",
+        "col_title": "Tavsif",
+        "col_system": "Tizim",
+        "col_size": "O'lcham (mm)",
+        "col_fire": "Olovbardoshlik",
+        "col_seal": "Germetiklash tizimi",
+        "col_decided": "Qaror sanasi",
+        "col_requesting": "So'rovchi bo'lim",
+        "col_host_stable_id": "Element ID",
+        "col_coordinates": "Koordinatalar (m)",
+        "register_filename": "teshiklar-reyestri"
+      },
+      "labels": {
+        "status": {
+          "draft": "Qoralama",
+          "submitted": "Yuborildi",
+          "under_review": "Ko'rib chiqilmoqda",
+          "approved": "Tasdiqlandi",
+          "approved_with_changes": "O'zgartirishlar bilan tasdiqlandi",
+          "rejected": "Rad etildi",
+          "built": "Bajarildi",
+          "verified": "Tekshirildi",
+          "withdrawn": "Qaytarib olindi",
+          "resolved": "Hal qilindi"
+        },
+        "system": {
+          "duct": "Havo quvuri",
+          "pipe": "Quvur",
+          "cable_tray": "Kabel lotogi",
+          "conduit": "Himoya quvuri",
+          "busbar": "Shina o'tkazgich",
+          "sprinkler": "Sprinkler",
+          "drainage": "Kanalizatsiya",
+          "gas": "Gaz",
+          "other": "Boshqa"
+        }
+      }
+    },
+    "issues_register": {
+      "strings": {
+        "register_title": "Muammolar reyestri",
+        "col_reference": "Ist.",
+        "col_source": "Manba",
+        "col_title": "Muammo",
+        "col_status": "Holati",
+        "col_priority": "Ustuvorlik",
+        "col_assignee": "Mas'ul",
+        "col_company": "Kompaniya",
+        "col_due": "Muddati",
+        "col_location": "Joylashuv",
+        "col_revision": "Ko'tarilgan tahrir",
+        "empty_register": "Bu reyestrga mos muammo yo'q.",
+        "register_filename": "muammolar-reyestri"
+      },
+      "labels": {
+        "source": {
+          "punch": "Kamchilikni bartaraf etish bandi",
+          "ncr": "NCR",
+          "rfi": "RFI",
+          "clash": "Kolliziya",
+          "bcf": "BCF mavzusi",
+          "inspection": "Tekshiruv",
+          "supervision": "Nazorat izohi",
+          "task": "Vazifa",
+          "defect": "Nuqson",
+          "commissioning": "Ishga tushirish-sozlash",
+          "neighbour": "Qo'shni shikoyati",
+          "markup": "Belgilash",
+          "opening": "Teshik so'rovi",
+          "site_notice": "Obyekt xabarnomasi"
+        },
+        "status": {
+          "open": "Ochiq",
+          "in_progress": "Jarayonda",
+          "resolved": "Hal qilingan",
+          "closed": "Yopilgan"
+        },
+        "priority": {
+          "critical": "Kritik",
+          "high": "Yuqori",
+          "medium": "O'rta",
+          "low": "Past",
+          "none": "Yo'q"
         }
       }
     }
@@ -1978,7 +2266,25 @@
       "notifications.portal.user_invited.title": "Portal foydalanuvchisi taklif qilindi",
       "notifications.portal.user_invited.body": "{portal_user_email} quyidagi rol bilan taklif qilindi: {portal_role}.",
       "notifications.portal.message_received.title": "Portalda yangi xabar",
-      "notifications.portal.message_received.body": "{buyer_name} xabar yubordi."
+      "notifications.portal.message_received.body": "{buyer_name} xabar yubordi.",
+      "dispatch.notify.plan_title": "Your daily plan is ready",
+      "dispatch.notify.plan_body": "Plan for {day}: {lines} lines.",
+      "notifications.monitoring.alert.title": "Kuzatuv ogohlantirishi",
+      "notifications.monitoring.action.title": "Kuzatuv harakat darajasi",
+      "notifications.monitoring.alarm.title": "Kuzatuv signali",
+      "notifications.monitoring.crossed.body": "Nuqta {point}: {displacement} mm, {rate} mm/day.",
+      "notifications.bi.dashboard_snapshot.title": "Dashbord snapshoti saqlandi",
+      "notifications.bi.dashboard_snapshot.body": "{dashboard} ning PDF snapshoti loyiha CDE'sida.",
+      "notification.opening_submitted_title": "Ko'rib chiqish uchun teshik so'rovi",
+      "notification.opening_submitted_body": "{number} - {title}, muddat {due_date}",
+      "notification.opening_approved_title": "Teshik so'rovi tasdiqlandi",
+      "notification.opening_approved_with_changes_title": "Teshik o'zgartirishlar bilan tasdiqlandi",
+      "notification.opening_rejected_title": "Teshik so'rovi rad etildi",
+      "notification.opening_decided_body": "{number} - {title}",
+      "notifications.issues.assigned.title": "Sizga muammo biriktirildi",
+      "notifications.issues.assigned.body": "{source}: {title}",
+      "notifications.issues.guest_response.title": "Muammoga tashqi javob",
+      "notifications.issues.guest_response.body": "{guest} ({company}) «{title}» bo‘yicha javob berdi."
     },
     "schedule_headers": {
       "headers": {
@@ -2533,5 +2839,106 @@
         "cumulative": "Yig'ma qoldiq"
       }
     }
+  },
+  "photos": {
+    "errors": {
+      "not_found": "Rasm topilmadi",
+      "no_files": "Yuklash uchun kamida bitta rasm tanlang",
+      "too_many_files": "Bir vaqtda ko'pi bilan {max} ta rasm yuklang",
+      "target_not_found": "Bog'lanadigan yozuv bu loyihada topilmadi",
+      "link_not_found": "Bu rasm o'sha yozuvga bog'lanmagan",
+      "album_not_found": "Albom topilmadi",
+      "album_name_required": "Albomga nom bering",
+      "album_exists": "Bu loyihada '{name}' nomli albom allaqachon mavjud",
+      "plan_room_unavailable": "Chizmadagi belgilar uchun Plan Room moduli kerak",
+      "document_not_found": "Chizma bu loyihada topilmadi",
+      "compare_same_photo": "Taqqoslash uchun ikkita turli rasm tanlang",
+      "compare_not_found": "Taqqoslash topilmadi",
+      "suggestion_not_found": "Taklif topilmadi",
+      "suggestion_reviewed": "Bu taklif allaqachon ko'rib chiqilgan",
+      "suggestion_invalid": "Tahrirlangan taklif yaroqsiz",
+      "bad_source": "Rasm manbasi noma'lum",
+      "bad_device": "Qurilmaning suratga olish ma'lumotlarini o'qib bo'lmadi",
+      "target_incomplete": "Yozuv turi va yozuv identifikatorini birga kiriting",
+      "rate_limited": "So'rovlar juda ko'p, bir daqiqadan keyin qayta urinib ko'ring",
+      "export_not_found": "Eksport topilmadi",
+      "export_not_ready": "Eksport hali tayyor emas",
+      "gps_pair": "Kenglik va uzunlikni birga kiriting",
+      "bad_ai_kinds": "Izoh, teglar, jarayon yoki xavfni tanlang",
+      "file_missing": "Rasm fayli saqlash joyida yo'q",
+      "walk_not_found": "Obyekt aylanishi topilmadi",
+      "walk_point_not_found": "Bu aylanishda suratga olish nuqtasi topilmadi",
+      "walk_route_not_found": "Loyihada bu marshrutli aylanish yo‘q",
+      "walk_too_many_points": "Aylanishda ko‘pi bilan {max} ta nuqta bo‘lishi mumkin",
+      "walk_station_taken": "{station} stansiyasi bu aylanishda allaqachon ishlatilgan",
+      "walk_reorder_mismatch": "Yangi tartib aylanishning har bir nuqtasini aynan bir marta o‘z ichiga olishi kerak",
+      "issue_module_unavailable": "Bu turdagi muammo moduli o‘rnatilmagan",
+      "walk_without_sheet": "Bu aylanish chizma varag‘iga joylashtirilmagan"
+    },
+    "validation": {
+      "taken_at_missing": "'{name}' rasmida olingan vaqt yo'q",
+      "taken_at_missing_fix": "Rasm olingan sanani kiriting yoki ilovada qayta oling",
+      "taken_at_future": "'{name}' rasmining sanasi {taken_at}, ya'ni kelajakda",
+      "taken_at_before_project": "'{name}' rasmining sanasi {taken_at}, loyiha boshlanishidan bir yildan ko'proq oldin",
+      "taken_at_fix": "Olingan sanani tuzating yoki kamera soatini tekshiring",
+      "gps_inaccurate": "'{name}' joylashuvi faqat {accuracy} m aniqlikda",
+      "gps_off_site": "'{name}' rasmi obyektdan {distance_km} km narida olingan",
+      "gps_fix": "Joylashuvni tekshiring yoki obyektda geolokatsiyani yoqib qayta oling",
+      "link_missing": "'{name}' rasmi bu loyihada endi mavjud bo'lmagan {kind} bilan bog'langan",
+      "link_missing_fix": "Bog'lanishni olib tashlang yoki rasmni to'g'ri yozuvga bog'lang",
+      "duplicate": "'{name}' rasmi yana {count} marta arxivlangan",
+      "duplicate_fix": "Bitta nusxasini qoldirib, kerakli joyga bog'lang",
+      "evidence_weak": "'{name}' rasmining dalil darajasi '{grade}'",
+      "evidence_weak_fix": "Rasmni ilovada geolokatsiyani yoqib oling",
+      "ai_unreviewed": "AI'ning {kind} taklifi {days} kundan ortiq ko'rib chiqilishini kutmoqda",
+      "ai_unreviewed_fix": "Taklifni qabul qiling yoki rad eting",
+      "hazard_open": "Qabul qilingan '{hazard}' xavfi uchun xavfsizlik kuzatuvi yo'q",
+      "hazard_open_fix": "Xavfsizlik kuzatuvini yozing va rasmni unga bog'lang",
+      "file_missing": "'{name}' rasmining fayli saqlash joyida yo'q",
+      "file_missing_fix": "Rasmni qayta yuklang yoki zaxira nusxadan tiklang"
+    },
+    "walk_validation": {
+      "point_off_sheet": "{station} nuqtasi varaqdan tashqarida",
+      "point_off_sheet_fix": "Nuqtani chizmaga ko‘chiring",
+      "heading_missing": "{station} nuqtasining yo‘nalishi yo‘q",
+      "heading_missing_fix": "Panorama markazi qaysi tomonga qarashini belgilang",
+      "point_not_captured": "{station} nuqtasida hali surat yo‘q",
+      "point_not_captured_fix": "Bu nuqtada panorama oling",
+      "not_panorama": "{station} nuqtasidagi surat 360° panorama emas",
+      "not_panorama_fix": "360° surat oling yoki suratni panorama deb belgilang",
+      "panorama_small": "{station} nuqtasidagi panorama kengligi {width} px, {min} px dan kam",
+      "panorama_small_fix": "Yuqoriroq suratga olish o‘lchamidan foydalaning"
+    }
+  },
+  "monitoring.crossed.fail": "Nuqta {id}: siljish {d} mm yoki tezlik {r} mm/kun {level} darajasidan oshdi",
+  "monitoring.crossed.suggestion": "Nuqta va inshootni tekshiring, soʻng ogohlantirishni izoh bilan tasdiqlang.",
+  "monitoring.level.ok": "OK",
+  "monitoring.level.alert": "Ogohlantirish",
+  "monitoring.level.action": "Chora",
+  "monitoring.level.alarm": "Signal",
+  "monitoring.risk.title": "{level} darajadagi monitoring nuqtasi {id}",
+  "monitoring.risk.description": "{profile} profiliga nisbatan siljish {d} mm, tezlik {r} mm/kun. Qoralamani monitoring ochdi: uni koʻrib chiqing va masʼul shaxsni belgilang.",
+  "monitoring.report.title": "Monitoring signal hisoboti",
+  "monitoring.report.project": "Loyiha",
+  "monitoring.report.crs": "Koordinatalar tizimi",
+  "monitoring.report.profile": "Chegara profili",
+  "monitoring.report.generated": "Yaratilgan",
+  "monitoring.report.point": "Nuqta",
+  "monitoring.report.baseline": "Boshlangʻich qiymat (m)",
+  "monitoring.report.latest": "Soʻnggi qiymat (m)",
+  "monitoring.report.displacement": "Siljish (mm)",
+  "monitoring.report.rate": "Tezlik (mm/kun)",
+  "monitoring.report.level": "Daraja",
+  "monitoring.report.acknowledged": "Tasdiqlangan",
+  "monitoring.report.counts": "Signal: {alarm} · Chora: {action} · Ogohlantirish: {alert} · OK: {ok}",
+  "monitoring.report.findings": "Xulosalar",
+  "monitoring.report.no_profile": "Profil yoʻq, bittasini belgilang",
+  "monitoring.report.ack_yes": "Ha",
+  "monitoring.report.ack_no": "Yoʻq",
+  "issues_register": {
+    "overdue": "'{title}' muammosi ochiq, muddati {due} edi",
+    "unassigned": "'{title}' muammosi ochiq, hech kimga biriktirilmagan",
+    "stale": "'{title}' muammosi {raised} sanasida ko'tarilgan; joriy tahrir {current}",
+    "urgent_no_due": "'{title}' shoshilinch muammosining muddati yo'q"
   }
 }

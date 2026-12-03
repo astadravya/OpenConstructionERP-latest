@@ -9,6 +9,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.core.decimal_types import Decimal5_2
+
 
 def _validate_safe_url(value: str | None) -> str | None:
     """Reject javascript:/data:/file: URLs in user-supplied evidence/report links.
@@ -559,8 +561,8 @@ class AuditUpdate(BaseModel):
         pattern=r"^(internal|external|regulatory|site_walk)$",
     )
     conducted_at: datetime | None = None
-    score_total: Decimal | None = None
-    max_score: Decimal | None = None
+    score_total: Decimal5_2 | None = None
+    max_score: Decimal5_2 | None = None
     status: str | None = Field(
         default=None,
         pattern=r"^(scheduled|in_progress|completed|cancelled)$",
@@ -836,10 +838,15 @@ class KPIResponse(BaseModel):
     period_start: date | None = None
     period_end: date | None = None
     hours_worked: Decimal = Field(default=Decimal("0"))
+    # "supplied" (caller figure), "field_time" (approved labour hours) or "none".
+    hours_source: str = "none"
     recordable_count: int = 0
     lti_count: int = 0
-    trir: Decimal = Field(default=Decimal("0"))
-    ltifr: Decimal = Field(default=Decimal("0"))
+    # Null when there are no exposure hours: a rate over zero hours is unknown, not zero.
+    trir: Decimal | None = None
+    ltifr: Decimal | None = None
+    trir_base: int = 200_000
+    ltifr_base: int = 1_000_000
     days_without_lti: int | None = None
 
 

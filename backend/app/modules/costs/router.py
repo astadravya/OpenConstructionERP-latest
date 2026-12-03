@@ -52,6 +52,7 @@ from app.core.file_signature import (
 from app.core.file_signature import (
     require as require_signature,
 )
+from app.core.home_state import LEGACY_HOME_ROOT, home_state_dir_or_legacy
 from app.dependencies import (
     CurrentUserId,
     CurrentUserPayload,
@@ -59,13 +60,26 @@ from app.dependencies import (
     RequirePermission,
     RequireRole,
     SessionDep,
+    accessible_project_ids,
     verify_project_access,
 )
 from app.modules.costs import base_registry, base_state
+from app.modules.costs.cwicr_variants import (
+    CWICR_DATA_REV,
+    FACT_COLUMNS,
+    OPERATOR_CODE_RE,
+    build_component_variant_catalogs,
+    build_position_variants,
+    position_facts,
+    resource_attributes,
+    stamp_resource_attributes,
+)
+from app.modules.costs.from_position import CostItemFromPositionRequest, CostItemRefreshRequest
 from app.modules.costs.intelligence import (
     CostCertaintyService,
     CostUsageRecorder,
     RegionalIndexService,
+    applied_rate_stats,
 )
 from app.modules.costs.matcher import (
     MatchResult,
@@ -99,6 +113,8 @@ from app.modules.costs.schemas import (
     RegionalAdjustResponse,
     RegionalIndexResponse,
     RepriceResponse,
+    ResourceChangeRequest,
+    ResourceImpactResponse,
     ResourcePriceBulkRequest,
     ResourcePriceListResponse,
     ResourcePriceRow,
@@ -595,6 +611,127 @@ async def create_cost_item(
         is_admin = (user or {}).get("role") == "admin"
         await catalog_service.get_owned_catalog(data.catalog_id, owner_id=owner_id, is_admin=is_admin)
     item = await service.create_cost_item(data)
+    return CostItemResponse.model_validate(item)
+
+
+# ── From a BOQ position ───────────────────────────────────────────────────
+
+
+async def _position_for_cost_item(
+    position_id: uuid.UUID,
+    user_id: str,
+    payload: dict[str, Any] | None,
+    session: AsyncSession,
+) -> tuple[Any, str]:
+    """Load a position the caller may read, and its project currency (empty when unknown)."""
+    from sqlalchemy import select
+
+    from app.modules.boq.models import BOQ, Position
+    from app.modules.boq.router import _verify_boq_owner
+    from app.modules.projects.models import Project
+
+    position = await session.get(Position, position_id)
+    if position is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Position not found")
+    await _verify_boq_owner(session, position.boq_id, user_id, payload)
+    boq = await session.get(BOQ, position.boq_id)
+    if boq is not None:
+        await verify_project_access(boq.project_id, str(user_id), session)
+    currency = (
+        await session.execute(
+            select(Project.currency).join(BOQ, BOQ.project_id == Project.id).where(BOQ.id == position.boq_id)
+        )
+    ).scalar_one_or_none()
+    return position, str(currency or "").strip()[:3].upper()
+
+
+def _fields_or_422(position: Any, currency: str) -> dict[str, Any]:
+    from app.modules.costs.from_position import PositionNotSavableError, cost_item_fields_from_position
+
+    try:
+        fields = cost_item_fields_from_position(
+            position_id=position.id,
+            description=position.description,
+            unit=position.unit,
+            unit_rate=position.unit_rate,
+            metadata=position.metadata_,
+        )
+    except PositionNotSavableError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
+    if not fields["currency"]:
+        fields["currency"] = currency
+    return fields
+
+
+@router.post(
+    "/from-boq-position/{position_id}/",
+    response_model=CostItemResponse,
+    status_code=201,
+    summary="Save a BOQ position as a cost item",
+    dependencies=[Depends(RequirePermission("costs.create"))],
+)
+async def create_cost_item_from_boq_position(
+    position_id: uuid.UUID,
+    user_id: CurrentUserId,
+    user: CurrentUserPayload,
+    session: SessionDep,
+    data: CostItemFromPositionRequest | None = None,
+    service: CostItemService = Depends(_get_service),
+    catalog_service: CostCatalogService = Depends(_get_catalog_service),
+) -> CostItemResponse:
+    """Create a cost item from a priced position: description, unit, rate and resource components.
+
+    The code defaults to one derived from the position id, so saving the same
+    position twice answers 409 instead of creating a second item. A section
+    (no unit) is refused with 422.
+    """
+    from app.modules.costs.from_position import default_code, resolve_region
+
+    data = data or CostItemFromPositionRequest()
+    position, currency = await _position_for_cost_item(position_id, user_id, user, session)
+    fields = _fields_or_422(position, currency)
+    if data.catalog_id is not None:
+        await catalog_service.get_owned_catalog(
+            data.catalog_id,
+            owner_id=_parse_user_uuid((user or {}).get("sub")),
+            is_admin=(user or {}).get("role") == "admin",
+        )
+    create = CostItemCreate(
+        code=data.code or default_code(position.id),
+        region=resolve_region(data.region, position.metadata_),
+        source="custom",
+        catalog_id=data.catalog_id,
+        **fields,
+    )
+    item = await service.create_cost_item(create)
+    return CostItemResponse.model_validate(item)
+
+
+@router.put(
+    "/from-boq-position/{cost_item_id}/",
+    response_model=CostItemResponse,
+    summary="Refresh a cost item from a BOQ position",
+    dependencies=[Depends(RequirePermission("costs.update"))],
+)
+async def update_cost_item_from_boq_position(
+    cost_item_id: uuid.UUID,
+    data: CostItemRefreshRequest,
+    user_id: CurrentUserId,
+    user: CurrentUserPayload,
+    session: SessionDep,
+    service: CostItemService = Depends(_get_service),
+    catalog_service: CostCatalogService = Depends(_get_catalog_service),
+) -> CostItemResponse:
+    """Overwrite description, unit, rate and components of a cost item with the position's current values.
+
+    The code and region stay. The same catalog ownership gate as a plain
+    update applies.
+    """
+    existing = await service.get_cost_item(cost_item_id)
+    await _enforce_item_catalog_ownership(existing, user, catalog_service)
+    position, currency = await _position_for_cost_item(data.position_id, user_id, user, session)
+    fields = _fields_or_422(position, currency)
+    item = await service.update_cost_item(cost_item_id, CostItemUpdate(**fields))
     return CostItemResponse.model_validate(item)
 
 
@@ -1273,6 +1410,90 @@ async def reprice_region_endpoint(
     if not dry_run:
         _invalidate_cost_cache()
     return RepriceResponse(**result.as_dict())
+
+
+@router.post(
+    "/resource-prices/{region}/impact/",
+    response_model=ResourceImpactResponse,
+    dependencies=[Depends(RequirePermission("costs.read"))],
+)
+async def preview_resource_change(
+    region: str,
+    body: ResourceChangeRequest,
+    user_id: CurrentUserId,
+    session: SessionDep,
+) -> ResourceImpactResponse:
+    """Dry run of a resource change: work items, assemblies and bills it touches, with deltas.
+
+    Nothing is written. Bills are listed for information; they follow only when
+    their estimator runs price alignment on them.
+    """
+    from app.dependencies import accessible_project_ids
+    from app.modules.costs.resource_impact import ResourceImpactService, ResourceNotFoundError
+
+    # Bill positions are counted only in projects the caller can reach.
+    project_ids = await accessible_project_ids(session, user_id, live_only=True)
+    try:
+        res = await ResourceImpactService(session).preview(
+            region,
+            body.resource_key,
+            new_unit_price=body.new_unit_price,
+            new_name=body.new_name,
+            user_id=user_id,
+            project_ids=project_ids,
+            scope_projects=True,
+        )
+    except ResourceNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Resource not found on this price sheet") from exc
+    return ResourceImpactResponse(**res.as_dict())
+
+
+@router.post(
+    "/resource-prices/{region}/impact/apply/",
+    response_model=ResourceImpactResponse,
+    dependencies=[Depends(RequirePermission("costs.update"))],
+)
+async def apply_resource_change(
+    region: str,
+    body: ResourceChangeRequest,
+    user_id: CurrentUserId,
+    session: SessionDep,
+) -> ResourceImpactResponse:
+    """Apply a previewed resource change to every work item that uses it, in one transaction.
+
+    Refused with 409 when the change has blocking findings or the number of
+    work items differs from ``expected_cost_items`` (the preview is stale).
+    """
+    from app.dependencies import accessible_project_ids
+    from app.modules.costs.resource_impact import (
+        ResourceChangeRefusedError,
+        ResourceImpactService,
+        ResourceNotFoundError,
+    )
+
+    project_ids = await accessible_project_ids(session, user_id, live_only=True)
+    try:
+        res = await ResourceImpactService(session).apply(
+            region,
+            body.resource_key,
+            new_unit_price=body.new_unit_price,
+            new_name=body.new_name,
+            expected_cost_items=body.expected_cost_items,
+            expected_old_unit_price=body.expected_old_unit_price,
+            expected_new_unit_price=body.expected_new_unit_price,
+            user_id=user_id,
+            project_ids=project_ids,
+            scope_projects=True,
+        )
+    except ResourceNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Resource not found on this price sheet") from exc
+    except ResourceChangeRefusedError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail={"message": str(exc), "code": exc.code, "issues": [i.code for i in exc.issues]},
+        ) from exc
+    _invalidate_cost_cache()
+    return ResourceImpactResponse(**res.as_dict())
 
 
 @router.post(
@@ -2519,6 +2740,12 @@ async def load_vector_from_github(
 
     Downloads a parquet file with pre-computed 384d embeddings (all-MiniLM-L6-v2)
     for the given region, so users don't need to run the embedding model locally.
+
+    The data repo publishes no ``<region>_vectors.parquet`` today, so in
+    practice every call builds the vectors locally from the loaded cost items.
+    A server without the optional semantic-search stack answers 503 with code
+    ``vector_backend_unavailable``; any other failure answers 500 with code
+    ``vector_generation_failed``.
     """
     import time
 
@@ -2687,12 +2914,33 @@ async def load_vector_from_github(
             }
         except HTTPException:
             raise
+        except (ImportError, RuntimeError) as gen_err:
+            # What app.core.vector raises for a missing piece: no embedding
+            # model, no LanceDB, no Qdrant. That is a server without the
+            # optional semantic-search stack, not a crash, so it answers 503
+            # with a code the client can act on (issue #555, AR_DUBAI).
+            logger.warning("Vector generation unavailable for %s: %s", db_id, gen_err)
+            raise HTTPException(
+                status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail={
+                    "code": "vector_backend_unavailable",
+                    "message": (
+                        f"Semantic search vectors for '{db_id}' could not be built on this server: {gen_err}. "
+                        "The cost database itself is loaded and usable; install the optional "
+                        "semantic-search components to enable vector search."
+                    ),
+                    "database": db_id,
+                },
+            ) from gen_err
         except Exception as gen_err:
             logger.exception("Failed to generate vectors for %s", db_id)
             raise HTTPException(
-                500,
-                f"Vector generation failed for '{db_id}': {gen_err}. "
-                f"Ensure sentence-transformers and lancedb are installed.",
+                status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail={
+                    "code": "vector_generation_failed",
+                    "message": f"Vector generation failed for '{db_id}': {gen_err}.",
+                    "database": db_id,
+                },
             ) from gen_err
 
     logger.info("Loading vector data from %s", local_path)
@@ -3379,6 +3627,17 @@ async def install_v3_catalogue(
     }
 
 
+# Largest SQL-filtered subset handed to the vector store as an id list. Past
+# this the search ranks a wider window and keeps the hits inside the subset.
+_VECTOR_PREFILTER_MAX_IDS = 5000
+_VECTOR_OVERSAMPLE = 20
+
+
+def _query_str(value: object) -> str | None:
+    """A query parameter's value, or None when the handler is called directly without it."""
+    return value if isinstance(value, str) and value else None
+
+
 @router.get("/vector/search/")
 async def semantic_search(
     session: SessionDep,
@@ -3386,6 +3645,12 @@ async def semantic_search(
     q: str = Query(..., min_length=2, max_length=500, description="Natural language query"),
     region: str | None = Query(default=None, description="Filter by region"),
     limit: int = Query(default=25, ge=1, le=500),
+    category: str | None = Query(default=None, description="Filter by classification collection"),
+    classification_path: str | None = Query(default=None, description="Slash-delimited classification prefix"),
+    catalog_id: str | None = Query(default=None, description="Filter to one user-owned cost catalog"),
+    unit: str | None = Query(default=None, description="Filter by unit"),
+    source: str | None = Query(default=None, description="Filter by source"),
+    user: CurrentUserPayload = None,  # type: ignore[assignment]
 ) -> list[dict]:
     """Semantic search using vector similarity.
 
@@ -3404,13 +3669,51 @@ async def semantic_search(
     a different answer wearing the same clothes.
 
     The raw import text is still never echoed to the caller (NEW-B-105).
+
+    Catalogue, category, classification, unit and source are applied in SQL
+    first and only the matching items are ranked (#562). Region is filtered
+    inside the vector store as before.
     """
+    filters = {
+        "category": _query_str(category),
+        "classification_path": _query_str(classification_path),
+        "unit": _query_str(unit),
+        "source": _query_str(source),
+    }
+    catalog_uuid: uuid.UUID | None = None
+    if _query_str(catalog_id):
+        try:
+            catalog_uuid = uuid.UUID(str(catalog_id))
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail="catalog_id is not a valid id.") from exc
+        payload = user if isinstance(user, dict) else {}
+        await CostCatalogService(session).get_owned_catalog(
+            catalog_uuid,
+            owner_id=_parse_user_uuid(payload.get("sub") or _user_id),
+            is_admin=payload.get("role") == "admin",
+        )
+    region = _query_str(region)
     try:
         from app.core.vector import encode_texts, vector_search
 
         query_vector = encode_texts([q])[0]
-        hits = vector_search(query_vector, region=region, limit=limit)
-        return await cost_scope.visible_hits(session, hits)
+        if catalog_uuid is None and not any(filters.values()):
+            hits = vector_search(query_vector, region=region, limit=limit)
+            return await cost_scope.visible_hits(session, hits)
+
+        from app.modules.costs.repository import CostItemRepository
+
+        candidates = await CostItemRepository(session).ids_matching(region=region, catalog_id=catalog_uuid, **filters)
+        if not candidates:
+            return []
+        if len(candidates) <= _VECTOR_PREFILTER_MAX_IDS:
+            hits = vector_search(query_vector, region=region, limit=limit, ids=candidates)
+            return await cost_scope.visible_hits(session, hits)
+        wanted = set(candidates)
+        # Scope the wide window before truncating, so hidden hits cannot crowd out visible ones.
+        wide = vector_search(query_vector, region=region, limit=min(limit * _VECTOR_OVERSAMPLE, 2000))
+        wide = await cost_scope.visible_hits(session, wide)
+        return [h for h in wide if str(h.get("id")) in wanted][:limit]
     except (ImportError, ModuleNotFoundError, RuntimeError) as exc:
         from app.core.vector import embedder_status
 
@@ -3439,8 +3742,10 @@ async def semantic_search(
 @router.get("/categories/", response_model=list[str])
 async def list_categories(
     session: SessionDep,
-    _user_id: CurrentUserId,
+    user: CurrentUserPayload,
+    catalog_service: CostCatalogService = Depends(_get_catalog_service),
     region: str | None = Query(default=None, description="Filter by region"),
+    catalog_id: uuid.UUID | None = Query(default=None, description="Filter to one user-owned cost catalog"),
 ) -> list[str]:
     """Return distinct classification.collection values. Cached for 30s."""
     cache_key = f"categories_{region or 'all'}"
@@ -3467,18 +3772,26 @@ async def list_categories(
     if region:
         stmt = stmt.where(CostItem.region == region)
 
+    if catalog_id is not None:
+        owner_id = _parse_user_uuid((user or {}).get("sub"))
+        is_admin = (user or {}).get("role") == "admin"
+        await catalog_service.get_owned_catalog(catalog_id, owner_id=owner_id, is_admin=is_admin)
+        stmt = stmt.where(CostItem.catalog_id == catalog_id).order_by(collection_expr)
+        return sorted({row[0] for row in (await session.execute(stmt)).all() if row[0]})
+
     stmt = stmt.order_by(collection_expr)
 
     # The caller's own catalogues, live; the shared part below is cached.
     own = [row[0] for row in (await session.execute(stmt.where(_private_rows()))).all() if row[0]]
-    if _region_cache.get(cache_key) is not None and now - _region_cache["ts"] < _CACHE_TTL:
+    ts_key = f"{cache_key}:ts"
+    if _region_cache.get(cache_key) is not None and now - (_region_cache.get(ts_key) or 0) < _CACHE_TTL:
         return sorted({*_region_cache[cache_key], *own})
 
     with cost_scope.shared_scope():
         result = await session.execute(stmt)
     cats = [row[0] for row in result.all() if row[0]]
     _region_cache[cache_key] = cats
-    _region_cache["ts"] = now
+    _region_cache[ts_key] = now
     return sorted({*cats, *own})
 
 
@@ -3487,8 +3800,13 @@ async def list_categories(
 
 @router.get("/category-tree/", response_model=list[CategoryTreeNode])
 async def get_category_tree(
-    _user_id: CurrentUserId,
+    user: CurrentUserPayload,
     service: CostItemService = Depends(_get_service),
+    catalog_service: CostCatalogService = Depends(_get_catalog_service),
+    catalog_id: uuid.UUID | None = Query(
+        default=None,
+        description="Restrict the aggregation to one user-owned cost catalog.",
+    ),
     region: str | None = Query(
         default=None,
         description="Restrict the aggregation to a single region (e.g. DE_BERLIN).",
@@ -3528,8 +3846,12 @@ async def get_category_tree(
     # cached under their id and for a short time only, so a change of role or
     # of ownership is not outlived by it for long. Everyone else shares the
     # cached tree of the shared rows.
-    own = bool(await _private_row_count(service.session, region))
-    cache_key = f"tree::{region or '__all__'}::d={depth}::p={parent_path or ''}"
+    if catalog_id is not None:
+        owner_id = _parse_user_uuid((user or {}).get("sub"))
+        is_admin = (user or {}).get("role") == "admin"
+        await catalog_service.get_owned_catalog(catalog_id, owner_id=owner_id, is_admin=is_admin)
+    own = catalog_id is not None or bool(await _private_row_count(service.session, region))
+    cache_key = f"tree::{region or '__all__'}::d={depth}::p={parent_path or ''}::c={catalog_id or ''}"
     ttl = _CATEGORY_TREE_CACHE_TTL
     if own:
         cache_key += f"::u={cost_scope.current_caller()}"
@@ -3540,7 +3862,7 @@ async def get_category_tree(
         return cached["nodes"]
 
     if own:
-        raw = await service.category_tree(region=region, depth=depth, parent_path=parent_path)
+        raw = await service.category_tree(region=region, depth=depth, parent_path=parent_path, catalog_id=catalog_id)
     else:
         with cost_scope.shared_scope():
             raw = await service.category_tree(region=region, depth=depth, parent_path=parent_path)
@@ -5246,7 +5568,7 @@ _LOCAL_CWICR_FILE_ALIASES: dict[str, tuple[str, ...]] = {
 # on the next load, so a region survives GitHub being unreachable later
 # (fresh offline installs were left with no rates at all when the runtime
 # download failed).
-_CWICR_CACHE_DIR = Path.home() / ".openestimator" / "cache"
+_CWICR_CACHE_DIR = home_state_dir_or_legacy(LEGACY_HOME_ROOT, "cache")
 
 # Optional bundled CWICR parquet files inside the installed package. The
 # regional workitems parquet files are 25-60 MB each (30 regions, ~1 GB
@@ -5548,6 +5870,91 @@ async def region_priced_in_other_currency(db_id: str, session: AsyncSession) -> 
     return (await session.execute(stmt)).scalar_one_or_none()
 
 
+async def _stamp_cwicr_price_date(db_id: str, parquet: Path, session: AsyncSession) -> int:
+    """Set ``price_as_of`` from the base's ``conversion_date`` where a row has none.
+
+    One date per base, so it lives in the existing date column rather than in
+    every row's metadata. Fail-soft: returns the rows dated, 0 on any error.
+    """
+    import asyncio
+
+    from sqlalchemy import update
+
+    from app.modules.costs import cwicr_variants
+
+    try:
+        price_date = await asyncio.to_thread(cwicr_variants.parquet_price_date, parquet)
+        if price_date is None:
+            return 0
+        done = await session.execute(
+            update(CostItem)
+            .where(CostItem.region == db_id, CostItem.source == "cwicr", CostItem.price_as_of.is_(None))
+            .values(price_as_of=price_date)
+        )
+        await session.commit()
+        return max(done.rowcount or 0, 0)
+    except Exception:
+        logger.exception("Price date stamp failed for %s (non-fatal)", db_id)
+        try:
+            await session.rollback()
+        except Exception:  # noqa: BLE001 - the rollback is best effort
+            logger.debug("rollback after the failed price date stamp also failed", exc_info=True)
+        return 0
+
+
+async def _backfill_variants_on_reload(db_id: str, session: AsyncSession) -> dict[str, Any]:
+    """Bring a region imported by an older version up to what an import stores now.
+
+    Loading a region again used to change nothing (``ON CONFLICT DO NOTHING``),
+    so a catalog without variants, position facts or resource attributes stayed
+    without them. A region with any row at the current data revision is left
+    alone without reading the parquet. Never raises: the region is loaded
+    either way.
+    """
+    import asyncio
+    import os as _os
+
+    from sqlalchemy import String, func, select
+
+    from app.config import get_settings
+    from app.modules.costs import cwicr_variants
+
+    try:
+        is_current = (
+            await session.execute(
+                select(func.count()).select_from(
+                    select(CostItem.id)
+                    .where(
+                        CostItem.region == db_id,
+                        CostItem.source == "cwicr",
+                        CostItem.metadata_.cast(String).like(f'%"cwicr_rev": {cwicr_variants.CWICR_DATA_REV}%'),
+                    )
+                    .limit(1)
+                    .subquery()
+                )
+            )
+        ).scalar_one()
+        if is_current:
+            return {}
+        # The parquet read below runs for a while on its own connection.
+        await session.commit()
+        parquet = await _find_cwicr_file(db_id)
+        if not parquet or parquet.suffix != ".parquet":
+            return {}
+        target = _os.environ.get("DATABASE_SYNC_URL") or get_settings().database_sync_url
+        result = await asyncio.to_thread(cwicr_variants.backfill_region_variants, target, db_id, parquet, apply=True)
+    except Exception:
+        logger.exception("Variant backfill failed for %s (non-fatal)", db_id)
+        try:
+            await session.rollback()
+        except Exception:  # noqa: BLE001 - the rollback is best effort
+            logger.debug("rollback after the failed variant backfill also failed", exc_info=True)
+        return {"variant_backfill_error": "backfill_failed"}
+    if result["rows_changed"]:
+        _invalidate_cost_cache()
+    return {"variant_backfill": result}
+
+
 async def _retry_home_language(db_id: str, session: AsyncSession) -> dict[str, Any]:
     """Try the switch to the base's own language again when the last one did not land.
 
@@ -5581,6 +5988,47 @@ async def _retry_home_language(db_id: str, session: AsyncSession) -> dict[str, A
 
 
 async def load_cwicr_region(
+    db_id: str,
+    session: AsyncSession,
+    *,
+    resume_incomplete: bool = False,
+    retry_home_language: bool = True,
+) -> dict:
+    """Load one CWICR regional cost database, one heavy load at a time.
+
+    An import peaks at about +1.2 GB, so it takes the process-wide heavy-load
+    slot (app.core.heavy_work) and a second import, or the first-run demo seed,
+    waits its turn. A region that already holds rows skips the slot: that call
+    only answers ``already_loaded`` and must not queue behind a running import.
+    See :func:`_load_cwicr_region_now` for what the load does.
+    """
+    from sqlalchemy import func, select
+
+    from app.core.heavy_work import heavy_slot
+    from app.modules.costs.models import CostItem
+
+    if not resume_incomplete:
+        has_rows = (
+            await session.execute(
+                select(func.count()).select_from(
+                    select(CostItem.id)
+                    .where(CostItem.region == db_id, CostItem.is_active.is_(True))
+                    .limit(1)
+                    .subquery()
+                )
+            )
+        ).scalar_one()
+        if has_rows:
+            return await _load_cwicr_region_now(
+                db_id, session, resume_incomplete=resume_incomplete, retry_home_language=retry_home_language
+            )
+    async with heavy_slot(f"cost database {db_id}"):
+        return await _load_cwicr_region_now(
+            db_id, session, resume_incomplete=resume_incomplete, retry_home_language=retry_home_language
+        )
+
+
+async def _load_cwicr_region_now(
     db_id: str,
     session: AsyncSession,
     *,
@@ -5718,6 +6166,7 @@ async def load_cwicr_region(
                     except Exception:  # noqa: BLE001 - the rollback is best effort
                         logger.debug("rollback after the failed price seed also failed", exc_info=True)
                     already_loaded["resource_prices_error"] = "seed_failed"
+        already_loaded.update(await _backfill_variants_on_reload(db_id, session))
         if retry_home_language:
             already_loaded.update(await _retry_home_language(db_id, session))
         return {
@@ -5807,6 +6256,8 @@ async def load_cwicr_region(
     duration = round(time.monotonic() - start, 1)
     result_data["duration_seconds"] = duration
     result_data["source_file"] = cwicr_path.name
+    if result_data.get("imported", 0) > 0:
+        result_data["price_dates"] = await _stamp_cwicr_price_date(db_id, cwicr_path, session)
     logger.info(
         "CWICR %s: %d imported, %d skipped in %.1fs",
         db_id,
@@ -6366,6 +6817,8 @@ _CWICR_NEEDED_COLUMNS = frozenset(
         "price_abstract_resource_variable_parts_per_unit",
         "price_abstract_resource_est_price_all_values_per_unit",
         "price_abstract_resource_common_start",
+        # Position facts and resource attributes (see cwicr_variants.FACT_COLUMNS)
+        *FACT_COLUMNS,
     }
 )
 
@@ -6810,6 +7263,52 @@ def _stream_cwicr_parquet(parquet: Any, parquet_path: str, db_id: str, db_file: 
     }
 
 
+# Labour resources carry the same opaque code in every regional CWICR base
+# (two letters, six letters, four letters, underscore separated), while the
+# row_type text, the unit and the is_labor flag are translated or left unset in
+# many of them (DE_BERLIN, CS_PRAGUE, IT_ROME, ...). Materials, machines and
+# abstract resources never use this shape.
+_CWICR_LABOR_CODE_RE = r"^[A-Z]{2}_[A-Z]{6}_[A-Z]{4}$"
+
+
+def _cwicr_resource_types(res_df: pd.DataFrame, labor_units: set[str]) -> pd.Series:  # noqa: F821
+    """Classify CWICR resource rows into labor / material / equipment / ... .
+
+    Language independent: the translated ``row_type`` text is only a fallback
+    for bases that carry no ``is_abstract`` flag.
+    """
+
+    import pandas as pd
+
+    def _flag(name: str) -> pd.Series:
+        if name in res_df.columns:
+            return res_df[name].fillna(False).astype(bool)
+        return pd.Series(False, index=res_df.index)
+
+    row_type = (
+        res_df["row_type"].fillna("").astype(str) if "row_type" in res_df.columns else pd.Series("", index=res_df.index)
+    )
+    is_mach = _flag("is_machine")
+    is_mat = _flag("is_material")
+    is_abstract = _flag("is_abstract") | (row_type == "Abstract resource")
+    labor_unit = res_df["_unit"].str.lower().isin(labor_units)
+    is_labor = _flag("is_labor") | res_df["_code"].astype(str).str.match(_CWICR_LABOR_CODE_RE)
+    operator_code = res_df["_code"].astype(str).str.match(OPERATOR_CODE_RE.pattern)
+
+    ctype = pd.Series("other", index=res_df.index, dtype=object)
+    ctype = ctype.mask(is_abstract, "material")
+    ctype = ctype.mask(is_mat & ~labor_unit, "material")
+    ctype = ctype.mask(is_mat & labor_unit, "labor")
+    ctype = ctype.mask(is_mach, "equipment")
+    # The operator of a machine: the German row_type word, or in any language
+    # the operator code shape on a machine row.
+    ctype = ctype.mask(is_mach & ((row_type == "Machinist") | operator_code), "operator")
+    ctype = ctype.mask(is_mach & (row_type == "Electricity"), "electricity")
+    # Explicit labour marks win over material/abstract: a labour line is never
+    # a material, whatever the source flagged. Machines stay equipment.
+    return ctype.mask(is_labor & ~is_mach, "labor")
+
+
 def _import_cwicr_codes(df: pd.DataFrame, db_id: str, tally: _CwicrImportTally) -> None:  # noqa: F821
     """Turn the parquet rows of a set of complete work items into cost rows.
 
@@ -6871,6 +7370,7 @@ def _import_cwicr_codes(df: pd.DataFrame, db_id: str, tally: _CwicrImportTally) 
         "price_abstract_resource_group_per_unit",
         "price_abstract_resource_variable_parts_per_unit",
         "price_abstract_resource_est_price_all_values_per_unit",
+        "price_abstract_resource_common_start",
     )
     for col in _ABSTRACT_COLS:
         if col in df.columns:
@@ -6893,11 +7393,6 @@ def _import_cwicr_codes(df: pd.DataFrame, db_id: str, tally: _CwicrImportTally) 
         if v is None or (isinstance(v, float) and pd.isna(v)):
             return ""
         return str(v).strip()
-
-    def _split_bul(value: object) -> list[str]:
-        if value is None or (isinstance(value, float) and pd.isna(value)):
-            return []
-        return [p.strip() for p in str(value).split("\u2022") if p.strip()]
 
     # 4. Pre-build resource components per rate_code using vectorized pandas
     # Filter out empty rows, then group resources by rate_code
@@ -6929,108 +7424,14 @@ def _import_cwicr_codes(df: pd.DataFrame, db_id: str, tally: _CwicrImportTally) 
     available_res_cols = [c for c in res_cols if c in df.columns]
 
     # ── Per-component variants index (from Abstract resource rows) ──
-    # Each rate_code can have several "Абстрактный ресурс" / "Abstract
-    # resource" rows - one per variable component (e.g. formwork type +
-    # board type + crane type). Each row carries its own
-    # ``price_abstract_resource_variable_parts`` list. We index by
-    # (rate_code, resource_code) so we can stamp the variant catalog onto
-    # the matching component below - replacing the previous "first row
-    # wins, dump on the cost item" behaviour that lost 2 of 3 variant
-    # slots on KANE_RINE_KAKARI_KARI and similar rates.
-    def _strip_unit_prefix(tok: str) -> str:
-        # First per-unit token can be prefixed with a unit marker
-        # (e.g. ``м3=20688.85``) - strip it so we can parse the number.
-        if "=" in tok:
-            return tok.split("=", 1)[1].strip()
-        return tok
-
-    abstract_variants_by_pair: dict[tuple[str, str], dict[str, Any]] = {}
-    if "price_abstract_resource_variable_parts" in df.columns and "resource_code" in df.columns:
-        abs_mask = df["price_abstract_resource_variable_parts"].fillna("").astype(str).str.len() > 0
-        # Narrow to just the columns this loop reads before iterating. Without
-        # it, ``df[abs_mask].iterrows()`` materializes a Series across all ~85
-        # parquet columns per row; selecting the dozen columns actually used
-        # mirrors the scope-of-work index below and trims the per-row overhead.
-        # Same row set, same values - only the unused columns are dropped.
-        _abs_cols = [
-            c
-            for c in (
-                "rate_code",
-                "resource_code",
-                "price_abstract_resource_variable_parts",
-                "price_abstract_resource_est_price_all_values",
-                "price_abstract_resource_est_price_all_values_per_unit",
-                "price_abstract_resource_common_start",
-                "price_abstract_resource_est_price_min",
-                "price_abstract_resource_est_price_max",
-                "price_abstract_resource_est_price_mean",
-                "price_abstract_resource_est_price_median",
-                "price_abstract_resource_unit",
-                "price_abstract_resource_group_per_unit",
-            )
-            if c in df.columns
-        ]
-        for _, r in df.loc[abs_mask, _abs_cols].iterrows():
-            rc = _safe_str(r.get("rate_code", ""))
-            rescode = _safe_str(r.get("resource_code", ""))
-            if not rc or not rescode:
-                continue
-            labels = _split_bul(r.get("price_abstract_resource_variable_parts"))
-            values = _split_bul(r.get("price_abstract_resource_est_price_all_values"))
-            pu_vals_raw = _split_bul(r.get("price_abstract_resource_est_price_all_values_per_unit"))
-            pu_vals = [_strip_unit_prefix(t) for t in pu_vals_raw]
-            if not labels or len(labels) < 2:
-                continue
-            # Many rate rows (e.g. KANE_RINE_KAKARI_KARI's three variant
-            # slots) have an empty ``..._all_values`` column and only the
-            # ``_per_unit`` series populated. Fall back to per-unit so we
-            # still build the variant catalog instead of dropping it.
-            if len(values) != len(labels) and len(pu_vals) == len(labels):
-                values = pu_vals
-            if len(values) != len(labels):
-                continue
-            # ``common_start`` is the shared abstract-resource base name
-            # (e.g. "Beton, Sortenliste C") that prefixes every variant's
-            # variable_part. Read it BEFORE building variants so each row's
-            # ``full_label`` = ``common_start + label`` - what the BOQ
-            # resource row + Resource Summary display after a pick. The
-            # picker still renders ``label`` (variable part only) in its
-            # accordion rows because ``stats.common_start`` shows the base
-            # once as a header; the BOQ side has no header and needs the
-            # full composed name on each entry.
-            common_start = _safe_str(r.get("price_abstract_resource_common_start"))[:240]
-            variants_l: list[dict] = []
-            for i, (lbl, val) in enumerate(zip(labels, values, strict=False)):
-                v = _safe_float(val)
-                if v <= 0:
-                    continue
-                variable_part = lbl[:200]
-                full_label = (f"{common_start} {variable_part}".strip() if common_start else variable_part)[:400]
-                variants_l.append(
-                    {
-                        "index": i,
-                        "label": variable_part,
-                        "full_label": full_label,
-                        "price": round(v, 2),
-                        "price_per_unit": round(_safe_float(pu_vals[i]), 4) if i < len(pu_vals) else None,
-                    }
-                )
-            if not variants_l:
-                continue
-            abstract_variants_by_pair[(rc, rescode)] = {
-                "variants": variants_l,
-                "variant_stats": {
-                    "min": round(_safe_float(r.get("price_abstract_resource_est_price_min")), 2),
-                    "max": round(_safe_float(r.get("price_abstract_resource_est_price_max")), 2),
-                    "mean": round(_safe_float(r.get("price_abstract_resource_est_price_mean")), 2),
-                    "median": round(_safe_float(r.get("price_abstract_resource_est_price_median")), 2),
-                    "unit": _safe_str(r.get("price_abstract_resource_unit"))[:20],
-                    "group": _safe_str(r.get("price_abstract_resource_group_per_unit"))[:120],
-                    "count": len(variants_l),
-                    "common_start": common_start,
-                },
-            }
+    # Indexed by (rate_code, resource_code) so the variant catalog is stamped
+    # onto the matching component below.
+    abstract_variants_by_pair = build_component_variant_catalogs(df)
     tally.variant_catalogs += len(abstract_variants_by_pair)
+    # Labour hours by trade, people per day, mass, MasterFormat; machine class
+    # and operator grade per resource line.
+    facts_by_code, classification_by_code = position_facts(df)
+    attributes_by_pair = resource_attributes(df)
 
     # ── Scope-of-work index ──
     # ``work_composition_text`` carries the ordered steps describing HOW a
@@ -7122,42 +7523,7 @@ def _import_cwicr_codes(df: pd.DataFrame, db_id: str, tally: _CwicrImportTally) 
             res_df["_cost_v"] = pd.to_numeric(res_df[_cost_col], errors="coerce").fillna(0.0).round(2)
 
             # Compute ctype vectorized
-            _row_type = res_df.get("row_type", pd.Series([""] * len(res_df), index=res_df.index)).fillna("").astype(str)
-            _is_mach = (
-                res_df.get("is_machine", pd.Series([False] * len(res_df), index=res_df.index))
-                .fillna(False)
-                .astype(bool)
-            )
-            _is_mat = (
-                res_df.get("is_material", pd.Series([False] * len(res_df), index=res_df.index))
-                .fillna(False)
-                .astype(bool)
-            )
-            _unit_lc = res_df["_unit"].str.lower()
-            _is_labor_unit = _unit_lc.isin(_LABOR_UNITS)
-
-            # Default
-            ctype_arr = pd.Series(["other"] * len(res_df), index=res_df.index, dtype=object)
-            # Material via row_type == Abstract resource
-            ctype_arr = ctype_arr.mask(_row_type == "Abstract resource", "material")
-            # is_material branch
-            ctype_arr = ctype_arr.mask(_is_mat & ~_is_labor_unit, "material")
-            ctype_arr = ctype_arr.mask(_is_mat & _is_labor_unit, "labor")
-            # is_machine branch (overrides is_material)
-            ctype_arr = ctype_arr.mask(_is_mach, "equipment")
-            ctype_arr = ctype_arr.mask(_is_mach & (_row_type == "Machinist"), "operator")
-            ctype_arr = ctype_arr.mask(_is_mach & (_row_type == "Electricity"), "electricity")
-            # Explicit labour flag. Most bases tag the labour line with is_labor
-            # rather than putting a labor unit on a material row, so fill any row
-            # still left "other" that carries is_labor. Guarded on == "other" so
-            # it never overrides a material / equipment / operator classification
-            # already set above. Without this, coefficient bases (Vietnam Dinh
-            # Muc, Indonesia AHSP) and even the priced bases' plain labour lines
-            # fall through unclassified instead of typing as labor.
-            _is_labor = (
-                res_df.get("is_labor", pd.Series([False] * len(res_df), index=res_df.index)).fillna(False).astype(bool)
-            )
-            ctype_arr = ctype_arr.mask(_is_labor & (ctype_arr == "other"), "labor")
+            ctype_arr = _cwicr_resource_types(res_df, _LABOR_UNITS)
             res_df["_type"] = ctype_arr
 
             # Build records via zip over numpy arrays - much faster than iterrows
@@ -7204,6 +7570,7 @@ def _import_cwicr_codes(df: pd.DataFrame, db_id: str, tally: _CwicrImportTally) 
                 if v_data is not None:
                     comp["available_variants"] = v_data["variants"]
                     comp["available_variant_stats"] = v_data["variant_stats"]
+                stamp_resource_attributes(comp, attributes_by_pair.get((rc, cd)))
                 comps.append(comp)
 
     # The raw rows are no longer needed; only ``grouped`` and the per-code
@@ -7236,6 +7603,7 @@ def _import_cwicr_codes(df: pd.DataFrame, db_id: str, tally: _CwicrImportTally) 
         cat = _safe_str(row.get("category_type", ""))
         if cat:
             classification["category"] = cat
+        classification.update(classification_by_code.get(str(rate_code), {}))
 
         metadata: dict[str, Any] = {}
         for mkey, col in [
@@ -7256,56 +7624,11 @@ def _import_cwicr_codes(df: pd.DataFrame, db_id: str, tally: _CwicrImportTally) 
         if steps:
             metadata["scope_of_work"] = steps
 
-        labels = _split_bul(row.get("price_abstract_resource_variable_parts"))
-        values = _split_bul(row.get("price_abstract_resource_est_price_all_values"))
-        pu_vals_raw = _split_bul(row.get("price_abstract_resource_est_price_all_values_per_unit"))
-        pu_vals = [_strip_unit_prefix(t) for t in pu_vals_raw]
-        # Some rate rows have an empty ``..._all_values`` series and only
-        # the per-unit one is populated - fall back so the legacy picker
-        # still gets a catalog instead of dropping it on import.
-        if labels and len(values) != len(labels) and len(pu_vals) == len(labels):
-            values = pu_vals
-        # ``common_start`` is the shared base name for the abstract resource
-        # (e.g. "Ready-mix concrete"); each ``variable_parts[i]`` is the
-        # distinguishing tail (e.g. "C25/30 delivered"). The picker renders
-        # ``common_start`` once as a header and the rows show only the
-        # variable tails. ``full_label`` = ``common_start + variable_part``
-        # is what the BOQ resource row displays after a pick - replacing
-        # the position's default description so the user sees the actual
-        # concrete material chosen.
-        common_start = _safe_str(row.get("price_abstract_resource_common_start"))[:240]
-        # position_count is a single per-rate_code total in the parquet, not per-variant.
-        total_position_count = int(_safe_float(row.get("price_abstract_resource_position_count")))
-        if labels and len(labels) > 1 and len(values) == len(labels):
-            variants = []
-            for i, (lbl, val) in enumerate(zip(labels, values, strict=False)):
-                v = _safe_float(val)
-                if v <= 0:
-                    continue
-                variable_part = lbl[:200]
-                full_label = (f"{common_start} {variable_part}".strip() if common_start else variable_part)[:400]
-                variants.append(
-                    {
-                        "index": i,
-                        "label": variable_part,
-                        "full_label": full_label,
-                        "price": round(v, 2),
-                        "price_per_unit": round(_safe_float(pu_vals[i]), 4) if i < len(pu_vals) else None,
-                    }
-                )
-            if variants:
-                metadata["variants"] = variants
-                metadata["variant_stats"] = {
-                    "min": round(_safe_float(row.get("price_abstract_resource_est_price_min")), 2),
-                    "max": round(_safe_float(row.get("price_abstract_resource_est_price_max")), 2),
-                    "mean": round(_safe_float(row.get("price_abstract_resource_est_price_mean")), 2),
-                    "median": round(_safe_float(row.get("price_abstract_resource_est_price_median")), 2),
-                    "unit": _safe_str(row.get("price_abstract_resource_unit"))[:20],
-                    "group": _safe_str(row.get("price_abstract_resource_group_per_unit"))[:120],
-                    "count": len(variants),
-                    "position_count": total_position_count,
-                    "common_start": common_start,
-                }
+        built_variants = build_position_variants(row)
+        if built_variants is not None:
+            metadata["variants"], metadata["variant_stats"] = built_variants
+        metadata.update(facts_by_code.get(str(rate_code), {}))
+        metadata["cwicr_rev"] = CWICR_DATA_REV
 
         # Get full resource components for this rate_code
         components = resources_by_code.get(code, [])
@@ -7957,8 +8280,6 @@ async def get_cost_item_usage_counts(
     the rows that actually have usage. Public, mirroring the certainty
     batch endpoint.
     """
-    _ = user
-
     # De-duplicate, preserving order; the schema already caps ``ids`` length
     # so the grouped IN() can't fan out unboundedly.
     seen: set[uuid.UUID] = set()
@@ -7971,10 +8292,12 @@ async def get_cost_item_usage_counts(
     # items this caller may read.
     readable = await cost_scope.visible_ids(session, ordered_ids)
     ordered_ids = [item_id for item_id in ordered_ids if str(item_id) in readable]
-    if not ordered_ids:
+    # Uses count only in the caller's live projects, never another tenant's.
+    projects = await accessible_project_ids(session, (user or {}).get("sub"), live_only=True)
+    if not ordered_ids or (projects is not None and not projects):
         return {}
 
-    from sqlalchemy import func
+    from sqlalchemy import func, true
 
     from app.modules.costs.models import CostItemUsage
 
@@ -7984,11 +8307,33 @@ async def get_cost_item_usage_counts(
             func.count(CostItemUsage.id).label("cnt"),
         )
         .where(CostItemUsage.cost_item_id.in_(ordered_ids))
+        .where(CostItemUsage.project_id.in_(projects) if projects is not None else true())
         .group_by(CostItemUsage.cost_item_id)
     )
     # Only non-zero rows survive the GROUP BY; emit them as string keys so
     # the JSON object matches the frontend's ``Record<string, number>``.
     return {str(row[0]): int(row[1] or 0) for row in rows.all()}
+
+
+@router.post("/usage-stats/")
+async def get_cost_item_usage_stats(
+    body: UsageCountsRequest,
+    session: SessionDep,
+    user: OptionalUserPayload,
+) -> dict[str, dict[str, object]]:
+    """Return ``{cost_item_id: {boq_lines, rate_count, min, avg, max, currency}}``.
+
+    How many BOQ lines applied each visible rate and the spread of the unit
+    rates they applied it at, in the item's currency, as exact decimal
+    strings. One grouped query per page; ids never applied are omitted.
+    Readable items only, and only uses in the caller's live projects: the
+    prices another company applied are its own business.
+    """
+    ordered_ids = list(dict.fromkeys(body.ids))
+    readable = await cost_scope.visible_ids(session, ordered_ids)
+    ordered_ids = [item_id for item_id in ordered_ids if str(item_id) in readable]
+    projects = await accessible_project_ids(session, (user or {}).get("sub"), live_only=True)
+    return await applied_rate_stats(session, ordered_ids, projects)
 
 
 @router.get("/{item_id}/certainty/", response_model=CertaintyBadge)

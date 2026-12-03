@@ -16,45 +16,47 @@ import {
   Warehouse,
   Check,
   Loader2,
+  Copy,
+  FilePlus2,
+  Pencil,
+  Trash2,
+  FileText,
 } from 'lucide-react';
 import { Button, Badge, Breadcrumb, DismissibleInfo } from '@/shared/ui';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { useToastStore } from '@/stores/useToastStore';
 import { apiGet, apiPost, ApiError } from '@/shared/lib/api';
+import { useRoleGate } from '@/shared/lib/useRoleGate';
 import { fmtNumber } from '@/shared/lib/formatters';
 import { useDisplayQuantity } from '@/shared/hooks/useDisplayQuantity';
 import { parseDecimalInput } from '@/shared/lib/parseDecimal';
 import { projectsApi, type Project } from '@/features/projects/api';
 import { useActiveProjectId } from '@/shared/hooks/useActiveProjectId';
 import type { BOQ } from './api';
+import { templatesApi } from './templatesApi';
+import { TemplateFromBoqDialog } from './TemplateFromBoqDialog';
 
 /* ── Types ──────────────────────────────────────────────────────────── */
 
-interface TemplatePosition {
-  ordinal: string;
-  description: string;
-  unit: string;
-  rate_per_m2: number;
-  section: string;
-}
-
+/** Shape of GET /v1/boq/boqs/templates/. */
 interface BOQTemplate {
   id: string;
   name: string;
   description: string;
-  building_type: string;
   icon: string;
-  sections: number;
-  positions: number;
+  section_count: number;
+  position_count: number;
   avg_cost_per_m2: number;
-  template_positions: TemplatePosition[];
+  currency: string;
+  /** False for a template the user owns and can edit. */
+  builtin?: boolean;
 }
 
 interface CreateFromTemplateData {
   template_id: string;
   project_id: string;
   boq_name?: string;
-  area_m2: number;
+  area_m2?: number;
 }
 
 /* ── Icon mapping ───────────────────────────────────────────────────── */
@@ -69,139 +71,6 @@ const ICON_MAP: Record<string, React.ReactNode> = {
   retail: <ShoppingBag size={28} strokeWidth={1.5} />,
   infrastructure: <Factory size={28} strokeWidth={1.5} />,
 };
-
-/* ── Fallback templates (used when API returns 404) ─────────────────── */
-
-const FALLBACK_TEMPLATES: BOQTemplate[] = [
-  {
-    id: 'tpl_residential',
-    name: 'Residential Building',
-    description: 'Multi-story residential with standard finishes, MEP, and exterior works',
-    building_type: 'residential',
-    icon: 'residential',
-    sections: 9,
-    positions: 35,
-    avg_cost_per_m2: 1250,
-    template_positions: [
-      { ordinal: '01', description: 'Earthworks & Foundations', unit: '', rate_per_m2: 0, section: '01' },
-      { ordinal: '01.01', description: 'Excavation', unit: 'm3', rate_per_m2: 45, section: '01' },
-      { ordinal: '01.02', description: 'Foundation concrete C30/37', unit: 'm3', rate_per_m2: 85, section: '01' },
-      { ordinal: '01.03', description: 'Foundation reinforcement', unit: 'kg', rate_per_m2: 22, section: '01' },
-      { ordinal: '01.04', description: 'Waterproofing membrane', unit: 'm2', rate_per_m2: 18, section: '01' },
-      { ordinal: '02', description: 'Structural Frame', unit: '', rate_per_m2: 0, section: '02' },
-      { ordinal: '02.01', description: 'Reinforced concrete walls', unit: 'm3', rate_per_m2: 120, section: '02' },
-      { ordinal: '02.02', description: 'RC floor slabs', unit: 'm2', rate_per_m2: 95, section: '02' },
-      { ordinal: '02.03', description: 'Concrete columns', unit: 'pcs', rate_per_m2: 35, section: '02' },
-      { ordinal: '02.04', description: 'Structural steel beams', unit: 'kg', rate_per_m2: 28, section: '02' },
-      { ordinal: '03', description: 'Envelope & Facade', unit: '', rate_per_m2: 0, section: '03' },
-      { ordinal: '03.01', description: 'External masonry walls', unit: 'm2', rate_per_m2: 65, section: '03' },
-      { ordinal: '03.02', description: 'Thermal insulation ETICS', unit: 'm2', rate_per_m2: 42, section: '03' },
-      { ordinal: '03.03', description: 'Windows triple-glazed', unit: 'pcs', rate_per_m2: 55, section: '03' },
-      { ordinal: '03.04', description: 'Entrance doors', unit: 'pcs', rate_per_m2: 15, section: '03' },
-      { ordinal: '04', description: 'Roofing', unit: '', rate_per_m2: 0, section: '04' },
-      { ordinal: '04.01', description: 'Flat roof waterproofing', unit: 'm2', rate_per_m2: 38, section: '04' },
-      { ordinal: '04.02', description: 'Roof insulation', unit: 'm2', rate_per_m2: 25, section: '04' },
-      { ordinal: '04.03', description: 'Roof drainage', unit: 'lm', rate_per_m2: 12, section: '04' },
-      { ordinal: '05', description: 'Interior Finishes', unit: '', rate_per_m2: 0, section: '05' },
-      { ordinal: '05.01', description: 'Interior partitions drywall', unit: 'm2', rate_per_m2: 35, section: '05' },
-      { ordinal: '05.02', description: 'Floor tiling ceramic', unit: 'm2', rate_per_m2: 48, section: '05' },
-      { ordinal: '05.03', description: 'Laminate flooring', unit: 'm2', rate_per_m2: 32, section: '05' },
-      { ordinal: '05.04', description: 'Wall painting', unit: 'm2', rate_per_m2: 18, section: '05' },
-      { ordinal: '05.05', description: 'Suspended ceilings', unit: 'm2', rate_per_m2: 28, section: '05' },
-      { ordinal: '06', description: 'Mechanical (HVAC)', unit: '', rate_per_m2: 0, section: '06' },
-      { ordinal: '06.01', description: 'Heating system incl. radiators', unit: 'lsum', rate_per_m2: 65, section: '06' },
-      { ordinal: '06.02', description: 'Ventilation system', unit: 'lsum', rate_per_m2: 45, section: '06' },
-      { ordinal: '07', description: 'Plumbing', unit: '', rate_per_m2: 0, section: '07' },
-      { ordinal: '07.01', description: 'Sanitary installations', unit: 'set', rate_per_m2: 55, section: '07' },
-      { ordinal: '07.02', description: 'Water supply piping', unit: 'lm', rate_per_m2: 25, section: '07' },
-      { ordinal: '07.03', description: 'Drainage piping', unit: 'lm', rate_per_m2: 22, section: '07' },
-      { ordinal: '08', description: 'Electrical', unit: '', rate_per_m2: 0, section: '08' },
-      { ordinal: '08.01', description: 'Power distribution', unit: 'lsum', rate_per_m2: 55, section: '08' },
-      { ordinal: '08.02', description: 'Lighting installation', unit: 'pcs', rate_per_m2: 35, section: '08' },
-      { ordinal: '08.03', description: 'Low-voltage systems', unit: 'lsum', rate_per_m2: 22, section: '08' },
-      { ordinal: '09', description: 'External Works', unit: '', rate_per_m2: 0, section: '09' },
-      { ordinal: '09.01', description: 'Landscaping & paving', unit: 'm2', rate_per_m2: 28, section: '09' },
-      { ordinal: '09.02', description: 'Site utilities connections', unit: 'lsum', rate_per_m2: 32, section: '09' },
-    ],
-  },
-  {
-    id: 'tpl_office',
-    name: 'Office Building',
-    description: 'Modern office with open floor plans, raised floors, and advanced MEP',
-    building_type: 'office',
-    icon: 'office',
-    sections: 7,
-    positions: 28,
-    avg_cost_per_m2: 1480,
-    template_positions: [],
-  },
-  {
-    id: 'tpl_warehouse',
-    name: 'Warehouse / Logistics',
-    description: 'Steel-frame industrial building with concrete slab and basic services',
-    building_type: 'warehouse',
-    icon: 'warehouse',
-    sections: 5,
-    positions: 18,
-    avg_cost_per_m2: 620,
-    template_positions: [],
-  },
-  {
-    id: 'tpl_school',
-    name: 'School / Educational',
-    description: 'Educational facility with classrooms, assembly hall, and sports areas',
-    building_type: 'school',
-    icon: 'school',
-    sections: 7,
-    positions: 22,
-    avg_cost_per_m2: 1350,
-    template_positions: [],
-  },
-  {
-    id: 'tpl_hospital',
-    name: 'Hospital / Healthcare',
-    description: 'Healthcare facility with specialized MEP, clean rooms, and medical gas',
-    building_type: 'hospital',
-    icon: 'hospital',
-    sections: 8,
-    positions: 25,
-    avg_cost_per_m2: 2800,
-    template_positions: [],
-  },
-  {
-    id: 'tpl_hotel',
-    name: 'Hotel / Hospitality',
-    description: 'Multi-story hotel with standard rooms, lobby, restaurant, and spa',
-    building_type: 'hotel',
-    icon: 'hotel',
-    sections: 7,
-    positions: 20,
-    avg_cost_per_m2: 1650,
-    template_positions: [],
-  },
-  {
-    id: 'tpl_retail',
-    name: 'Retail / Commercial',
-    description: 'Retail space with shopfronts, HVAC, and tenant fit-out allowances',
-    building_type: 'retail',
-    icon: 'retail',
-    sections: 6,
-    positions: 18,
-    avg_cost_per_m2: 980,
-    template_positions: [],
-  },
-  {
-    id: 'tpl_infrastructure',
-    name: 'Infrastructure',
-    description: 'Civil works including roads, bridges, utilities, and drainage',
-    building_type: 'infrastructure',
-    icon: 'infrastructure',
-    sections: 6,
-    positions: 20,
-    avg_cost_per_m2: 450,
-    template_positions: [],
-  },
-];
 
 /* ── Number formatters ──────────────────────────────────────────────── */
 //
@@ -220,6 +89,7 @@ const fmtCurrency = { format: (value: number) => fmtNumber(value, 2) };
 
 export function TemplatesPage() {
   const { t } = useTranslation();
+  const write = useRoleGate('editor');
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const addToast = useToastStore((s) => s.addToast);
@@ -232,6 +102,11 @@ export function TemplatesPage() {
   // m² becomes so the per-unit figure rescales correctly (e.g. EUR/m² -> EUR/ft²).
   const areaUnitScale = q.convert(1, 'm²').value || 1;
   const areaRateUnit = q.unitFor('m²');
+  // Built-in template text is keyed on the template id; the API text is the fallback.
+  const tplName = (tpl: BOQTemplate) =>
+    t(`boq_templates.name_${tpl.id}`, { defaultValue: tpl.name });
+  const tplDescription = (tpl: BOQTemplate) =>
+    t(`boq_templates.desc_${tpl.id}`, { defaultValue: tpl.description });
 
   /* ── State ───────────────────────────────────────────────────────── */
 
@@ -240,6 +115,7 @@ export function TemplatesPage() {
   const activeProjectId = useActiveProjectId();
   const [projectId, setProjectId] = useState<string>(activeProjectId);
   const [boqName, setBoqName] = useState('');
+  const [fromEstimateOpen, setFromEstimateOpen] = useState(false);
 
   // Follow the global project switcher so this page reacts to a project change
   // like the rest of the app, not just at mount.
@@ -248,13 +124,9 @@ export function TemplatesPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeProjectId]);
 
-  /* ── Fetch templates from API (fall back to local data) ──────────── */
+  /* ── Fetch templates from the API ────────────────────────────────── */
 
-  // Only a 404 means "this deployment has no template endpoint", which is the
-  // case the built-in list exists for. Anything else is a real failure and has
-  // to surface: swallowing a 500 or a dropped connection here used to show the
-  // built-in templates as if they had come from the server, so a broken backend
-  // looked like a working one.
+  // Any failure surfaces in the error state below; there is no invented list.
   const {
     data,
     isPending: templatesPending,
@@ -263,16 +135,7 @@ export function TemplatesPage() {
     refetch: refetchTemplates,
   } = useQuery({
     queryKey: ['boq-templates'],
-    queryFn: async () => {
-      try {
-        return await apiGet<BOQTemplate[]>('/v1/boq/boqs/templates/');
-      } catch (err) {
-        if (err instanceof ApiError && err.status === 404) {
-          return FALLBACK_TEMPLATES;
-        }
-        throw err;
-      }
-    },
+    queryFn: () => apiGet<BOQTemplate[]>('/v1/boq/boqs/templates/'),
     staleTime: 5 * 60 * 1000,
   });
   const templates = data ?? [];
@@ -312,6 +175,42 @@ export function TemplatesPage() {
     },
   });
 
+  const invalidateTemplates = () => queryClient.invalidateQueries({ queryKey: ['boq-templates'] });
+
+  // Built-in templates are never edited in place: "Edit" first makes the user's own copy.
+  const duplicateMutation = useMutation({
+    mutationFn: (id: string) => templatesApi.duplicate(id),
+    onSuccess: (copy) => {
+      void invalidateTemplates();
+      addToast({
+        type: 'success',
+        title: t('boq_templates.duplicated', { defaultValue: 'Copy created. Edit it here.' }),
+      });
+      navigate(`/templates/${copy.id}`);
+    },
+    onError: (e: Error) =>
+      addToast({
+        type: 'error',
+        title: t('boq_templates.duplicate_failed', { defaultValue: 'Could not copy the template' }),
+        message: e.message,
+      }),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id: string) => templatesApi.remove(id),
+    onSuccess: () => {
+      void invalidateTemplates();
+      setSelectedId(null);
+      addToast({ type: 'success', title: t('boq_templates.deleted', { defaultValue: 'Template deleted' }) });
+    },
+    onError: (e: Error) =>
+      addToast({
+        type: 'error',
+        title: t('boq_templates.delete_failed', { defaultValue: 'Could not delete the template' }),
+        message: e.message,
+      }),
+  });
+
   /* ── Derived state ───────────────────────────────────────────────── */
 
   const selected = useMemo(
@@ -328,7 +227,7 @@ export function TemplatesPage() {
 
   const generatedName = useMemo(() => {
     if (!selected) return '';
-    return `${selected.name} - ${fmt.format(areaNum)}m\u00B2`;
+    return `${tplName(selected)} - ${fmt.format(areaNum)}m\u00B2`;
   }, [selected, areaNum]);
 
   /* ── Auto-populate BOQ name when template or area changes ────────── */
@@ -338,7 +237,7 @@ export function TemplatesPage() {
       setSelectedId((prev) => (prev === id ? null : id));
       const tpl = templates.find((t) => t.id === id);
       if (tpl) {
-        setBoqName(`${tpl.name} - ${fmt.format(areaNum)}m\u00B2`);
+        setBoqName(`${tplName(tpl)} - ${fmt.format(areaNum)}m\u00B2`);
       }
     },
     [templates, areaNum],
@@ -349,7 +248,7 @@ export function TemplatesPage() {
       setArea(raw);
       const val = parseDecimalInput(raw);
       if (val !== null && selected) {
-        setBoqName(`${selected.name} - ${fmt.format(val)}m\u00B2`);
+        setBoqName(`${tplName(selected)} - ${fmt.format(val)}m\u00B2`);
       }
     },
     [selected],
@@ -361,7 +260,8 @@ export function TemplatesPage() {
       template_id: selected.id,
       project_id: projectId,
       boq_name: boqName || generatedName || undefined,
-      area_m2: areaNum,
+      // An own template can hold fixed quantities only; the area then does not apply.
+      area_m2: selected.builtin === false && !selected.avg_cost_per_m2 ? undefined : areaNum,
     });
   }, [selected, projectId, boqName, generatedName, areaNum, createMutation]);
 
@@ -379,6 +279,19 @@ export function TemplatesPage() {
             'Start with a professional template for your building type. Select a template, set the area, and generate a complete BOQ instantly.',
         })}
       />
+
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button
+          variant="secondary"
+          size="sm"
+          icon={<FilePlus2 size={14} />}
+          data-testid="tpl-from-estimate"
+          disabledReason={write.reason}
+          onClick={() => setFromEstimateOpen(true)}
+        >
+          {t('boq_templates.from_estimate', { defaultValue: 'From an existing estimate' })}
+        </Button>
+      </div>
 
       <DismissibleInfo
         storageKey="templates"
@@ -405,11 +318,11 @@ export function TemplatesPage() {
       )}
 
       {templatesFailed && (
-        <div className="rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm dark:border-red-900 dark:bg-red-950/40">
-          <p className="font-medium text-red-700 dark:text-red-300">
+        <div className="rounded-xl border border-semantic-error/30 bg-semantic-error-bg px-4 py-3 text-sm">
+          <p className="font-medium text-semantic-error">
             {t('boq_templates.load_failed', { defaultValue: 'Could not load the templates' })}
           </p>
-          <p className="mt-1 text-red-600 dark:text-red-400">
+          <p className="mt-1 text-semantic-error">
             {templatesError instanceof Error
               ? templatesError.message
               : t('boq_templates.load_failed_generic', {
@@ -458,7 +371,7 @@ export function TemplatesPage() {
                   }
                 `}
               >
-                {ICON_MAP[tpl.icon] ?? <Building2 size={28} strokeWidth={1.5} />}
+                {ICON_MAP[tpl.icon] ?? (tpl.builtin === false ? <FileText size={28} strokeWidth={1.5} /> : <Building2 size={28} strokeWidth={1.5} />)}
               </div>
 
               {/* Name */}
@@ -466,11 +379,11 @@ export function TemplatesPage() {
                 <p
                   className={`text-sm font-semibold ${isSelected ? 'text-oe-blue' : 'text-content-primary'}`}
                 >
-                  {tpl.name}
+                  {tplName(tpl)}
                 </p>
                 <p className="mt-0.5 text-xs text-content-tertiary">
                   {t('boq.item_count', {
-                    count: tpl.positions,
+                    count: tpl.position_count,
                     defaultValue_one: '{{count}} item',
                     defaultValue_other: '{{count}} items',
                   })}
@@ -478,9 +391,16 @@ export function TemplatesPage() {
               </div>
 
               {/* Cost indicator - benchmark rate per unit area (reciprocal). */}
-              <Badge variant={isSelected ? 'blue' : 'neutral'} size="sm">
-                ~{fmt.format(tpl.avg_cost_per_m2 / areaUnitScale)} EUR/{areaRateUnit}
-              </Badge>
+              {tpl.builtin === false && (
+                <Badge variant="success" size="sm">
+                  {t('boq_templates.mine', { defaultValue: 'My template' })}
+                </Badge>
+              )}
+              {tpl.avg_cost_per_m2 > 0 && (
+                <Badge variant={isSelected ? 'blue' : 'neutral'} size="sm">
+                  ~{fmt.format(tpl.avg_cost_per_m2 / areaUnitScale)} {tpl.currency}/{areaRateUnit}
+                </Badge>
+              )}
             </button>
           );
         })}
@@ -497,23 +417,73 @@ export function TemplatesPage() {
                   {ICON_MAP[selected.icon] ?? <Building2 size={22} strokeWidth={1.5} />}
                 </div>
                 <div>
-                  <h2 className="text-lg font-semibold text-content-primary">{selected.name}</h2>
-                  <p className="text-sm text-content-secondary">{selected.description}</p>
+                  <h2 className="oe-section-title">{tplName(selected)}</h2>
+                  <p className="text-sm text-content-secondary">{tplDescription(selected)}</p>
                 </div>
               </div>
+            </div>
+
+            {/* Edit / copy / delete */}
+            <div className="flex flex-wrap gap-2 border-b border-border-light px-6 py-3">
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<Pencil size={14} />}
+                loading={duplicateMutation.isPending}
+                data-testid="tpl-edit"
+                disabledReason={write.reason}
+                onClick={() =>
+                  selected.builtin === false
+                    ? navigate(`/templates/${selected.id}`)
+                    : duplicateMutation.mutate(selected.id)
+                }
+              >
+                {selected.builtin === false
+                  ? t('boq_templates.edit', { defaultValue: 'Edit' })
+                  : t('boq_templates.duplicate_to_edit', { defaultValue: 'Duplicate to edit' })}
+              </Button>
+              {selected.builtin === false && (
+                <>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    icon={<Copy size={14} />}
+                    loading={duplicateMutation.isPending}
+                    disabledReason={write.reason}
+                    onClick={() => duplicateMutation.mutate(selected.id)}
+                  >
+                    {t('boq_templates.duplicate', { defaultValue: 'Duplicate' })}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    icon={<Trash2 size={14} />}
+                    loading={deleteMutation.isPending}
+                    data-testid="tpl-delete"
+                    disabledReason={write.reason}
+                    onClick={() => {
+                      if (window.confirm(t('boq_templates.delete_confirm', { defaultValue: 'Delete this template? Bills already made from it are not affected.' }))) {
+                        deleteMutation.mutate(selected.id);
+                      }
+                    }}
+                  >
+                    {t('boq_templates.delete', { defaultValue: 'Delete' })}
+                  </Button>
+                </>
+              )}
             </div>
 
             {/* Panel body */}
             <div className="px-6 py-6 space-y-5">
               {/* Project selector */}
               <div>
-                <label className="block text-sm font-medium text-content-primary mb-1.5">
+                <label className="oe-label">
                   {t('boq.project', { defaultValue: 'Project' })}
                 </label>
                 <select
                   value={projectId}
                   onChange={(e) => setProjectId(e.target.value)}
-                  className="w-full rounded-lg border border-border-light bg-surface-elevated px-3.5 py-2.5 text-sm text-content-primary outline-none transition-colors focus:border-oe-blue focus:ring-2 focus:ring-oe-blue/20 appearance-none cursor-pointer"
+                  className="oe-select-lg w-full cursor-pointer"
                 >
                   <option value="">
                     {t('boq.select_project', { defaultValue: 'Select a project...' })}
@@ -530,7 +500,7 @@ export function TemplatesPage() {
               <div>
                 {/* Editable metric input (sent as area_m2) \u2014 label stays
                     canonical m\u00B2 so the user types the value that is stored. */}
-                <label className="block text-sm font-medium text-content-primary mb-1.5">
+                <label className="oe-label">
                   {t('boq.area_m2', { defaultValue: 'Area (m\u00B2)' })}
                 </label>
                 <input
@@ -538,13 +508,13 @@ export function TemplatesPage() {
                   inputMode="decimal"
                   value={area}
                   onChange={(e) => handleAreaChange(e.target.value)}
-                  className="w-full rounded-lg border border-border-light bg-surface-elevated px-3.5 py-2.5 text-sm text-content-primary outline-none transition-colors focus:border-oe-blue focus:ring-2 focus:ring-oe-blue/20 tabular-nums"
+                  className="oe-input-lg w-full tabular-nums"
                 />
               </div>
 
               {/* BOQ Name */}
               <div>
-                <label className="block text-sm font-medium text-content-primary mb-1.5">
+                <label className="oe-label">
                   {t('boq.boq_name', { defaultValue: 'BOQ Name' })}
                 </label>
                 <input
@@ -552,31 +522,35 @@ export function TemplatesPage() {
                   value={boqName}
                   onChange={(e) => setBoqName(e.target.value)}
                   placeholder={generatedName}
-                  className="w-full rounded-lg border border-border-light bg-surface-elevated px-3.5 py-2.5 text-sm text-content-primary placeholder:text-content-tertiary outline-none transition-colors focus:border-oe-blue focus:ring-2 focus:ring-oe-blue/20"
+                  className="oe-input-lg w-full"
                 />
               </div>
 
               {/* Preview stats */}
               <div className="flex items-center gap-6 rounded-xl bg-surface-secondary px-5 py-4">
                 <div>
-                  <p className="text-xs font-medium text-content-tertiary uppercase tracking-wide">
+                  <p className="oe-overline">
                     {t('boq.preview', { defaultValue: 'Preview' })}
                   </p>
                   <p className="mt-0.5 text-sm text-content-primary">
-                    {selected.sections} {t('boq.sections', { defaultValue: 'sections' })},{' '}
-                    {selected.positions} {t('boq.positions', { defaultValue: 'positions' })}
+                    {selected.section_count} {t('boq.sections', { defaultValue: 'sections' })},{' '}
+                    {selected.position_count} {t('boq.positions', { defaultValue: 'positions' })}
                   </p>
                 </div>
+                {selected.avg_cost_per_m2 > 0 && (
+                  <>
                 <div className="h-8 w-px bg-border-light" />
                 <div>
-                  <p className="text-xs font-medium text-content-tertiary uppercase tracking-wide">
+                  <p className="oe-overline">
                     {t('boq.estimated_total', { defaultValue: 'Estimated total' })}
                   </p>
-                  <p className="mt-0.5 text-lg font-bold text-content-primary tabular-nums">
+                  <p className="mt-0.5 text-lg font-semibold text-content-primary tabular-nums">
                     ~{fmtCurrency.format(estimatedTotal)}{' '}
-                    <span className="text-sm font-normal text-content-secondary">EUR</span>
+                    <span className="text-sm font-normal text-content-secondary">{selected.currency}</span>
                   </p>
                 </div>
+                  </>
+                )}
               </div>
 
               {/* Create button */}
@@ -591,6 +565,7 @@ export function TemplatesPage() {
                   )
                 }
                 onClick={handleCreate}
+                disabledReason={write.reason}
                 disabled={!projectId || createMutation.isPending}
                 className="w-full btn-shimmer"
               >
@@ -601,6 +576,13 @@ export function TemplatesPage() {
             </div>
           </div>
         </div>
+      )}
+
+      {fromEstimateOpen && (
+        <TemplateFromBoqDialog
+          onClose={() => setFromEstimateOpen(false)}
+          onCreated={(tpl) => setSelectedId(tpl.id)}
+        />
       )}
     </div>
   );

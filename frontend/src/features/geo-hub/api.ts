@@ -28,6 +28,10 @@ import type {
   TileJob,
   Tileset,
   Viewpoint,
+  SurveyCapture,
+  SurveyObservation,
+  SurveyPlatform,
+  SurveyProgressRow,
 } from './types';
 
 const BASE = '/v1/geo-hub';
@@ -640,4 +644,53 @@ export function purgeGeocodeCache(
   return apiDelete<GeocodeCachePurgeResult>(
     `${BASE}/geocode/cache?older_than_days=${olderThanDays}`,
   );
+}
+
+/* ── Site survey captures ─────────────────────────────────────────────── */
+
+
+export async function listSurveys(projectId: string): Promise<SurveyCapture[]> {
+  const page = await apiGet<{ items: SurveyCapture[]; total: number }>(
+    `/v1/geo-hub/surveys/?project_id=${encodeURIComponent(projectId)}&limit=500`,
+  );
+  return page.items;
+}
+
+export function uploadOrthophoto(
+  projectId: string,
+  file: File,
+  options: { capturedOn: string; platform: SurveyPlatform; name?: string | null },
+): Promise<SurveyCapture> {
+  const fd = new FormData();
+  fd.append('project_id', projectId);
+  fd.append('captured_on', options.capturedOn);
+  fd.append('platform', options.platform);
+  if (options.name) fd.append('name', options.name);
+  fd.append('file', file);
+  return multipartUpload<SurveyCapture>(`/v1/geo-hub/surveys/orthophoto`, fd);
+}
+
+export function surveyFromScan(body: {
+  scan_id: string;
+  captured_on?: string | null;
+  platform: SurveyPlatform;
+}): Promise<SurveyCapture> {
+  return apiPost<SurveyCapture, typeof body>(`/v1/geo-hub/surveys/from-scan`, body);
+}
+
+export function deleteSurvey(id: string): Promise<void> {
+  return apiDelete(`/v1/geo-hub/surveys/${id}`);
+}
+
+export async function getSurveyProgress(id: string): Promise<SurveyProgressRow[]> {
+  const page = await apiGet<{ items: SurveyProgressRow[]; total: number }>(`/v1/geo-hub/surveys/${id}/progress?limit=2000`);
+  return page.items;
+}
+
+export function putSurveyObservation(
+  surveyId: string,
+  activityId: string,
+  body: { observed_pct: number; note?: string },
+): Promise<SurveyObservation> {
+  return apiPut<SurveyObservation, typeof body>(`/v1/geo-hub/surveys/${surveyId}/observations/${activityId}`, body);
 }

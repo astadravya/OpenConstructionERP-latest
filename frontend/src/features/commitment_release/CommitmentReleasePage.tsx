@@ -12,9 +12,10 @@ import { useTranslation } from 'react-i18next';
 import { useProjectName } from '@/shared/hooks/useProjectName';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { useMutation } from '@tanstack/react-query';
-import { Compass, Download, Grid3x3, Plus, ShieldAlert, Stamp, Users } from 'lucide-react';
+import { Compass, Grid3x3, Plus, ShieldAlert, Stamp, Users, Upload } from 'lucide-react';
 
 import { Breadcrumb } from '@/shared/ui/Breadcrumb';
+import { PageHeader } from '@/shared/ui/PageHeader';
 import { Button } from '@/shared/ui/Button';
 import { CollapsibleSection } from '@/shared/ui/CollapsibleSection';
 import { EmptyState } from '@/shared/ui/EmptyState';
@@ -51,7 +52,7 @@ export function FindingsList({ findings }: { findings: Finding[] }) {
   if (findings.length === 0) return null;
   return (
     <section className="rounded-lg border border-semantic-warning/40 bg-semantic-warning-bg p-3" data-testid="findings">
-      <h3 className="text-sm font-semibold text-content-primary">
+      <h3 className="oe-card-title">
         {t('commitment.findings.title', { defaultValue: 'To look at' })}
       </h3>
       <ul className="mt-1 space-y-1 text-sm">
@@ -110,16 +111,12 @@ export function CommitmentReleasePage() {
           { label: t('commitment.page.title', { defaultValue: 'Commitments and releases' }) },
         ]}
       />
-      <div>
-        <h1 className="text-xl font-semibold text-content-primary">
-          {t('commitment.page.title', { defaultValue: 'Commitments and releases' })}
-        </h1>
-        <p className="text-sm text-content-secondary">
-          {t('commitment.page.subtitle', {
+      <PageHeader
+        srTitle={t('commitment.page.title', { defaultValue: 'Commitments and releases' })}
+        subtitle={t('commitment.page.subtitle', {
             defaultValue: 'What the project will commit money to, what is released so far, who approves and what an abort would cost.',
           })}
-        </p>
-      </div>
+      />
       <CollapsibleSection
         storageKey="commitment_release.how"
         icon={<Compass className="h-4 w-4" />}
@@ -140,7 +137,7 @@ export function CommitmentReleasePage() {
 
   if (matrixQ.isLoading) {
     return (
-      <div className="space-y-5 animate-fade-in bg-surface-page rounded-2xl p-4 sm:p-5">
+      <div className="space-y-5 animate-fade-in">
         {header}
         <SkeletonTable rows={5} columns={7} />
       </div>
@@ -148,7 +145,7 @@ export function CommitmentReleasePage() {
   }
   if (matrixQ.isError) {
     return (
-      <div className="space-y-5 animate-fade-in bg-surface-page rounded-2xl p-4 sm:p-5">
+      <div className="space-y-5 animate-fade-in">
         {header}
         <ErrorState
           title={t('commitment.page.load_failed', { defaultValue: 'The commitments could not be loaded' })}
@@ -162,7 +159,7 @@ export function CommitmentReleasePage() {
   const matrix = matrixQ.data;
   if (!matrix) {
     return (
-      <div className="space-y-5 animate-fade-in bg-surface-page rounded-2xl p-4 sm:p-5" data-testid="commitment-release-page">
+      <div className="space-y-5 animate-fade-in" data-testid="commitment-release-page">
         {header}
         <EmptyState
           icon={<Stamp size={28} />}
@@ -288,7 +285,7 @@ export function CommitmentReleasePage() {
   }
 
   return (
-    <div className="space-y-5 animate-fade-in bg-surface-page rounded-2xl p-4 sm:p-5" data-testid="commitment-release-page">
+    <div className="space-y-5 animate-fade-in" data-testid="commitment-release-page">
       {header}
       {!itemId && (
         <div className="flex flex-wrap items-end justify-between gap-3">
@@ -320,7 +317,7 @@ export function CommitmentReleasePage() {
                   <Button
                     variant="ghost"
                     size="sm"
-                    icon={<Download size={14} />}
+                    icon={<Upload size={14} />}
                     loading={exportFile.isPending && exportFile.variables === 'pdf'}
                     onClick={() => exportFile.mutate('pdf')}
                     data-testid="export-pdf"
@@ -330,7 +327,7 @@ export function CommitmentReleasePage() {
                   <Button
                     variant="ghost"
                     size="sm"
-                    icon={<Download size={14} />}
+                    icon={<Upload size={14} />}
                     loading={exportFile.isPending && exportFile.variables === 'xlsx'}
                     onClick={() => exportFile.mutate('xlsx')}
                     data-testid="export-xlsx"

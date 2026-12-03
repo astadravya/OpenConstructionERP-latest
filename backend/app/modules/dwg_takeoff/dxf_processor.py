@@ -151,10 +151,36 @@ def _collect_xrefs(doc: Any, entities: list[dict[str, Any]]) -> list[dict[str, A
     return sorted(found.values(), key=lambda x: str(x["name"]))
 
 
+def _resolve_lineweight(
+    raw: Any,
+    layer_name: str,
+    layer_lineweights: dict[str, int] | None,
+    in_block: bool,
+) -> float | None:
+    """Group 370 resolved to millimetres, or None when the viewer should decide.
+
+    ByBlock, and ByLayer on layer "0" inside a block, take the placing INSERT's
+    weight, which only the viewer knows; "default" is the viewer's default.
+    """
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        return None
+    if value == -1:  # ByLayer
+        if in_block and layer_name == "0":
+            return None
+        value = (layer_lineweights or {}).get(layer_name, -3)
+    if value < 0:
+        return None
+    return value / 100.0
+
+
 def _serialize_entity(
     entity: Any,
     layer_colors: dict[str, str] | None = None,
     styles: dict[str, str] | None = None,
+    layer_lineweights: dict[str, int] | None = None,
+    in_block: bool = False,
 ) -> dict[str, Any]:
     """Convert an ezdxf entity to a JSON-serializable dict.
 
@@ -180,6 +206,9 @@ def _serialize_entity(
         "color": color,
         "geometry_data": {},
     }
+    lineweight = _resolve_lineweight(dxf.get("lineweight", -1), layer_name, layer_lineweights, in_block)
+    if lineweight is not None:
+        result["lineweight"] = lineweight
 
     entity_type = entity.dxftype()
 
@@ -202,18 +231,7 @@ def _serialize_entity(
         }
     elif entity_type in ("LWPOLYLINE", "POLYLINE"):
         try:
-            points = []
-            if entity_type == "LWPOLYLINE":
-                for x, y, *_ in entity.get_points(format="xy"):
-                    points.append({"x": x, "y": y})
-            else:
-                for vertex in entity.vertices:
-                    loc = vertex.dxf.location
-                    points.append({"x": loc.x, "y": loc.y})
-            result["geometry_data"] = {
-                "points": points,
-                "closed": getattr(entity, "closed", False),
-            }
+            result["geometry_data"] = _polyline_geometry(entity, entity_type)
         except Exception:
             result["geometry_data"] = {"points": [], "closed": False}
     elif entity_type == "TEXT":
@@ -231,6 +249,15 @@ def _serialize_entity(
             "style": style_name,
             "font": styles.get(style_name, ""),
         }
+        halign = int(dxf.get("halign", 0))
+        valign = int(dxf.get("valign", 0))
+        align = dxf.get("align_point", None)
+        # Justified text is placed by its alignment point; ALIGNED (3) and FIT (5)
+        # stretch between both points and still start at the insert.
+        if (halign or valign) and halign not in (3, 5) and align is not None:
+            result["geometry_data"].update(
+                {"halign": halign, "valign": valign, "align_point": {"x": align.x, "y": align.y}}
+            )
     elif entity_type == "MTEXT":
         insert = dxf.get("insert", None)
         style_name = dxf.get("style", "Standard")
@@ -240,6 +267,8 @@ def _serialize_entity(
             # otherwise read a ``\M+`` sequence as an unknown format code.
             "text": plain_mtext(decode_dxf_text(entity.text)),
             "height": dxf.get("char_height", 1.0),
+            "rotation": math.radians(_mtext_rotation_degrees(entity)),
+            "attachment_point": int(dxf.get("attachment_point", 1)),
             "style": style_name,
             "font": styles.get(style_name, ""),
         }
@@ -278,15 +307,179 @@ def _serialize_entity(
             result["geometry_data"] = {"control_points": points}
         except Exception:
             result["geometry_data"] = {"control_points": []}
+        try:
+            # The control polygon is not the curve: measure the curve itself.
+            flat = _xy_list(list(entity.flattening(_FLAT_REL * _extent(entity.control_points))))
+            result["geometry_data"]["points"] = [{"x": x, "y": y} for x, y in flat]
+            result["geometry_data"]["closed"] = bool(entity.closed)
+        except Exception:
+            logger.debug("SPLINE flattening failed", exc_info=True)
     elif entity_type == "HATCH":
-        result["geometry_data"] = {"pattern_name": dxf.get("pattern_name", "SOLID")}
-    elif entity_type == "DIMENSION":
         result["geometry_data"] = {
-            "dimension_type": dxf.get("dimtype", 0),
-            "text_override": dxf.get("text", ""),
+            "pattern_name": dxf.get("pattern_name", "SOLID"),
+            "is_solid": bool(dxf.get("solid_fill", 0)),
         }
+        try:
+            result["geometry_data"].update(_hatch_rings(entity))
+        except Exception:
+            logger.debug("HATCH boundary extraction failed", exc_info=True)
+    elif entity_type == "DIMENSION":
+        result["geometry_data"] = _dimension_geometry(entity)
+    elif entity_type in ("SOLID", "TRACE"):
+        # Corners are stored in Z order, so the outline runs 0, 1, 3, 2.
+        corners = [dxf.get(f"vtx{i}", None) for i in (0, 1, 3, 2)]
+        pts = [(float(c[0]), float(c[1])) for c in corners if c is not None]
+        pts, _ = _close_ring(pts, True)
+        if len(pts) >= 2 and math.dist(pts[0], pts[-1]) <= 1e-9:
+            pts.pop()
+        result["geometry_data"] = {"points": [{"x": x, "y": y} for x, y in pts], "closed": True}
 
     return result
+
+
+def _mtext_rotation_degrees(entity: Any) -> float:
+    try:
+        return float(entity.get_rotation())
+    except Exception:  # noqa: BLE001 - malformed text direction: draw it upright
+        return float(entity.dxf.get("rotation", 0.0))
+
+
+def _point(value: Any) -> dict[str, float] | None:
+    return None if value is None else {"x": float(value[0]), "y": float(value[1])}
+
+
+def _dimension_geometry(entity: Any) -> dict[str, Any]:
+    """What a DIMENSION needs to be drawn: its rendered block, or the raw points.
+
+    The ``*D`` block named in group 2 holds the lines, arrowheads and text the
+    authoring CAD drew; the definition points and measurement are the fallback
+    when a writer left that block out.
+    """
+    dxf = entity.dxf
+    measurement = dxf.get("actual_measurement", None)
+    if measurement is None:
+        try:
+            measurement = entity.get_measurement()
+        except Exception:  # noqa: BLE001 - angular/ordinate oddities: no value, still drawn
+            measurement = None
+    if not isinstance(measurement, int | float):
+        measurement = None  # angular dimensions can answer with vectors
+    text_height = None
+    try:
+        override = entity.override()
+        dimtxt = override.get("dimtxt", None)
+        if dimtxt:
+            text_height = float(dimtxt) * float(override.get("dimscale", 1.0) or 1.0)
+    except Exception:  # noqa: BLE001 - unreadable dimstyle: the viewer has a default
+        text_height = None
+    out: dict[str, Any] = {
+        "dimension_type": int(dxf.get("dimtype", 0)) & 0x0F,
+        "text_override": dxf.get("text", ""),
+        "block_name": dxf.get("geometry", "") or "",
+        "measurement": float(measurement) if measurement is not None else None,
+        "defpoint": _point(dxf.get("defpoint", None)),
+        "defpoint2": _point(dxf.get("defpoint2", None)),
+        "defpoint3": _point(dxf.get("defpoint3", None)),
+        "text_midpoint": _point(dxf.get("text_midpoint", None)),
+        "angle": math.radians(float(dxf.get("angle", 0.0))),
+    }
+    if text_height:
+        out["text_height"] = text_height
+    return out
+
+
+# Arcs and splines are flattened to a sagitta of this share of the entity's
+# extent: 0.01 % keeps a bulged room within 0.01 % of its true area.
+_FLAT_REL = 0.0001
+
+
+def _xy_list(vertices: Any) -> list[tuple[float, float]]:
+    return [(float(v[0]), float(v[1])) for v in vertices]
+
+
+def _extent(vertices: Any) -> float:
+    pts = _xy_list(vertices)
+    if not pts:
+        return 1.0
+    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+    return max(max(xs) - min(xs), max(ys) - min(ys), 1e-9)
+
+
+def _close_ring(pts: list[tuple[float, float]], closed: bool) -> tuple[list[tuple[float, float]], bool]:
+    """Drop consecutive duplicates; a ring whose last vertex repeats its first is closed."""
+    out: list[tuple[float, float]] = []
+    for p in pts:
+        if not out or math.dist(p, out[-1]) > 1e-9:
+            out.append(p)
+    if len(out) >= 4 and math.dist(out[0], out[-1]) <= 1e-9 * max(1.0, _extent(out)):
+        out.pop()
+        closed = True
+    return out, closed
+
+
+def _polyline_geometry(entity: Any, entity_type: str) -> dict[str, Any]:
+    """Vertices of a 2D polyline with arc segments (bulges) flattened."""
+    from ezdxf import path as ezpath  # noqa: PLC0415
+
+    if entity_type == "LWPOLYLINE":
+        raw = [(x, y, b) for x, y, b in entity.get_points(format="xyb")]
+    else:
+        raw = [(v.dxf.location.x, v.dxf.location.y, v.dxf.get("bulge", 0.0)) for v in entity.vertices]
+    closed = bool(getattr(entity, "closed", False))
+    if any(abs(b) > 1e-12 for _x, _y, b in raw):
+        pts = _xy_list(ezpath.make_path(entity).flattening(_FLAT_REL * _extent(raw)))
+    else:
+        pts = [(x, y) for x, y, _b in raw]
+    pts, closed = _close_ring(pts, closed)
+    return {"points": [{"x": x, "y": y} for x, y in pts], "closed": closed}
+
+
+def _hatch_rings(entity: Any) -> dict[str, Any]:
+    """Outer boundary and holes of a hatch, curves flattened.
+
+    Nesting depth decides the role: a loop inside an even number of other loops
+    is filled, inside an odd number it is a hole. The largest filled loop is the
+    boundary, the other filled loops are ``extra_loops``; downstream the area is
+    every filled loop minus every hole.
+    """
+    from ezdxf import path as ezpath  # noqa: PLC0415
+
+    rings = []
+    for pth in ezpath.from_hatch(entity):
+        pts = _xy_list(pth.flattening(_FLAT_REL * max(1e-9, _extent(pth.control_vertices()))))
+        pts, _ = _close_ring(pts, True)
+        if len(pts) >= 3:
+            rings.append(pts)
+    if not rings:
+        return {}
+    rings.sort(key=lambda r: -abs(_ring_area(r)))
+    depth = [sum(1 for j in range(i) if _point_in_ring(rings[i][0], rings[j])) for i in range(len(rings))]
+    filled = [r for i, r in enumerate(rings) if depth[i] % 2 == 0]
+    holes = [r for i, r in enumerate(rings) if depth[i] % 2 == 1]
+    out: dict[str, Any] = {"points": [{"x": x, "y": y} for x, y in filled[0]], "closed": True}
+    if len(filled) > 1:
+        # Disjoint pieces of one hatch (two slab areas, islands inside holes).
+        out["extra_loops"] = [[{"x": x, "y": y} for x, y in r] for r in filled[1:]]
+    if holes:
+        out["holes"] = [[{"x": x, "y": y} for x, y in h] for h in holes]
+    return out
+
+
+def _ring_area(pts: list[tuple[float, float]]) -> float:
+    return 0.5 * sum(pts[i - 1][0] * pts[i][1] - pts[i][0] * pts[i - 1][1] for i in range(len(pts)))
+
+
+def _point_in_ring(p: tuple[float, float], ring: list[tuple[float, float]]) -> bool:
+    x, y = p
+    inside = False
+    j = len(ring) - 1
+    for i in range(len(ring)):
+        xi, yi = ring[i]
+        xj, yj = ring[j]
+        if (yi > y) != (yj > y) and x < (xj - xi) * (y - yi) / (yj - yi) + xi:
+            inside = not inside
+        j = i
+    return inside
 
 
 def _serialize_block_definitions(
@@ -294,6 +487,7 @@ def _serialize_block_definitions(
     placed_entities: list[dict[str, Any]],
     layer_colors: dict[str, str],
     styles: dict[str, str],
+    layer_lineweights: dict[str, int] | None = None,
 ) -> list[dict[str, Any]]:
     """Serialize the contents of every block definition an INSERT actually places.
 
@@ -328,7 +522,8 @@ def _serialize_block_definitions(
     """
     pending: list[str] = []
     for entity in placed_entities:
-        if entity.get("entity_type") == "INSERT":
+        # A DIMENSION places its ``*D`` block exactly as an INSERT would.
+        if entity.get("entity_type") in ("INSERT", "DIMENSION"):
             block_name = entity.get("geometry_data", {}).get("block_name")
             if block_name:
                 pending.append(str(block_name))
@@ -348,13 +543,13 @@ def _serialize_block_definitions(
             continue
         for entity in block:
             try:
-                serialized = _serialize_entity(entity, layer_colors, styles)
+                serialized = _serialize_entity(entity, layer_colors, styles, layer_lineweights, in_block=True)
             except Exception:  # noqa: BLE001 - skip one unreadable member, keep the block
                 logger.debug("Skipping unprocessable block entity in %s", name)
                 continue
             serialized["block"] = name
             out.append(serialized)
-            if serialized["entity_type"] == "INSERT":
+            if serialized["entity_type"] in ("INSERT", "DIMENSION"):
                 nested = serialized.get("geometry_data", {}).get("block_name")
                 if nested:
                     pending.append(str(nested))
@@ -417,6 +612,12 @@ def parse_dxf(file_path: str) -> dict[str, Any]:
 
     # Build layer color map for ByLayer color resolution
     layer_color_map: dict[str, str] = {layer["name"]: layer["color"] for layer in layers}
+    layer_lineweights: dict[str, int] = {}
+    for layer in doc.layers:
+        try:
+            layer_lineweights[layer.dxf.name] = int(layer.dxf.get("lineweight", -3))
+        except Exception:  # noqa: BLE001 - a malformed layer keeps the default weight
+            continue
 
     # Read the STYLE table once: map each text-style name to the font it
     # references so TEXT/MTEXT entities can carry the drawing's real font
@@ -447,7 +648,7 @@ def parse_dxf(file_path: str) -> dict[str, Any]:
         for entity in layout:
             total_count += 1
             try:
-                serialized = _serialize_entity(entity, layer_color_map, styles)
+                serialized = _serialize_entity(entity, layer_color_map, styles, layer_lineweights)
                 serialized["layout"] = layout_name
                 entities.append(serialized)
                 layer_name = serialized.get("layer", "0")
@@ -461,7 +662,7 @@ def parse_dxf(file_path: str) -> dict[str, Any]:
     # are records on the wire, but deliberately NOT in ``layer_counts``: the
     # layer panel governs what a toggle removes, and a block's members are
     # governed by the INSERT that places them, not by their own layer.
-    entities.extend(_serialize_block_definitions(doc, entities, layer_color_map, styles))
+    entities.extend(_serialize_block_definitions(doc, entities, layer_color_map, styles, layer_lineweights))
     xrefs = _collect_xrefs(doc, entities)
 
     if total_count > 0 and skipped_count / total_count > 0.10:

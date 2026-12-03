@@ -1,19 +1,24 @@
 // DDC-CWICR-OE: DataDrivenConstruction · OpenConstructionERP​‌‍⁠​‌‍⁠​‌‍⁠​‌‍⁠
 // Copyright (c) 2026 Artem Boiko / DataDrivenConstruction
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
+import { NamingRefusalNotice } from '@/features/cde/NamingRefusalNotice';
+import { namingRefusalFrom, renamedFile, type NamingRefusal } from '@/features/cde/naming';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Upload, FileText, Image, FileSpreadsheet, File, Trash2, Download,
   Search, X, Loader2, FolderOpen, ChevronDown, HardDrive, Eye,
-  MoreHorizontal, Pencil, Tag, Ruler, Send,
+  MoreHorizontal, Pencil, Tag, Ruler, Send, GitBranch, Table2,
 } from 'lucide-react';
-import { Button, Badge, EmptyState, Breadcrumb, RecoveryCard, ViewInBIMButton, ModuleGuideButton } from '@/shared/ui';
+import { Button, Badge, EmptyState, Breadcrumb, RecoveryCard, ViewInBIMButton, ModuleGuideButton, TabBar } from '@/shared/ui';
 import { RequiresProject } from '@/shared/auth/RequiresProject';
 import SimilarItemsPanel from '@/shared/ui/SimilarItemsPanel';
 import { DateDisplay } from '@/shared/ui/DateDisplay';
 import { apiGet, apiDelete, apiPatch, downloadWithAuth, isTruncated, type Page } from '@/shared/lib/api';
 import { downloadDocumentBlob } from './api';
+import { DocumentRevisionsDialog } from './DocumentRevisionsDialog';
+import { DocumentTablesPanel } from '../document-tables/DocumentTablesPanel';
+import { isTableSource } from '../document-tables/mapping';
 import { TruncationNotice } from '@/shared/ui/TruncationNotice';
 import { uuid } from '@/shared/lib/browser';
 import { useToastStore } from '@/stores/useToastStore';
@@ -29,6 +34,7 @@ import { documentsGuide } from './documentsGuide';
 import { fmtFixed } from '@/shared/lib/formatters';
 import { getNumberLocale } from '@/stores/usePreferencesStore';
 import { useNameCollator } from '@/shared/lib/collator';
+import { PageHeader } from '@/shared/ui/PageHeader';
 
 /* ── Types ───────────────────────────────────────────────────────────── */
 
@@ -44,6 +50,7 @@ interface DocItem {
   tags: string[];
   created_at: string;
   revision_code?: string | null;
+  is_current_revision?: boolean | null;
   drawing_number?: string | null;
   cde_state?: 'wip' | 'shared' | 'published' | 'archived' | null;
   suitability_code?: string | null;
@@ -113,13 +120,13 @@ function formatSize(bytes: number): string {
 function fileIcon(mime: string, name?: string) {
   const lower = (name ?? '').toLowerCase();
   if (mime.includes('pdf') || lower.endsWith('.pdf')) {
-    return <FileText size={16} className="text-red-500" />;
+    return <FileText size={16} className="text-semantic-error" />;
   }
   if (mime.startsWith('image/') || /\.(png|jpe?g|gif|webp|bmp|tiff?)$/.test(lower)) {
-    return <Image size={16} className="text-emerald-500" />;
+    return <Image size={16} className="text-semantic-success" />;
   }
   if (mime.includes('sheet') || mime.includes('excel') || mime.includes('csv') || /\.(xlsx?|csv)$/.test(lower)) {
-    return <FileSpreadsheet size={16} className="text-green-600" />;
+    return <FileSpreadsheet size={16} className="text-semantic-success" />;
   }
   if (/\.(dwg|dxf)$/.test(lower)) {
     return <File size={16} className="text-orange-500" />;
@@ -133,9 +140,9 @@ function fileIcon(mime: string, name?: string) {
 /** Tailwind background class for a file-type badge/avatar, paired with the icon. */
 function fileIconBg(mime: string, name?: string): string {
   const lower = (name ?? '').toLowerCase();
-  if (mime.includes('pdf') || lower.endsWith('.pdf')) return 'bg-red-50 dark:bg-red-950/20';
-  if (mime.startsWith('image/') || /\.(png|jpe?g|gif|webp|bmp|tiff?)$/.test(lower)) return 'bg-emerald-50 dark:bg-emerald-950/20';
-  if (mime.includes('sheet') || mime.includes('excel') || mime.includes('csv') || /\.(xlsx?|csv)$/.test(lower)) return 'bg-green-50 dark:bg-green-950/20';
+  if (mime.includes('pdf') || lower.endsWith('.pdf')) return 'bg-semantic-error-bg';
+  if (mime.startsWith('image/') || /\.(png|jpe?g|gif|webp|bmp|tiff?)$/.test(lower)) return 'bg-semantic-success-bg';
+  if (mime.includes('sheet') || mime.includes('excel') || mime.includes('csv') || /\.(xlsx?|csv)$/.test(lower)) return 'bg-semantic-success-bg';
   if (/\.(dwg|dxf)$/.test(lower)) return 'bg-orange-50 dark:bg-orange-950/20';
   if (/\.(rvt|ifc|nwd|nwc)$/.test(lower)) return 'bg-blue-50 dark:bg-blue-950/20';
   return 'bg-surface-secondary';
@@ -270,13 +277,19 @@ function DocBIMIcon({ docId }: { docId: string }) {
 function PreviewModal({
   doc,
   onClose,
+  projectId,
+  initialTab,
 }: {
   doc: DocItem;
   onClose: () => void;
+  projectId?: string | null;
+  initialTab?: 'preview' | 'tables';
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const kind = isPreviewable(doc.mime_type);
+  const hasTables = !!projectId && isTableSource(doc.name, doc.mime_type);
+  const [tab, setTab] = useState<'preview' | 'tables'>(initialTab ?? (kind ? 'preview' : 'tables'));
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -292,7 +305,7 @@ function PreviewModal({
   const { data: previewUrl, isError: previewFailed } = useQuery({
     queryKey: ['document-preview-blob', doc.id],
     queryFn: async () => URL.createObjectURL(await downloadDocumentBlob(doc.id)),
-    enabled: !!kind,
+    enabled: !!kind && tab === 'preview',
     staleTime: Infinity,
     gcTime: 0,
   });
@@ -319,7 +332,7 @@ function PreviewModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-lg animate-fade-in"
+      className="fixed inset-0 z-modal flex items-center justify-center bg-black/70 backdrop-blur-lg animate-fade-in"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
@@ -333,7 +346,7 @@ function PreviewModal({
         <div className="flex items-center justify-between px-5 py-3 border-b border-border-light bg-surface-primary">
           <div className="flex items-center gap-3 min-w-0">
             {fileIcon(doc.mime_type)}
-            <h3 className="text-sm font-semibold text-content-primary truncate">{doc.name}</h3>
+            <h3 className="oe-card-title truncate">{doc.name}</h3>
             <span className="text-xs text-content-tertiary shrink-0">{formatSize(doc.file_size)}</span>
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -357,7 +370,25 @@ function PreviewModal({
           </div>
         </div>
 
+        {hasTables && (
+          <TabBar
+            tabs={[
+              ...(kind ? [{ id: 'preview' as const, label: t('documents.preview', { defaultValue: 'Preview' }) }] : []),
+              { id: 'tables' as const, label: t('document_tables.tab', { defaultValue: 'Tables' }) },
+            ]}
+            activeId={tab}
+            onChange={setTab}
+            ariaLabel={t('documents.preview_title', { defaultValue: 'Document preview' })}
+            className="px-5 bg-surface-primary"
+          />
+        )}
+
         {/* Content */}
+        {tab === 'tables' && hasTables ? (
+          <div className="flex-1 overflow-auto p-5 min-h-[400px]">
+            <DocumentTablesPanel documentId={doc.id} projectId={projectId as string} />
+          </div>
+        ) : (
         <div className="flex-1 overflow-auto flex items-center justify-center bg-black/5 min-h-[400px]">
           {kind && !previewUrl ? (
             previewFailed ? (
@@ -402,6 +433,7 @@ function PreviewModal({
             </audio>
           ) : null}
         </div>
+        )}
 
         {/* Semantic similarity — finds documents with related content
             across all projects (drawings about the same scope, RFIs on
@@ -416,7 +448,7 @@ function PreviewModal({
             BIM viewer with the element preselected. */}
         {linkedElements && linkedElements.items.length > 0 && (
           <div className="border-t border-border-light px-5 py-3 bg-surface-primary shrink-0">
-            <h4 className="text-[10px] font-semibold uppercase tracking-wider text-content-tertiary mb-2">
+            <h4 className="oe-overline mb-2">
               {t('documents.linked_bim_elements', {
                 defaultValue: 'Linked BIM elements',
               })}
@@ -433,16 +465,16 @@ function PreviewModal({
                     navigate(`/bim?element=${encodeURIComponent(link.bim_element_id)}`);
                     onClose();
                   }}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-border-light text-[11px] text-content-secondary hover:text-oe-blue hover:bg-oe-blue/5"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-border-light text-2xs text-content-secondary hover:text-oe-blue hover:bg-oe-blue/5"
                   title={link.bim_element_id}
                 >
-                  <span className="font-mono text-[10px]">
+                  <span className="font-mono text-2xs">
                     {link.bim_element_id.slice(0, 8)}
                   </span>
                 </button>
               ))}
               {linkedElements.items.length > 12 && (
-                <span className="text-[10px] text-content-tertiary">
+                <span className="text-2xs text-content-tertiary">
                   + {linkedElements.items.length - 12} more
                 </span>
               )}
@@ -539,6 +571,8 @@ export function DocumentsPage() {
   const [revisionFilter, setRevisionFilter] = useState<'all' | 'latest' | 'versioned'>('all');
   const [dragOver, setDragOver] = useState(false);
   const [previewDoc, setPreviewDoc] = useState<DocItem | null>(null);
+  const [previewTab, setPreviewTab] = useState<'preview' | 'tables' | undefined>(undefined);
+  const [revisionsDoc, setRevisionsDoc] = useState<DocItem | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [renameDoc, setRenameDoc] = useState<{ id: string; name: string } | null>(null);
@@ -723,6 +757,9 @@ export function DocumentsPage() {
   const addQueueTask = useUploadQueueStore((s) => s.addTask);
   const updateQueueTask = useUploadQueueStore((s) => s.updateTask);
 
+  // Files the naming mask refused, kept so the user can retry under the suggested name.
+  const [namingRefusals, setNamingRefusals] = useState<{ id: string; file: File; refusal: NamingRefusal }[]>([]);
+
   const handleUpload = useCallback(async (files: FileList | File[]) => {
     if (!projectId) {
       addToast({
@@ -783,7 +820,19 @@ export function DocumentsPage() {
 
           if (!response.ok) {
             let detail = file.name;
-            try { const body = await response.json(); if (body?.detail) detail = body.detail; } catch { /* */ }
+            let body: unknown = null;
+            try { body = await response.json(); } catch { /* */ }
+            const refusal = namingRefusalFrom(body);
+            if (refusal) {
+              detail = t('cde.naming.refused', {
+                defaultValue: '"{{name}}" does not follow the naming mask.',
+                name: file.name,
+              });
+              setNamingRefusals((prev) => [...prev, { id: taskId, file, refusal }]);
+            } else {
+              const d = (body as { detail?: unknown } | null)?.detail;
+              if (typeof d === 'string' && d) detail = d;
+            }
             updateQueueTask(taskId, { status: 'error', error: detail, completedAt: Date.now() });
           } else {
             updateQueueTask(taskId, {
@@ -851,6 +900,7 @@ export function DocumentsPage() {
 
   const handleClosePreview = useCallback(() => {
     setPreviewDoc(null);
+    setPreviewTab(undefined);
   }, []);
 
   // Close dropdown menu on outside click
@@ -938,7 +988,7 @@ export function DocumentsPage() {
 
   return (
     <div
-      className="w-full space-y-5 animate-fade-in"
+      className="space-y-5 animate-fade-in"
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
@@ -951,52 +1001,66 @@ export function DocumentsPage() {
 
       {/* No-project warning removed: the early return above already handles !projectId */}
 
+      {namingRefusals.length > 0 && (
+        <div className="space-y-2">
+          {namingRefusals.map((r) => (
+            <NamingRefusalNotice
+              key={r.id}
+              refusal={r.refusal}
+              onDismiss={() => setNamingRefusals((prev) => prev.filter((x) => x.id !== r.id))}
+              onUseSuggestion={(name) => {
+                setNamingRefusals((prev) => prev.filter((x) => x.id !== r.id));
+                void handleUpload([renamedFile(r.file, name)]);
+              }}
+            />
+          ))}
+        </div>
+      )}
+
       {/* ── Header ──────────────────────────────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-content-primary">{t('documents.title', { defaultValue: 'Documents' })}</h1>
-          <p className="mt-1 text-sm text-content-secondary">
-            {t('documents.subtitle', { defaultValue: 'Upload and manage project files - drawings, contracts, specifications' })}
-          </p>
-        </div>
-        <div className="flex items-center gap-3 shrink-0">
-          {!isLoading && documentPage && documentPage.items.length > 0 && (
-            <div className="hidden sm:flex items-center gap-3 text-xs text-content-tertiary">
-              <span className="flex items-center gap-1.5">
-                <FileText size={13} />
-                {t('documents.total_count', { defaultValue: '{{count}} documents', count: stats.count })}
-              </span>
-              {!isTruncated(documentPage) && (
+      <PageHeader
+        srTitle={t('documents.title', { defaultValue: 'Documents' })}
+        subtitle={t('documents.subtitle', { defaultValue: 'Upload and manage project files - drawings, contracts, specifications' })}
+        actions={
+          <>
+            {!isLoading && documentPage && documentPage.items.length > 0 && (
+              <div className="hidden sm:flex items-center gap-3 text-xs text-content-tertiary">
                 <span className="flex items-center gap-1.5">
-                  <HardDrive size={13} />
-                  {t('documents.total_size', { defaultValue: '{{size}} total', size: formatSize(stats.totalSize) })}
+                  <FileText size={14} />
+                  {t('documents.total_count', { defaultValue: '{{count}} documents', count: stats.count })}
                 </span>
-              )}
-            </div>
-          )}
-          <input
-            ref={fileInputRef}
-            type="file"
-            multiple
-            className="hidden"
-            onChange={(e) => {
-              if (e.target.files) handleUpload(e.target.files);
-            }}
-            aria-label={t('documents.upload_input', { defaultValue: 'Choose files to upload' })}
-          />
-          <ModuleGuideButton content={documentsGuide} />
-          <Button
-            variant="primary"
-            size="sm"
-            icon={<Upload size={14} />}
-            disabled={!projectId}
-            onClick={() => fileInputRef.current?.click()}
-            title={!projectId ? t('documents.select_project_first', { defaultValue: 'Select a project first' }) : ''}
-          >
-            {t('documents.upload', { defaultValue: 'Upload Files' })}
-          </Button>
-        </div>
-      </div>
+                {!isTruncated(documentPage) && (
+                  <span className="flex items-center gap-1.5">
+                    <HardDrive size={14} />
+                    {t('documents.total_size', { defaultValue: '{{size}} total', size: formatSize(stats.totalSize) })}
+                  </span>
+                )}
+              </div>
+            )}
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              className="hidden"
+              onChange={(e) => {
+                if (e.target.files) handleUpload(e.target.files);
+              }}
+              aria-label={t('documents.upload_input', { defaultValue: 'Choose files to upload' })}
+            />
+            <ModuleGuideButton content={documentsGuide} />
+            <Button
+              variant="primary"
+              size="sm"
+              icon={<Upload size={14} />}
+              disabled={!projectId}
+              onClick={() => fileInputRef.current?.click()}
+              title={!projectId ? t('documents.select_project_first', { defaultValue: 'Select a project first' }) : ''}
+            >
+              {t('documents.upload', { defaultValue: 'Upload Files' })}
+            </Button>
+          </>
+        }
+      />
 
       {/* ── Document flow ──────────────────────────────────────────────── */}
       <div className="flex items-center gap-2 text-2xs text-content-quaternary">
@@ -1043,11 +1107,11 @@ export function DocumentsPage() {
           {t('documents.supported_types', { defaultValue: 'PDF, images, Excel, DWG, IFC - any file type' })}
         </p>
         <div className="flex items-center justify-center gap-2 mt-3">
-          <span className="text-[10px] font-mono px-2 py-1 rounded-md bg-red-500/10 text-red-500 border border-red-500/15 font-semibold">.pdf</span>
-          <span className="text-[10px] font-mono px-2 py-1 rounded-md bg-emerald-500/10 text-emerald-600 border border-emerald-500/15 font-semibold">.img</span>
-          <span className="text-[10px] font-mono px-2 py-1 rounded-md bg-green-500/10 text-green-600 border border-green-500/15 font-semibold">.xlsx</span>
-          <span className="text-[10px] font-mono px-2 py-1 rounded-md bg-orange-500/10 text-orange-500 border border-orange-500/15 font-semibold">.dwg</span>
-          <span className="text-[10px] font-mono px-2 py-1 rounded-md bg-blue-500/10 text-blue-500 border border-blue-500/15 font-semibold">.ifc</span>
+          <span className="text-2xs font-mono px-2 py-1 rounded-md bg-semantic-error/10 text-semantic-error border border-semantic-error/15 font-semibold">.pdf</span>
+          <span className="text-2xs font-mono px-2 py-1 rounded-md bg-semantic-success/10 text-semantic-success border border-semantic-success/15 font-semibold">.img</span>
+          <span className="text-2xs font-mono px-2 py-1 rounded-md bg-semantic-success/10 text-semantic-success border border-semantic-success/15 font-semibold">.xlsx</span>
+          <span className="text-2xs font-mono px-2 py-1 rounded-md bg-orange-500/10 text-orange-500 border border-orange-500/15 font-semibold">.dwg</span>
+          <span className="text-2xs font-mono px-2 py-1 rounded-md bg-blue-500/10 text-blue-500 border border-blue-500/15 font-semibold">.ifc</span>
         </div>
         <button
           type="button"
@@ -1078,7 +1142,7 @@ export function DocumentsPage() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t('documents.search', { defaultValue: 'Search files...' })}
-            className="h-10 w-full rounded-lg border border-border bg-surface-primary ps-10 pe-8 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30"
+            className="oe-input-lg w-full ps-10 pe-8"
             aria-label={t('documents.search_label', { defaultValue: 'Search documents' })}
           />
           {query && (
@@ -1117,7 +1181,7 @@ export function DocumentsPage() {
               setFileTypeFilter(e.target.value as 'all' | 'pdf' | 'dwg' | 'ifc' | 'rvt' | 'other')
             }
             aria-label={t('documents.filter_file_type', { defaultValue: 'Filter by file type' })}
-            className="h-10 appearance-none rounded-lg border border-border bg-surface-primary ps-3 pe-9 text-sm text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue/30"
+            className="oe-select-lg ps-3"
           >
             <option value="all">{t('documents.type_all', { defaultValue: 'All types' })}</option>
             <option value="pdf">{t('documents.type_pdf', { defaultValue: 'PDF' })}</option>
@@ -1136,7 +1200,7 @@ export function DocumentsPage() {
             value={revisionFilter}
             onChange={(e) => setRevisionFilter(e.target.value as 'all' | 'latest' | 'versioned')}
             aria-label={t('documents.filter_revision', { defaultValue: 'Filter by revision' })}
-            className="h-10 appearance-none rounded-lg border border-border bg-surface-primary ps-3 pe-9 text-sm text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue/30"
+            className="oe-select-lg ps-3"
           >
             <option value="all">{t('documents.rev_all', { defaultValue: 'All revisions' })}</option>
             <option value="latest">{t('documents.rev_latest', { defaultValue: 'Latest only' })}</option>
@@ -1155,8 +1219,8 @@ export function DocumentsPage() {
       {cadSessions.length > 0 && (
         <div className="space-y-3">
           <div className="flex items-center justify-between">
-            <h3 className="text-xs font-semibold text-content-primary flex items-center gap-1.5">
-              <HardDrive size={13} className="text-oe-blue" />
+            <h3 className="oe-card-title flex items-center gap-1.5">
+              <HardDrive size={14} className="text-oe-blue" />
               {t('documents.cad_models', { defaultValue: 'CAD/BIM Models' })}
               <Badge variant="blue" size="sm">{cadSessions.length}</Badge>
             </h3>
@@ -1169,7 +1233,7 @@ export function DocumentsPage() {
               const fmt = (s.file_format || '').toUpperCase();
               const fmtColor: Record<string, string> = {
                 RVT: 'bg-blue-50 text-blue-600 dark:bg-blue-950/30 dark:text-blue-400',
-                IFC: 'bg-green-50 text-green-600 dark:bg-green-950/30 dark:text-green-400',
+                IFC: 'bg-semantic-success-bg text-semantic-success',
                 DWG: 'bg-orange-50 text-orange-500 dark:bg-orange-950/30 dark:text-orange-400',
               };
               return (
@@ -1185,13 +1249,13 @@ export function DocumentsPage() {
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-medium text-content-primary truncate" title={s.display_name}>{s.display_name}</p>
-                      <p className="text-[11px] text-content-tertiary mt-1 flex items-center gap-1.5">
-                        <span className={`px-1.5 py-0.5 rounded font-mono text-[10px] font-semibold ${fmtColor[fmt] || 'bg-surface-secondary text-content-tertiary'}`}>{fmt || '—'}</span>
+                      <p className="text-2xs text-content-tertiary mt-1 flex items-center gap-1.5">
+                        <span className={`px-1.5 py-0.5 rounded font-mono text-2xs font-semibold ${fmtColor[fmt] || 'bg-surface-secondary text-content-tertiary'}`}>{fmt || '—'}</span>
                         <span>{s.element_count.toLocaleString(getNumberLocale())} elements</span>
                       </p>
                     </div>
                   </div>
-                  <div className="mt-3 pt-2.5 border-t border-border-light/60 flex items-center justify-between text-[10px] text-content-quaternary">
+                  <div className="mt-3 pt-2.5 border-t border-border-light/60 flex items-center justify-between text-2xs text-content-quaternary">
                     <span>{fmtFixed(s.extraction_time, 1)}s</span>
                     {s.created_at && <span><DateDisplay value={s.created_at} /></span>}
                     {s.is_permanent ? (
@@ -1214,8 +1278,8 @@ export function DocumentsPage() {
            up where they left off. */}
       {(bimModels.length > 0 || dwgDrawings.length > 0 || takeoffDocs.length > 0) && (
         <div className="space-y-3">
-          <h3 className="text-xs font-semibold text-content-primary flex items-center gap-1.5">
-            <File size={13} className="text-oe-blue" />
+          <h3 className="oe-card-title flex items-center gap-1.5">
+            <File size={14} className="text-oe-blue" />
             {t('documents.module_files', { defaultValue: 'Module Files' })}
             <Badge variant="blue" size="sm">{bimModels.length + dwgDrawings.length + takeoffDocs.length}</Badge>
           </h3>
@@ -1230,11 +1294,11 @@ export function DocumentsPage() {
               >
                 <div className="flex items-center gap-2">
                   <div className="flex h-7 w-7 items-center justify-center rounded bg-blue-50 dark:bg-blue-950/30 shrink-0">
-                    <File size={13} className="text-blue-500" />
+                    <File size={14} className="text-blue-500" />
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="text-xs font-medium text-content-primary truncate">{m.name}</p>
-                    <p className="text-[10px] text-content-tertiary">
+                    <p className="text-2xs text-content-tertiary">
                       {(m.model_format || m.format || 'BIM').toUpperCase()} &middot; {(m.element_count ?? 0).toLocaleString(getNumberLocale())} elem
                     </p>
                   </div>
@@ -1251,11 +1315,11 @@ export function DocumentsPage() {
               >
                 <div className="flex items-center gap-2">
                   <div className="flex h-7 w-7 items-center justify-center rounded bg-orange-50 dark:bg-orange-950/30 shrink-0">
-                    <File size={13} className="text-orange-500" />
+                    <File size={14} className="text-orange-500" />
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="text-xs font-medium text-content-primary truncate">{d.name}</p>
-                    <p className="text-[10px] text-content-tertiary">
+                    <p className="text-2xs text-content-tertiary">
                       DWG &middot; {d.entity_count ?? 0} ent
                     </p>
                   </div>
@@ -1271,12 +1335,12 @@ export function DocumentsPage() {
                 title={td.filename}
               >
                 <div className="flex items-center gap-2">
-                  <div className="flex h-7 w-7 items-center justify-center rounded bg-red-50 dark:bg-red-950/30 shrink-0">
-                    <FileText size={13} className="text-red-500" />
+                  <div className="flex h-7 w-7 items-center justify-center rounded bg-semantic-error-bg shrink-0">
+                    <FileText size={14} className="text-semantic-error" />
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="text-xs font-medium text-content-primary truncate">{td.filename}</p>
-                    <p className="text-[10px] text-content-tertiary">
+                    <p className="text-2xs text-content-tertiary">
                       PDF &middot; {td.pages ?? 0} pg
                     </p>
                   </div>
@@ -1363,8 +1427,8 @@ export function DocumentsPage() {
                     {fileIcon(doc.mime_type, doc.name)}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <h3 className="text-sm font-medium text-content-primary truncate" title={doc.name}>{doc.name}</h3>
-                    <p className="text-[11px] text-content-tertiary mt-1">
+                    <h3 className="oe-card-title truncate" title={doc.name}>{doc.name}</h3>
+                    <p className="text-2xs text-content-tertiary mt-1">
                       {formatSize(doc.file_size)}
                       {' \u00B7 '}
                       <DateDisplay value={doc.created_at} />
@@ -1382,6 +1446,11 @@ export function DocumentsPage() {
                             Rev {doc.revision_code}
                           </Badge>
                         </span>
+                      )}
+                      {doc.is_current_revision === false && (
+                        <Badge variant="warning" size="sm">
+                          {t('plan_room.revision_superseded', { defaultValue: 'Superseded' })}
+                        </Badge>
                       )}
                       {doc.drawing_number && (
                         <span className="text-2xs font-mono text-content-tertiary" title={t('documents.drawing_number', { defaultValue: 'Drawing number' })}>
@@ -1406,7 +1475,7 @@ export function DocumentsPage() {
                         </span>
                       )}
                       {previewKind && (
-                        <span className="flex items-center gap-0.5 text-[10px] text-oe-blue opacity-0 group-hover:opacity-100 transition-opacity">
+                        <span className="flex items-center gap-0.5 text-2xs text-oe-blue opacity-0 group-hover:opacity-100 transition-opacity">
                           <Eye size={10} />
                           {t('documents.preview', { defaultValue: 'Preview' })}
                         </span>
@@ -1416,12 +1485,12 @@ export function DocumentsPage() {
                     {doc.tags && doc.tags.length > 0 && (
                       <div className="flex flex-wrap gap-1 mt-2">
                         {doc.tags.slice(0, 3).map((tag) => (
-                          <span key={tag} className="rounded-full bg-content-primary/[0.04] px-2 py-[1px] text-[10px] font-medium text-content-tertiary">
+                          <span key={tag} className="rounded-full bg-content-primary/[0.04] px-2 py-[1px] text-2xs font-medium text-content-tertiary">
                             {tag}
                           </span>
                         ))}
                         {doc.tags.length > 3 && (
-                          <span className="text-[10px] text-content-quaternary">+{doc.tags.length - 3}</span>
+                          <span className="text-2xs text-content-quaternary">+{doc.tags.length - 3}</span>
                         )}
                       </div>
                     )}
@@ -1472,21 +1541,39 @@ export function DocumentsPage() {
                             className="absolute right-0 top-full mt-1 w-44 rounded-lg border border-border-light bg-surface-elevated shadow-xl z-20 py-1 animate-fade-in"
                             role="menu"
                           >
+                            <button
+                              role="menuitem"
+                              onClick={() => { setOpenMenuId(null); setRevisionsDoc(doc); }}
+                              className="flex w-full items-center gap-2 px-3 py-2 text-xs text-content-primary hover:bg-surface-secondary transition-colors"
+                            >
+                              <GitBranch size={14} className="text-content-tertiary" />
+                              {t('documents.revisions_action', { defaultValue: 'Revisions and links' })}
+                            </button>
                             {previewKind && (
                               <button
                                 role="menuitem"
                                 onClick={() => { setOpenMenuId(null); setPreviewDoc(doc); }}
-                                className="flex w-full items-center gap-2.5 px-3 py-2 text-xs text-content-primary hover:bg-surface-secondary transition-colors"
+                                className="flex w-full items-center gap-2 px-3 py-2 text-xs text-content-primary hover:bg-surface-secondary transition-colors"
                               >
                                 <Eye size={14} className="text-content-tertiary" />
                                 {t('documents.preview', { defaultValue: 'Preview' })}
+                              </button>
+                            )}
+                            {isTableSource(doc.name, doc.mime_type) && (
+                              <button
+                                role="menuitem"
+                                onClick={() => { setOpenMenuId(null); setPreviewTab('tables'); setPreviewDoc(doc); }}
+                                className="flex w-full items-center gap-2 px-3 py-2 text-xs text-content-primary hover:bg-surface-secondary transition-colors"
+                              >
+                                <Table2 size={14} className="text-content-tertiary" />
+                                {t('document_tables.tab', { defaultValue: 'Tables' })}
                               </button>
                             )}
                             {previewKind === 'pdf' && (
                               <button
                                 role="menuitem"
                                 onClick={() => { setOpenMenuId(null); navigate(`/takeoff?doc=${doc.id}&name=${encodeURIComponent(doc.name)}`); }}
-                                className="flex w-full items-center gap-2.5 px-3 py-2 text-xs text-content-primary hover:bg-surface-secondary transition-colors"
+                                className="flex w-full items-center gap-2 px-3 py-2 text-xs text-content-primary hover:bg-surface-secondary transition-colors"
                               >
                                 <Ruler size={14} className="text-oe-blue" />
                                 {t('documents.open_in_takeoff', { defaultValue: 'Measure & Takeoff' })}
@@ -1496,7 +1583,7 @@ export function DocumentsPage() {
                               <button
                                 role="menuitem"
                                 onClick={() => { setOpenMenuId(null); navigate(`/dwg-takeoff?docId=${encodeURIComponent(doc.id)}&docName=${encodeURIComponent(doc.name)}`); }}
-                                className="flex w-full items-center gap-2.5 px-3 py-2 text-xs text-content-primary hover:bg-surface-secondary transition-colors"
+                                className="flex w-full items-center gap-2 px-3 py-2 text-xs text-content-primary hover:bg-surface-secondary transition-colors"
                               >
                                 <Ruler size={14} className="text-oe-blue" />
                                 {t('documents.open_in_dwg_takeoff', { defaultValue: 'Open in DWG Takeoff' })}
@@ -1506,7 +1593,7 @@ export function DocumentsPage() {
                               <button
                                 role="menuitem"
                                 onClick={() => { setOpenMenuId(null); navigate(`/bim?docId=${encodeURIComponent(doc.id)}&docName=${encodeURIComponent(doc.name)}`); }}
-                                className="flex w-full items-center gap-2.5 px-3 py-2 text-xs text-content-primary hover:bg-surface-secondary transition-colors"
+                                className="flex w-full items-center gap-2 px-3 py-2 text-xs text-content-primary hover:bg-surface-secondary transition-colors"
                               >
                                 <Ruler size={14} className="text-oe-blue" />
                                 {t('documents.open_in_bim', { defaultValue: 'Open in BIM Viewer' })}
@@ -1515,7 +1602,7 @@ export function DocumentsPage() {
                             <button
                               type="button"
                               role="menuitem"
-                              className="flex w-full items-center gap-2.5 px-3 py-2 text-xs text-content-primary hover:bg-surface-secondary transition-colors"
+                              className="flex w-full items-center gap-2 px-3 py-2 text-xs text-content-primary hover:bg-surface-secondary transition-colors"
                               onClick={() => {
                                 setOpenMenuId(null);
                                 // A plain link would open without the bearer header.
@@ -1532,7 +1619,7 @@ export function DocumentsPage() {
                                 setRenameDoc({ id: doc.id, name: doc.name });
                                 setRenameValue(doc.name);
                               }}
-                              className="flex w-full items-center gap-2.5 px-3 py-2 text-xs text-content-primary hover:bg-surface-secondary transition-colors"
+                              className="flex w-full items-center gap-2 px-3 py-2 text-xs text-content-primary hover:bg-surface-secondary transition-colors"
                             >
                               <Pencil size={14} className="text-content-tertiary" />
                               {t('documents.rename', { defaultValue: 'Rename' })}
@@ -1543,7 +1630,7 @@ export function DocumentsPage() {
                                 setOpenMenuId(null);
                                 openEditDialog(doc);
                               }}
-                              className="flex w-full items-center gap-2.5 px-3 py-2 text-xs text-content-primary hover:bg-surface-secondary transition-colors"
+                              className="flex w-full items-center gap-2 px-3 py-2 text-xs text-content-primary hover:bg-surface-secondary transition-colors"
                             >
                               <Tag size={14} className="text-content-tertiary" />
                               {t('documents.properties', { defaultValue: 'Properties' })}
@@ -1554,7 +1641,7 @@ export function DocumentsPage() {
                                 setOpenMenuId(null);
                                 navigate('/transmittals?create=true&doc_ids=' + doc.id);
                               }}
-                              className="flex w-full items-center gap-2.5 px-3 py-2 text-xs text-content-primary hover:bg-surface-secondary transition-colors"
+                              className="flex w-full items-center gap-2 px-3 py-2 text-xs text-content-primary hover:bg-surface-secondary transition-colors"
                             >
                               <Send size={14} className="text-content-tertiary" />
                               {t('documents.send_transmittal', { defaultValue: 'Send via Transmittal' })}
@@ -1563,7 +1650,7 @@ export function DocumentsPage() {
                             <button
                               role="menuitem"
                               onClick={() => { setOpenMenuId(null); setConfirmDeleteId(doc.id); }}
-                              className="flex w-full items-center gap-2.5 px-3 py-2 text-xs text-semantic-error hover:bg-semantic-error-bg transition-colors"
+                              className="flex w-full items-center gap-2 px-3 py-2 text-xs text-semantic-error hover:bg-semantic-error-bg transition-colors"
                             >
                               <Trash2 size={14} />
                               {t('common.delete', { defaultValue: 'Delete' })}
@@ -1582,14 +1669,14 @@ export function DocumentsPage() {
 
       {/* ── Properties dialog ────────────────────────────────────────── */}
       {editDoc && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-lg animate-fade-in" onClick={() => setEditDoc(null)}>
+        <div className="fixed inset-0 z-modal flex items-center justify-center bg-black/70 backdrop-blur-lg animate-fade-in" onClick={() => setEditDoc(null)}>
           <div className="relative w-full max-w-md mx-4 rounded-xl bg-surface-elevated shadow-xl border border-border-light overflow-hidden" onClick={(e) => e.stopPropagation()}>
             {/* Header */}
             <div className="flex items-center justify-between px-5 py-3 border-b border-border-light">
               <div className="flex items-center gap-2 min-w-0">
                 {fileIcon(editDoc.mime_type)}
                 <div className="min-w-0">
-                  <h3 className="text-sm font-semibold text-content-primary truncate">{editDoc.name}</h3>
+                  <h3 className="oe-card-title truncate">{editDoc.name}</h3>
                   <p className="text-2xs text-content-tertiary">{formatSize(editDoc.file_size)} · <DateDisplay value={editDoc.created_at} /></p>
                 </div>
               </div>
@@ -1601,7 +1688,7 @@ export function DocumentsPage() {
             <div className="px-5 py-4 space-y-4">
               {/* Category */}
               <div>
-                <label className="text-xs font-medium text-content-primary block mb-1.5">
+                <label className="oe-label">
                   {t('documents.category_label', { defaultValue: 'Category' })}
                 </label>
                 <div className="flex flex-wrap gap-1.5">
@@ -1623,7 +1710,7 @@ export function DocumentsPage() {
 
               {/* Description */}
               <div>
-                <label className="text-xs font-medium text-content-primary block mb-1.5">
+                <label className="oe-label">
                   {t('documents.description_label', { defaultValue: 'Description' })}
                 </label>
                 <textarea
@@ -1631,13 +1718,13 @@ export function DocumentsPage() {
                   onChange={(e) => setEditForm((prev) => ({ ...prev, description: e.target.value }))}
                   placeholder={t('documents.description_placeholder', { defaultValue: 'Add notes about this document...' })}
                   rows={3}
-                  className="w-full rounded-lg border border-border bg-surface-primary px-3 py-2 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-oe-blue/30"
+                  className="oe-textarea w-full resize-none"
                 />
               </div>
 
               {/* Tags */}
               <div>
-                <label className="text-xs font-medium text-content-primary block mb-1.5">
+                <label className="oe-label">
                   {t('documents.tags_label', { defaultValue: 'Tags' })}
                 </label>
                 <div className="flex items-center gap-2 mb-2">
@@ -1649,7 +1736,7 @@ export function DocumentsPage() {
                       if (e.key === 'Enter') { e.preventDefault(); handleAddTag(); }
                     }}
                     placeholder={t('documents.tag_placeholder', { defaultValue: 'Type a tag and press Enter' })}
-                    className="h-8 flex-1 rounded-lg border border-border bg-surface-primary px-3 text-xs focus:outline-none focus:ring-2 focus:ring-oe-blue/30"
+                    className="oe-input flex-1"
                   />
                   <Button variant="secondary" size="sm" onClick={handleAddTag} disabled={!editForm.tagInput.trim()}>
                     {t('common.add', { defaultValue: 'Add' })}
@@ -1709,9 +1796,9 @@ export function DocumentsPage() {
 
       {/* ── Rename dialog ──────────────────────────────────────────────── */}
       {renameDoc && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-lg animate-fade-in" onClick={() => setRenameDoc(null)}>
+        <div className="fixed inset-0 z-modal flex items-center justify-center bg-black/70 backdrop-blur-lg animate-fade-in" onClick={() => setRenameDoc(null)}>
           <div className="relative w-full max-w-sm mx-4 rounded-xl bg-surface-elevated shadow-xl border border-border-light p-5" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-sm font-semibold text-content-primary mb-3">
+            <h3 className="oe-card-title mb-3">
               {t('documents.rename', { defaultValue: 'Rename' })}
             </h3>
             <input
@@ -1724,7 +1811,7 @@ export function DocumentsPage() {
                 }
                 if (e.key === 'Escape') setRenameDoc(null);
               }}
-              className="h-10 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30"
+              className="oe-input-lg w-full"
               autoFocus
             />
             <div className="flex justify-end gap-2 mt-4">
@@ -1747,7 +1834,7 @@ export function DocumentsPage() {
 
       {/* ── Drag overlay (full-page visual feedback) ────────────────────── */}
       {dragOver && (
-        <div className="fixed inset-0 z-40 bg-oe-blue/5 border-4 border-dashed border-oe-blue/40 rounded-xl pointer-events-none flex items-center justify-center">
+        <div className="fixed inset-0 z-modal bg-oe-blue/5 border-4 border-dashed border-oe-blue/40 rounded-xl pointer-events-none flex items-center justify-center">
           <div className="bg-surface-elevated px-6 py-4 rounded-xl shadow-xl border border-border-light text-center">
             <Upload size={32} className="mx-auto text-oe-blue mb-2" />
             <p className="text-sm font-medium text-content-primary">
@@ -1758,8 +1845,15 @@ export function DocumentsPage() {
       )}
 
       {/* ── Preview modal ───────────────────────────────────────────────── */}
+      {revisionsDoc && (
+        <DocumentRevisionsDialog
+          documentId={revisionsDoc.id}
+          documentName={revisionsDoc.name}
+          onClose={() => setRevisionsDoc(null)}
+        />
+      )}
       {previewDoc && (
-        <PreviewModal doc={previewDoc} onClose={handleClosePreview} />
+        <PreviewModal doc={previewDoc} onClose={handleClosePreview} projectId={projectId} initialTab={previewTab} />
       )}
     </div>
   );

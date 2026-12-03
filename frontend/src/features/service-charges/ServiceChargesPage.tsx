@@ -18,7 +18,7 @@ import { useProjectContextStore } from '@/stores/useProjectContextStore';
 import { createAssociation, fetchAssociations, type AssociationCreate } from './api';
 
 export const inputCls =
-  'w-full rounded-md border border-border bg-surface-primary px-2 py-1.5 text-sm text-content-primary focus:border-oe-blue focus:outline-none';
+  'oe-input';
 
 function HowItWorks() {
   const { t } = useTranslation();
@@ -55,7 +55,7 @@ function HowItWorks() {
   return (
     <CollapsibleSection
       storageKey="service_charges.how"
-      icon={<Network size={15} className="text-oe-blue" />}
+      icon={<Network size={16} className="text-oe-blue" />}
       title={t('service_charges.flow_title', { defaultValue: 'How service charges work' })}
     >
       <p className="text-xs text-content-tertiary">
@@ -64,12 +64,12 @@ function HowItWorks() {
             'The shared costs of a building are split between the owners of its units. This page keeps the shares, the yearly budget, the demands and the year-end settlement in one place.',
         })}
       </p>
-      <ol className="mt-3 flex flex-col gap-2 lg:flex-row lg:items-stretch">
+      <ol className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 2xl:flex 2xl:flex-row 2xl:items-stretch">
         {steps.map((s, i) => (
           <Fragment key={s.title}>
             <li className="flex-1 rounded-lg border border-border-light bg-surface-secondary/40 p-3">
               <div className="flex items-center gap-2">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-oe-blue-subtle text-2xs font-bold text-oe-blue-text">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-oe-blue-subtle text-2xs font-semibold text-oe-blue-text">
                   {i + 1}
                 </span>
                 <span className="flex items-center gap-1 text-xs font-semibold text-content-primary">
@@ -80,7 +80,7 @@ function HowItWorks() {
               <p className="mt-1.5 text-2xs leading-relaxed text-content-tertiary">{s.desc}</p>
             </li>
             {i < steps.length - 1 && (
-              <li aria-hidden="true" className="hidden shrink-0 items-center self-center text-content-quaternary lg:flex">
+              <li aria-hidden="true" className="hidden shrink-0 items-center self-center text-content-quaternary 2xl:flex">
                 <ArrowRight size={16} className="rtl:rotate-180" />
               </li>
             )}
@@ -232,7 +232,7 @@ export function ServiceChargesPage() {
                       className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-surface-secondary/50"
                     >
                       <span className="flex items-center gap-2 text-sm font-medium text-content-primary">
-                        <Building size={15} className="text-oe-blue" />
+                        <Building size={16} className="text-oe-blue" />
                         {a.name}
                       </span>
                       <span className="flex items-center gap-3 text-xs text-content-tertiary">

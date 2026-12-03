@@ -16,6 +16,7 @@
 import { describe, it, expect } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { BRAND } from '../../src/config/brand';
 
 const DIST = resolve(__dirname, '..', '..', 'dist');
 const MANIFEST = resolve(DIST, 'manifest.webmanifest');
@@ -39,42 +40,44 @@ function manifestJson(): Record<string, unknown> {
 }
 
 describe('PWA manifest', () => {
+  // White-label: name, short name and theme colour come from src/config/brand.ts.
   it('has the required identity fields', () => {
     const manifest = manifestJson();
-    expect(manifest.name).toBe('OpenConstructionERP');
-    expect(manifest.short_name).toBe('OCERP');
+    expect(manifest.name).toBe(BRAND.name);
+    expect(manifest.short_name).toBe(BRAND.shortName);
     expect(typeof manifest.description).toBe('string');
   });
 
-  it('sets the OCE theme palette', () => {
+  it('sets the brand theme colour', () => {
     const manifest = manifestJson();
-    expect(manifest.theme_color).toBe('#0284c7');
-    expect(manifest.background_color).toBe('#f7fbff');
+    expect(manifest.theme_color).toBe(BRAND.primaryColor);
+    expect(typeof manifest.background_color).toBe('string');
   });
 
-  it('declares display=standalone and the root scope', () => {
+  it('declares display=standalone and a scope that resolves to the app root', () => {
     const manifest = manifestJson();
     expect(manifest.display).toBe('standalone');
-    expect(manifest.start_url).toBe('/');
-    expect(manifest.scope).toBe('/');
+    // Relative on purpose so the same manifest works under /demo; resolved against its own URL.
+    expect(manifest.start_url).toBe('./');
+    expect(manifest.scope).toBe('./');
+    for (const base of ['https://example.test/manifest.webmanifest', 'https://example.test/demo/manifest.webmanifest']) {
+      const root = new URL('.', base).href;
+      expect(new URL(manifest.start_url as string, base).href).toBe(root);
+      expect(new URL(manifest.scope as string, base).href).toBe(root);
+    }
   });
 
-  it('ships icons in 192/256/384/512 + a maskable variant', () => {
+  it('ships the brand icon, also as a maskable variant', () => {
     const icons = manifestJson().icons as Array<{ src: string; sizes: string; purpose?: string }>;
     expect(Array.isArray(icons)).toBe(true);
-
-    const sizes = icons.map((i) => i.sizes);
-    expect(sizes).toContain('192x192');
-    expect(sizes).toContain('256x256');
-    expect(sizes).toContain('384x384');
-    expect(sizes).toContain('512x512');
+    expect(icons.length).toBeGreaterThan(0);
 
     const maskable = icons.find((i) => (i.purpose ?? '').includes('maskable'));
     expect(maskable, 'manifest must include a maskable icon for adaptive launchers').toBeTruthy();
 
-    // Every src should resolve under /pwa/
+    // Every icon is a file under public/ (the brand icon or the generated monogram).
     for (const icon of icons) {
-      expect(icon.src.startsWith('/pwa/')).toBe(true);
+      expect(existsSync(resolve(__dirname, '..', '..', 'public', icon.src.replace(/^\/+/, ''))), icon.src).toBe(true);
     }
   });
 });
@@ -84,11 +87,11 @@ describe('PWA manifest', () => {
 // from vite.config.ts, which the build-output half above would report as a
 // missing file rather than as a removed plugin.
 describe('PWA plugin configuration', () => {
-  it('vite.config.ts still wires VitePWA with the OCERP manifest', () => {
+  it('vite.config.ts still wires VitePWA with the brand manifest', () => {
     const config = readFileSync(resolve(__dirname, '..', '..', 'vite.config.ts'), 'utf-8');
     expect(config).toContain('VitePWA');
-    expect(config).toContain("'OpenConstructionERP'");
-    expect(config).toContain("'OCERP'");
-    expect(config).toContain("'#0284c7'");
+    expect(config).toContain('name: BRAND.name');
+    expect(config).toContain('short_name: BRAND.shortName');
+    expect(config).toContain('theme_color: BRAND.primaryColor');
   });
 });

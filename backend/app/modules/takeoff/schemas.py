@@ -10,6 +10,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator
 
+from app.core.decimal_types import FiniteDecimal
+
 
 # ── Money serialisation helper (mirrors ai_estimator / match_elements / boq) ──
 # v3 §10: dollar amounts cross the wire as a Decimal-rendered string, never a
@@ -507,6 +509,11 @@ class TakeoffMeasurementDiffRow(BaseModel):
     linked_boq_position_id: str | None = None
     cost_impact: str | None = None  # signed Decimal string in base currency
     cost_currency: str | None = None
+    #: ``needs_review`` / ``confirmed`` for a measurement carried from an earlier revision.
+    carry_status: str | None = None
+    #: ``same`` / ``changed`` / ``unverified`` / ``not_applicable`` scale verdict of a carried row.
+    scale_check: str | None = None
+    is_deduction: bool = False
 
 
 class TakeoffCompareResponse(BaseModel):
@@ -568,6 +575,96 @@ class CreateVariationFromCompareResponse(BaseModel):
     currency: str = ""
 
 
+# ── Carry measurements onto a new drawing revision ──────────────────────
+
+
+class CarryOverRequest(BaseModel):
+    """Copy the measurements of one revision onto the next, flagged for review."""
+
+    project_id: UUID
+    from_document_id: str = Field(..., min_length=1, max_length=255)
+    to_document_id: str = Field(..., min_length=1, max_length=255)
+    #: Carry only these measurements of ``from``; all confirmed ones when omitted.
+    measurement_ids: list[str] | None = Field(default=None, max_length=20000)
+    #: ``none`` copies to the same page and pixels; ``auto`` matches sheets and fits the geometry.
+    align: Literal["none", "auto"] = "none"
+    #: Human override of the sheet match, old page -> new page.
+    page_map: dict[int, int] | None = Field(default=None, max_length=2000)
+
+
+class CarryPreviewRequest(BaseModel):
+    """Ask what a carry-over would do. Nothing is written."""
+
+    project_id: UUID
+    from_document_id: str = Field(..., min_length=1, max_length=255)
+    to_document_id: str = Field(..., min_length=1, max_length=255)
+    align: Literal["none", "auto"] = "auto"
+    page_map: dict[int, int] | None = Field(default=None, max_length=2000)
+
+
+class CarryPagePreview(BaseModel):
+    """One old sheet and the new sheet proposed for it."""
+
+    old: int
+    new: int | None = None
+    score: float = 0.0
+    method: str = "index"
+
+
+class CarryItemPreview(BaseModel):
+    """Proposed landing of one measurement."""
+
+    measurement_id: str
+    page_old: int
+    page_new: int | None = None
+    confidence: float = 0.0
+    #: ``high`` (>= 0.85), ``review`` (0.6 - 0.85) or ``remeasure`` (< 0.6, not copied).
+    band: str = "remeasure"
+    points_after: list[dict[str, float]] = Field(default_factory=list)
+
+
+class CarryPreviewResponse(BaseModel):
+    """Page matches, geometry fit and per-measurement confidence of a prospective carry-over."""
+
+    revision_link: str = "unlinked"
+    pages: list[CarryPagePreview] = Field(default_factory=list)
+    transform: dict[str, float | bool] = Field(default_factory=dict)
+    items: list[CarryItemPreview] = Field(default_factory=list)
+
+
+class CarryOverResponse(BaseModel):
+    """Outcome of a carry-over."""
+
+    carried: int = 0
+    carried_ids: list[str] = Field(default_factory=list)
+    already_carried: int = 0
+    skipped_unreviewed: int = 0
+    skipped_page_missing: int = 0
+    #: Measurements whose proposal fell under the review band; not copied, to be measured again.
+    remeasure_ids: list[str] = Field(default_factory=list)
+    scale_checks: dict[str, int] = Field(default_factory=dict)
+    #: ``register`` when Project Files says ``to`` replaced ``from``; ``unlinked`` for loose uploads.
+    revision_link: str = "unlinked"
+
+
+class ConfirmCarriedRequest(BaseModel):
+    """Confirm carried measurements after checking them on the new sheet."""
+
+    project_id: UUID
+    measurement_ids: list[str] = Field(..., min_length=1, max_length=5000)
+    #: Also write each confirmed value into its linked BOQ position.
+    push_quantity: bool = False
+
+
+class ConfirmCarriedResponse(BaseModel):
+    """Outcome of a confirm."""
+
+    confirmed: int = 0
+    confirmed_ids: list[str] = Field(default_factory=list)
+    pushed: int = 0
+    not_pending: int = 0
+
+
 class LinkToBoqRequest(BaseModel):
     """Request to link a measurement to a BOQ position."""
 
@@ -611,7 +708,7 @@ class CreateBoqPositionFromMeasurementRequest(BaseModel):
         ),
     )
     cost_item_id: UUID | None = Field(default=None, description="Cost database item to price the position from")
-    unit_rate: Decimal | None = Field(default=None, ge=0, description="Unit rate; None = 0 (to be priced)")
+    unit_rate: FiniteDecimal | None = Field(default=None, ge=0, description="Unit rate; None = 0 (to be priced)")
 
 
 class CreateBoqPositionFromMeasurementResponse(BaseModel):

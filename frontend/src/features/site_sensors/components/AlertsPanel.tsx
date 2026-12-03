@@ -11,9 +11,12 @@ import { Badge, Button, Card, CardContent, CardHeader } from '@/shared/ui';
 import { DateDisplay } from '@/shared/ui/DateDisplay';
 import { getErrorMessage } from '@/shared/lib/api';
 import { useToastStore } from '@/stores/useToastStore';
+import { AddToClaimButton } from './AddToClaimButton';
 import { acknowledgeAlert, fetchSensorAlerts, linkAlert, type SensorAlert, type SensorDevice } from '../api';
+import { unitKeyOf } from '../units';
+import { useSensorUnits } from '../useSensorUnits';
 
-const FIELD = 'h-8 rounded-lg border border-border-light bg-surface-primary px-2 text-xs text-content-primary';
+const FIELD = 'oe-input oe-input-sm';
 
 function AlertRow({ alert, device }: { alert: SensorAlert; device?: SensorDevice }) {
   const { t } = useTranslation();
@@ -42,6 +45,8 @@ function AlertRow({ alert, device }: { alert: SensorAlert; device?: SensorDevice
     onError,
   });
 
+  const u = useSensorUnits(alert.project_id);
+  const unitKey = alert.kind === 'strength_reached' ? 'mpa' : unitKeyOf(device?.unit);
   const open = alert.status === 'open';
   const kindLabel =
     alert.kind === 'offline'
@@ -60,7 +65,7 @@ function AlertRow({ alert, device }: { alert: SensorAlert; device?: SensorDevice
         <span className="text-content-secondary">{kindLabel}</span>
         {alert.value !== null && alert.limit_value !== null && (
           <span className="tabular-nums text-content-secondary">
-            {alert.value} / {alert.limit_value} {device?.unit}
+            {u.num(alert.value, unitKey)} / {u.show(alert.limit_value, unitKey, device?.unit)}
           </span>
         )}
         <span className="ml-auto text-xs text-content-tertiary">
@@ -113,6 +118,9 @@ function AlertRow({ alert, device }: { alert: SensorAlert; device?: SensorDevice
         <Button variant="secondary" size="sm" loading={linkMut.isPending} onClick={() => linkMut.mutate()}>
           {t('site_sensors.alerts.save_links', { defaultValue: 'Save links' })}
         </Button>
+        {alert.kind === 'exceedance' && (
+          <AddToClaimButton alertId={alert.id} deviceId={alert.device_id} raisedAt={alert.raised_at} />
+        )}
       </div>
     </li>
   );

@@ -498,6 +498,10 @@ class FieldTimeService:
         if not fields:
             return timesheet
 
+        # Moving the day must not carry a draft into (or out of) a locked period.
+        if fields.get("date") is not None and fields["date"] != timesheet.date:
+            await self._assert_payroll_open(timesheet.project_id, fields["date"])
+
         await self.repo.update_fields(timesheet_id, **fields)
         await self.session.refresh(timesheet)
         return timesheet
@@ -534,6 +538,8 @@ class FieldTimeService:
             )
 
         fields = data.model_dump(exclude_unset=True)
+        if fields.get("hour_type") is None:
+            fields.pop("hour_type", None)
         # Resolve the post-update identifiers to enforce labour XOR plant.
         new_resource = fields.get("resource_id", line.resource_id)
         new_equipment = fields.get("equipment_id", line.equipment_id)
@@ -725,6 +731,7 @@ class FieldTimeService:
                     boq_position_id=_as_uuid(line.get("boq_position_id")),
                     is_daywork=bool(line.get("is_daywork")),
                     variation_id=_as_uuid(line.get("variation_id")),
+                    hour_type=str(line.get("hour_type") or "regular"),
                     note=line.get("note"),
                 ),
             )
@@ -789,7 +796,7 @@ class FieldTimeService:
             self._assert_line_xor(line.resource_id, line.equipment_id)
 
         ledger_repo = FieldSyncLedgerRepository(self.session)
-        ledger = await ledger_repo.get_by_client_op_id(data.entry_key)
+        ledger = await ledger_repo.get_by_client_op_id(data.entry_key, data.project_id)
         if ledger is not None:
             self._assert_offline_key_is_ours(data.entry_key, ledger, data.project_id)
 
@@ -883,7 +890,7 @@ class FieldTimeService:
                 project.
         """
         ledger_repo = FieldSyncLedgerRepository(self.session)
-        ledger = await ledger_repo.get_by_client_op_id(data.entry_key)
+        ledger = await ledger_repo.get_by_client_op_id(data.entry_key, data.project_id)
         if ledger is not None:
             self._assert_offline_key_is_ours(data.entry_key, ledger, data.project_id)
 
@@ -905,6 +912,7 @@ class FieldTimeService:
                         "withdraw it. An approved timesheet is corrected by reversing it."
                     ),
                 )
+            await self._assert_payroll_open(timesheet.project_id, timesheet.date)
             await self.repo.delete(timesheet.id)
 
         await self._record_offline_key(
@@ -942,7 +950,11 @@ class FieldTimeService:
                 ),
             )
 
-        # A newer full state for a day still in draft: replace it wholesale.
+        # A newer full state for a day still in draft: replace it wholesale, unless
+        # a locked payroll period covers the day it is on or the day it moves to.
+        await self._assert_payroll_open(timesheet.project_id, timesheet.date)
+        if data.date != timesheet.date:
+            await self._assert_payroll_open(timesheet.project_id, data.date)
         for line in list(timesheet.lines):
             await self.repo.delete_line(line.id)
         for line in data.lines:
@@ -1350,6 +1362,7 @@ class FieldTimeService:
             break_minutes=data.break_minutes,
             employer_kind=data.employer_kind,
             employer_subcontractor_id=data.employer_subcontractor_id,
+            hour_type=data.hour_type or "regular",
         )
 
     @staticmethod
@@ -1392,6 +1405,7 @@ class FieldTimeService:
                     "is_daywork": bool(line.is_daywork),
                     "variation_id": str(line.variation_id) if line.variation_id else None,
                     "note": line.note or "",
+                    "hour_type": line.hour_type or "regular",
                     # The clock times under the names the pure engine reads them
                     # by. They are what wakes up the double-booking check: two
                     # lines that put the same worker in two places at once are

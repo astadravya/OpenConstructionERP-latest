@@ -4,7 +4,7 @@ import { useState, useEffect, useRef, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ChevronDown, X, FileSpreadsheet, FilePlus2, Upload, FileUp } from 'lucide-react';
+import { ChevronDown, X, FileSpreadsheet, FilePlus2, FileUp, Download } from 'lucide-react';
 import { Button, Input } from '@/shared/ui';
 import { useToastStore } from '@/stores/useToastStore';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -13,6 +13,8 @@ import { fetchProjectList } from '@/shared/lib/projectList';
 import { boqApi } from './api';
 import { importFailureFromBody } from './importFailureText';
 import { ImportJobFailedError, isImportJob, waitForImportJob } from './importJob';
+import { useDismiss } from '@/shared/hooks/useDismiss';
+import { ImportPreviewDialog } from './ImportPreviewDialog';
 
 interface Project {
   id: string;
@@ -94,6 +96,11 @@ export function CreateBOQModal({ open, onClose, defaultProjectId }: CreateBOQMod
   const [error, setError] = useState<string | null>(null);
   const [touched, setTouched] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // A spreadsheet is previewed with its column mapping in the editor's import
+  // dialog; the new bill exists only to receive it and goes away if the user
+  // backs out.
+  const [mappingFor, setMappingFor] = useState<{ boqId: string; file: File } | null>(null);
+  const mappingImported = useRef(false);
 
   const { data: projects } = useQuery({
     queryKey: ['projects'],
@@ -161,6 +168,12 @@ export function CreateBOQModal({ open, onClose, defaultProjectId }: CreateBOQMod
         base_date: baseDate.trim() || null,
         tax_date: taxDate.trim() || null,
       });
+
+      if (startMode === 'import' && file && /\.(xlsx|xls|csv)$/i.test(file.name)) {
+        mappingImported.current = false;
+        setMappingFor({ boqId: boq.id, file });
+        return;
+      }
 
       if (startMode === 'import' && file) {
         addToast({
@@ -284,15 +297,48 @@ export function CreateBOQModal({ open, onClose, defaultProjectId }: CreateBOQMod
     }
   };
 
+  const dismiss = useDismiss({ onClose, busy, enabled: open && !mappingFor });
   if (!open) return null;
+
+  const mappingImportDone = () => {
+    mappingImported.current = true;
+    queryClient.invalidateQueries({ queryKey: ['boqs', selectedProjectId] });
+    queryClient.invalidateQueries({ queryKey: ['all-boqs'] });
+    const id = mappingFor?.boqId;
+    setMappingFor(null);
+    onClose();
+    if (id) navigate(`/boq/${id}`);
+  };
+
+  const mappingDialogClosed = async () => {
+    if (mappingImported.current || !mappingFor) return;
+    // Backed out before importing: remove the bill made for it, keep the form.
+    const { boqId } = mappingFor;
+    setMappingFor(null);
+    await boqApi.deleteBoq(boqId).catch(() => undefined);
+    queryClient.invalidateQueries({ queryKey: ['boqs', selectedProjectId] });
+    queryClient.invalidateQueries({ queryKey: ['all-boqs'] });
+  };
 
   const submitLabel =
     startMode === 'import'
       ? t('boq.create_and_import', { defaultValue: 'Create and import' })
       : t('boq.create_boq', { defaultValue: 'Create BOQ' });
 
+  if (mappingFor) {
+    return (
+      <ImportPreviewDialog
+        open
+        onClose={mappingDialogClosed}
+        boqId={mappingFor.boqId}
+        initialFile={mappingFor.file}
+        onImported={mappingImportDone}
+      />
+    );
+  }
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
+    <div {...dismiss} className="fixed inset-0 z-modal flex items-center justify-center">
       {/* Backdrop */}
       <div className="absolute inset-0 bg-black/70 backdrop-blur-lg animate-fade-in" onClick={busy ? undefined : onClose} />
 
@@ -305,7 +351,7 @@ export function CreateBOQModal({ open, onClose, defaultProjectId }: CreateBOQMod
               <FileSpreadsheet size={20} className="text-oe-blue" />
             </div>
             <div>
-              <h2 className="text-lg font-semibold text-content-primary">
+              <h2 className="oe-section-title">
                 {t('projects.new_boq', { defaultValue: 'New BOQ' })}
               </h2>
               <p className="text-xs text-content-tertiary">
@@ -319,7 +365,7 @@ export function CreateBOQModal({ open, onClose, defaultProjectId }: CreateBOQMod
             aria-label={t('common.close', { defaultValue: 'Close' })}
             className="flex h-8 w-8 items-center justify-center rounded-lg text-content-tertiary hover:text-content-primary hover:bg-surface-secondary transition-colors disabled:opacity-50"
           >
-            <X size={18} />
+            <X size={20} />
           </button>
         </div>
 
@@ -327,7 +373,7 @@ export function CreateBOQModal({ open, onClose, defaultProjectId }: CreateBOQMod
         <form onSubmit={handleSubmit} className="px-6 pb-6 space-y-4">
           {/* Project selector */}
           <div>
-            <label className="text-sm font-medium text-content-primary block mb-1.5">
+            <label className="oe-label">
               {t('common.project')}
               <span aria-hidden="true" className="ml-1 text-semantic-error">*</span>
             </label>
@@ -359,7 +405,7 @@ export function CreateBOQModal({ open, onClose, defaultProjectId }: CreateBOQMod
 
           {/* Start mode: empty vs import */}
           <div>
-            <label className="text-sm font-medium text-content-primary block mb-1.5">
+            <label className="oe-label">
               {t('boq.start_from', { defaultValue: 'Start from' })}
             </label>
             <div className="grid grid-cols-2 gap-2">
@@ -387,7 +433,7 @@ export function CreateBOQModal({ open, onClose, defaultProjectId }: CreateBOQMod
                 aria-pressed={startMode === 'import'}
                 data-testid="create-boq-import-mode"
               >
-                <Upload size={16} className={startMode === 'import' ? 'text-oe-blue' : 'text-content-tertiary'} />
+                <Download size={16} className={startMode === 'import' ? 'text-oe-blue' : 'text-content-tertiary'} />
                 {t('boq.start_import', { defaultValue: 'Import a file' })}
               </button>
             </div>
@@ -406,7 +452,7 @@ export function CreateBOQModal({ open, onClose, defaultProjectId }: CreateBOQMod
                 }`}
                 data-testid="create-boq-file-picker"
               >
-                <FileUp size={18} className="shrink-0 text-content-tertiary" />
+                <FileUp size={20} className="shrink-0 text-content-tertiary" />
                 {file ? (
                   <span className="truncate text-content-primary">{file.name}</span>
                 ) : (
@@ -464,7 +510,7 @@ export function CreateBOQModal({ open, onClose, defaultProjectId }: CreateBOQMod
 
           {/* Description */}
           <div>
-            <label className="text-sm font-medium text-content-primary block mb-1.5">
+            <label className="oe-label">
               {t('common.description')}
             </label>
             <textarea
@@ -472,7 +518,7 @@ export function CreateBOQModal({ open, onClose, defaultProjectId }: CreateBOQMod
               onChange={(e) => setDescription(e.target.value)}
               placeholder={t('boq.scope_placeholder', { defaultValue: 'Scope of this BOQ...' })}
               rows={2}
-              className="w-full rounded-lg border border-border px-3 py-2.5 text-sm text-content-primary placeholder:text-content-tertiary bg-surface-primary focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent transition-all duration-fast ease-oe hover:border-content-tertiary resize-none"
+              className="oe-textarea-lg w-full resize-none"
             />
           </div>
 

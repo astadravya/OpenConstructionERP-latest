@@ -677,3 +677,146 @@ async def install_cost_control_demo(
         await session.flush()
         previous_id = snap.id
     return pid
+
+
+async def _has_economics_story(session: AsyncSession, project_id: uuid.UUID) -> bool:
+    """A pack demo with its own economics story builds its coded cost spine there; placeholders would hide it."""
+    from app.core.demo_marker import demo_id_of
+    from app.modules.project_governance.public import demo_module_story
+    from app.modules.projects.models import Project
+
+    meta = (await session.execute(select(Project.metadata_).where(Project.id == project_id))).scalar_one_or_none()
+    demo_id = demo_id_of(meta or {})
+    return bool(demo_id) and bool(demo_module_story(demo_id, "economics"))
+
+
+async def link_showcase_cost_control(session: AsyncSession, project_id: uuid.UUID) -> int:
+    """Give a showcase project's budget and commitments a cost line to sit on.
+
+    The showcase installers write budget lines per BOQ section and subcontracts
+    as headers, so the cost control report found no cost line: planned money read
+    zero and every commitment landed in the "not on any cost line" row. This
+    makes one cost line per budget line that has none, then binds each
+    subcontract (as a one-line schedule) and each purchase order item to a cost
+    line in turn. Idempotent; flushes but does not commit.
+
+    Returns:
+        The number of cost lines created.
+    """
+    from app.modules.contracts.models import Contract, ContractLine
+    from app.modules.costmodel.models import BudgetLine, CostLine
+    from app.modules.procurement.models import PurchaseOrder, PurchaseOrderItem
+
+    budget_lines = (
+        (await session.execute(select(BudgetLine).where(BudgetLine.project_id == project_id).order_by(BudgetLine.id)))
+        .scalars()
+        .all()
+    )
+    if not budget_lines or await _has_economics_story(session, project_id):
+        return 0
+    created = 0
+    for number, bl in enumerate(budget_lines, start=1):
+        if bl.cost_line_id is not None:
+            continue
+        line = CostLine(
+            project_id=project_id,
+            code=f"CL-{number:02d}",
+            description=(bl.category or bl.description or "")[:200],
+            source="manual",
+            estimate_amount=str(bl.planned_amount or "0"),
+            currency=bl.currency or "",
+            metadata_={"demo_link": True},
+        )
+        session.add(line)
+        await session.flush()
+        bl.cost_line_id = line.id
+        created += 1
+    line_ids = [bl.cost_line_id for bl in budget_lines if bl.cost_line_id is not None]
+    if not line_ids:
+        return created
+
+    contracts = (
+        (
+            await session.execute(
+                select(Contract)
+                .where(Contract.project_id == project_id, Contract.counterparty_type == "subcontractor")
+                .order_by(Contract.code)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    for index, contract in enumerate(contracts):
+        has_lines = (
+            await session.execute(select(ContractLine.id).where(ContractLine.contract_id == contract.id).limit(1))
+        ).first()
+        if has_lines is not None or not contract.total_value:
+            continue
+        session.add(
+            ContractLine(
+                contract_id=contract.id,
+                code="01",
+                description=contract.title,
+                quantity=D("1"),
+                unit_rate=contract.total_value,
+                total_value=contract.total_value,
+                original_value=contract.total_value,
+                origin="original",
+                cost_line_id=line_ids[index % len(line_ids)],
+            )
+        )
+    items = (
+        (
+            await session.execute(
+                select(PurchaseOrderItem)
+                .join(PurchaseOrder, PurchaseOrder.id == PurchaseOrderItem.po_id)
+                .where(PurchaseOrder.project_id == project_id, PurchaseOrderItem.cost_line_id.is_(None))
+                .order_by(PurchaseOrderItem.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    for index, item in enumerate(items):
+        item.cost_line_id = line_ids[(index + 1) % len(line_ids)]
+    await session.flush()
+    return created
+
+
+async def rehome_showcase_cost_lines(session: AsyncSession, project_ids: list[uuid.UUID]) -> dict[str, int]:
+    """Move demo-linked budget, contract and order bindings onto the cost model's coded cost lines.
+
+    ``link_showcase_cost_control`` runs at install and its cost lines carry no control account, so the cost
+    frame reads their commitments as "not under any cost group". Once the cost model seeder has written
+    coded cost lines for the project, the bindings move onto them and the placeholder lines are dropped.
+    Idempotent; a project without coded cost lines is left alone.
+    """
+    from sqlalchemy import delete, update
+
+    from app.modules.contracts.models import ContractLine
+    from app.modules.costmodel.models import BudgetLine, CostLine
+    from app.modules.procurement.models import PurchaseOrderItem
+
+    moved = 0
+    for pid in project_ids:
+        placeholders = (
+            (await session.execute(select(CostLine).where(CostLine.project_id == pid).order_by(CostLine.code)))
+            .scalars()
+            .all()
+        )
+        demo = [
+            line for line in placeholders if line.control_account_id is None and (line.metadata_ or {}).get("demo_link")
+        ]
+        coded = [line for line in placeholders if line.control_account_id is not None]
+        if not demo or not coded:
+            continue
+        for index, old in enumerate(demo):
+            new_id = coded[index % len(coded)].id
+            for model in (BudgetLine, ContractLine, PurchaseOrderItem):
+                result = await session.execute(
+                    update(model).where(model.cost_line_id == old.id).values(cost_line_id=new_id)
+                )
+                moved += result.rowcount or 0
+        await session.execute(delete(CostLine).where(CostLine.id.in_([line.id for line in demo])))
+    await session.flush()
+    return {"rehomed_bindings": moved} if moved else {}

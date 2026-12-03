@@ -121,7 +121,7 @@ export function UpcomingMilestonesCard() {
       <CardHeader
         title={
           <span className="inline-flex items-center gap-2">
-            <CalendarClock size={18} className="text-oe-blue" strokeWidth={1.75} />
+            <CalendarClock size={20} className="text-oe-blue" strokeWidth={1.75} />
             {t('dashboard.milestones_title', { defaultValue: 'Upcoming milestones' })}
           </span>
         }
@@ -135,16 +135,16 @@ export function UpcomingMilestonesCard() {
             className="inline-flex items-center gap-1.5 text-xs text-oe-blue hover:underline"
           >
             {t('dashboard.milestones_open', { defaultValue: 'Open schedule' })}
-            <ArrowRight size={11} />
+            <ArrowRight size={12} />
           </button>
         }
       />
       <CardContent>
-        <ul className="flex flex-col gap-2.5">
+        <ul className="flex flex-col gap-2">
           {milestones.map((m) => (
             <li key={m.id} className="flex items-center gap-3">
-              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-amber-50 text-amber-600 dark:bg-amber-950/40">
-                <Flag size={13} strokeWidth={1.75} />
+              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-semantic-warning-bg text-semantic-warning">
+                <Flag size={14} strokeWidth={1.75} />
               </div>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium text-content-primary">{m.name}</p>
@@ -184,10 +184,10 @@ function DueChip({ days, t }: DueChipProps) {
       count: n,
       n,
     });
-    tone = 'bg-rose-50 text-rose-600 dark:bg-rose-950/40';
+    tone = 'bg-semantic-error-bg text-semantic-error';
   } else if (days === 0) {
     label = t('dashboard.milestones_today', { defaultValue: 'today' });
-    tone = 'bg-amber-50 text-amber-600 dark:bg-amber-950/40';
+    tone = 'bg-semantic-warning-bg text-semantic-warning';
   } else {
     label = t('dashboard.milestones_in_days', {
       defaultValue: 'in {{n}} days',
@@ -195,11 +195,11 @@ function DueChip({ days, t }: DueChipProps) {
       count: days,
       n: days,
     });
-    tone = days <= 3 ? 'bg-amber-50 text-amber-600 dark:bg-amber-950/40' : 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40';
+    tone = days <= 3 ? 'bg-semantic-warning-bg text-semantic-warning' : 'bg-semantic-success-bg text-semantic-success';
   }
 
   return (
-    <span className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium ${tone}`}>
+    <span className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-2xs font-medium ${tone}`}>
       {label}
     </span>
   );

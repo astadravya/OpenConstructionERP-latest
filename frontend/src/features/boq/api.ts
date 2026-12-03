@@ -2,10 +2,22 @@
 // Copyright (c) 2026 Artem Boiko / DataDrivenConstruction
 import { apiGet, apiPost, apiPut, apiPatch, apiDelete, downloadWithAuth, API_BASE } from '@/shared/lib/api';
 import type { CostVariant, VariantStats } from '@/features/costs/api';
-import { resourceAwareTotalInBase } from './boqHelpers';
+import { resourceAwareTotalInBase, isExcludedFromTotal } from './boqHelpers';
 import { toNum } from '@/shared/lib/money';
 
 /* ── Core BOQ types ──────────────────────────────────────────────────── */
+
+/** Optional columns of the printed estimate; description, position and total always print. */
+export type PdfOptionalColumn = 'qty_unit' | 'rate';
+
+export interface PdfDetails {
+  client_name: string;
+  client_address: string;
+  project_number: string;
+  site_address: string;
+  payment_terms: string;
+  hidden_columns: PdfOptionalColumn[];
+}
 
 export interface BOQ {
   id: string;
@@ -91,9 +103,12 @@ export function skippedBoqListProjectIds(
  *  - `instance` — a linked copy that follows the master's definition
  *                 (description/unit/unit_rate/classification/subtree) but
  *                 keeps its OWN ordinal and OWN editable quantity.
+ *  - `peer`     — an occurrence of a recurring line (issue #593). Peers
+ *                 share the definition with no master: an edit of any of
+ *                 them reaches the others, each keeps its own quantity.
  *  - `null`     — a plain standalone position (not part of any link group).
  */
-export type LinkRole = 'master' | 'instance' | null;
+export type LinkRole = 'master' | 'instance' | 'peer' | null;
 
 export interface Position {
   id: string;
@@ -172,6 +187,8 @@ export interface LinkPropagationMeta {
   /** Issue #133 — count of linked RESOURCE instances a master resource
    *  definition edit was fanned out to (separate from position links). */
   resource_propagated_to?: number;
+  /** Issue #593 — other occurrences of a linked recurring line the edit reached. */
+  peer_propagated_to?: number;
   /** Linked lines (positions or resources) that live in LOCKED bills and so
    *  kept the old definition. Absent when nothing was skipped. */
   locked_skipped?: number;
@@ -199,7 +216,16 @@ export interface PositionLinksResponse {
   master_id: string | null;
   total_count: number;
   instance_count: number;
+  /** Issue #593 — occurrences linked without a master. */
+  peer_count?: number;
   members: PositionLinkMember[];
+}
+
+/** Result of `POST /v1/boq/boqs/{id}/positions/link-peers/` (issue #593). */
+export interface PeerLinkResult {
+  link_group_id: string | null;
+  linked: number;
+  member_count: number;
 }
 
 /**
@@ -264,7 +290,7 @@ export interface Markup {
    * the ratio arrives as ``escalation_factor``.
    */
   markup_type: 'percentage' | 'fixed' | 'banded' | 'escalation';
-  category: 'overhead' | 'profit' | 'tax' | 'contingency' | 'insurance' | 'bond' | 'other';
+  category: 'overhead' | 'profit' | 'tax' | 'contingency' | 'insurance' | 'bond' | 'tender_adjustment' | 'other';
   percentage: number;
   /**
    * v3 §10 contract: the backend serialises this Decimal money field as a
@@ -510,6 +536,9 @@ export interface UpdatePositionData {
   /** Issue #127 — set/change the reusable code on an existing position. */
   reference_code?: string | null;
   link_mode?: LinkMode | null;
+  /** Langtext of a position or section, stored as metadata.gaeb_long_text;
+   *  an empty string removes it. */
+  long_text?: string;
 }
 
 /**
@@ -537,6 +566,21 @@ export interface BulkPositionUpdateData {
   quantity_factor?: number;
   /** Rewrite the description text across every selected row. */
   find_replace?: FindReplaceSpec;
+  /** One unit rate written to every row (a recurring line priced once). */
+  set_rate?: string;
+}
+
+export interface RestructureRow {
+  position_id: string;
+  /** 0 = position, n = section of level n. */
+  level: number;
+}
+
+export interface RestructureResult {
+  sections: number;
+  positions: number;
+  converted_to_section: number;
+  converted_to_position: number;
 }
 
 export interface BulkUpdateResult {
@@ -699,8 +743,27 @@ export function billDirectCost(
   const isHeader = (p: Pick<Position, 'unit' | 'quantity' | 'unit_rate'>) =>
     isSection(p) && !Number(p.quantity) && !Number(p.unit_rate);
   return positions.reduce(
-    (sum, p) => (isHeader(p) ? sum : sum + resourceAwareTotalInBase(p, baseCurrency, fxRates)),
+    (sum, p) =>
+      isHeader(p) || isExcludedFromTotal(p) ? sum : sum + resourceAwareTotalInBase(p, baseCurrency, fxRates),
     0,
+  );
+}
+
+/** The part of the direct cost priced with its tax already in it.
+ *
+ * A line whose ``metadata.tax_inclusive`` is true (a specialist prime-cost
+ * sum, for one) stays in the direct cost and out of the base of every
+ * ``tax`` markup, which is what the server's markup cascade does too.
+ */
+export function billTaxInclusiveCost(
+  positions: ReadonlyArray<Pick<Position, 'unit' | 'total' | 'quantity' | 'unit_rate' | 'metadata'>>,
+  baseCurrency: string | undefined | null,
+  fxRates: Array<{ currency: string; rate: number }> | undefined | null,
+): number {
+  return billDirectCost(
+    positions.filter((p) => (p.metadata as Record<string, unknown> | null | undefined)?.tax_inclusive === true),
+    baseCurrency,
+    fxRates,
   );
 }
 
@@ -818,7 +881,7 @@ export function groupPositionsIntoSections(
     if (pos.parent_id && sectionMap.has(pos.parent_id)) {
       const group = sectionMap.get(pos.parent_id)!;
       group.children.push(pos);
-      group.subtotal += rebase(pos);
+      if (!isExcludedFromTotal(pos)) group.subtotal += rebase(pos);
     } else {
       ungrouped.push(pos);
     }
@@ -904,6 +967,9 @@ export interface ActivityEntry {
   description: string;
   details: Record<string, unknown>;
   created_at: string;
+  /** The actor recorded on the entry; null when the log has none. */
+  user_id?: string | null;
+  /** Display name resolved by the server; absent when the actor is unknown. */
   user_name?: string;
   /** v3.12.0 — target_type (position / markup / boq) for the restore UI. */
   target_type?: string;
@@ -1401,6 +1467,36 @@ export interface SensitivityResponse {
   items: SensitivityItem[];
 }
 
+/* ── Formal revision lineage (R0, R1, ...) ───────────────────────────── */
+
+export interface BOQRevisionEntry {
+  boq_id: string;
+  number: number;
+  label: string;
+  /** A revision made before numbering existed; its number is its place in time. */
+  number_is_derived: boolean;
+  name: string;
+  status: string;
+  is_locked: boolean;
+  parent_id: string | null;
+  created_at: string;
+  created_by: string | null;
+  created_by_name: string | null;
+  /** Decimal as a string. */
+  grand_total: string;
+  delta_vs_parent: string | null;
+  is_current: boolean;
+}
+
+export interface BOQRevisionLineage {
+  boq_id: string;
+  root_id: string;
+  current_in_lineage: boolean;
+  previous_id: string | null;
+  next_id: string | null;
+  revisions: BOQRevisionEntry[];
+}
+
 /* ── BOQ Snapshot / Version History types ─────────────────────────────── */
 
 export interface BOQSnapshot {
@@ -1459,6 +1555,11 @@ export interface QuantityLink {
   aggregation: string;
   projection_mode?: 'field' | 'formula';
   formula?: string | null;
+  /** Issue #592: own elements, or those of the nearest BIM-linked section above. */
+  element_source?: QuantityElementSource;
+  /** Imposed formula variables, decimal strings; they win over the model. */
+  variable_overrides?: Record<string, string>;
+  health?: QuantityLinkHealth | null;
   status: string;
   source_model_version: string | null;
   last_applied_quantity: string | null;
@@ -1468,9 +1569,26 @@ export interface QuantityLink {
   updated_at: string;
 }
 
+export type QuantityElementSource = 'own' | 'inherit';
+
+/** What the last compute of a link found (Issue #592). */
+export interface QuantityLinkHealth {
+  kept: number;
+  left_out: number;
+  missing_variables: string[];
+  ancestor_position_id: string | null;
+  ancestor_has_elements: boolean;
+  checked_at: string | null;
+}
+
 export interface CreateQuantityLinkData {
-  model_id: string;
-  element_stable_ids: string[];
+  /** Omitted for an 'inherit' link: the section's elements are used. */
+  model_id?: string;
+  element_stable_ids?: string[];
+  element_source?: QuantityElementSource;
+  variable_overrides?: Record<string, string>;
+  /** Inherit only: drop the line's own element and quantity links. */
+  replace_own?: boolean;
   /** Required in 'field' mode, ignored in 'formula' mode. */
   quantity_field?: string;
   target_field?: 'quantity';
@@ -1497,6 +1615,9 @@ export interface QuantityLinkRefreshRow {
   contributing_elements: string[];
   missing_element_ids: string[];
   message: string;
+  element_source?: QuantityElementSource;
+  inherited_from_position_id?: string | null;
+  missing_variables?: string[];
 }
 
 export interface QuantityLinkRefreshResponse {
@@ -1628,6 +1749,90 @@ export interface CostRiskPercentiles {
 export interface CostRiskCdfPoint {
   cost: number;
   cumulative_prob: number;
+}
+
+export interface RiskContingencySuggestion {
+  percentile: number;
+  /* Money as Decimal-as-strings (v3 §10). */
+  amount: string;
+  pct_of_base: number;
+  base_total: string;
+  budget: string;
+  below_base: boolean;
+  iterations: number;
+  seed: number;
+  optimistic_pct: number;
+  pessimistic_pct: number;
+  correlation: number;
+  convergence_status: string;
+  convergence_margin_pct: number;
+  prob_within_base: number;
+  confidence: number;
+  fingerprint: string;
+  source?: RiskContingencySource;
+  mode?: RiskContingencyMode;
+  /* Direct cost the percentage refers to, and the percentage itself (Decimal-as-strings). */
+  direct_cost?: string | null;
+  percentage?: string | null;
+  /* Register source: how many open risks fed the run. */
+  items_used?: number | null;
+  register_fingerprint?: string | null;
+}
+
+export type RiskContingencySource = 'positions' | 'register';
+export type RiskContingencyMode = 'fixed' | 'percentage';
+
+export interface RiskContingencyItem {
+  id: string;
+  code?: string;
+  title?: string;
+  probability?: string;
+  impact_cost?: string;
+  currency?: string;
+}
+
+export interface AppliedRiskContingency {
+  markup_id: string;
+  name: string;
+  is_active: boolean;
+  line_amount: string;
+  percentile: number;
+  amount: string;
+  pct_of_base: number | null;
+  seed: number | null;
+  iterations: number | null;
+  correlation: number | null;
+  convergence_status: string | null;
+  applied_at: string | null;
+  applied_by: string | null;
+  applied_by_email: string | null;
+  can_undo_to_previous: boolean;
+  source?: RiskContingencySource;
+  mode?: RiskContingencyMode;
+  percentage?: string | null;
+  items_used?: number | null;
+  risk_items?: RiskContingencyItem[] | null;
+  register_fingerprint?: string | null;
+}
+
+export interface RiskContingencyStatus {
+  suggestion: RiskContingencySuggestion | null;
+  applied: AppliedRiskContingency | null;
+  stale: boolean;
+  drift_amount: string | null;
+  drift_pct: number | null;
+  current_fingerprint: string | null;
+  suggestion_error?: string | null;
+}
+
+export interface ApplyRiskContingencyBody {
+  percentile: number;
+  correlation: number;
+  iterations?: number;
+  expected_amount?: string;
+  name?: string;
+  source?: RiskContingencySource;
+  mode?: RiskContingencyMode;
 }
 
 export interface CostRiskResponse {
@@ -1869,9 +2074,11 @@ export function fetchCategoryTree(
   region?: string,
   depth?: number,
   parentPath?: string,
+  catalogId?: string,
 ): Promise<CategoryTreeNode[]> {
   const qs = new URLSearchParams();
   if (region) qs.set('region', region);
+  if (catalogId) qs.set('catalog_id', catalogId);
   if (typeof depth === 'number') qs.set('depth', String(depth));
   if (parentPath) qs.set('parent_path', parentPath);
   const suffix = qs.toString();
@@ -1888,6 +2095,10 @@ export const boqApi = {
   /** Rename an estimate or change its description. */
   update: (boqId: string, data: { name?: string; description?: string; metadata?: Record<string, unknown> }) =>
     apiPatch<BOQ>(`/v1/boq/boqs/${boqId}`, data),
+  /** Client, site, payment terms and hidden columns of the project's estimate PDF. */
+  getPdfDetails: (projectId: string) => apiGet<PdfDetails>(`/v1/boq/projects/${projectId}/pdf-details/`),
+  putPdfDetails: (projectId: string, body: PdfDetails) =>
+    apiPut<PdfDetails>(`/v1/boq/projects/${projectId}/pdf-details/`, body),
   /** What an export with markups folded into the unit rates would carry. Read only. */
   embeddingPreview: (boqId: string) =>
     apiGet<EmbeddingPreview>(`/v1/boq/boqs/${boqId}/export/embedding-preview/`),
@@ -2034,6 +2245,14 @@ export const boqApi = {
   unlinkPosition: (posId: string) =>
     apiPost<Position>(`/v1/boq/positions/${posId}/unlink/`, {}),
 
+  /** Issue #593 — link occurrences of a recurring line: `ids` take the
+   *  definition of `sourceId` and keep their own quantity. */
+  linkPeers: (boqId: string, ids: string[], sourceId: string) =>
+    apiPost<PeerLinkResult>(`/v1/boq/boqs/${boqId}/positions/link-peers/`, {
+      ids,
+      source_id: sourceId,
+    }),
+
   /* ── Resource code reuse (Issue #133) ─────────────────────────────── */
   /** Project-wide lookup: is this resource code already in use? Returns
    *  the existing resource's reusable definition (no quantity) so the
@@ -2042,6 +2261,10 @@ export const boqApi = {
     apiGet<ResourceCodeLookupResponse>(
       `/v1/boq/projects/${projectId}/resource-by-code/?code=${encodeURIComponent(code)}`,
     ),
+
+  /** Rebuild sections from one level per row; every row, in document order. */
+  restructurePositions: (boqId: string, rows: RestructureRow[]) =>
+    apiPost<RestructureResult>(`/v1/boq/boqs/${boqId}/positions/restructure/`, { rows }),
 
   /* Position reorder (drag-and-drop) */
   reorderPositions: (boqId: string, positionIds: string[]) =>
@@ -2061,12 +2284,20 @@ export const boqApi = {
     apiPost<Markup[]>(`/v1/boq/boqs/${boqId}/markups/apply-defaults/?region=${encodeURIComponent(region)}`, {}),
 
   /* Activity */
-  getActivity: async (boqId: string): Promise<ActivityResponse> => {
+  getActivity: async (
+    boqId: string,
+    page: { offset?: number; limit?: number } = {},
+  ): Promise<ActivityResponse> => {
+    const params = new URLSearchParams();
+    if (page.offset) params.set('offset', String(page.offset));
+    if (page.limit) params.set('limit', String(page.limit));
+    const qs = params.toString();
     const raw = await apiGet<{
       items: Array<{
         id: string;
         boq_id: string;
-        user_id: string;
+        user_id: string | null;
+        user_name?: string | null;
         action: string;
         description: string;
         target_type?: string;
@@ -2077,7 +2308,7 @@ export const boqApi = {
         created_at: string;
       }>;
       total: number;
-    }>(`/v1/boq/boqs/${boqId}/activity/`);
+    }>(`/v1/boq/boqs/${boqId}/activity/${qs ? `?${qs}` : ''}`);
     return {
       activities: (raw.items ?? []).map((item) => ({
         id: item.id,
@@ -2086,7 +2317,8 @@ export const boqApi = {
         description: item.description,
         details: item.changes ?? item.metadata_ ?? item.metadata ?? {},
         created_at: item.created_at,
-        user_name: undefined,
+        user_id: item.user_id ?? null,
+        user_name: item.user_name ?? undefined,
         // v3.12.0 — surface target identity so the per-cell restore UI can
         // call the position-scoped endpoint with the right ids.
         target_type: item.target_type,
@@ -2226,6 +2458,27 @@ export const boqApi = {
     return apiGet<CostRiskResponse>(`/v1/boq/boqs/${boqId}/cost-risk/${qs}`);
   },
 
+  /* Risk contingency: preview at a percentile, apply (server recomputes), undo. */
+  getRiskContingency: (
+    boqId: string,
+    percentile?: number,
+    correlation?: number,
+    source?: RiskContingencySource,
+    mode?: RiskContingencyMode,
+  ) => {
+    const qs = new URLSearchParams();
+    if (percentile != null) qs.set('percentile', String(percentile));
+    if (correlation != null) qs.set('correlation', String(correlation));
+    if (source) qs.set('source', source);
+    if (mode) qs.set('mode', mode);
+    const q = qs.toString();
+    return apiGet<RiskContingencyStatus>(`/v1/boq/boqs/${boqId}/cost-risk/contingency/${q ? `?${q}` : ''}`);
+  },
+  applyRiskContingency: (boqId: string, body: ApplyRiskContingencyBody) =>
+    apiPost<RiskContingencyStatus, ApplyRiskContingencyBody>(`/v1/boq/boqs/${boqId}/cost-risk/contingency/`, body),
+  undoRiskContingency: (boqId: string) =>
+    apiDelete<RiskContingencyStatus>(`/v1/boq/boqs/${boqId}/cost-risk/contingency/`),
+
   /* Statistics — aggregated BOQ metrics.
    * Money fields (direct_cost / grand_total / avg_unit_rate) follow the
    * Decimal-as-string wire contract (v3 §10) - parse with Number()/a money
@@ -2247,6 +2500,10 @@ export const boqApi = {
       created_at: string;
       updated_at: string;
     }>(`/v1/boq/boqs/${boqId}/statistics/`),
+
+  /* Formal revisions */
+  getRevisions: (boqId: string) =>
+    apiGet<BOQRevisionLineage>(`/v1/boq/boqs/${boqId}/revisions/`),
 
   /* Snapshot / Version History */
   getSnapshots: (boqId: string) =>
@@ -2282,6 +2539,16 @@ export const boqApi = {
     apiDelete<void>(
       `/v1/boq/positions/${positionId}/quantity-links/${linkId}`,
     ),
+  /** Replace the imposed variables of a link (Issue #592). */
+  updateQuantityLink: (
+    positionId: string,
+    linkId: string,
+    data: { variable_overrides: Record<string, string>; formula?: string; aggregation?: QuantityAggregation },
+  ) =>
+    apiPatch<QuantityLink>(`/v1/boq/positions/${positionId}/quantity-links/${linkId}`, data),
+  /** Every link of a bill with its last health, for the grid warnings. */
+  listBoqQuantityLinks: (boqId: string) =>
+    apiGet<QuantityLink[]>(`/v1/boq/boqs/${boqId}/quantity-links/`),
   /** Re-pull every link against the latest model version (read-only;
    *  flags stale rows and returns old→new→delta review payload). */
   refreshQuantityLinks: (boqId: string) =>
@@ -2307,7 +2574,7 @@ export const boqApi = {
    *  the tendering module, returns the new draft package reference. */
   createTenderFromBoq: (data: CreateTenderFromBoqData) =>
     apiPost<TenderPackageRef, CreateTenderFromBoqData>(
-      '/v1/tendering/packages/from-boq/',
+      '/v1/bid-management/tenders/main-contract/packages/from-boq/',
       data,
     ),
 

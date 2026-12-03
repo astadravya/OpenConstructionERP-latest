@@ -132,9 +132,11 @@ class ActivityRepository:
         schedule_id: uuid.UUID,
         *,
         offset: int = 0,
-        limit: int = 1000,
+        limit: int | None = 1000,
     ) -> tuple[list[Activity], int]:
         """List activities for a schedule in display order. Returns (activities, total).
+
+        ``limit=None`` loads every row (CPM needs the whole network).
 
         Children and work_orders are NOT loaded to avoid N+1 on list queries.
 
@@ -156,16 +158,20 @@ class ActivityRepository:
             )
             .order_by(*activity_order_terms())
             .offset(offset)
-            .limit(limit)
         )
+        if limit is not None:
+            stmt = stmt.limit(limit)
         result = await self.session.execute(stmt)
         activities = list(result.scalars().all())
 
         return activities, total
 
-    async def list_end_dates(self, schedule_id: uuid.UUID) -> list[str | None]:
-        """End dates of every activity in a schedule, unpaginated and unordered."""
-        rows = await self.session.execute(select(Activity.end_date).where(Activity.schedule_id == schedule_id))
+    async def list_end_dates(self, schedule_id: uuid.UUID, *, include_milestones: bool = True) -> list[str | None]:
+        """End dates of the activities in a schedule, unpaginated and unordered."""
+        stmt = select(Activity.end_date).where(Activity.schedule_id == schedule_id)
+        if not include_milestones:
+            stmt = stmt.where(Activity.activity_type != "milestone")
+        rows = await self.session.execute(stmt)
         return list(rows.scalars().all())
 
     async def create(self, activity: Activity) -> Activity:

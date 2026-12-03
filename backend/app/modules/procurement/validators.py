@@ -37,6 +37,9 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+# The shared cost-type vocabulary, pure standard library like this file.
+from app.core.cost_types import is_budget_category
+
 # The one spelling an amount gets anywhere in this platform. It lives in its own
 # module precisely so that this file can keep the standard-library-only contract
 # its docstring declares: the same function is what the core validation rules
@@ -356,6 +359,49 @@ def check_line_cost_coded(po: dict[str, Any]) -> list[Finding]:
     return findings
 
 
+def check_line_budget_line(po: dict[str, Any]) -> list[Finding]:
+    """Each line should be booked to a budget line (cost code x cost type).
+
+    Without one the commitment is shared over every budget line of its cost
+    code, so a material order also reads as committed labour. WARNING: the
+    budget may not be split yet when the order is raised.
+    """
+    findings: list[Finding] = []
+    for index, item in enumerate(_items(po)):
+        if not str(item.get("budget_line_id") or "").strip():
+            findings.append(
+                Finding(
+                    element_ref=line_label(index, item),
+                    params={"line": line_label(index, item)},
+                    details={"budget_line_id": None},
+                )
+            )
+    return findings
+
+
+def check_line_budget_type_known(po: dict[str, Any]) -> list[Finding]:
+    """A line's budget line should carry a cost type from the shared vocabulary.
+
+    The payload carries ``budget_line_category`` when the line names a budget
+    line; a value outside the vocabulary (an older free-text category) cannot be
+    reported per cost type. A budget line that no longer exists is reported too.
+    """
+    findings: list[Finding] = []
+    for index, item in enumerate(_items(po)):
+        if not str(item.get("budget_line_id") or "").strip() or "budget_line_category" not in item:
+            continue
+        category = item.get("budget_line_category")
+        if category is None or not is_budget_category(category):
+            findings.append(
+                Finding(
+                    element_ref=line_label(index, item),
+                    params={"line": line_label(index, item), "category": str(category or "")},
+                    details={"budget_line_id": item.get("budget_line_id"), "category": category},
+                )
+            )
+    return findings
+
+
 # ── Invoice against its purchase order (simple three-way match) ─────────────
 #
 # A supplier invoice linked to an order is checked against what is left on the
@@ -371,7 +417,7 @@ def check_line_cost_coded(po: dict[str, Any]) -> list[Finding]:
 #
 # The payload is built by ``ProcurementService.invoice_match_payload``:
 #
-#     {"po_number", "currency_code", "po_net", "invoiced_before_net",
+#     {"po_number", "currency_code", "po_net", "approved_changes_net", "invoiced_before_net",
 #      "invoice_net", "invoice_ref", "has_receipts", "received_net",
 #      "lines": [{"label", "unit", "ordered", "received", "invoiced_before",
 #                 "invoiced"}]}
@@ -404,7 +450,8 @@ def _allowance(payload: dict[str, Any], base: Decimal) -> Decimal:
 
 def check_invoice_within_order(payload: dict[str, Any]) -> list[Finding]:
     """The invoice should not exceed what is still open on its order, net of VAT."""
-    po_net = _money(payload.get("po_net"))
+    # Approved change orders that name this order raise what it commits.
+    po_net = _money(payload.get("po_net")) + _money(payload.get("approved_changes_net"))
     before = _money(payload.get("invoiced_before_net"))
     invoice = _money(payload.get("invoice_net"))
     remaining = po_net - before
@@ -422,6 +469,7 @@ def check_invoice_within_order(payload: dict[str, Any]) -> list[Finding]:
             },
             details={
                 "po_net": str(po_net),
+                "approved_changes_net": str(_money(payload.get("approved_changes_net"))),
                 "invoiced_before_net": str(before),
                 "invoice_net": str(invoice),
                 "remaining_net": str(remaining),
@@ -667,6 +715,52 @@ def check_requisition_line_cost_line(req: dict[str, Any]) -> list[Finding]:
         Finding(element_ref=line_label(index, item), params={"line": line_label(index, item)})
         for index, item in enumerate(_items(req))
         if not item.get("cost_line_id")
+    ]
+
+
+# ── Material requisitions: approval by value ─────────────────────────────────
+#
+# ``value_bands`` is {"currency", "from_amounts"} when the project routes
+# requisitions on value, else None. Lines carry ``extended_cost`` as text.
+
+
+def _line_amount(item: dict[str, Any]) -> Decimal:
+    try:
+        return Decimal(str(item.get("extended_cost") or "0"))
+    except (InvalidOperation, ValueError):
+        return Decimal("0")
+
+
+def check_requisition_value_band_currency(req: dict[str, Any]) -> list[Finding]:
+    """Bands are set in one currency, so a line priced in another cannot be weighed against them."""
+    bands = req.get("value_bands")
+    if not isinstance(bands, dict):
+        return []
+    band_currency = str(bands.get("currency") or "").strip().upper()
+    findings: list[Finding] = []
+    for index, item in enumerate(_items(req)):
+        currency = str(item.get("currency_code") or "").strip().upper()
+        if not currency or not band_currency or currency == band_currency or _line_amount(item) == 0:
+            continue
+        label = line_label(index, item)
+        findings.append(
+            Finding(
+                element_ref=label,
+                params={"line": label, "currency": currency, "band_currency": band_currency},
+                details={"currency": currency, "band_currency": band_currency},
+            )
+        )
+    return findings
+
+
+def check_requisition_unpriced_under_bands(req: dict[str, Any]) -> list[Finding]:
+    """An unpriced line counts as zero in the value that picks the approvers, so it is shown."""
+    if not isinstance(req.get("value_bands"), dict):
+        return []
+    return [
+        Finding(element_ref=line_label(index, item), params={"line": line_label(index, item)})
+        for index, item in enumerate(_items(req))
+        if _line_amount(item) == 0
     ]
 
 
@@ -987,6 +1081,9 @@ def check_requisition_over_allocated(req: dict[str, Any]) -> list[Finding]:
 #                 "certificates": [{"certificate_type", "certificate_number",
 #                                   "batch_number"}]}]}
 #
+# ``required_certificate_label`` and each certificate's ``satisfies_required`` are
+# resolved against the catalogue by the caller (``certificates.annotate_receipt_line``),
+# so this module needs nothing from the procurement package.
 # ``required_certificate_type`` comes from the order line: the document type is
 # agreed when the material is ordered, so the order is where the requirement is
 # read from. A line that received nothing (fully rejected) needs no document.
@@ -1007,8 +1104,6 @@ def _certs(line: dict[str, Any]) -> list[dict[str, Any]]:
 
 def check_receipt_certificate_present(payload: dict[str, Any]) -> list[Finding]:
     """A line whose order asks for a certificate must carry one that satisfies it."""
-    from app.modules.procurement.certificates import get_certificate_type, satisfies
-
     findings: list[Finding] = []
     for line in _receipt_lines(payload):
         required = str(line.get("required_certificate_type") or "").strip()
@@ -1017,17 +1112,17 @@ def check_receipt_certificate_present(payload: dict[str, Any]) -> list[Finding]:
         received = parse_money(line.get("quantity_received"))
         if received is None or received <= 0:
             continue
-        delivered = [str(c.get("certificate_type") or "") for c in _certs(line)]
-        if any(satisfies(code, required) for code in delivered):
+        certs = _certs(line)
+        delivered = [str(c.get("certificate_type") or "") for c in certs]
+        if any(c.get("satisfies_required") for c in certs):
             continue
-        ctype = get_certificate_type(required)
         label = str(line.get("label") or "?")
         findings.append(
             Finding(
                 element_ref=label,
                 params={
                     "line": label,
-                    "required": ctype.label if ctype else required,
+                    "required": str(line.get("required_certificate_label") or required),
                     "delivered": ", ".join(sorted(set(filter(None, delivered)))) or "-",
                 },
                 details={"required_certificate_type": required, "delivered_types": delivered},

@@ -14,6 +14,7 @@ comparison never reads a bid for a different bill.
 from __future__ import annotations
 
 import hashlib
+import logging
 import re
 import uuid
 from decimal import Decimal, InvalidOperation
@@ -22,7 +23,10 @@ from typing import Any
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.boq.units import to_gaeb_unit_code
 from app.modules.tendering.schemas import BidCreate, BidLineItem, X84ImportPreview, X84LineCheck
+
+logger = logging.getLogger(__name__)
 
 #: Upper bound for one uploaded X84 file.
 MAX_X84_BYTES = 20 * 1024 * 1024
@@ -43,7 +47,9 @@ def normalise_ordinal(value: object) -> str:
 
 
 def _unit_key(value: object) -> str:
-    return re.sub(r"[\s.]", "", str(value or "")).lower()
+    # Same table as the exporter, so "St", "Stk" and "pcs" are one unit.
+    text = re.sub(r"[\s.]", "", str(value or ""))
+    return to_gaeb_unit_code(text).lower()
 
 
 def _decimal(value: object) -> Decimal | None:
@@ -141,6 +147,7 @@ class X84BidImportService:
 
     async def check(self, package_id: uuid.UUID, filename: str, content: bytes) -> tuple[X84ImportPreview, Any, dict]:
         """Parse and match the file; nothing is stored."""
+        from app.modules.boq.gaeb_common import is_excluded_from_total
         from app.modules.boq.importers._base import ImporterParseError
         from app.modules.boq.importers.gaeb_xml import GAEBXMLImporter
 
@@ -166,8 +173,13 @@ class X84BidImportService:
 
         priceable = await self._priceable(package)
         lines, prices, missing = check_lines(imported.positions, priceable)
+        # Bedarfspositionen ohne Gesamtbetrag are priced but never enter the sum.
         total = sum(
-            (prices[pid] * (_decimal(priceable[pid].quantity) or Decimal("0")) for pid in prices),
+            (
+                prices[pid] * (_decimal(priceable[pid].quantity) or Decimal("0"))
+                for pid in prices
+                if not is_excluded_from_total(priceable[pid])
+            ),
             Decimal("0"),
         )
 
@@ -198,6 +210,15 @@ class X84BidImportService:
             total_amount=format(total.quantize(Decimal("0.01")), "f"),
             blocking=blocking,
         )
+        # The GAEB phase rules read the file as sent; they inform, the line
+        # checks above decide.
+        from app.core.validation.rules.gaeb_phases import run_gaeb_exchange_rules
+
+        try:
+            text = content.decode("utf-8", errors="replace")
+            preview.rule_results = await run_gaeb_exchange_rules({"gaeb_document": {"phase": "x84", "content": text}})
+        except Exception:  # noqa: BLE001 - a rule fault never blocks the import
+            logger.warning("GAEB phase rules failed on %s", filename, exc_info=True)
         return preview, package, {"prices": prices, "priceable": priceable, "currency": tender_currency}
 
     async def import_bid(

@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pencil } from 'lucide-react';
 
+import { designRecordName } from '@/shared/lib/designRecordName';
 import { useRenameBOQ } from './useRenameBOQ';
 
 interface BOQRenameTitleProps {
@@ -70,15 +71,15 @@ export function BOQRenameTitle({ boqId, name, locked }: BOQRenameTitleProps) {
             setEditing(false);
           }
         }}
-        className="min-w-0 flex-1 rounded-md border border-oe-blue bg-surface-primary px-2 py-0.5 text-xl font-bold text-content-primary focus:outline-none"
+        className="oe-input-sm min-w-0 flex-1"
       />
     );
   }
 
   return (
     <>
-      <h1 className="text-xl font-bold text-content-primary truncate" onDoubleClick={start}>
-        {name}
+      <h1 className="text-lg font-semibold text-content-primary truncate" onDoubleClick={start}>
+        {designRecordName(t, name)}
       </h1>
       {!locked && (
         <button

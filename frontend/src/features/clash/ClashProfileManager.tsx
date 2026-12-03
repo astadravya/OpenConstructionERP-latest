@@ -38,12 +38,14 @@ import {
 } from 'lucide-react';
 import { Card } from '@/shared/ui/Card';
 import { Button } from '@/shared/ui/Button';
+import { useRoleGate } from '@/shared/lib/useRoleGate';
 import { Badge } from '@/shared/ui/Badge';
 import { Breadcrumb } from '@/shared/ui/Breadcrumb';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { DateDisplay } from '@/shared/ui/DateDisplay';
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
+import { WideModal } from '@/shared/ui/WideModal';
 import { useConfirm } from '@/shared/hooks/useConfirm';
 import { useToastStore } from '@/stores/useToastStore';
 import { useProjectContextStore } from '@/stores/useProjectContextStore';
@@ -124,6 +126,7 @@ function formToBody(
 
 export default function ClashProfileManager() {
   const { t } = useTranslation();
+  const write = useRoleGate('editor');
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -326,7 +329,7 @@ export default function ClashProfileManager() {
                 })}
               </Button>
             </Link>
-            <Button size="sm" icon={<Plus className="w-4 h-4" />} onClick={startCreate}>
+            <Button size="sm" icon={<Plus className="w-4 h-4" />} disabledReason={write.reason} onClick={startCreate}>
               {t('clash.profiles.new', { defaultValue: 'New profile' })}
             </Button>
           </>
@@ -386,7 +389,7 @@ export default function ClashProfileManager() {
                   {p.description}
                 </p>
               )}
-              <div className="flex items-center gap-3 mt-2 text-[11px] text-content-tertiary">
+              <div className="flex items-center gap-3 mt-2 text-2xs text-content-tertiary">
                 <span>
                   {t('clash.profiles.toleranceShort', {
                     defaultValue: 'tol {{mm}} mm',
@@ -489,6 +492,8 @@ function ProfileDetail({
   onApply: () => void;
 }) {
   const { t } = useTranslation();
+  const write = useRoleGate('editor');
+  const manage = useRoleGate('manager');
   const rows: Array<[string, string]> = [
     [
       t('clash.profiles.field.type', { defaultValue: 'Clash type' }),
@@ -528,7 +533,7 @@ function ProfileDetail({
     <Card padding="none" className="p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="text-lg font-semibold text-content-primary truncate">
+          <h2 className="oe-section-title truncate">
             {profile.name}
           </h2>
           {profile.description && (
@@ -541,6 +546,7 @@ function ProfileDetail({
           <Button
             size="sm"
             icon={<Play className="w-4 h-4" />}
+            disabledReason={write.reason}
             onClick={onApply}
           >
             {t('clash.profiles.apply', { defaultValue: 'Apply' })}
@@ -549,6 +555,7 @@ function ProfileDetail({
             variant="secondary"
             size="sm"
             icon={<Pencil className="w-4 h-4" />}
+            disabledReason={write.reason}
             onClick={onEdit}
           >
             {t('common.edit', { defaultValue: 'Edit' })}
@@ -557,6 +564,7 @@ function ProfileDetail({
             variant="secondary"
             size="sm"
             icon={<Copy className="w-4 h-4" />}
+            disabledReason={write.reason}
             onClick={onDuplicate}
           >
             {t('common.duplicate', { defaultValue: 'Duplicate' })}
@@ -565,6 +573,7 @@ function ProfileDetail({
             variant="ghost"
             size="sm"
             icon={<Trash2 className="w-4 h-4" />}
+            disabledReason={manage.reason}
             onClick={onDelete}
           >
             {t('common.delete', { defaultValue: 'Delete' })}
@@ -615,12 +624,12 @@ function ProfileEditor({
     setForm({ ...form, [key]: value });
 
   const inputCls =
-    'w-full rounded-lg border border-border-subtle bg-surface-1 px-3 py-2 text-sm text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue/40';
+    'w-full';
   const labelCls = 'block text-xs font-medium text-content-secondary mb-1';
 
   return (
     <Card padding="none" className="p-5">
-      <h2 className="text-lg font-semibold text-content-primary mb-4">
+      <h2 className="oe-section-title mb-4">
         {creating
           ? t('clash.profiles.createTitle', { defaultValue: 'New profile' })
           : t('clash.profiles.editTitle', { defaultValue: 'Edit profile' })}
@@ -633,7 +642,7 @@ function ProfileEditor({
           </label>
           <input
             id="profile-name"
-            className={inputCls}
+            className={`oe-input ${inputCls}`}
             value={form.name}
             maxLength={255}
             onChange={(e) => set('name', e.target.value)}
@@ -651,7 +660,7 @@ function ProfileEditor({
           </label>
           <textarea
             id="profile-desc"
-            className={clsx(inputCls, 'min-h-[64px] resize-y')}
+            className={clsx('oe-textarea', inputCls, 'min-h-[64px] resize-y')}
             value={form.description}
             maxLength={2000}
             onChange={(e) => set('description', e.target.value)}
@@ -665,7 +674,7 @@ function ProfileEditor({
             </label>
             <select
               id="profile-type"
-              className={inputCls}
+              className={`oe-select ${inputCls}`}
               value={form.clash_type}
               onChange={(e) => set('clash_type', e.target.value as ClashType)}
             >
@@ -682,7 +691,7 @@ function ProfileEditor({
             </label>
             <select
               id="profile-mode"
-              className={inputCls}
+              className={`oe-select ${inputCls}`}
               value={form.mode}
               onChange={(e) => set('mode', e.target.value)}
             >
@@ -707,7 +716,7 @@ function ProfileEditor({
               type="number"
               min={0}
               max={10000}
-              className={inputCls}
+              className={`oe-input ${inputCls}`}
               value={form.toleranceMm}
               onChange={(e) =>
                 set('toleranceMm', Math.max(0, Number(e.target.value) || 0))
@@ -725,7 +734,7 @@ function ProfileEditor({
               type="number"
               min={0}
               max={50000}
-              className={inputCls}
+              className={`oe-input ${inputCls}`}
               value={form.clearanceMm}
               onChange={(e) =>
                 set('clearanceMm', Math.max(0, Number(e.target.value) || 0))
@@ -743,7 +752,7 @@ function ProfileEditor({
               type="number"
               min={100}
               max={5000}
-              className={inputCls}
+              className={`oe-input ${inputCls}`}
               value={form.spatial_grid_mm}
               onChange={(e) =>
                 set(
@@ -840,44 +849,47 @@ function ApplyModal({
   }, []);
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-      role="dialog"
-      aria-modal="true"
-      onClick={onClose}
-    >
-      <div
-        className="w-full max-w-lg rounded-2xl bg-surface-0 shadow-xl border border-border-subtle"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between px-5 py-4 border-b border-border-light">
-          <h2 className="text-base font-semibold text-content-primary flex items-center gap-2">
-            <Play className="w-4 h-4 text-oe-blue" />
-            {t('clash.profiles.applyTitle', {
-              defaultValue: 'Run "{{name}}"',
-              name: profile.name,
-            })}
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            className="h-7 w-7 flex items-center justify-center rounded text-content-tertiary hover:text-content-primary"
-            aria-label={t('common.close', { defaultValue: 'Close' })}
+    <WideModal
+      open
+      onClose={onClose}
+      size="md"
+      busy={applyMut.isPending}
+      title={t('clash.profiles.applyTitle', {
+        defaultValue: 'Run "{{name}}"',
+        name: profile.name,
+      })}
+      footer={
+        <>
+          <Button variant="secondary" size="sm" onClick={onClose}>
+            {t('common.cancel', { defaultValue: 'Cancel' })}
+          </Button>
+          <Button
+            size="sm"
+            icon={
+              applyMut.isPending ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Play className="w-4 h-4" />
+              )
+            }
+            disabled={selModels.length === 0 || applyMut.isPending}
+            onClick={() => applyMut.mutate()}
           >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        <div className="px-5 py-4 space-y-4">
+            {t('clash.profiles.createRun', { defaultValue: 'Create run' })}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
           <div>
-            <label className="block text-xs font-medium text-content-secondary mb-1" htmlFor="apply-run-name">
+            <label className="oe-label" htmlFor="apply-run-name">
               {t('clash.profiles.runName', {
                 defaultValue: 'Run name (optional)',
               })}
             </label>
             <input
               id="apply-run-name"
-              className="w-full rounded-lg border border-border-subtle bg-surface-1 px-3 py-2 text-sm text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue/40"
+              className="oe-input w-full"
               value={runName}
               maxLength={255}
               onChange={(e) => setRunName(e.target.value)}
@@ -908,7 +920,7 @@ function ApplyModal({
                 {models.map((m) => (
                   <label
                     key={m.id}
-                    className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg hover:bg-surface-1 cursor-pointer"
+                    className="flex items-center gap-2 px-2.5 py-2 rounded-lg hover:bg-surface-1 cursor-pointer"
                   >
                     <input
                       type="checkbox"
@@ -930,28 +942,7 @@ function ApplyModal({
               </div>
             )}
           </div>
-        </div>
-
-        <div className="flex items-center justify-end gap-2 px-5 py-4 border-t border-border-light">
-          <Button variant="secondary" size="sm" onClick={onClose}>
-            {t('common.cancel', { defaultValue: 'Cancel' })}
-          </Button>
-          <Button
-            size="sm"
-            icon={
-              applyMut.isPending ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <Play className="w-4 h-4" />
-              )
-            }
-            disabled={selModels.length === 0 || applyMut.isPending}
-            onClick={() => applyMut.mutate()}
-          >
-            {t('clash.profiles.createRun', { defaultValue: 'Create run' })}
-          </Button>
-        </div>
       </div>
-    </div>
+    </WideModal>
   );
 }

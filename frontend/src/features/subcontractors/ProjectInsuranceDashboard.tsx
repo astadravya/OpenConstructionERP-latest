@@ -19,7 +19,7 @@ import {
 import { describeComplianceReasons } from './complianceReasons';
 import { InsuranceBucketBadge, InsuranceStatusBadge } from './InsuranceStatusPanel';
 
-const STATUSES: InsuranceStatus[] = ['compliant', 'expiring', 'non_compliant'];
+const STATUSES: InsuranceStatus[] = ['compliant', 'expiring', 'awaiting_review', 'non_compliant'];
 const BUCKETS: InsuranceBucket[] = ['valid', 'due_30', 'due_14', 'due_0', 'expired', 'revoked'];
 
 export function ProjectInsuranceView({ data }: { data: DashboardData }) {
@@ -72,7 +72,7 @@ export function ProjectInsuranceView({ data }: { data: DashboardData }) {
             {data.gated_payments.map((p) => (
               <li
                 key={p.payment_application_id}
-                className="flex flex-wrap items-center gap-2 rounded-md border border-border-light px-2.5 py-1.5 text-xs"
+                className="flex flex-wrap items-center gap-2 rounded-lg border border-border-light px-2.5 py-1.5 text-xs"
                 data-testid="insurance-gated-payment"
               >
                 <span className="font-medium text-content-primary">{p.application_number}</span>
@@ -107,7 +107,7 @@ export function ProjectInsuranceDashboard() {
   if (!projectId || !data || !data.counts) return null;
   return (
     <Card padding="md">
-      <h3 className="mb-3 text-sm font-semibold text-content-primary">
+      <h3 className="oe-card-title mb-3">
         {t('subcontractors.insurance.project_title', { defaultValue: 'Insurance compliance on this project' })}
       </h3>
       <ProjectInsuranceView data={data} />
