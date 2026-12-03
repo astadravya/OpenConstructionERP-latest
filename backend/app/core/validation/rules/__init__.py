@@ -21,7 +21,7 @@ import logging
 import re
 import unicodedata
 from datetime import timezone
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from types import SimpleNamespace
 from typing import Any
 
@@ -794,6 +794,67 @@ class NoDuplicateOrdinals(ValidationRule):
         return results
 
 
+class LinkedOccurrencesAgree(ValidationRule):
+    """Linked occurrences of one line (issue #593) carry one unit and one rate.
+
+    An edit of any occurrence reaches the others, so a group whose lines
+    disagree was written past that path (an import, a locked bill unlocked
+    later, a direct database edit) and prices the same work twice.
+    """
+
+    rule_id = "boq_quality.linked_occurrences_agree"
+    name = "Linked Occurrences Agree"
+    standard = "boq_quality"
+    severity = Severity.WARNING
+    category = RuleCategory.CONSISTENCY
+    description = "Lines linked as occurrences of the same work share one unit and one unit rate"
+
+    async def validate(self, context: ValidationContext) -> list[RuleResult]:
+        locale = _get_locale(context)
+        groups: dict[str, list[dict[str, Any]]] = {}
+        for pos in _get_positions(context):
+            if pos.get("link_role") == "peer" and pos.get("link_group_id"):
+                groups.setdefault(str(pos["link_group_id"]), []).append(pos)
+
+        results: list[RuleResult] = []
+        for members in groups.values():
+            if len(members) < 2:
+                continue
+            units = {str(m.get("unit") or "").strip().casefold() for m in members}
+            rates: set[Decimal] = set()
+            for m in members:
+                try:
+                    rates.add(Decimal(str(m.get("unit_rate") or 0)).quantize(Decimal("0.01")))
+                except (InvalidOperation, ValueError):
+                    rates.add(Decimal("-1"))
+            passed = len(units) == 1 and len(rates) == 1
+            ordinals = ", ".join(str(m.get("ordinal") or "?") for m in members)
+            results.append(
+                RuleResult(
+                    rule_id=self.rule_id,
+                    rule_name=self.name,
+                    severity=self.severity,
+                    category=self.category,
+                    passed=passed,
+                    message=(
+                        _ok(locale)
+                        if passed
+                        else translate(
+                            "boq_quality.linked_occurrences_agree.fail",
+                            locale=locale,
+                            ordinals=ordinals,
+                        )
+                    ),
+                    element_ref=members[0].get("id"),
+                    details={} if passed else {"position_ids": [m.get("id") for m in members]},
+                    suggestion=(
+                        None if passed else translate("boq_quality.linked_occurrences_agree.suggestion", locale=locale)
+                    ),
+                )
+            )
+        return results
+
+
 class UnitRateInRange(ValidationRule):
     rule_id = "boq_quality.unit_rate_in_range"
     name = "Unit Rate Anomaly Detection"
@@ -1090,7 +1151,11 @@ class GAEBOrdinalFormat(ValidationRule):
             return False
         level_count = min(len(parts), len(mask))
         for part, width in zip(parts[:level_count], mask[:level_count], strict=True):
-            if not part.isdigit() or len(part) != width:
+            # GAEB pads for display only: an unpadded part ("1" under width 2)
+            # is the issuer's own OZ; a padded part of the wrong width is not.
+            if not part.isdigit() or len(part) > width:
+                return False
+            if len(part) < width and part != str(int(part)):
                 return False
         if len(parts) == len(mask) + 1:
             index = parts[-1]
@@ -1468,6 +1533,199 @@ class GAEBQuantityDecimals(ValidationRule):
                     element_ref=pos.get("id"),
                     details={"quantity": str(qty), "decimals": decimals},
                     suggestion=suggestion,
+                )
+            )
+        return results
+
+
+class GAEBProvisWithoutTotal(ValidationRule):
+    """Reports Bedarfspositionen ohne Gesamtbetrag that carry an amount.
+
+    GAEB ``Provis=WithoutTotal`` items are priced but never enter a category
+    total or the Angebotssumme. The bill rollups leave them out; this rule
+    lists each priced one so the estimator sees what sits outside the total.
+    """
+
+    rule_id = "gaeb.provis_without_total"
+    name = "GAEB Bedarfsposition outside the total"
+    standard = "gaeb"
+    severity = Severity.INFO
+    category = RuleCategory.CONSISTENCY
+    description = "Bedarfspositionen without total are priced but kept out of every total."
+
+    async def validate(self, context: ValidationContext) -> list[RuleResult]:
+        locale = _get_locale(context)
+        results: list[RuleResult] = []
+        for pos in _get_positions(context):
+            meta = _position_metadata(pos)
+            if str(meta.get("gaeb_provis") or "").strip().lower() != "withouttotal":
+                continue
+            try:
+                total = Decimal(str(pos.get("total") or "0"))
+            except (InvalidOperation, ValueError):
+                total = Decimal("0")
+            if total == 0:
+                continue
+            results.append(
+                RuleResult(
+                    rule_id=self.rule_id,
+                    rule_name=self.name,
+                    severity=self.severity,
+                    category=self.category,
+                    passed=False,
+                    message=translate(
+                        "gaeb.provis_without_total.fail",
+                        locale=locale,
+                        ordinal=pos.get("ordinal", "?"),
+                        total=str(total),
+                    ),
+                    element_ref=pos.get("id"),
+                    details={"provis": meta.get("gaeb_provis"), "total": str(total)},
+                    suggestion=translate("gaeb.provis_without_total.suggestion", locale=locale),
+                )
+            )
+        return results
+
+
+class GAEBOrdinalChanged(ValidationRule):
+    """Flags a GAEB-imported position whose OZ no longer matches the file.
+
+    The issuer matches a returned bid by OZ and refers to positions by OZ in
+    its own texts. An OZ edited after import breaks both.
+    """
+
+    rule_id = "gaeb.ordinal_changed"
+    name = "GAEB OZ changed against the source file"
+    standard = "gaeb"
+    severity = Severity.WARNING
+    category = RuleCategory.CONSISTENCY
+    description = "The OZ of an imported GAEB position should stay as the issuer wrote it."
+
+    async def validate(self, context: ValidationContext) -> list[RuleResult]:
+        locale = _get_locale(context)
+        results: list[RuleResult] = []
+        for pos in _get_positions(context):
+            meta = _position_metadata(pos)
+            source = str(meta.get("gaeb_ordinal") or "").strip()
+            if not source or meta.get("gaeb_is_section"):
+                continue
+            ordinal = str(pos.get("ordinal") or "").strip()
+            passed = ordinal == source
+            results.append(
+                RuleResult(
+                    rule_id=self.rule_id,
+                    rule_name=self.name,
+                    severity=self.severity,
+                    category=self.category,
+                    passed=passed,
+                    message=_ok(locale)
+                    if passed
+                    else translate("gaeb.ordinal_changed.fail", locale=locale, ordinal=ordinal or "?", source=source),
+                    element_ref=pos.get("id"),
+                    details={"ordinal": ordinal, "source": source},
+                    suggestion=None if passed else translate("gaeb.ordinal_changed.suggestion", locale=locale),
+                )
+            )
+        return results
+
+
+class GAEBUnitExportable(ValidationRule):
+    """Flags a unit that cannot be written to a GAEB ``QU`` unchanged.
+
+    ``QU`` holds at most four characters. A unit whose GAEB form is longer is
+    cut on export and comes back as a different unit at the issuer.
+    """
+
+    rule_id = "gaeb.unit_exportable"
+    name = "GAEB unit exportable"
+    standard = "gaeb"
+    severity = Severity.WARNING
+    category = RuleCategory.COMPLIANCE
+    description = "Units should fit the four-character GAEB QU field."
+
+    MAX_QU_CHARS = 4
+
+    async def validate(self, context: ValidationContext) -> list[RuleResult]:
+        from app.modules.boq.units import to_gaeb_unit_code
+
+        locale = _get_locale(context)
+        results: list[RuleResult] = []
+        for pos in _get_positions(context):
+            if str(pos.get("type") or "").lower() == "section":
+                continue
+            unit = str(pos.get("unit") or "").strip()
+            if not unit or unit.lower() == "section":
+                continue
+            meta = _position_metadata(pos)
+            original = str(meta.get("gaeb_unit_original") or "").strip()
+            code = original or to_gaeb_unit_code(unit)
+            passed = len(code) <= self.MAX_QU_CHARS
+            results.append(
+                RuleResult(
+                    rule_id=self.rule_id,
+                    rule_name=self.name,
+                    severity=self.severity,
+                    category=self.category,
+                    passed=passed,
+                    message=_ok(locale)
+                    if passed
+                    else translate(
+                        "gaeb.unit_exportable.fail", locale=locale, ordinal=pos.get("ordinal", "?"), unit=unit
+                    ),
+                    element_ref=pos.get("id"),
+                    details={"unit": unit, "qu": code},
+                    suggestion=None if passed else translate("gaeb.unit_exportable.suggestion", locale=locale),
+                )
+            )
+        return results
+
+
+class GAEBShortTextLength(ValidationRule):
+    """Flags a Kurztext that GAEB export would cut to 70 characters.
+
+    A position with a Langtext travels as Kurztext (``OutlTxt``) plus Langtext;
+    the Kurztext is cut at 70 characters on export, so the issuer reads a
+    different label than the estimator typed.
+    """
+
+    rule_id = "gaeb.short_text_length"
+    name = "GAEB Kurztext length"
+    standard = "gaeb"
+    severity = Severity.WARNING
+    category = RuleCategory.COMPLIANCE
+    description = "The Kurztext of a position with a Langtext should fit the 70 GAEB characters."
+
+    MAX_SHORT_TEXT_CHARS = 70
+
+    async def validate(self, context: ValidationContext) -> list[RuleResult]:
+        locale = _get_locale(context)
+        results: list[RuleResult] = []
+        for pos in _get_positions(context):
+            meta = _position_metadata(pos)
+            if meta.get("gaeb_is_section") or str(pos.get("type") or "").lower() == "section":
+                continue
+            if not str(meta.get("gaeb_long_text") or "").strip():
+                continue
+            short = " ".join(str(pos.get("description") or "").split())
+            passed = len(short) <= self.MAX_SHORT_TEXT_CHARS
+            results.append(
+                RuleResult(
+                    rule_id=self.rule_id,
+                    rule_name=self.name,
+                    severity=self.severity,
+                    category=self.category,
+                    passed=passed,
+                    message=_ok(locale)
+                    if passed
+                    else translate(
+                        "gaeb.short_text_length.fail",
+                        locale=locale,
+                        ordinal=pos.get("ordinal", "?"),
+                        length=len(short),
+                    ),
+                    element_ref=pos.get("id"),
+                    details={"length": len(short), "limit": self.MAX_SHORT_TEXT_CHARS},
+                    suggestion=None if passed else translate("gaeb.short_text_length.suggestion", locale=locale),
                 )
             )
         return results
@@ -4542,22 +4800,51 @@ class GBT50500CodeRequired(ValidationRule):
         return results
 
 
+def _gb50500_project_scope(context: ValidationContext) -> tuple[str | None, str | None]:
+    """The bill's standard edition and the project's subdivision, when known."""
+    data = context.data if isinstance(context.data, dict) else {}
+    record = data.get("project_record") if isinstance(data.get("project_record"), dict) else {}
+    edition = record.get("standard_edition") if isinstance(record, dict) else None
+    subdivision = record.get("subdivision_code") if isinstance(record, dict) else None
+    return (str(edition) if edition else None, str(subdivision) if subdivision else None)
+
+
+def _gb50500_sub_project(pos: dict[str, Any]) -> str:
+    """The sub-project (单项工程) a line belongs to; blank means the whole bill."""
+    meta = pos.get("metadata") if isinstance(pos.get("metadata"), dict) else {}
+    classification = pos.get("classification") if isinstance(pos.get("classification"), dict) else {}
+    return str(meta.get("sub_project") or classification.get("sub_project") or "")
+
+
 class GBT50500ValidCode(ValidationRule):
+    """The code matches a national, supplementary or provincial pattern.
+
+    Patterns come from ``country_data/item_code_patterns.json`` per edition, so
+    a supplementary code such as ``01B001`` passes, and a Shanghai prefix
+    ``沪`` passes only on a project located in Shanghai.
+    """
+
     rule_id = "gbt50500.valid_code"
     name = "Valid GB/T 50500 Code"
     standard = "gbt50500"
     severity = Severity.WARNING
     category = RuleCategory.COMPLIANCE
-    description = "GB/T 50500 codes should be 9-digit or 12-digit numeric codes"
+    description = (
+        "GB/T 50500 codes must match a national (9 or 12 digits), supplementary (0xB001) or provincial pattern"
+    )
 
     async def validate(self, context: ValidationContext) -> list[RuleResult]:
+        from app.core.item_codes import code_patterns  # noqa: PLC0415
+
         locale = _get_locale(context)
+        edition, subdivision = _gb50500_project_scope(context)
+        patterns = [re.compile(p) for p in code_patterns("gb50500", edition, subdivision)]
         results: list[RuleResult] = []
         for pos in _get_positions(context):
-            code = _gb50500_code(pos)
+            code = _gb50500_code(pos).strip()
             if not code:
                 continue
-            passed = code.isdigit() and len(code) in (9, 12)
+            passed = any(p.fullmatch(code) for p in patterns)
             message = (
                 _ok(locale)
                 if passed
@@ -4576,7 +4863,62 @@ class GBT50500ValidCode(ValidationRule):
                     passed=passed,
                     message=message,
                     element_ref=pos.get("id"),
-                    details={"given_code": code},
+                    details={"given_code": code, "edition": edition or "", "subdivision": subdivision or ""},
+                )
+            )
+        return results
+
+
+class GBT50500CodeUnique(ValidationRule):
+    """A twelve-digit code is used once per sub-project (单项工程).
+
+    The last three digits are assigned by whoever compiles the bill precisely
+    so that each item is addressable; a code used twice makes a priced item
+    ambiguous in a tender comparison and at settlement.
+    """
+
+    rule_id = "gbt50500.code_unique"
+    name = "GB/T 50500 Code Unique"
+    standard = "gbt50500"
+    severity = Severity.ERROR
+    category = RuleCategory.CONSISTENCY
+    description = "A GB/T 50500 item code may appear only once within one sub-project"
+
+    async def validate(self, context: ValidationContext) -> list[RuleResult]:
+        from app.core.line_tax import check_item_codes  # noqa: PLC0415
+
+        locale = _get_locale(context)
+        entries = [
+            (str(pos.get("id") or pos.get("ordinal") or ""), _gb50500_code(pos), _gb50500_sub_project(pos))
+            for pos in _get_leaf_positions(context)
+        ]
+        from app.core.item_codes import shared_code_patterns  # noqa: PLC0415
+
+        shared = shared_code_patterns("gb50500")
+        duplicates = {f.ref: f for f in check_item_codes(entries, [], shared) if f.kind == "duplicate"}
+        results: list[RuleResult] = []
+        for ref, code, scope in entries:
+            if not code.strip():
+                continue
+            finding = duplicates.get(ref)
+            results.append(
+                RuleResult(
+                    rule_id=self.rule_id,
+                    rule_name=self.name,
+                    severity=self.severity,
+                    category=self.category,
+                    passed=finding is None,
+                    message=(
+                        _ok(locale)
+                        if finding is None
+                        else translate("gbt50500.code_unique.fail", locale=locale, code=code.strip())
+                    ),
+                    element_ref=ref or None,
+                    details={
+                        "given_code": code.strip(),
+                        "sub_project": scope,
+                        "first_ref": finding.other_refs[0] if finding else "",
+                    },
                 )
             )
         return results
@@ -4669,6 +5011,7 @@ class CPWDMeasurementUnits(ValidationRule):
             "rm",
             "rmt",
             "r.m",
+            "lm",
             "km",
             # area
             "m2",
@@ -6174,6 +6517,86 @@ class BirimFiyatProfitOverheadOnce(ValidationRule):
                     "limit_percent": str(limit),
                 },
                 suggestion=suggestion,
+            )
+        ]
+
+
+PRICED_FROM_PUBLISHED_RATES_KEY = "priced_from_published_rates"
+
+
+class BirimFiyatOverheadsNotAppliedTwice(ValidationRule):
+    """A bill priced from published unit prices adds no profit and general expenses line.
+
+    A published Ministry unit price already contains the 25 percent. The rule
+    speaks only on an explicit statement: the bill (or its project) says it is
+    priced from published rates, or at least half of its lines carry a price-list
+    block with ``rate_includes_overheads`` true. A poz number alone says
+    nothing, because a bill can cite poz numbers and price them net.
+    """
+
+    rule_id = "birimfiyat.overheads_not_applied_twice"
+    name = "Published Prices Carry No Second Profit And General Expenses"
+    standard = "birimfiyat"
+    severity = Severity.WARNING
+    category = RuleCategory.CONSISTENCY
+    description = "A bill priced from published unit prices must not add the profit and general expenses they contain"
+
+    async def validate(self, context: ValidationContext) -> list[RuleResult]:
+        # Imported here: the Italian module imports this one at load time.
+        from app.core.validation.rules.italy_prezzario import (
+            LIST_PRICED_SHARE,
+            _bill_wide_markups,
+            _direct_cost,
+            markup_amounts,
+            prezzario_block,
+        )
+
+        data = context.data if isinstance(context.data, dict) else {}
+        leaves = _get_leaf_positions(context)
+        from_list = [pos for pos in leaves if prezzario_block(pos).get("rate_includes_overheads") is True]
+        stated = data.get(PRICED_FROM_PUBLISHED_RATES_KEY) is True
+        by_lines = bool(leaves) and Decimal(len(from_list)) / Decimal(len(leaves)) >= LIST_PRICED_SHARE
+        if not (stated or by_lines):
+            return []
+        counted = BirimFiyatProfitOverheadOnce._lines(context)
+        if counted is None:
+            return []
+        ids = {id(m) for m in counted}
+        bill_wide = _bill_wide_markups(context)
+        direct = _direct_cost(context, leaves)
+        added = Decimal(0)
+        if direct > 0 and counted:
+            amounts = markup_amounts(bill_wide, direct)
+            added = (
+                sum(
+                    (amount for m, amount in zip(bill_wide, amounts, strict=True) if id(m) in ids),
+                    Decimal(0),
+                )
+                / direct
+                * 100
+            )
+        shown = int(added.quantize(Decimal(1), rounding=ROUND_HALF_UP))
+        passed = shown < 1
+        locale = _get_locale(context)
+        return [
+            RuleResult(
+                rule_id=self.rule_id,
+                rule_name=self.name,
+                severity=self.severity,
+                category=self.category,
+                passed=passed,
+                message=_ok(locale)
+                if passed
+                else translate("birimfiyat.overheads_not_applied_twice.fail", locale=locale, percent=shown),
+                element_ref=None,
+                details={
+                    "markups": [str(m.get("name") or "") for m in counted],
+                    "added_percent": shown,
+                    "signal": "stated" if stated else "price_list_lines",
+                },
+                suggestion=None
+                if passed
+                else translate("birimfiyat.overheads_not_applied_twice.suggestion", locale=locale),
             )
         ]
 
@@ -10067,6 +10490,46 @@ class OfflineSyncMergeComplete(ValidationRule):
         ]
 
 
+class FieldCaptureOpFresh(ValidationRule):
+    """An offline capture older than the sync window is refused, not replayed.
+
+    ERROR: a write that sat on a phone for weeks describes a site that has moved
+    on, and replaying it quietly would overwrite newer facts. The age is judged
+    on the server clock, so a wrong device clock cannot widen or narrow the
+    window. An op with no readable capture time passes: there is nothing to judge.
+    """
+
+    rule_id = "field_diary.offline_op_fresh"
+    name = "Field Capture Op Fresh"
+    standard = "field_diary_capture"
+    severity = Severity.ERROR
+    category = RuleCategory.CONSISTENCY
+    description = "Fails when an offline field capture is older than the sync window."
+
+    async def validate(self, context: ValidationContext) -> list[RuleResult]:
+        locale = _get_locale(context)
+        data = context.data if isinstance(context.data, dict) else {}
+        from app.modules.field_diary.capture_age import MAX_OP_AGE_DAYS, op_age_days
+
+        limit = data.get("max_age_days")
+        limit = limit if isinstance(limit, int) and limit > 0 else MAX_OP_AGE_DAYS
+        age = op_age_days(data.get("captured_at"))
+        if age is None or age <= limit:
+            return []
+        return [
+            RuleResult(
+                rule_id=self.rule_id,
+                rule_name=self.name,
+                severity=self.severity,
+                category=self.category,
+                passed=False,
+                message=translate("field_diary.offline_op_fresh.fail", locale=locale, days=f"{age}", limit=f"{limit}"),
+                element_ref=str(data.get("kind") or ""),
+                suggestion=translate("field_diary.offline_op_fresh.suggestion", locale=locale),
+            )
+        ]
+
+
 class FieldTimeOutdoorHeatBan(ValidationRule):
     """A line whose clock times touch a seasonal midday outdoor work ban.
 
@@ -11169,6 +11632,155 @@ class SheetRevisionMismatch(ValidationRule):
         return out
 
 
+# ── Sheet intake (title block read of an uploaded drawing set) ───────────────
+
+
+def _intake_sheets(context: ValidationContext) -> list[dict[str, Any]]:
+    data = context.data if isinstance(context.data, dict) else {}
+    return [s for s in (data.get("sheets") or []) if isinstance(s, dict)]
+
+
+def _intake_results(
+    rule: ValidationRule,
+    context: ValidationContext,
+    failures: list[tuple[str, dict[str, Any]]],
+    key: str,
+) -> list[RuleResult]:
+    """One failing row per ``(element_ref, message_params)``, else one green summary row."""
+    locale = _get_locale(context)
+    out = [
+        RuleResult(
+            rule_id=rule.rule_id,
+            rule_name=rule.name,
+            severity=rule.severity,
+            category=rule.category,
+            passed=False,
+            message=translate(f"sheet_intake.{key}.fail", locale=locale, **params),
+            element_ref=ref,
+            details=params,
+            suggestion=translate(f"sheet_intake.{key}.suggestion", locale=locale),
+        )
+        for ref, params in failures
+    ]
+    if not out:
+        out.append(
+            RuleResult(
+                rule_id=rule.rule_id,
+                rule_name=rule.name,
+                severity=rule.severity,
+                category=rule.category,
+                passed=True,
+                message=_ok(locale),
+            )
+        )
+    return out
+
+
+class SheetNumberPresent(ValidationRule):
+    rule_id = "sheet.number_present"
+    name = "Sheet has a number"
+    standard = "sheet_intake"
+    severity = Severity.ERROR
+    category = RuleCategory.COMPLETENESS
+    description = "Every uploaded sheet needs a sheet number, the key its revisions stack on"
+
+    async def validate(self, context: ValidationContext) -> list[RuleResult]:
+        failures = [
+            (str(s.get("id")), {"page": s.get("page_number", "?")})
+            for s in _intake_sheets(context)
+            if not str(s.get("sheet_number") or "").strip()
+        ]
+        return _intake_results(self, context, failures, "number_present")
+
+
+class SheetNumberUniqueInSet(ValidationRule):
+    rule_id = "sheet.number_unique_in_set"
+    name = "Sheet number and revision appear once per upload"
+    standard = "sheet_intake"
+    severity = Severity.ERROR
+    category = RuleCategory.CONSISTENCY
+    description = "The same sheet number at the same revision must not appear twice in one uploaded set"
+
+    async def validate(self, context: ValidationContext) -> list[RuleResult]:
+        from app.modules.documents.sheet_fields import sheet_chain_key  # noqa: PLC0415
+
+        seen: dict[tuple[str, str, str], dict[str, Any]] = {}
+        failures: list[tuple[str, dict[str, Any]]] = []
+        for s in _intake_sheets(context):
+            key = sheet_chain_key(s.get("sheet_number"))
+            if not key:
+                continue
+            ident = (str(s.get("document_id") or ""), key, str(s.get("revision") or "").strip().casefold())
+            if ident in seen:
+                failures.append(
+                    (
+                        str(s.get("id")),
+                        {
+                            "sheet": s.get("sheet_number"),
+                            "revision": s.get("revision") or "-",
+                            "page": s.get("page_number", "?"),
+                            "first_page": seen[ident].get("page_number", "?"),
+                        },
+                    )
+                )
+            else:
+                seen[ident] = s
+        return _intake_results(self, context, failures, "number_unique_in_set")
+
+
+class SheetRevisionNotLowerThanCurrent(ValidationRule):
+    rule_id = "sheet.revision_not_lower_than_current"
+    name = "Incoming revision is not older than the current one"
+    standard = "sheet_intake"
+    severity = Severity.WARNING
+    category = RuleCategory.CONSISTENCY
+    description = "A held sheet must not replace a newer revision; it stays held until a person confirms it"
+
+    async def validate(self, context: ValidationContext) -> list[RuleResult]:
+        from app.modules.documents.sheet_fields import compare_revisions  # noqa: PLC0415
+
+        failures: list[tuple[str, dict[str, Any]]] = []
+        for s in _intake_sheets(context):
+            for current in s.get("current_revisions") or []:
+                order = compare_revisions(s.get("revision"), current)
+                if order is not None and order < 0:
+                    failures.append(
+                        (
+                            str(s.get("id")),
+                            {
+                                "sheet": s.get("sheet_number"),
+                                "revision": s.get("revision") or "-",
+                                "current_revision": current or "-",
+                            },
+                        )
+                    )
+                    break
+        return _intake_results(self, context, failures, "revision_not_lower")
+
+
+class SheetLowConfidenceUnconfirmed(ValidationRule):
+    rule_id = "sheet.low_confidence_unconfirmed"
+    name = "Machine-read title block is confirmed"
+    standard = "sheet_intake"
+    severity = Severity.WARNING
+    category = RuleCategory.QUALITY
+    description = "A title block read by OCR, or read with low confidence, needs a person to confirm it"
+
+    async def validate(self, context: ValidationContext) -> list[RuleResult]:
+        failures = [
+            (
+                str(s.get("id")),
+                {
+                    "sheet": s.get("sheet_number") or f"p.{s.get('page_number', '?')}",
+                    "confidence": f"{round(float(s.get('confidence') or 0.0) * 100)}%",
+                },
+            )
+            for s in _intake_sheets(context)
+            if s.get("needs_review")
+        ]
+        return _intake_results(self, context, failures, "low_confidence_unconfirmed")
+
+
 # ── Procurement (purchase-order commitment gate) ────────────────────────────
 #
 # A purchase order is where an estimate becomes committed money: approval
@@ -11352,6 +11964,28 @@ class ProcurementPOLineCostCoded(_ProcurementRule):
     check_name = "check_line_cost_coded"
 
 
+class ProcurementPOLineBudgetLine(_ProcurementRule):
+    """Each line should be booked to a budget line (cost code x cost type)."""
+
+    rule_id = "procurement.po_line_budget_line"
+    name = "Purchase Order Line Booked To A Budget Line"
+    severity = Severity.WARNING
+    category = RuleCategory.COMPLETENESS
+    description = "Flags a line that names no budget line, so its commitment is shared over every cost type."
+    check_name = "check_line_budget_line"
+
+
+class ProcurementPOLineBudgetTypeKnown(_ProcurementRule):
+    """The budget line a line is booked to should carry a known cost type."""
+
+    rule_id = "procurement.po_line_budget_type_known"
+    name = "Purchase Order Line Cost Type Known"
+    severity = Severity.WARNING
+    category = RuleCategory.CONSISTENCY
+    description = "Flags a line whose budget line is missing or has a cost type outside the shared vocabulary."
+    check_name = "check_line_budget_type_known"
+
+
 # ── Supplier invoice against its purchase order (simple three-way match) ────
 #
 # Run by ``ProcurementService.check_invoice_against_po`` while an invoice linked
@@ -11491,6 +12125,28 @@ class ProcurementRequisitionLineCostLine(_ProcurementRule):
     category = RuleCategory.COMPLETENESS
     description = "Flags a requisition line with no cost line, whose order would not show as committed."
     check_name = "check_requisition_line_cost_line"
+
+
+class ProcurementRequisitionValueBandCurrency(_ProcurementRule):
+    """A line priced in another currency than the value bands cannot be weighed against them."""
+
+    rule_id = "procurement.requisition_value_band_currency"
+    name = "Requisition Priced In The Band Currency"
+    severity = Severity.ERROR
+    category = RuleCategory.CONSISTENCY
+    description = "Flags a priced line whose currency differs from the project's approval value bands."
+    check_name = "check_requisition_value_band_currency"
+
+
+class ProcurementRequisitionUnpricedUnderBands(_ProcurementRule):
+    """An unpriced line counts as zero in the value that decides the approvers."""
+
+    rule_id = "procurement.requisition_unpriced_under_bands"
+    name = "Requisition Line Priced For Value Approval"
+    severity = Severity.WARNING
+    category = RuleCategory.COMPLETENESS
+    description = "Flags a line without a price when the project routes requisition approval on value."
+    check_name = "check_requisition_unpriced_under_bands"
 
 
 # Issue #516, second slice: the suggested supplier of each line and the line's
@@ -11817,6 +12473,18 @@ class SubcontractAgreementDatesOrdered(_SubcontractRule):
     check_name = "check_dates_ordered"
 
 
+class SubcontractAgreementBudgetLine(_SubcontractRule):
+    """An agreement should be booked to a budget line (cost code x cost type)."""
+
+    rule_id = "subcontract.agreement_budget_line"
+    name = "Subcontract Agreement Booked To A Budget Line"
+    # Advisory: the budget may not be split yet when an agreement goes live, so activation stays silent.
+    severity = Severity.INFO
+    category = RuleCategory.COMPLETENESS
+    description = "Flags an agreement with no budget line, or one whose cost type is outside the shared vocabulary."
+    check_name = "check_budget_line"
+
+
 class SubcontractAgreementCurrencySet(_SubcontractRule):
     """A live agreement must carry a currency."""
 
@@ -11875,6 +12543,119 @@ class SubcontractContactLinked(_SubcontractRule):
     check_name = "check_contact_linked"
 
 
+# ── Subcontract pay applications (progress billing) and required documents ──
+#
+# One pay application is judged against the schedule of values of its
+# agreement: a line over 100 percent warns (the person says why and goes on),
+# a negative cumulative or a total above the agreement value plus approved
+# variations is an error. Required documents warn by default and block when
+# the tenant's policy says so, at agreement activation and at pay application
+# approval.
+
+
+class _SubcontractPayAppRule(_SubcontractRule):
+    """Pay application rule: shares one suggestion where the fix is the same."""
+
+    def _message_key(self, suffix: str) -> str:
+        if suffix == "suggestion" and self.severity is Severity.ERROR:
+            return "subcontract.pay_app_correct.suggestion"
+        return super()._message_key(suffix)
+
+
+class SubcontractPayAppLineOverComplete(_SubcontractPayAppRule):
+    """This period must not take a schedule-of-values line above 100 percent."""
+
+    rule_id = "subcontract.pay_app_over_complete"
+    name = "Subcontract Pay Application Line Over 100 Percent"
+    severity = Severity.WARNING
+    category = RuleCategory.CONSISTENCY
+    description = "Flags a line whose total completed to date exceeds its scheduled value, unless a reason is recorded."
+    check_name = "check_pay_app_line_over_complete"
+
+
+class SubcontractPayAppLineNegative(_SubcontractPayAppRule):
+    """The cumulative amount of a line cannot go negative."""
+
+    rule_id = "subcontract.pay_app_line_negative"
+    name = "Subcontract Pay Application Line Not Negative"
+    severity = Severity.ERROR
+    category = RuleCategory.CONSISTENCY
+    description = "Flags a line whose total completed to date is below zero."
+    check_name = "check_pay_app_line_negative"
+
+
+class SubcontractPayAppWithinAgreement(_SubcontractPayAppRule):
+    """All pay applications together stay within the agreement value plus approved variations."""
+
+    rule_id = "subcontract.pay_app_within_agreement"
+    name = "Subcontract Pay Applications Within Agreement Value"
+    severity = Severity.ERROR
+    category = RuleCategory.CONSISTENCY
+    description = "Flags pay applications that together bill more than the agreement value plus approved variations."
+    check_name = "check_pay_app_within_agreement"
+
+
+class SubcontractRequiredDocuments(ValidationRule):
+    """A required subcontract document must be on file, signed where asked, and not expired.
+
+    Warns by default; the payload's ``enforcement`` set to ``block`` turns each
+    finding into an error, which stops the agreement going live or the pay
+    application being approved.
+    """
+
+    rule_id = "subcontract.required_documents"
+    name = "Subcontract Required Documents"
+    severity = Severity.WARNING
+    category = RuleCategory.COMPLIANCE
+    standard = "subcontract"
+    description = "Flags a required subcontract document that is missing, unsigned or expired."
+
+    async def validate(self, context: ValidationContext) -> list[RuleResult]:
+        locale = _get_locale(context)
+        payload = context.data if isinstance(context.data, dict) else {}
+        if not payload or not payload.get("required_documents"):
+            return []
+        from app.modules.subcontractors import validators as sub_checks
+
+        severity = Severity.ERROR if payload.get("enforcement") == "block" else Severity.WARNING
+        findings = sub_checks.check_required_documents(payload)
+        if not findings:
+            return [
+                RuleResult(
+                    rule_id=self.rule_id,
+                    rule_name=self.name,
+                    severity=severity,
+                    category=self.category,
+                    passed=True,
+                    message=_ok(locale),
+                )
+            ]
+        results: list[RuleResult] = []
+        for finding in findings:
+            role = finding.params["role"]
+            role_key = f"subcontract.document_roles.{role}"
+            document = translate(role_key, locale=locale)
+            if document == role_key:
+                document = role.replace("_", " ")
+            state = translate(f"subcontract.required_documents.states.{finding.params['state']}", locale=locale)
+            results.append(
+                RuleResult(
+                    rule_id=self.rule_id,
+                    rule_name=self.name,
+                    severity=severity,
+                    category=self.category,
+                    passed=False,
+                    message=translate(
+                        "subcontract.required_documents.fail", locale=locale, document=document, state=state
+                    ),
+                    element_ref=finding.element_ref,
+                    details=dict(finding.details),
+                    suggestion=translate("subcontract.required_documents.suggestion", locale=locale),
+                )
+            )
+        return results
+
+
 # ── Submittals (submission gate) ────────────────────────────────────────────
 #
 # Submission is where a submittal stops being a draft and starts consuming
@@ -11929,6 +12710,240 @@ class _SubmittalRule(ValidationRule):
             )
             for finding in findings
         ]
+
+
+class SubcontractChangeOwnerLinked(_SubcontractRule):
+    """A back-to-back subcontract change must name the owner change it passes down."""
+
+    rule_id = "subcontract.change_owner_linked"
+    name = "Subcontract Change Linked To Owner Change"
+    severity = Severity.WARNING
+    category = RuleCategory.CONSISTENCY
+    description = "Flags a back-to-back subcontract change with no owner variation or change order linked."
+    check_name = "check_change_owner_link"
+
+
+class SubcontractChangeAmountSet(_SubcontractRule):
+    """A subcontract change must carry an amount."""
+
+    rule_id = "subcontract.change_amount_set"
+    name = "Subcontract Change Amount Set"
+    severity = Severity.WARNING
+    category = RuleCategory.COMPLETENESS
+    description = "Flags a subcontract change with a zero amount."
+    check_name = "check_change_amount_nonzero"
+
+
+class SubcontractChangeWithinOwnerValue(_SubcontractRule):
+    """The subcontract side of an owner change should not exceed what the owner pays."""
+
+    rule_id = "subcontract.change_within_owner_value"
+    name = "Subcontract Changes Within Owner Change Value"
+    severity = Severity.WARNING
+    category = RuleCategory.QUALITY
+    description = "Flags an owner change whose subcontract changes cost more than the owner grants."
+    check_name = "check_change_margin"
+
+
+class SubcontractChangeOwnerApproved(_SubcontractRule):
+    """A back-to-back subcontract change waits for the owner change it passes down."""
+
+    rule_id = "subcontract.change_owner_approved"
+    name = "Subcontract Change Owner Change Approved"
+    severity = Severity.ERROR
+    category = RuleCategory.CONSISTENCY
+    description = "Flags a back-to-back subcontract change whose owner variation or change order is not approved yet."
+    check_name = "check_change_owner_approved"
+
+
+class SubcontractChangeTimeWithinOwner(_SubcontractRule):
+    """Subcontract time claims should fit inside the days the owner granted."""
+
+    rule_id = "subcontract.change_time_within_owner"
+    name = "Subcontract Change Time Within Owner Change"
+    severity = Severity.WARNING
+    category = RuleCategory.QUALITY
+    description = "Flags an owner change whose subcontract time impacts add up to more days than the owner grants."
+    check_name = "check_change_time_within_owner"
+
+
+class _BidLevelingRule(_SubcontractRule):
+    """Same translation body as the subcontract rules, over ``bid_management.validators``."""
+
+    standard = "bid_management"
+
+    async def validate(self, context: ValidationContext) -> list[RuleResult]:
+        locale = _get_locale(context)
+        payload = context.data if isinstance(context.data, dict) else {}
+        if not payload:
+            return []
+        from app.modules.bid_management import validators as bid_checks
+
+        findings = getattr(bid_checks, self.check_name)(payload)
+        if not findings:
+            return [
+                RuleResult(
+                    rule_id=self.rule_id,
+                    rule_name=self.name,
+                    severity=self.severity,
+                    category=self.category,
+                    passed=True,
+                    message=_ok(locale),
+                )
+            ]
+        return [
+            RuleResult(
+                rule_id=self.rule_id,
+                rule_name=self.name,
+                severity=self.severity,
+                category=self.category,
+                passed=False,
+                message=translate(self._message_key("fail"), locale=locale, **finding.params),
+                element_ref=finding.element_ref,
+                details=dict(finding.details),
+                suggestion=translate(self._message_key("suggestion"), locale=locale),
+            )
+            for finding in findings
+        ]
+
+
+class BidPlugShareWithinThreshold(_BidLevelingRule):
+    """Plugs should not make up a large part of a leveled bid."""
+
+    rule_id = "bid_leveling.plug_share"
+    name = "Bid Plug Share Within Threshold"
+    severity = Severity.WARNING
+    category = RuleCategory.QUALITY
+    description = "Flags a bidder whose plugged scope is more than the threshold share of the leveled total."
+    check_name = "check_plug_share"
+
+
+class BidGapsPlugged(_BidLevelingRule):
+    """Every missing or excluded line should carry a plug value."""
+
+    rule_id = "bid_leveling.gaps_plugged"
+    name = "Bid Scope Gaps Plugged"
+    severity = Severity.WARNING
+    category = RuleCategory.COMPLETENESS
+    description = "Flags missing or excluded scope lines with no estimate rate, other bid or manual plug."
+    check_name = "check_gaps_plugged"
+
+
+class BidAwardLeveled(_BidLevelingRule):
+    """An award should follow a computed leveling."""
+
+    rule_id = "bid_leveling.award_leveled"
+    name = "Bid Award After Leveling"
+    severity = Severity.WARNING
+    category = RuleCategory.COMPLETENESS
+    description = "Flags an award on a package whose bids were never leveled."
+    check_name = "check_award_leveled"
+
+
+class BidLinkedTenderAwarded(_BidLevelingRule):
+    """A main contract tender linked to a package gets its contract only from the package award."""
+
+    rule_id = "bid_leveling.linked_tender_awarded"
+    name = "Linked Tender Awaits Package Award"
+    severity = Severity.WARNING
+    category = RuleCategory.COMPLETENESS
+    description = "Flags a package linked to a main contract tender that has not been awarded yet."
+    check_name = "check_linked_tender_awarded"
+
+
+class _BidOutcomeRule(_SubcontractRule):
+    """Same translation body as the subcontract rules, over ``win_loss.validators``."""
+
+    standard = "bid_outcome"
+
+    async def validate(self, context: ValidationContext) -> list[RuleResult]:
+        locale = _get_locale(context)
+        payload = context.data if isinstance(context.data, dict) else {}
+        if not payload:
+            return []
+        from app.modules.win_loss import validators as outcome_checks
+
+        findings = getattr(outcome_checks, self.check_name)(payload)
+        if not findings:
+            return [
+                RuleResult(
+                    rule_id=self.rule_id,
+                    rule_name=self.name,
+                    severity=self.severity,
+                    category=self.category,
+                    passed=True,
+                    message=_ok(locale),
+                )
+            ]
+        return [
+            RuleResult(
+                rule_id=self.rule_id,
+                rule_name=self.name,
+                severity=self.severity,
+                category=self.category,
+                passed=False,
+                message=translate(self._message_key("fail"), locale=locale, **finding.params),
+                element_ref=finding.element_ref,
+                details=dict(finding.details),
+                suggestion=translate(self._message_key("suggestion"), locale=locale),
+            )
+            for finding in findings
+        ]
+
+
+class BidOutcomeWinnerRecorded(_BidOutcomeRule):
+    """Flags a lost bid with no winning price."""
+
+    rule_id = "bid_outcome.winner_recorded"
+    name = "Lost Bid Records The Winner"
+    severity = Severity.WARNING
+    category = RuleCategory.COMPLETENESS
+    description = "Flags a lost bid with no winning price."
+    check_name = "check_winner_recorded"
+
+
+class BidOutcomeWonMatchesPrice(_BidOutcomeRule):
+    """Flags a won bid whose winning price differs from our own."""
+
+    rule_id = "bid_outcome.won_matches_price"
+    name = "Won Bid Matches Our Price"
+    severity = Severity.WARNING
+    category = RuleCategory.CONSISTENCY
+    description = "Flags a won bid whose winning price differs from our own."
+    check_name = "check_won_matches_price"
+
+
+class BidOutcomeSecondAboveWinner(_BidOutcomeRule):
+    """Flags a second price lower than the winning price."""
+
+    rule_id = "bid_outcome.second_above_winner"
+    name = "Second Price Not Below Winner"
+    severity = Severity.WARNING
+    category = RuleCategory.CONSISTENCY
+    description = "Flags a second price lower than the winning price."
+    check_name = "check_second_not_below_winner"
+
+
+class BidOutcomeCompetitorsRecorded(_BidOutcomeRule):
+    """Flags a won or lost bid with no competitor count."""
+
+    rule_id = "bid_outcome.competitors_recorded"
+    name = "Decided Bid Records Competitors"
+    severity = Severity.WARNING
+    category = RuleCategory.COMPLETENESS
+    description = "Flags a won or lost bid with no competitor count."
+    check_name = "check_competitors_recorded"
+
+
+class BidOutcomeLostReasonRecorded(_BidOutcomeRule):
+    """Flags a lost bid with no reason."""
+
+    rule_id = "bid_outcome.lost_reason_recorded"
+    name = "Lost Bid Records A Reason"
+    severity = Severity.WARNING
+    category = RuleCategory.COMPLETENESS
+    description = "Flags a lost bid with no reason."
+    check_name = "check_lost_reason_recorded"
 
 
 class SubmittalReviewerAssigned(_SubmittalRule):
@@ -12181,10 +13196,20 @@ def register_builtin_rules() -> None:
     # Imported here and not at the top of the file: the module reads its
     # locale, position and currency helpers from this package, so a top-level
     # import would run before those names exist.
+    from app.core.validation.rules.broker_licence import BROKER_LICENCE_RULES
+    from app.core.validation.rules.commercial_control import COMMERCIAL_CONTROL_RULES
     from app.core.validation.rules.field_clock import FIELD_CLOCK_RULES
+    from app.core.validation.rules.field_productivity import PRODUCTIVITY_RULES
+    from app.core.validation.rules.gaeb_phases import GAEB_EXCHANGE_RULE_SET, GAEB_EXCHANGE_RULES
+    from app.core.validation.rules.hongkong import HONGKONG_RULES
     from app.core.validation.rules.italy_prezzario import ITALY_PREZZARIO_RULES
+    from app.core.validation.rules.norm_base import NORM_BASE_RULES
+    from app.core.validation.rules.norms_registry import NORMS_REGISTRY_RULES
     from app.core.validation.rules.pakistan_boq import PAKISTAN_RULES
+    from app.core.validation.rules.peru_presupuesto import PERU_RULES
     from app.core.validation.rules.project_completeness import PROJECT_COMPLETENESS_RULES
+    from app.core.validation.rules.subcontract_terms import SUBCONTRACT_TERMS_RULES
+    from app.core.validation.rules.vat_rate import VAT_RATE_RULES
 
     rules: list[tuple[ValidationRule, list[str] | None]] = [
         # BOQ Quality (universal)
@@ -12192,6 +13217,7 @@ def register_builtin_rules() -> None:
         (PositionHasUnitRate(), None),
         (PositionHasDescription(), None),
         (NoDuplicateOrdinals(), None),
+        (LinkedOccurrencesAgree(), None),
         (UnitRateInRange(), None),
         (NegativeValues(), None),
         (UnrealisticRate(), None),
@@ -12220,6 +13246,10 @@ def register_builtin_rules() -> None:
         (GAEBEinheitspreisSanity(), None),
         (GAEBTradeSectionCode(), None),
         (GAEBQuantityDecimals(), None),
+        (GAEBProvisWithoutTotal(), None),
+        (GAEBOrdinalChanged(), None),
+        (GAEBUnitExportable(), None),
+        (GAEBShortTextLength(), None),
         # NRM (UK)
         (NRMClassificationRequired(), None),
         (NRMValidElement(), None),
@@ -12260,6 +13290,7 @@ def register_builtin_rules() -> None:
         # GB/T 50500 (China)
         (GBT50500CodeRequired(), None),
         (GBT50500ValidCode(), None),
+        (GBT50500CodeUnique(), None),
         # CPWD (India)
         (CPWDCodeRequired(), None),
         (CPWDMeasurementUnits(), None),
@@ -12294,6 +13325,7 @@ def register_builtin_rules() -> None:
         (BirimFiyatPozRateConsistent(), None),
         (BirimFiyatOwnItemAnalysed(), None),
         (BirimFiyatProfitOverheadOnce(), None),
+        (BirimFiyatOverheadsNotAppliedTwice(), None),
         (BirimFiyatUnitMatchesPoz(), None),
         (BirimFiyatRateAgainstPublished(), None),
         # Sekisan (Japan)
@@ -12319,6 +13351,7 @@ def register_builtin_rules() -> None:
         (PropDevReservationExpiryInFuture(), None),
         (PropDevBrokerCommissionRateWithinBounds(), None),
         (PropDevPriceMatrixNoNegativeModifier(), None),
+        *((rule, None) for rule in BROKER_LICENCE_RULES),
         # Schedule Quality (C1 - DCMA-14-style health checks)
         (ScheduleOpenEnds(), None),
         (ScheduleNegativeLag(), None),
@@ -12356,7 +13389,12 @@ def register_builtin_rules() -> None:
         (FieldTimeOutdoorHeatBan(), None),
         # Offline sync (merge of a device edit against a newer server version)
         (OfflineSyncMergeComplete(), ["offline_sync"]),
+        (FieldCaptureOpFresh(), ["field_diary_capture"]),
         *((rule, None) for rule in FIELD_CLOCK_RULES),
+        # Commercial control: budget at target cost, commitments per bill line,
+        # CVR by WBS, approval amount bands, valuation quantity stages.
+        *((rule, ["commercial_control"]) for rule in COMMERCIAL_CONTROL_RULES),
+        *((rule, None) for rule in PRODUCTIVITY_RULES),
         # Estimate Audit (curated cross-checks: wrong unit, near-duplicate,
         # missing companion, catalogue-benchmarked rate outlier)
         (WrongUnitOfMeasure(), ["estimate_audit"]),
@@ -12378,6 +13416,8 @@ def register_builtin_rules() -> None:
         (ProcurementPORetentionWithinBounds(), ["procurement"]),
         (ProcurementPODeliveryAfterIssue(), ["procurement"]),
         (ProcurementPOLineCostCoded(), ["procurement"]),
+        (ProcurementPOLineBudgetLine(), ["procurement"]),
+        (ProcurementPOLineBudgetTypeKnown(), ["procurement"]),
         # Supplier invoice against its order. Registered into "invoice_po_match",
         # which ProcurementService.check_invoice_against_po passes explicitly.
         (ProcurementInvoiceWithinOrder(), ["invoice_po_match"]),
@@ -12393,6 +13433,8 @@ def register_builtin_rules() -> None:
         (ProcurementRequisitionVendorChosen(), ["procurement_requisition"]),
         (ProcurementRequisitionSingleCurrency(), ["procurement_requisition"]),
         (ProcurementRequisitionLineCostLine(), ["procurement_requisition"]),
+        (ProcurementRequisitionValueBandCurrency(), ["procurement_requisition"]),
+        (ProcurementRequisitionUnpricedUnderBands(), ["procurement_requisition"]),
         (ProcurementRequisitionSuggestedVendorInDirectory(), ["procurement_requisition"]),
         (ProcurementRequisitionSuggestedVendorActive(), ["procurement_requisition"]),
         (ProcurementRequisitionSuggestionConflict(), ["procurement_requisition"]),
@@ -12423,6 +13465,29 @@ def register_builtin_rules() -> None:
         (SubcontractInsuranceValidAtStart(), ["subcontract"]),
         (SubcontractUnlinkedContractTwin(), ["subcontract"]),
         (SubcontractContactLinked(), ["subcontract"]),
+        (SubcontractAgreementBudgetLine(), ["subcontract"]),
+        (SubcontractRequiredDocuments(), ["subcontract", "subcontract_pay_app"]),
+        # Subcontract pay applications (progress billing against the schedule of values)
+        (SubcontractPayAppLineOverComplete(), ["subcontract_pay_app"]),
+        (SubcontractPayAppLineNegative(), ["subcontract_pay_app"]),
+        (SubcontractPayAppWithinAgreement(), ["subcontract_pay_app"]),
+        # Subcontract changes (owner change -> subcontract change chain)
+        (SubcontractChangeOwnerLinked(), ["subcontract_change"]),
+        (SubcontractChangeAmountSet(), ["subcontract_change"]),
+        (SubcontractChangeWithinOwnerValue(), ["subcontract_change"]),
+        (SubcontractChangeOwnerApproved(), ["subcontract_change"]),
+        (SubcontractChangeTimeWithinOwner(), ["subcontract_change"]),
+        # Bid leveling with plugs, and the award that follows it
+        (BidPlugShareWithinThreshold(), ["bid_leveling", "bid_award"]),
+        (BidGapsPlugged(), ["bid_leveling", "bid_award"]),
+        (BidAwardLeveled(), ["bid_award"]),
+        (BidLinkedTenderAwarded(), ["bid_leveling"]),
+        # Bid outcome ledger
+        (BidOutcomeWinnerRecorded(), ["bid_outcome"]),
+        (BidOutcomeWonMatchesPrice(), ["bid_outcome"]),
+        (BidOutcomeSecondAboveWinner(), ["bid_outcome"]),
+        (BidOutcomeCompetitorsRecorded(), ["bid_outcome"]),
+        (BidOutcomeLostReasonRecorded(), ["bid_outcome"]),
         # Submittals (submission gate)
         # Registered into the "submittal" set, which
         # SubmittalService._validate_submittal passes on submit and on the
@@ -12454,6 +13519,11 @@ def register_builtin_rules() -> None:
         (SheetCompletenessMissing(), ["sheet_completeness"]),
         (SheetCompletenessExtra(), ["sheet_completeness"]),
         (SheetRevisionMismatch(), ["sheet_completeness"]),
+        # Sheet intake (title block read of an uploaded drawing set)
+        (SheetNumberPresent(), ["sheet_intake"]),
+        (SheetNumberUniqueInSet(), ["sheet_intake"]),
+        (SheetRevisionNotLowerThanCurrent(), ["sheet_intake"]),
+        (SheetLowConfidenceUnconfirmed(), ["sheet_intake"]),
         # Project completeness (universal). Twenty two demo templates asked for
         # this set while nothing registered into it; the rules live in their own
         # module and read the project record the shared payload builder carries.
@@ -12462,6 +13532,19 @@ def register_builtin_rules() -> None:
         *((rule_class(), None) for rule_class in ITALY_PREZZARIO_RULES),
         # Pakistan (sales tax line and rate)
         *((rule_class(), None) for rule_class in PAKISTAN_RULES),
+        *((rule_class(), None) for rule_class in HONGKONG_RULES),
+        # Peru (IGV line and rate, gastos generales and utilidad)
+        *((rule_class(), None) for rule_class in PERU_RULES),
+        # Norm bases and public funding caps (neutral; values from the country pack)
+        *((rule_class(), None) for rule_class in NORM_BASE_RULES),
+        # Building-code references: superseded norms on active projects (neutral)
+        *((rule_class(), None) for rule_class in NORMS_REGISTRY_RULES),
+        # Tax line at the standard VAT rate of the dated tax seed (neutral)
+        *((rule_class(), None) for rule_class in VAT_RATE_RULES),
+        # GAEB DA XML 3.3 exchange phases X81/X83/X84/X86 (bill and file rules)
+        *((rule, [GAEB_EXCHANGE_RULE_SET]) for rule in GAEB_EXCHANGE_RULES),
+        # Subcontract deduction statement and bidder radius search (neutral)
+        *SUBCONTRACT_TERMS_RULES,
     ]
 
     for rule, sets in rules:

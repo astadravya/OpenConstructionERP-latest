@@ -14,6 +14,8 @@ be imported from tests without touching the rest of the stack.
 
 from __future__ import annotations
 
+import html
+from collections.abc import Mapping
 from functools import lru_cache
 
 from app.core.branding import BRAND
@@ -82,26 +84,76 @@ def wrap(
     )
 
 
+#: Content-ID of the company logo; :class:`app.core.email.service.EmailService` attaches the image.
+COMPANY_LOGO_CID = "company-logo"
+
+
+def company_logo_png() -> bytes | None:
+    """The company profile's document logo as PNG/JPEG bytes for a CID part, or ``None``."""
+    from app.core.doc_templates.pdf import decode_png_data_url
+
+    try:
+        from app.core.company_profile import read_company_profile
+
+        profile = read_company_profile()
+    except Exception:  # noqa: BLE001 - an email never fails on a missing profile
+        return None
+    for key in ("document_logo_png_data_url", "document_logo_data_url"):
+        raw = decode_png_data_url(profile.get(key))
+        if raw:
+            return raw
+    return None
+
+
+def email_brand() -> tuple[str, bool]:
+    """``(name, has_logo)`` for the email shell: the company's own when its profile is filled in.
+
+    An install that never filled the company profile in keeps the platform
+    name and logo, so its emails do not change.
+    """
+    try:
+        from app.core.company_profile import read_company_profile
+
+        name = (read_company_profile().get("legal_name") or "").strip()
+    except Exception:  # noqa: BLE001
+        name = ""
+    has_logo = company_logo_png() is not None
+    if not name and not has_logo:
+        return _APP_NAME, False
+    return (html.escape(name) if name else ""), has_logo
+
+
 def brand_header() -> str:
     """The logo and the brand name that open every email, as an HTML fragment."""
-    return (
-        "<p style='margin:0 0 12px;'>"
-        + (
-            f'<img src="{_LOGO_URL}" alt="{_APP_NAME}" width="40" height="40" '
-            f'style="vertical-align:middle; margin-right:8px;"/>'
-            if _LOGO_URL
-            else ""
+    name, has_logo = email_brand()
+    if name == _APP_NAME and not has_logo:
+        # No company profile: the configured brand (OE_BRAND_*), logo optional.
+        return (
+            "<p style='margin:0 0 12px;'>"
+            + (
+                f'<img src="{_LOGO_URL}" alt="{_APP_NAME}" width="40" height="40" '
+                f'style="vertical-align:middle; margin-right:8px;"/>'
+                if _LOGO_URL
+                else ""
+            )
+            + f"<strong style='vertical-align:middle; font-size:15px;'>{_APP_NAME}</strong></p>"
         )
-        + f"<strong style='vertical-align:middle; font-size:15px;'>{_APP_NAME}</strong></p>"
+    logo = (
+        f'<img src="cid:{COMPANY_LOGO_CID}" alt="{name}" height="40" style="vertical-align:middle; margin-right:8px;"/>'
+        if has_logo
+        else ""
     )
+    label = f"<strong style='vertical-align:middle; font-size:15px;'>{name}</strong>" if name else ""
+    return f"<p style='margin:0 0 12px;'>{logo}{label}</p>"
 
 
 def _footer_block(footer: str | None) -> str:
     extra = f"<p style='font-size:12px; color:#86868b; margin:0 0 6px;'>{footer}</p>" if footer else ""
+    name, _logo = email_brand()
     return (
         f"<hr style='border:none; border-top:1px solid #e5e5ea; margin:28px 0 12px;'/>"
         f"{extra}"
-        f"<p style='font-size:12px; color:#86868b; margin:0;'>{_APP_NAME}</p>"
+        f"<p style='font-size:12px; color:#86868b; margin:0;'>{name or _APP_NAME}</p>"
     )
 
 
@@ -172,6 +224,7 @@ def template_password_reset(
     recipient_name: str | None,
     reset_url: str,
     token_lifetime_minutes: int = 60,
+    wording: Mapping[str, str] | None = None,
 ) -> tuple[str, str]:
     """Password-reset template.
 
@@ -179,6 +232,8 @@ def template_password_reset(
     template does not embed the raw token separately so we never leak it
     to copy-paste or forwarded-email attack paths.
     """
+    if wording:
+        return _password_reset_from_wording(wording, recipient_name, reset_url, token_lifetime_minutes)
     greeting = f"Hi {recipient_name}," if recipient_name else "Hello,"
     subject = f"Reset your {_APP_NAME} password"
     body = (
@@ -190,3 +245,62 @@ def template_password_reset(
         f"you can safely ignore this email - your password will not change.</p>"
     )
     return subject, wrap("Reset your password", body, reset_url, "Reset password")
+
+
+def _password_reset_from_wording(
+    wording: Mapping[str, str], recipient_name: str | None, reset_url: str, minutes: int
+) -> tuple[str, str]:
+    """The reset email from a firm's published wording (``users.password_reset``)."""
+    from app.core.doc_templates.markup import to_html, to_plain
+
+    try:
+        from app.core.company_profile import read_company_profile
+
+        legal_name = read_company_profile().get("legal_name") or ""
+    except Exception:  # noqa: BLE001
+        legal_name = ""
+    values = {
+        "recipient.name": recipient_name or "",
+        "app.name": _APP_NAME,
+        "entity.legal_name": legal_name,
+        "link.minutes": str(minutes),
+    }
+    subject = to_plain(wording.get("subject") or "", values) or "Reset your password"
+    title = html.escape(to_plain(wording.get("preheader") or "", values) or subject)
+    body = to_html(wording.get("body") or "", values)
+    label = html.escape(to_plain(wording.get("cta_label") or "", values) or "Reset password")
+    footer = to_html(wording.get("footer") or "", values) or None
+    return subject, wrap(title, body, reset_url, label, footer=footer)
+
+
+def template_email_verification(
+    recipient_name: str | None,
+    verify_url: str,
+    token_lifetime_hours: int,
+) -> tuple[str, str]:
+    """Confirmation of a self-registered account; the link activates it."""
+    from html import escape
+
+    greeting = f"Hi {escape(recipient_name)}," if recipient_name else "Hello,"
+    subject = f"Confirm your {_APP_NAME} account"
+    body = (
+        f"<p>{greeting}</p>"
+        f"<p>Confirm your email address to activate your <strong>{_APP_NAME}</strong> account. "
+        f"The link is valid for {token_lifetime_hours} hours.</p>"
+        f"<p style='font-size:13px; color:#6e6e73;'>If you did not sign up, you can ignore this email.</p>"
+    )
+    return subject, wrap("Confirm your account", body, verify_url, "Confirm account")
+
+
+def template_test_email(sent_by: str | None) -> tuple[str, str]:
+    """The message an administrator sends to check outbound mail."""
+    from html import escape
+
+    who = f" by {escape(sent_by)}" if sent_by else ""
+    subject = f"{_APP_NAME} test email"
+    body = (
+        f"<p>This test message was sent{who} from the email settings of {_APP_NAME}.</p>"
+        f"<p>If you are reading it, outbound email works: password resets, sign-up confirmations "
+        f"and notifications will be delivered.</p>"
+    )
+    return subject, wrap("Outbound email works", body)

@@ -18,6 +18,7 @@ from typing import Any, Iterable
 
 from fastapi import HTTPException
 from fastapi import status as http_status
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.day_basis import CALENDAR, add_days
@@ -66,6 +67,7 @@ from app.modules.variations.schemas import (
     FinalAccountCreate,
     FinalAccountUpdate,
     NoticeCreate,
+    NoticeFromFieldEvent,
     NoticeUpdate,
     SiteMeasurementCreate,
     SiteMeasurementUpdate,
@@ -146,6 +148,34 @@ DAYWORK_TRANSITIONS: dict[str, list[str]] = {
     "billed": [],
 }
 
+# What the owner signed is what flows into the final account; a dispute reopens it.
+_DAYWORK_LOCKED_STATUSES = frozenset({"signed", "billed"})
+
+
+def _ensure_daywork_open(ds: Any) -> None:
+    if ds.status in _DAYWORK_LOCKED_STATUSES:
+        raise HTTPException(
+            status_code=http_status.HTTP_409_CONFLICT,
+            detail=f"Daywork sheet is {ds.status} and is no longer editable",
+        )
+
+
+def _ensure_measurement_open(sm: Any) -> None:
+    if sm.agreed_with_owner_at:
+        raise HTTPException(
+            status_code=http_status.HTTP_409_CONFLICT,
+            detail="Site measurement is agreed with the owner and is no longer editable",
+        )
+
+
+def _ensure_disruption_open(claim: Any) -> None:
+    if claim.status == "agreed":
+        raise HTTPException(
+            status_code=http_status.HTTP_409_CONFLICT,
+            detail="Disruption claim is agreed and is no longer editable",
+        )
+
+
 DISRUPTION_TRANSITIONS: dict[str, list[str]] = {
     "draft": ["submitted"],
     "submitted": ["under_review", "agreed", "rejected"],
@@ -153,6 +183,15 @@ DISRUPTION_TRANSITIONS: dict[str, list[str]] = {
     "agreed": [],
     "rejected": ["draft"],
 }
+
+
+def _ensure_eot_open(claim: Any) -> None:
+    if claim.status == "granted":
+        raise HTTPException(
+            status_code=http_status.HTTP_409_CONFLICT,
+            detail="Extension of time claim is granted and is no longer editable",
+        )
+
 
 EOT_TRANSITIONS: dict[str, list[str]] = {
     "draft": ["submitted"],
@@ -203,6 +242,32 @@ def allowed_eot_transitions(current: str) -> list[str]:
 def allowed_final_account_transitions(current: str) -> list[str]:
     """Pure: return list of statuses FinalAccount may move to."""
     return list(FA_TRANSITIONS.get(current, []))
+
+
+#: Statuses an edit may move a record to: the moves no action exists for.
+#: Every other status is reached through its action, which records the decision.
+_EDITABLE_STATUS_TARGETS: frozenset[str] = frozenset({"draft", "under_review"})
+
+
+def _pop_edited_status(fields: dict[str, Any], current: str, transitions: dict[str, list[str]]) -> None:
+    """Drop an unchanged status from an edit; refuse one an action owns.
+
+    Leaves ``fields["status"]`` in place only for a lifecycle move no action
+    covers (back to draft, into review). A closed or decided record is never
+    reopened by an edit.
+    """
+    if "status" not in fields:
+        return
+    requested = fields["status"]
+    if requested is None or requested == current:
+        fields.pop("status")
+        return
+    if requested in _EDITABLE_STATUS_TARGETS and requested in transitions.get(current, []):
+        return
+    raise HTTPException(
+        status_code=http_status.HTTP_422_UNPROCESSABLE_CONTENT,
+        detail=f"Status cannot be changed from {current} to {requested} by editing; use the record's action.",
+    )
 
 
 # ── Pure compute helpers ───────────────────────────────────────────────────
@@ -1349,6 +1414,9 @@ class VariationsService:
             response_summary=data.response_summary,
             status=data.status,
             reference_change_order_id=data.reference_change_order_id,
+            source_type=data.source_type,
+            source_id=data.source_id,
+            source_ref=data.source_ref,
             metadata_=data.metadata,
         )
         notice = await self.notice_repo.create(notice)
@@ -1363,6 +1431,96 @@ class VariationsService:
         )
         return notice
 
+    async def _resolve_field_event(
+        self, project_id: uuid.UUID, source_type: str, source_id: uuid.UUID | None
+    ) -> tuple[str, str, str]:
+        """Read the field event a notice is raised from: (title, description, readable ref).
+
+        A site instruction may be paper only, so it needs no row; every other
+        source must exist and belong to the same project.
+        """
+        if source_type == "site_instruction" and source_id is None:
+            return "", "", ""
+        if source_id is None:
+            raise HTTPException(status_code=422, detail="source_id is required for this source type")
+        from sqlalchemy import select  # noqa: PLC0415
+
+        row: Any = None
+        row_project: Any = None
+        title = description = ref = ""
+        if source_type == "rfi":
+            from app.modules.rfi.models import RFI  # noqa: PLC0415
+
+            row = await self.session.get(RFI, source_id)
+            if row is not None:
+                row_project = row.project_id
+                title, description, ref = row.subject or "", row.question or "", row.rfi_number or ""
+        elif source_type == "field_report":
+            from app.modules.fieldreports.models import FieldReport  # noqa: PLC0415
+
+            row = await self.session.get(FieldReport, source_id)
+            if row is not None:
+                row_project = row.project_id
+                ref = str(row.report_date)
+                description = "\n".join(p for p in (row.work_performed or "", row.delays or "") if p)
+        elif source_type == "daily_diary":
+            from app.modules.daily_diary.models import DailyDiary  # noqa: PLC0415
+
+            row = await self.session.get(DailyDiary, source_id)
+            if row is not None:
+                row_project = row.project_id
+                ref, description = str(row.diary_date), row.notes or ""
+        elif source_type == "daily_diary_entry":
+            from app.modules.daily_diary.models import DailyDiary, DiaryEntry  # noqa: PLC0415
+
+            row = await self.session.get(DiaryEntry, source_id)
+            if row is not None:
+                diary_row = (
+                    await self.session.execute(
+                        select(DailyDiary.project_id, DailyDiary.diary_date).where(DailyDiary.id == row.diary_id)
+                    )
+                ).first()
+                if diary_row is not None:
+                    row_project, ref = diary_row[0], str(diary_row[1])
+                title, description = row.title or "", row.description or ""
+        if row is None or (source_type != "site_instruction" and row_project != project_id):
+            raise HTTPException(status_code=404, detail="Field event not found in this project")
+        return title, description, ref
+
+    async def raise_notice_from_field_event(self, data: NoticeFromFieldEvent, user_id: str | None = None) -> Notice:
+        """Raise a notice from a diary entry, field report, RFI or site instruction, with a backlink.
+
+        One field event raises one notice: a second call returns the notice it already raised.
+        """
+        if data.source_id is not None:
+            for existing in await self.notice_repo.list_for_source(data.project_id, data.source_type, data.source_id):
+                return existing
+        title, description, ref = await self._resolve_field_event(data.project_id, data.source_type, data.source_id)
+        notice = await self.create_notice(
+            NoticeCreate(
+                project_id=data.project_id,
+                title=(data.title or title or ref or data.source_ref)[:500],
+                description=data.description or description,
+                recipient_type=data.recipient_type,
+                recipient_name=data.recipient_name,
+                target_response_date=data.target_response_date,
+                source_type=data.source_type,
+                source_id=data.source_id,
+                source_ref=(data.source_ref or ref)[:120],
+            ),
+            user_id=user_id,
+        )
+        _safe_publish(
+            "variations.notice.raised_from_field_event",
+            {
+                "project_id": str(data.project_id),
+                "notice_id": str(notice.id),
+                "source_type": data.source_type,
+                "source_id": str(data.source_id) if data.source_id else "",
+            },
+        )
+        return notice
+
     async def get_notice(self, notice_id: uuid.UUID) -> Notice:
         row = await self.notice_repo.get_by_id(notice_id)
         if row is None:
@@ -1372,6 +1530,7 @@ class VariationsService:
     async def update_notice(self, notice_id: uuid.UUID, data: NoticeUpdate, user_id: str | None = None) -> Notice:
         notice = await self.get_notice(notice_id)
         fields = data.model_dump(exclude_unset=True)
+        _pop_edited_status(fields, notice.status, NOTICE_TRANSITIONS)
         if "metadata" in fields:
             fields["metadata_"] = fields.pop("metadata")
         if not fields:
@@ -1504,6 +1663,7 @@ class VariationsService:
                 detail=(f"Variation request is {vr.status} and can no longer be edited; create a new request instead"),
             )
         fields = data.model_dump(exclude_unset=True)
+        _pop_edited_status(fields, vr.status, VR_TRANSITIONS)
         if "metadata" in fields:
             fields["metadata_"] = fields.pop("metadata")
         if not fields:
@@ -2675,11 +2835,17 @@ class VariationsService:
         if (not standard or not clause_ref) and data.variation_request_id:
             try:
                 vr = await self.get_request(data.variation_request_id)
+                if vr.project_id != data.project_id:
+                    raise HTTPException(
+                        status_code=http_status.HTTP_422_UNPROCESSABLE_CONTENT,
+                        detail="The variation request belongs to another project.",
+                    )
                 standard = standard or (vr.contract_standard or "")
                 clause_ref = clause_ref or (vr.contract_clause_ref or "")
-            except HTTPException:
+            except HTTPException as exc:
+                if exc.status_code != http_status.HTTP_404_NOT_FOUND:
+                    raise
                 # Upstream VR vanished - proceed without clause carry-over.
-                pass
         affected_contract = getattr(data, "affected_contract_id", None)
         vo = VariationOrder(
             project_id=data.project_id,
@@ -2748,6 +2914,22 @@ class VariationsService:
             "applied": applied,
         }
 
+    async def _check_links_in_project(self, project_id: uuid.UUID, fields: dict[str, Any]) -> None:
+        """Refuse a linked change order or contract that belongs to another project (422)."""
+        from app.modules.changeorders.models import ChangeOrder
+        from app.modules.contracts.models import Contract
+
+        for key, model in (("reference_change_order_id", ChangeOrder), ("affected_contract_id", Contract)):
+            ref = fields.get(key)
+            if ref is None:
+                continue
+            owner = await self.session.scalar(select(model.project_id).where(model.id == ref))
+            if owner is None or owner != project_id:
+                raise HTTPException(
+                    status_code=http_status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail=f"{key} does not belong to this project.",
+                )
+
     async def update_order(
         self,
         vo_id: uuid.UUID,
@@ -2766,12 +2948,24 @@ class VariationsService:
                 detail=(f"Variation order is {vo.status} and is no longer editable"),
             )
         fields = data.model_dump(exclude_unset=True)
+        # Status moves only through ``transition_variation_order``, which owns
+        # the permission split, the void reason, the commitment check and the
+        # contract-sum event; a PATCH must not be a way around them.
+        if "status" in fields:
+            requested = fields.pop("status")
+            if requested is not None and requested != vo.status:
+                raise HTTPException(
+                    status_code=http_status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail="Status cannot be changed by editing; use the start, complete or void action.",
+                )
         if "metadata" in fields:
             fields["metadata_"] = fields.pop("metadata")
         if "final_cost_impact" in fields and fields["final_cost_impact"] is not None:
             fields["final_cost_impact"] = _to_decimal(fields["final_cost_impact"])
         if not fields:
             return vo
+        if fields.get("reference_change_order_id") or fields.get("affected_contract_id"):
+            await self._check_links_in_project(vo.project_id, fields)
         ball_changed = "ball_in_court" in fields and fields["ball_in_court"] != vo.ball_in_court
         old_ball = vo.ball_in_court
         code_snapshot = vo.code
@@ -3354,6 +3548,7 @@ class VariationsService:
         sm = await self.site_measurement_repo.get_by_id(sm_id)
         if sm is None:
             raise HTTPException(status_code=404, detail=translate("errors.measurement_not_found", locale=get_locale()))
+        _ensure_measurement_open(sm)
         fields = data.model_dump(exclude_unset=True)
         if "measured_quantity" in fields and fields["measured_quantity"] is not None:
             fields["measured_quantity"] = _to_decimal(fields["measured_quantity"])
@@ -3396,6 +3591,7 @@ class VariationsService:
         sm = await self.site_measurement_repo.get_by_id(sm_id)
         if sm is None:
             raise HTTPException(status_code=404, detail=translate("errors.measurement_not_found", locale=get_locale()))
+        _ensure_measurement_open(sm)
         await self.site_measurement_repo.delete(sm_id)
 
     # ── Daywork sheets ───────────────────────────────────────────────────
@@ -3438,7 +3634,9 @@ class VariationsService:
         data: DayworkSheetUpdate,
     ) -> DayworkSheet:
         ds = await self.get_daywork_sheet(sheet_id)
+        _ensure_daywork_open(ds)
         fields = data.model_dump(exclude_unset=True)
+        _pop_edited_status(fields, ds.status, DAYWORK_TRANSITIONS)
         if not fields:
             return ds
         await self.daywork_repo.update_fields(sheet_id, **fields)
@@ -3504,7 +3702,7 @@ class VariationsService:
         return ds
 
     async def delete_daywork_sheet(self, sheet_id: uuid.UUID) -> None:
-        await self.get_daywork_sheet(sheet_id)
+        _ensure_daywork_open(await self.get_daywork_sheet(sheet_id))
         await self.daywork_repo.delete(sheet_id)
 
     # ── Daywork lines ─────────────────────────────────────────────────────
@@ -3513,7 +3711,7 @@ class VariationsService:
         self,
         data: DayworkSheetLineCreate,
     ) -> DayworkSheetLine:
-        await self.get_daywork_sheet(data.sheet_id)
+        _ensure_daywork_open(await self.get_daywork_sheet(data.sheet_id))
         qty = _to_decimal(data.quantity)
         rate = _to_decimal(data.unit_rate)
         row = DayworkSheetLine(
@@ -3552,6 +3750,7 @@ class VariationsService:
         row = await self.daywork_line_repo.get_by_id(line_id)
         if row is None:
             raise HTTPException(status_code=404, detail="Daywork line not found")
+        _ensure_daywork_open(await self.get_daywork_sheet(row.sheet_id))
         fields = data.model_dump(exclude_unset=True)
         if "quantity" in fields and fields["quantity"] is not None:
             fields["quantity"] = _to_decimal(fields["quantity"])
@@ -3585,6 +3784,7 @@ class VariationsService:
         if row is None:
             raise HTTPException(status_code=404, detail="Daywork line not found")
         sheet_id = row.sheet_id
+        _ensure_daywork_open(await self.get_daywork_sheet(sheet_id))
         await self.daywork_line_repo.delete(line_id)
         lines = await self.daywork_line_repo.list_for_sheet(sheet_id)
         subtotal = compute_daywork_sheet_total(lines)
@@ -3607,6 +3807,7 @@ class VariationsService:
                 status_code=http_status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
                 detail=f"Bulk payload exceeds {BULK_LINES_MAX} lines",
             )
+        _ensure_daywork_open(await self.get_daywork_sheet(sheet_id))
         out: list[DayworkSheetLine] = []
         for line in lines:
             forced = line.model_copy(update={"sheet_id": sheet_id})
@@ -3677,7 +3878,9 @@ class VariationsService:
         data: DisruptionClaimUpdate,
     ) -> DisruptionClaim:
         claim = await self.get_disruption_claim(claim_id)
+        _ensure_disruption_open(claim)
         fields = data.model_dump(exclude_unset=True)
+        _pop_edited_status(fields, claim.status, DISRUPTION_TRANSITIONS)
         for money_key in ("cost_amount", "decided_amount"):
             if money_key in fields and fields[money_key] is not None:
                 fields[money_key] = _to_decimal(fields[money_key])
@@ -3719,7 +3922,7 @@ class VariationsService:
         return claim
 
     async def delete_disruption_claim(self, claim_id: uuid.UUID) -> None:
-        await self.get_disruption_claim(claim_id)
+        _ensure_disruption_open(await self.get_disruption_claim(claim_id))
         await self.disruption_repo.delete(claim_id)
 
     # ── EOT claims ───────────────────────────────────────────────────────
@@ -3766,7 +3969,9 @@ class VariationsService:
         data: ExtensionOfTimeClaimUpdate,
     ) -> ExtensionOfTimeClaim:
         claim = await self.get_eot_claim(claim_id)
+        _ensure_eot_open(claim)
         fields = data.model_dump(exclude_unset=True)
+        _pop_edited_status(fields, claim.status, EOT_TRANSITIONS)
         if not fields:
             return claim
         await self.eot_repo.update_fields(claim_id, **fields)
@@ -3808,7 +4013,7 @@ class VariationsService:
         return claim
 
     async def delete_eot_claim(self, claim_id: uuid.UUID) -> None:
-        await self.get_eot_claim(claim_id)
+        _ensure_eot_open(await self.get_eot_claim(claim_id))
         await self.eot_repo.delete(claim_id)
 
     async def record_eot_tia(
@@ -4104,7 +4309,11 @@ class VariationsService:
             status="agreed",
         )
         disruption_total = sum(
-            (_to_decimal(c.decided_amount or c.cost_amount) for c in agreed_disruption if _accept(c)),
+            (
+                _to_decimal(c.cost_amount if c.decided_amount is None else c.decided_amount)
+                for c in agreed_disruption
+                if _accept(c)
+            ),
             Decimal("0"),
         )
 

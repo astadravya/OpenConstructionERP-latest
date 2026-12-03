@@ -9,9 +9,7 @@ import clsx from 'clsx';
 import {
   Boxes,
   AlertTriangle,
-  Download,
   Plus,
-  X,
   ArrowRight,
   Search,
   Trash2,
@@ -23,6 +21,7 @@ import {
   Coins,
   Link2,
   Unlink,
+  Upload,
 } from 'lucide-react';
 import {
   Button,
@@ -33,6 +32,8 @@ import {
   ConfirmDialog,
   RecoveryCard,
   SkeletonTable,
+  WideModal,
+  SideDrawer,
 } from '@/shared/ui';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { DismissibleInfo } from '@/shared/ui/DismissibleInfo';
@@ -85,9 +86,9 @@ interface StageMeta {
 const STAGE_META: Record<PrefabStage, StageMeta> = {
   design: {
     label: 'Design',
-    dot: 'bg-slate-400',
-    badge: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
-    column: 'border-slate-300 dark:border-slate-700',
+    dot: 'bg-content-quaternary',
+    badge: 'bg-surface-secondary text-content-secondary',
+    column: 'border-border',
   },
   approved_for_production: {
     label: 'Approved for production',
@@ -97,9 +98,9 @@ const STAGE_META: Record<PrefabStage, StageMeta> = {
   },
   in_production: {
     label: 'In production',
-    dot: 'bg-amber-400',
-    badge: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300',
-    column: 'border-amber-300 dark:border-amber-800',
+    dot: 'bg-semantic-warning',
+    badge: 'bg-semantic-warning-bg text-semantic-warning',
+    column: 'border-semantic-warning/30',
   },
   qa: {
     label: 'QA',
@@ -121,17 +122,17 @@ const STAGE_META: Record<PrefabStage, StageMeta> = {
   },
   installed: {
     label: 'Installed',
-    dot: 'bg-green-500',
-    badge: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300',
-    column: 'border-green-300 dark:border-green-800',
+    dot: 'bg-semantic-success',
+    badge: 'bg-semantic-success-bg text-semantic-success',
+    column: 'border-semantic-success/30',
   },
 };
 
 const DEFAULT_STAGE_META: StageMeta = {
   label: 'Unknown',
-  dot: 'bg-gray-400',
-  badge: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400',
-  column: 'border-gray-300 dark:border-gray-700',
+  dot: 'bg-content-quaternary',
+  badge: 'bg-surface-secondary text-content-secondary',
+  column: 'border-border',
 };
 
 const UNIT_TYPE_LABELS: Record<PrefabUnitType, string> = {
@@ -149,7 +150,7 @@ function stageMeta(stage: string): StageMeta {
 }
 
 const inputCls =
-  'h-10 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue';
+  'oe-input oe-input-lg';
 
 /* ── Install-date risk helpers ─────────────────────────────────────────── */
 
@@ -247,10 +248,10 @@ function RiskTile({
   const zero = count === 0;
   const toneActive =
     tone === 'danger'
-      ? 'border-red-400 bg-red-50 text-red-700 dark:border-red-800 dark:bg-red-950/30 dark:text-red-300'
-      : 'border-amber-400 bg-amber-50 text-amber-700 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-300';
+      ? 'border-semantic-error/60 bg-semantic-error-bg text-semantic-error'
+      : 'border-semantic-warning/60 bg-semantic-warning-bg text-semantic-warning';
   const toneIdle =
-    tone === 'danger' ? 'text-red-600 dark:text-red-400' : 'text-amber-600 dark:text-amber-400';
+    tone === 'danger' ? 'text-semantic-error' : 'text-semantic-warning';
   return (
     <button
       type="button"
@@ -265,7 +266,7 @@ function RiskTile({
       )}
     >
       <span className={active ? undefined : toneIdle}>{icon}</span>
-      <span className="text-lg font-bold tabular-nums">{count}</span>
+      <span className="text-lg font-semibold tabular-nums">{count}</span>
       <span
         className={clsx(
           'text-2xs font-medium uppercase tracking-wide',
@@ -320,38 +321,34 @@ function CreateUnitModal({
     if (canSubmit) onSubmit(form);
   };
 
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', handler);
-    return () => document.removeEventListener('keydown', handler);
-  }, [onClose]);
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-lg animate-fade-in">
-      <div
-        className="w-full max-w-lg bg-surface-elevated rounded-xl shadow-xl border border-border animate-card-in mx-4 max-h-[90vh] overflow-y-auto"
-        role="dialog"
-        aria-label={t('prefab.new_unit', { defaultValue: 'New Unit' })}
-      >
-        <div className="flex items-center justify-between px-6 py-4 border-b border-border-light">
-          <h2 className="text-lg font-semibold text-content-primary">
-            {t('prefab.new_unit', { defaultValue: 'New Unit' })}
-          </h2>
-          <button
-            onClick={onClose}
-            aria-label={t('common.close', { defaultValue: 'Close' })}
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-content-tertiary hover:bg-surface-secondary hover:text-content-primary transition-colors"
+    <WideModal
+      open
+      onClose={onClose}
+      busy={isPending}
+      size="md"
+      title={t('prefab.new_unit', { defaultValue: 'New Unit' })}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={isPending}>
+            {t('common.cancel', { defaultValue: 'Cancel' })}
+          </Button>
+          <Button
+            variant="primary"
+            onClick={handleSubmit}
+            disabled={isPending || !canSubmit}
+            loading={isPending}
+            icon={<Plus size={16} />}
           >
-            <X size={18} />
-          </button>
-        </div>
-
-        <div className="px-6 py-4 space-y-4">
+            {t('prefab.create_unit', { defaultValue: 'Create unit' })}
+          </Button>
+        </>
+      }
+    >
+        <div className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium text-content-primary mb-1.5">
+              <label className="oe-label">
                 {t('prefab.field_ref', { defaultValue: 'Unit reference' })}{' '}
                 <span className="text-semantic-error">*</span>
               </label>
@@ -362,10 +359,7 @@ function CreateUnitModal({
                   setTouched(true);
                 }}
                 placeholder={t('prefab.ref_placeholder', { defaultValue: 'e.g. POD-L03-14' })}
-                className={clsx(
-                  inputCls,
-                  refError && 'border-semantic-error focus:ring-red-300 focus:border-semantic-error',
-                )}
+                className={inputCls} aria-invalid={!!refError}
                 autoFocus
               />
               {refError && (
@@ -375,13 +369,13 @@ function CreateUnitModal({
               )}
             </div>
             <div>
-              <label className="block text-sm font-medium text-content-primary mb-1.5">
+              <label className="oe-label">
                 {t('prefab.field_type', { defaultValue: 'Unit type' })}
               </label>
               <select
                 value={form.unit_type}
                 onChange={(e) => set('unit_type', e.target.value as PrefabUnitType)}
-                className={inputCls + ' appearance-none'}
+                className="oe-select oe-input-lg"
               >
                 {UNIT_TYPES.map((ty) => (
                   <option key={ty} value={ty}>
@@ -394,7 +388,7 @@ function CreateUnitModal({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium text-content-primary mb-1.5">
+              <label className="oe-label">
                 {t('prefab.field_target_install', { defaultValue: 'Target install date' })}
               </label>
               <input
@@ -405,7 +399,7 @@ function CreateUnitModal({
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-content-primary mb-1.5">
+              <label className="oe-label">
                 {t('prefab.field_drawing_ref', { defaultValue: 'Drawing reference' })}
               </label>
               <input
@@ -418,14 +412,14 @@ function CreateUnitModal({
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-content-primary mb-1.5">
+            <label className="oe-label">
               {t('prefab.field_notes', { defaultValue: 'Notes' })}
             </label>
             <textarea
               value={form.notes}
               onChange={(e) => set('notes', e.target.value)}
               rows={2}
-              className="w-full rounded-lg border border-border bg-surface-primary px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue resize-none"
+              className="oe-textarea resize-none"
               placeholder={t('prefab.notes_placeholder', {
                 defaultValue: 'Optional notes for this unit...',
               })}
@@ -439,22 +433,7 @@ function CreateUnitModal({
             })}
           </p>
         </div>
-
-        <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-border-light">
-          <Button variant="ghost" onClick={onClose} disabled={isPending}>
-            {t('common.cancel', { defaultValue: 'Cancel' })}
-          </Button>
-          <Button variant="primary" onClick={handleSubmit} disabled={isPending || !canSubmit}>
-            {isPending ? (
-              <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent mr-2 shrink-0" />
-            ) : (
-              <Plus size={16} className="mr-1.5 shrink-0" />
-            )}
-            <span>{t('prefab.create_unit', { defaultValue: 'Create unit' })}</span>
-          </Button>
-        </div>
-      </div>
-    </div>
+    </WideModal>
   );
 }
 
@@ -480,7 +459,7 @@ const UnitCard = React.memo(function UnitCard({
       className={clsx(
         'w-full text-left rounded-lg border p-3 shadow-xs transition-all hover:shadow-sm',
         overdue
-          ? 'border-red-300 bg-red-50/50 hover:border-red-400 dark:border-red-900/50 dark:bg-red-950/15'
+          ? 'border-semantic-error/30 bg-semantic-error/10 hover:border-semantic-error/60'
           : 'border-border-light bg-surface-primary hover:border-oe-blue/40',
       )}
     >
@@ -501,16 +480,16 @@ const UnitCard = React.memo(function UnitCard({
             className={clsx(
               'inline-flex items-center gap-1',
               overdue && 'font-medium text-semantic-error',
-              dueSoon && 'font-medium text-amber-600 dark:text-amber-400',
+              dueSoon && 'font-medium text-semantic-warning',
             )}
           >
-            {overdue ? <AlertTriangle size={11} /> : <Calendar size={11} />}
+            {overdue ? <AlertTriangle size={12} /> : <Calendar size={12} />}
             <DateDisplay value={unit.target_install_date} />
           </span>
         )}
         {unit.drawing_ref && (
           <span className="inline-flex items-center gap-1 truncate">
-            <FileText size={11} />
+            <FileText size={12} />
             {unit.drawing_ref}
           </span>
         )}
@@ -518,8 +497,8 @@ const UnitCard = React.memo(function UnitCard({
       {(overdue || dueSoon) && (
         <div className="mt-2">
           {overdue ? (
-            <span className="inline-flex items-center gap-1 rounded-md bg-red-50 px-1.5 py-0.5 text-2xs font-medium text-red-700 dark:bg-red-900/20 dark:text-red-300">
-              <AlertTriangle size={11} className="shrink-0" />
+            <span className="inline-flex items-center gap-1 rounded-lg bg-semantic-error-bg px-1.5 py-0.5 text-2xs font-medium text-semantic-error">
+              <AlertTriangle size={12} className="shrink-0" />
               {days != null
                 ? t('prefab.overdue_by_days', {
                     defaultValue: 'Overdue by {{count}}d',
@@ -528,8 +507,8 @@ const UnitCard = React.memo(function UnitCard({
                 : t('prefab.overdue', { defaultValue: 'Overdue' })}
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-1.5 py-0.5 text-2xs font-medium text-amber-700 dark:bg-amber-900/20 dark:text-amber-300">
-              <Clock size={11} className="shrink-0" />
+            <span className="inline-flex items-center gap-1 rounded-lg bg-semantic-warning-bg px-1.5 py-0.5 text-2xs font-medium text-semantic-warning">
+              <Clock size={12} className="shrink-0" />
               {days === 0
                 ? t('prefab.due_today', { defaultValue: 'Due today' })
                 : t('prefab.due_in_days', {
@@ -541,11 +520,11 @@ const UnitCard = React.memo(function UnitCard({
         </div>
       )}
       {unit.cost_basis != null && (
-        <div className="mt-2 inline-flex items-center gap-1 rounded-md bg-emerald-50 px-1.5 py-0.5 text-2xs font-medium text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-300">
-          <Coins size={11} className="shrink-0" />
+        <div className="mt-2 inline-flex items-center gap-1 rounded-lg bg-semantic-success-bg px-1.5 py-0.5 text-2xs font-medium text-semantic-success">
+          <Coins size={12} className="shrink-0" />
           <span className="tabular-nums">{unit.cost_basis}</span>
           {unit.earned_value != null && (
-            <span className="text-emerald-600/70 dark:text-emerald-400/70">
+            <span className="text-semantic-success/75 ">
               {t('prefab.earned_short', { defaultValue: 'earned {{value}}', value: unit.earned_value })}
             </span>
           )}
@@ -632,7 +611,7 @@ function LinkCostSection({
             <span className="text-2xs text-content-tertiary">
               {t('prefab.earned_value', { defaultValue: 'Earned value' })}
             </span>
-            <span className="text-sm font-semibold tabular-nums text-emerald-700 dark:text-emerald-300">
+            <span className="text-sm font-semibold tabular-nums text-semantic-success">
               {unit.earned_value ?? '-'}
               <span className="ml-1 text-2xs font-normal text-content-tertiary">({pct}%)</span>
             </span>
@@ -640,7 +619,7 @@ function LinkCostSection({
           {/* Progress bar - earned vs basis */}
           <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-tertiary">
             <div
-              className="h-full rounded-full bg-emerald-500 transition-all"
+              className="h-full rounded-full bg-semantic-success transition-all"
               style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
             />
           </div>
@@ -659,7 +638,7 @@ function LinkCostSection({
               disabled={isLinking}
               className="inline-flex items-center gap-1 text-2xs font-medium text-semantic-error hover:underline disabled:opacity-50"
             >
-              <Unlink size={11} className="shrink-0" />
+              <Unlink size={12} className="shrink-0" />
               {t('prefab.unlink', { defaultValue: 'Unlink' })}
             </button>
           </div>
@@ -677,12 +656,12 @@ function LinkCostSection({
 
       {/* Link editor */}
       {editing ? (
-        <div className="space-y-2 rounded-md border border-border-light bg-surface-primary/60 p-2">
+        <div className="space-y-2 rounded-lg border border-border-light bg-surface-primary/60 p-2">
           <div className="flex gap-1">
             <button
               onClick={() => setMode('boq')}
               className={clsx(
-                'flex-1 rounded-md px-2 py-1 text-2xs font-medium transition-colors',
+                'flex-1 rounded-lg px-2 py-1 text-2xs font-medium transition-colors',
                 mode === 'boq'
                   ? 'bg-oe-blue text-white'
                   : 'bg-surface-secondary text-content-secondary hover:bg-surface-tertiary',
@@ -693,7 +672,7 @@ function LinkCostSection({
             <button
               onClick={() => setMode('assembly')}
               className={clsx(
-                'flex-1 rounded-md px-2 py-1 text-2xs font-medium transition-colors',
+                'flex-1 rounded-lg px-2 py-1 text-2xs font-medium transition-colors',
                 mode === 'assembly'
                   ? 'bg-oe-blue text-white'
                   : 'bg-surface-secondary text-content-secondary hover:bg-surface-tertiary',
@@ -711,7 +690,7 @@ function LinkCostSection({
                   setBoqId(e.target.value);
                   setPositionId('');
                 }}
-                className={inputCls + ' h-9 appearance-none text-xs'}
+                className="oe-select oe-input-sm"
               >
                 <option value="">{t('prefab.pick_boq', { defaultValue: 'Select a BOQ...' })}</option>
                 {boqs.map((b) => (
@@ -725,7 +704,7 @@ function LinkCostSection({
                   value={positionId}
                   onChange={(e) => setPositionId(e.target.value)}
                   disabled={positionsLoading}
-                  className={inputCls + ' h-9 appearance-none text-xs'}
+                  className="oe-select oe-input-sm"
                 >
                   <option value="">
                     {positionsLoading
@@ -744,7 +723,7 @@ function LinkCostSection({
             <select
               value={assemblyId}
               onChange={(e) => setAssemblyId(e.target.value)}
-              className={inputCls + ' h-9 appearance-none text-xs'}
+              className="oe-select oe-input-sm"
             >
               <option value="">
                 {t('prefab.pick_assembly', { defaultValue: 'Select an assembly...' })}
@@ -764,7 +743,7 @@ function LinkCostSection({
               </Button>
             )}
             <Button variant="primary" size="sm" onClick={applyLink} disabled={!canLink || isLinking}>
-              <Link2 size={13} className="mr-1 shrink-0" />
+              <Link2 size={14} className="mr-1 shrink-0" />
               {t('prefab.link_action', { defaultValue: 'Link' })}
             </Button>
           </div>
@@ -772,7 +751,7 @@ function LinkCostSection({
       ) : (
         !isLinked && (
           <Button variant="secondary" size="sm" onClick={() => setEditing(true)} className="w-full">
-            <Link2 size={13} className="mr-1.5 shrink-0" />
+            <Link2 size={14} className="mr-1.5 shrink-0" />
             {t('prefab.link_to_cost', { defaultValue: 'Link to BOQ / assembly' })}
           </Button>
         )
@@ -815,48 +794,24 @@ function UnitDetailDrawer({
   const nextMeta = next ? stageMeta(next) : null;
   const hasPassedQa = POST_QA_STAGES.includes(unit.status as PrefabStage) || unit.status === 'qa';
 
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', handler);
-    return () => document.removeEventListener('keydown', handler);
-  }, [onClose]);
-
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/50 animate-fade-in" onClick={onClose}>
-      <div
-        className="h-full w-full max-w-md bg-surface-primary shadow-2xl border-l border-border flex flex-col animate-slide-in-right"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="flex items-start justify-between px-5 py-4 border-b border-border shrink-0">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="text-base font-mono font-semibold text-content-primary truncate">
-                {unit.ref}
-              </span>
-              <Badge variant="neutral" size="sm" className={meta.badge}>
-                {t(`prefab.stage_${unit.status}`, { defaultValue: meta.label })}
-              </Badge>
-            </div>
-            <p className="text-2xs text-content-tertiary mt-0.5">
-              {t(`prefab.type_${unit.unit_type}`, {
-                defaultValue:
-                  (UNIT_TYPE_LABELS as Record<string, string>)[unit.unit_type] ?? unit.unit_type,
-              })}
-            </p>
-          </div>
-          <button
-            onClick={onClose}
-            aria-label={t('common.close', { defaultValue: 'Close' })}
-            className="p-1 rounded hover:bg-surface-secondary shrink-0"
-          >
-            <X size={18} />
-          </button>
-        </div>
-
-        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
+    <SideDrawer
+      open
+      onClose={onClose}
+      widthClass="max-w-md"
+      title={
+        <span className="flex items-center gap-2">
+          <span className="truncate font-mono">{unit.ref}</span>
+          <Badge variant="neutral" size="sm" className={meta.badge}>
+            {t(`prefab.stage_${unit.status}`, { defaultValue: meta.label })}
+          </Badge>
+        </span>
+      }
+      subtitle={t(`prefab.type_${unit.unit_type}`, {
+        defaultValue: (UNIT_TYPE_LABELS as Record<string, string>)[unit.unit_type] ?? unit.unit_type,
+      })}
+    >
+        <div className="space-y-5 px-5 py-4">
           {/* Facts */}
           <div className="grid grid-cols-2 gap-3 text-sm">
             <div>
@@ -909,8 +864,8 @@ function UnitDetailDrawer({
 
           {/* QA gate hint */}
           {hasPassedQa ? (
-            <div className="flex items-start gap-2 rounded-lg border border-green-300/40 bg-green-50 dark:bg-green-900/15 px-3 py-2 text-xs text-green-700 dark:text-green-300">
-              <ShieldCheck size={15} className="mt-0.5 shrink-0" />
+            <div className="flex items-start gap-2 rounded-lg border border-semantic-success/30 bg-semantic-success-bg px-3 py-2 text-xs text-semantic-success">
+              <ShieldCheck size={16} className="mt-0.5 shrink-0" />
               <span>
                 {t('prefab.qa_passed_hint', {
                   defaultValue: 'QA passed. This unit is cleared for dispatch, delivery and install.',
@@ -918,8 +873,8 @@ function UnitDetailDrawer({
               </span>
             </div>
           ) : (
-            <div className="flex items-start gap-2 rounded-lg border border-amber-300/40 bg-amber-50 dark:bg-amber-900/15 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
-              <ShieldCheck size={15} className="mt-0.5 shrink-0" />
+            <div className="flex items-start gap-2 rounded-lg border border-semantic-warning/30 bg-semantic-warning-bg px-3 py-2 text-xs text-semantic-warning">
+              <ShieldCheck size={16} className="mt-0.5 shrink-0" />
               <span>
                 {t('prefab.qa_pending_hint', {
                   defaultValue:
@@ -948,7 +903,7 @@ function UnitDetailDrawer({
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
                   rows={2}
-                  className="w-full rounded-lg border border-border bg-surface-primary px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue resize-none mb-2"
+                  className="oe-textarea resize-none mb-2"
                   placeholder={t('prefab.advance_note_placeholder', {
                     defaultValue: 'Optional note for the audit trail...',
                   })}
@@ -972,7 +927,7 @@ function UnitDetailDrawer({
                 </Button>
               </>
             ) : (
-              <div className="flex items-center gap-2 text-sm text-green-700 dark:text-green-300">
+              <div className="flex items-center gap-2 text-sm text-semantic-success">
                 <CheckCircle2 size={16} className="shrink-0" />
                 {t('prefab.fully_installed', {
                   defaultValue: 'This unit is installed - the lifecycle is complete.',
@@ -1013,7 +968,7 @@ function UnitDetailDrawer({
                           {t(`prefab.stage_${ev.stage}`, { defaultValue: evMeta.label })}
                         </Badge>
                         <span className="inline-flex items-center gap-1 text-2xs text-content-tertiary">
-                          <Clock size={11} />
+                          <Clock size={12} />
                           <DateDisplay value={ev.at} format="datetime" />
                         </span>
                       </div>
@@ -1029,7 +984,7 @@ function UnitDetailDrawer({
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between px-5 py-3 border-t border-border shrink-0">
+        <div className="flex items-center justify-between border-t border-border-light px-5 py-3">
           <Button variant="ghost" size="sm" onClick={onDelete} className="text-semantic-error">
             <Trash2 size={14} className="mr-1" />
             {t('common.delete', { defaultValue: 'Delete' })}
@@ -1038,8 +993,7 @@ function UnitDetailDrawer({
             {t('common.close', { defaultValue: 'Close' })}
           </Button>
         </div>
-      </div>
-    </div>
+    </SideDrawer>
   );
 }
 
@@ -1215,7 +1169,7 @@ export function PrefabPage() {
   // cost_basis comes from the linked BOQ position or assembly, and
   // earned_value is that basis times the stage machine's completed fraction.
   const projectCurrency = projects.find((p) => p.id === projectId)?.currency || 'EUR';
-  const insights = useModuleInsights('prefab', { defaultOpen: true });
+  const insights = useModuleInsights('prefab');
   const { datasets: insightDatasets, builtins: insightBuiltins } = useMemo(
     () => buildPrefabInsights(allUnits, projectCurrency, t),
     [allUnits, projectCurrency, t],
@@ -1337,7 +1291,7 @@ export function PrefabPage() {
               disabled={!projectId || allUnits.length === 0}
               className="shrink-0 whitespace-nowrap"
             >
-              <Download size={14} className="mr-1 shrink-0" />
+              <Upload size={14} className="mr-1 shrink-0" />
               <span>{t('prefab.export_register', { defaultValue: 'Export register (CSV)' })}</span>
             </Button>
             <Button
@@ -1398,7 +1352,7 @@ export function PrefabPage() {
             <span className="text-2xs font-medium uppercase tracking-wide text-content-tertiary">
               {t('prefab.stat_total', { defaultValue: 'Total' })}
             </span>
-            <span className="mt-1 text-2xl font-bold tabular-nums text-content-primary">
+            <span className="mt-1 text-2xl font-semibold tabular-nums text-content-primary">
               {total}
             </span>
           </div>
@@ -1413,7 +1367,7 @@ export function PrefabPage() {
                   {t(`prefab.stage_${stage}`, { defaultValue: stageMeta(stage).label })}
                 </span>
               </span>
-              <span className="mt-1 text-2xl font-bold tabular-nums text-content-primary">
+              <span className="mt-1 text-2xl font-semibold tabular-nums text-content-primary">
                 {stats?.by_status?.[stage] ?? 0}
               </span>
             </div>
@@ -1486,7 +1440,7 @@ export function PrefabPage() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={t('prefab.search_placeholder', { defaultValue: 'Search units...' })}
-            className={inputCls + ' pl-9'}
+            className={`${inputCls} pl-9`}
           />
         </div>
       )}

@@ -1,6 +1,7 @@
 // DDC-CWICR-OE: DataDrivenConstruction · OpenConstructionERP​‌‍⁠​‌‍⁠​‌‍⁠​‌‍⁠
 // Copyright (c) 2026 Artem Boiko / DataDrivenConstruction
 import { BRAND } from '@/config/brand';
+import { DesignOffer } from '@/modules/design/DesignOffer';
 import { useState, useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, Link } from 'react-router-dom';
@@ -9,7 +10,6 @@ import i18n, { type TFunction } from 'i18next';
 import clsx from 'clsx';
 import {
   ArrowRight,
-  ArrowLeft,
   Check,
   Sparkles,
   Eye,
@@ -54,6 +54,8 @@ import {
   Leaf,
   Building,
   Landmark,
+  Crosshair,
+  Mountain,
   Palette,
   X,
   type LucideIcon,
@@ -74,6 +76,7 @@ import { FlagshipDemoCards } from './FlagshipDemoCards';
 import { StepSolutionPackages } from '@/features/solution_packages/StepSolutionPackages';
 import { ReadyPackBrowser } from './ReadyPackBrowser';
 import { OnboardingStepper, STEP, nextStep, previousStep, STEP_COUNT } from './OnboardingStepper';
+import { StepHeader, StepNav, choiceCard } from './StepChrome';
 import { foldText } from '@/features/modules/packs/packCatalog';
 import { useCompanyProfiles, type CompanyPresetAPI } from '@/features/modules/companyProfiles';
 import {
@@ -589,7 +592,7 @@ interface ApiCompanyPreset {
 const PRESET_ICON_MAP: Record<string, LucideIcon> = {
   Building2, Calculator, ClipboardList, Pencil, Home, Boxes, HardHat, Briefcase, Box,
   Construction, Wrench, PencilRuler, House, Handshake, Truck, CalendarClock, Hammer,
-  BadgeCheck, ShieldCheck, Leaf, Building, Landmark,
+  BadgeCheck, ShieldCheck, Leaf, Building, Landmark, Crosshair, Mountain,
 };
 
 function presetIcon(name: string): LucideIcon {
@@ -1179,7 +1182,7 @@ function ToggleSwitch({
         'group relative inline-flex h-[26px] w-[48px] shrink-0 cursor-pointer rounded-full p-[3px] transition-all duration-300 ease-in-out focus:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue/50',
         enabled
           ? 'bg-gradient-to-r from-oe-blue to-blue-500 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.1)]'
-          : 'bg-gray-200 dark:bg-gray-700 shadow-[inset_0_1px_3px_rgba(0,0,0,0.1)]',
+          : 'bg-surface-secondary shadow-[inset_0_1px_3px_rgba(0,0,0,0.1)]',
         disabled && 'opacity-50 cursor-not-allowed',
       )}
     >
@@ -1189,7 +1192,7 @@ function ToggleSwitch({
           enabled ? 'translate-x-[22px] rtl:-translate-x-[22px] scale-[1.05]' : 'translate-x-0 scale-100',
         )}
       >
-        {enabled && <Check size={11} className="text-oe-blue" strokeWidth={3} />}
+        {enabled && <Check size={12} className="text-oe-blue" strokeWidth={3} />}
       </span>
     </button>
   );
@@ -1261,29 +1264,26 @@ function StepWelcome({
       </div>
 
       <Badge variant="blue" size="sm" className="mb-2">
-        <Sparkles size={11} className="me-1" />
+        <Sparkles size={12} className="me-1" />
         {t('onboarding.welcome_eyebrow', { defaultValue: 'Construction estimation, reimagined' })}
       </Badge>
 
-      <h1 className="text-2xl sm:text-3xl font-bold text-content-primary tracking-tight">
-        {t('onboarding.welcome_title', { defaultValue: 'Welcome to OpenConstructionERP' })}
-      </h1>
-
-      <p className="mt-2 max-w-md text-sm sm:text-base text-content-secondary leading-relaxed">
-        {t('onboarding.welcome_subtitle', {
+      <StepHeader
+        as="h1"
+        title={t('onboarding.welcome_title', { defaultValue: 'Welcome to OpenConstructionERP' })}
+        subtitle={t('onboarding.welcome_subtitle', {
           defaultValue:
             'The professional construction cost estimation platform. Set up your workspace in a few simple steps.',
         })}
-      </p>
+      />
 
-      {/* Language grid — 24 languages, flag + native name. */}
-      <div className="mt-5 w-full">
-        <div className="mb-2 flex items-center justify-center gap-2 text-xs font-medium text-content-tertiary uppercase tracking-wider">
-          <span className="h-px w-8 bg-border-light" aria-hidden />
+      {/* Language grid: flag + native name on one line, no card frame; the
+          pick is a tint and a check, so 40+ languages fit without scrolling. */}
+      <div className="mt-6 w-full">
+        <p className="oe-overline mb-2 text-center">
           {t('onboarding.welcome_pick_language', { defaultValue: 'Pick your language' })}
-          <span className="h-px w-8 bg-border-light" aria-hidden />
-        </div>
-        <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
+        </p>
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-1 gap-y-0.5" data-testid="onboarding-language-grid">
           {sortLanguagesByName(SUPPORTED_LANGUAGES).map((lang) => {
             const isSelected = selected === lang.code;
             return (
@@ -1293,21 +1293,23 @@ function StepWelcome({
                 aria-pressed={isSelected}
                 aria-busy={loadingLang === lang.code}
                 className={clsx(
-                  'relative flex items-center gap-3 rounded-xl px-3.5 py-3 text-start',
-                  'backdrop-blur-md transition-all duration-normal ease-oe',
-                  isSelected
-                    ? 'bg-oe-blue-subtle/70 ring-2 ring-oe-blue/50 shadow-sm shadow-oe-blue/15'
-                    : 'bg-surface-elevated/50 ring-1 ring-white/50 dark:ring-white/10 shadow-sm shadow-black/[0.04] hover:bg-oe-blue-subtle/30 hover:-translate-y-0.5 hover:shadow-md hover:shadow-black/[0.06] active:scale-[0.98]',
+                  'relative flex items-center gap-2 rounded-lg px-2 py-1.5 text-start transition-colors duration-150 ease-oe',
+                  isSelected ? 'bg-oe-blue-subtle' : 'hover:bg-surface-secondary',
                 )}
               >
-                <CountryFlag code={lang.country} size={24} className="shrink-0" />
-                <div className="min-w-0 flex-1">
-                  <div className="text-sm font-semibold text-content-primary truncate">
+                <CountryFlag code={lang.country} size={18} className="shrink-0" />
+                <div className="min-w-0 flex-1 flex items-baseline gap-1.5">
+                  <span
+                    className={clsx(
+                      'text-sm truncate',
+                      isSelected ? 'font-semibold text-oe-blue' : 'font-medium text-content-primary',
+                    )}
+                  >
                     {lang.name}
-                  </div>
-                  <div className="text-2xs text-content-tertiary uppercase tracking-wide">
+                  </span>
+                  <span className="text-2xs text-content-quaternary uppercase tracking-wide">
                     {lang.code}
-                  </div>
+                  </span>
                 </div>
                 {isSelected && loadingLang === lang.code ? (
                   <Loader2 size={14} className="text-oe-blue shrink-0 animate-spin" aria-hidden />
@@ -1320,27 +1322,27 @@ function StepWelcome({
         </div>
       </div>
 
-      <Button
-        variant="primary"
-        size="lg"
-        onClick={() => {
-          // BUG-LANG-AUTODETECT — record that the user explicitly committed
-          // to a language via the wizard. The auto-detect useEffect above
-          // checks this flag to distinguish "real choice" from "stale
-          // ``i18nextLng`` left over from a previous tester or demo
-          // session". Without this set, an English-Windows browser whose
-          // ``i18nextLng`` happens to read ``pl`` (because someone else
-          // demoed the build in Polish) would silently switch back to
-          // Polish on the next page load.
-          localStorage.setItem('oe_lang_explicit', '1');
-          onNext();
-        }}
-        icon={<ArrowRight size={18} />}
-        iconPosition="right"
-        className="mt-5 shadow-lg shadow-oe-blue/20"
-      >
-        {t('onboarding.get_started', { defaultValue: 'Get Started' })}
-      </Button>
+      <StepNav>
+        <Button
+          variant="primary"
+          onClick={() => {
+            // BUG-LANG-AUTODETECT — record that the user explicitly committed
+            // to a language via the wizard. The auto-detect useEffect above
+            // checks this flag to distinguish "real choice" from "stale
+            // ``i18nextLng`` left over from a previous tester or demo
+            // session". Without this set, an English-Windows browser whose
+            // ``i18nextLng`` happens to read ``pl`` (because someone else
+            // demoed the build in Polish) would silently switch back to
+            // Polish on the next page load.
+            localStorage.setItem('oe_lang_explicit', '1');
+            onNext();
+          }}
+          icon={<ArrowRight size={16} className="rtl:rotate-180" />}
+          iconPosition="right"
+        >
+          {t('onboarding.get_started', { defaultValue: 'Get started' })}
+        </Button>
+      </StepNav>
     </div>
   );
 }
@@ -1374,41 +1376,41 @@ function StepStartChoice({
 
   return (
     <div className="flex flex-col items-center">
-      <h2 className="text-2xl font-bold text-content-primary">
-        {t('onboarding.start_choice_title', { defaultValue: 'How would you like to start?' })}
-      </h2>
-      <p className="mt-2 text-sm text-content-secondary text-center max-w-md">
-        {t('onboarding.start_choice_subtitle', {
+      <StepHeader
+        title={t('onboarding.start_choice_title', { defaultValue: 'How would you like to start?' })}
+        subtitle={t('onboarding.start_choice_subtitle', {
           defaultValue: 'Choose a quick setup or customize your experience.',
         })}
-      </p>
+      />
 
       <div
         className={clsx(
-          'mt-10 w-full grid grid-cols-1 gap-5',
-          canInstallPacks ? 'max-w-5xl sm:grid-cols-3' : 'max-w-3xl sm:grid-cols-2',
+          'mt-6 w-full grid grid-cols-1 gap-3',
+          canInstallPacks ? 'sm:grid-cols-3' : 'sm:grid-cols-2',
         )}
       >
         {/* Quick Start card */}
         <button
           onClick={onQuickStart}
           className={clsx(
-            'group relative flex flex-col items-start rounded-3xl p-8 text-left min-h-[340px]',
-            'bg-surface-elevated/70 backdrop-blur-md shadow-sm shadow-black/[0.04]',
-            'hover:bg-oe-blue-subtle/30 hover:shadow-2xl hover:shadow-oe-blue/10 hover:-translate-y-1',
-            'transition-all duration-300 ease-oe active:scale-[0.98]',
+            'group relative flex flex-col items-start rounded-xl border border-border-light p-5 text-start',
+            'bg-surface-elevated',
+            'hover:border-oe-blue/40 hover:shadow-sm',
+            'transition-[border-color,box-shadow] duration-300 ease-oe active:scale-[0.98]',
           )}
         >
-          <Badge variant="blue" size="sm" className="mb-4">
-            {t('onboarding.recommended', { defaultValue: 'Recommended' })}
-          </Badge>
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-oe-blue-subtle text-oe-blue-text mb-5 transition-all duration-300 group-hover:bg-oe-blue group-hover:text-white group-hover:shadow-lg group-hover:shadow-oe-blue/20">
-            <Sparkles size={26} />
+          <div className="mb-4 flex w-full items-start justify-between gap-2">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-oe-blue-subtle text-oe-blue-text transition-colors group-hover:bg-oe-blue group-hover:text-white">
+              <Sparkles size={20} />
+            </div>
+            <Badge variant="blue" size="sm">
+              {t('onboarding.recommended', { defaultValue: 'Recommended' })}
+            </Badge>
           </div>
-          <h3 className="text-xl font-bold text-content-primary">
-            {t('onboarding.quick_start', { defaultValue: 'Quick Start' })}
+          <h3 className="text-lg font-semibold text-content-primary">
+            {t('onboarding.quick_start', { defaultValue: 'Quick start' })}
           </h3>
-          <p className="mt-2.5 text-sm text-content-secondary leading-relaxed">
+          <p className="mt-1.5 text-sm text-content-secondary leading-relaxed">
             {t('onboarding.quick_start_desc', {
               defaultValue: 'All essential modules pre-activated. Start working immediately.',
             })}
@@ -1423,22 +1425,24 @@ function StepStartChoice({
         <button
           onClick={onReadyPack}
           className={clsx(
-            'group relative flex flex-col items-start rounded-3xl p-8 text-left min-h-[340px]',
-            'bg-surface-elevated/70 backdrop-blur-md shadow-sm shadow-black/[0.04]',
-            'hover:bg-oe-blue-subtle/30 hover:shadow-2xl hover:shadow-oe-blue/10 hover:-translate-y-1',
-            'transition-all duration-300 ease-oe active:scale-[0.98]',
+            'group relative flex flex-col items-start rounded-xl border border-border-light p-5 text-start',
+            'bg-surface-elevated',
+            'hover:border-oe-blue/40 hover:shadow-sm',
+            'transition-[border-color,box-shadow] duration-300 ease-oe active:scale-[0.98]',
           )}
         >
-          <Badge variant="blue" size="sm" className="mb-4">
-            {t('onboarding.turnkey', { defaultValue: 'Turnkey' })}
-          </Badge>
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-oe-blue-subtle text-oe-blue-text mb-5 transition-all duration-300 group-hover:bg-oe-blue group-hover:text-white group-hover:shadow-lg group-hover:shadow-oe-blue/20">
-            <Boxes size={26} />
+          <div className="mb-4 flex w-full items-start justify-between gap-2">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-oe-blue-subtle text-oe-blue-text transition-colors group-hover:bg-oe-blue group-hover:text-white">
+              <Boxes size={20} />
+            </div>
+            <Badge variant="blue" size="sm">
+              {t('onboarding.turnkey', { defaultValue: 'Turnkey' })}
+            </Badge>
           </div>
-          <h3 className="text-xl font-bold text-content-primary">
-            {t('onboarding.ready_pack', { defaultValue: 'Ready-made Pack' })}
+          <h3 className="text-lg font-semibold text-content-primary">
+            {t('onboarding.ready_pack', { defaultValue: 'Ready-made pack' })}
           </h3>
-          <p className="mt-2.5 text-sm text-content-secondary leading-relaxed">
+          <p className="mt-1.5 text-sm text-content-secondary leading-relaxed">
             {t('onboarding.ready_pack_desc', {
               defaultValue:
                 'Pick a country starter pack. It installs the language, cost databases, modules and sample projects for you.',
@@ -1451,20 +1455,19 @@ function StepStartChoice({
         <button
           onClick={onChooseProfile}
           className={clsx(
-            'group relative flex flex-col items-start rounded-3xl p-8 text-left min-h-[340px]',
-            'bg-surface-elevated/70 backdrop-blur-md shadow-sm shadow-black/[0.04]',
-            'hover:bg-oe-blue-subtle/30 hover:shadow-2xl hover:shadow-oe-blue/10 hover:-translate-y-1',
-            'transition-all duration-300 ease-oe active:scale-[0.98]',
+            'group relative flex flex-col items-start rounded-xl border border-border-light p-5 text-start',
+            'bg-surface-elevated',
+            'hover:border-oe-blue/40 hover:shadow-sm',
+            'transition-[border-color,box-shadow] duration-300 ease-oe active:scale-[0.98]',
           )}
         >
-          <div className="h-[22px] mb-4" aria-hidden />
-          <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-surface-secondary text-content-secondary mb-5 transition-all duration-300 group-hover:bg-oe-blue group-hover:text-white group-hover:shadow-lg group-hover:shadow-oe-blue/20">
-            <Settings2 size={26} />
+          <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-xl bg-oe-blue-subtle text-oe-blue-text transition-colors group-hover:bg-oe-blue group-hover:text-white">
+            <Settings2 size={20} />
           </div>
-          <h3 className="text-xl font-bold text-content-primary">
-            {t('onboarding.choose_profile', { defaultValue: 'Choose Your Profile' })}
+          <h3 className="text-lg font-semibold text-content-primary">
+            {t('onboarding.choose_profile', { defaultValue: 'Choose your profile' })}
           </h3>
-          <p className="mt-2.5 text-sm text-content-secondary leading-relaxed">
+          <p className="mt-1.5 text-sm text-content-secondary leading-relaxed">
             {t('onboarding.choose_profile_company_desc', {
               defaultValue: 'Tell us what your company does and review the modules it needs.',
             })}
@@ -1472,11 +1475,7 @@ function StepStartChoice({
         </button>
       </div>
 
-      <div className="mt-5">
-        <Button variant="ghost" onClick={onBack} icon={<ArrowLeft size={16} />}>
-          {t('common.back', { defaultValue: 'Back' })}
-        </Button>
-      </div>
+      <StepNav onBack={onBack} />
     </div>
   );
 }
@@ -1793,17 +1792,17 @@ export function ReadyPackPicker({
         onClick={() => handleInstallCountry(pack, withCompany)}
         title={label}
         data-testid={`ready-pack-preset-${pack.id}`}
-        className="group relative flex min-w-0 flex-col items-center gap-2 rounded-xl bg-surface-secondary/70 p-3 text-center ring-1 ring-transparent transition-all duration-200 hover:-translate-y-0.5 hover:bg-surface-secondary hover:shadow-sm"
+        className="group relative flex min-w-0 flex-col items-center gap-2 rounded-xl border border-border-light bg-surface-elevated p-3 text-center transition-[border-color,box-shadow] duration-200 hover:border-oe-blue/40 hover:shadow-sm"
       >
         <CountryFlag code={pack.flagId} size={30} className="rounded-sm shadow-sm" />
         <span className="line-clamp-2 min-w-0 break-words text-sm font-semibold text-content-primary">{label}</span>
         <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 text-2xs text-content-quaternary">
           <span className="inline-flex items-center gap-1">
-            <Languages size={11} />
+            <Languages size={12} />
             {pack.locale.toUpperCase()}
           </span>
           <span className="inline-flex items-center gap-1">
-            <Database size={11} />
+            <Database size={12} />
             {pack.classification}
           </span>
         </div>
@@ -1813,18 +1812,13 @@ export function ReadyPackPicker({
 
   return (
     <div className="flex flex-col items-center">
-      <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-oe-blue-subtle text-oe-blue-text mb-4">
-        <Boxes size={24} />
-      </div>
-      <h2 className="text-2xl font-bold text-content-primary">
-        {t('onboarding.ready_pack_title', { defaultValue: 'Pick a ready-made pack' })}
-      </h2>
-      <p className="mt-2 text-sm text-content-secondary text-center max-w-md">
-        {t('onboarding.ready_pack_subtitle', {
+      <StepHeader
+        title={t('onboarding.ready_pack_title', { defaultValue: 'Pick a ready-made pack' })}
+        subtitle={t('onboarding.ready_pack_subtitle', {
           defaultValue:
             'One click sets up the language, cost databases, modules and sample projects. You can change anything later.',
         })}
-      </p>
+      />
 
       {isLoading && (
         <div className="mt-8 flex items-center justify-center gap-2 py-8 text-sm text-content-tertiary">
@@ -1839,9 +1833,9 @@ export function ReadyPackPicker({
         <div
           role="alert"
           data-testid="ready-pack-load-error"
-          className="mt-6 flex w-full max-w-lg items-center gap-3 rounded-xl bg-amber-50 dark:bg-amber-950/20 px-4 py-3 text-xs text-amber-700 dark:text-amber-400"
+          className="mt-6 flex w-full items-center gap-3 rounded-xl bg-semantic-warning-bg px-4 py-3 text-xs text-semantic-warning"
         >
-          <AlertTriangle size={15} className="shrink-0" />
+          <AlertTriangle size={16} className="shrink-0" />
           <span className="flex-1">
             {t('onboarding.pp_load_error', {
               defaultValue: 'Could not load country packs. You can still pick a country below.',
@@ -1868,7 +1862,7 @@ export function ReadyPackPicker({
           country, or gave one we have neither pack nor preset for - this
           renders nothing at all rather than a card that shrugs. */}
       {!isLoading && countryOffer?.kind === 'preset' && (
-        <div className="mt-6 flex w-full max-w-lg flex-col items-center gap-3 rounded-xl bg-oe-blue-subtle/40 p-4 ring-1 ring-oe-blue/20">
+        <div className="mt-6 flex w-full flex-col items-center gap-3 rounded-xl bg-oe-blue-subtle/40 p-4 ring-1 ring-oe-blue/20">
           <div className="flex items-center gap-2">
             <CountryFlag code={countryOffer.preset.flagId} size={20} className="rounded-sm shadow-sm" />
             <span className="text-sm font-semibold text-content-primary">
@@ -1917,11 +1911,11 @@ export function ReadyPackPicker({
                 <PackVariantBadge pack={pack} />
                 <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 text-2xs text-content-quaternary">
                   <span className="inline-flex items-center gap-1">
-                    <Languages size={11} />
+                    <Languages size={12} />
                     {pack.default_locale.toUpperCase()}
                   </span>
                   <span className="inline-flex items-center gap-1">
-                    <Database size={11} />
+                    <Database size={12} />
                     {pack.default_currency}
                   </span>
                 </div>
@@ -1947,7 +1941,7 @@ export function ReadyPackPicker({
             if (shownPresets.length === 0) return null;
             return (
               <section aria-labelledby="ready-pack-presets-title" data-testid="ready-pack-presets">
-                <h3 id="ready-pack-presets-title" className="mb-3 text-sm font-semibold text-content-primary">
+                <h3 id="ready-pack-presets-title" className="oe-card-title mb-3">
                   {t('onboarding.ready_pack_other_markets', { defaultValue: 'Or start from a market preset' })}
                 </h3>
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
@@ -1962,18 +1956,20 @@ export function ReadyPackPicker({
       {/* No pack at all on this deployment: the curated presets are the whole
           step, and the Back row below is theirs. */}
       {!isLoading && packs.length === 0 && !installing && presetsWithoutPack.length > 0 && (
-        <div className="mt-7 w-full max-w-5xl">
+        <div className="mt-7 w-full">
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
             {presetsWithoutPack.map((pack) => renderPresetTile(pack, null))}
           </div>
-          <div className="mt-6 flex items-center justify-center gap-3">
-            <Button variant="ghost" onClick={onBack} icon={<ArrowLeft size={16} />}>
-              {t('common.back', { defaultValue: 'Back' })}
-            </Button>
-            <Button variant="ghost" onClick={onFallback} icon={<ArrowRight size={16} />} iconPosition="right">
+          <StepNav onBack={onBack}>
+            <Button
+              variant="secondary"
+              onClick={onFallback}
+              icon={<ArrowRight size={16} className="rtl:rotate-180" />}
+              iconPosition="right"
+            >
               {t('onboarding.ready_pack_continue_steps', { defaultValue: 'Set up step by step' })}
             </Button>
-          </div>
+          </StepNav>
         </div>
       )}
 
@@ -1996,9 +1992,9 @@ export function ReadyPackPicker({
       {!isLoading && (selectedPack || installing) && (
         <div
           className={clsx(
-            'mt-6 w-full max-w-lg',
+            'mt-6 w-full',
             !installing &&
-              'sticky bottom-3 z-[5] rounded-2xl bg-surface-primary/95 p-3 shadow-lg ring-1 ring-border-light backdrop-blur',
+              'sticky bottom-3 z-sticky rounded-2xl bg-surface-primary/95 p-3 shadow-lg ring-1 ring-border-light backdrop-blur',
           )}
           data-testid="ready-pack-confirm"
         >
@@ -2051,7 +2047,7 @@ export function ReadyPackPicker({
               <>
                 {chosenCompany && (
                   <p className="mb-2 flex items-center justify-center gap-1.5 text-xs text-content-secondary">
-                    <Briefcase size={13} aria-hidden />
+                    <Briefcase size={14} aria-hidden />
                     <span className="min-w-0 truncate" title={companies.profileName(chosenCompany)}>
                       {t('onboarding.ready_pack_company_chosen', {
                         defaultValue: 'Company type: {{name}}',
@@ -2109,13 +2105,7 @@ export function ReadyPackPicker({
         </p>
       )}
 
-      {(packs.length > 0 || installing) && (
-        <div className="mt-5">
-          <Button variant="ghost" onClick={onBack} icon={<ArrowLeft size={16} />}>
-            {t('common.back', { defaultValue: 'Back' })}
-          </Button>
-        </div>
-      )}
+      {(packs.length > 0 || installing) && <StepNav onBack={onBack} />}
     </div>
   );
 }
@@ -2170,10 +2160,10 @@ function ReadyPackProgressPanel({
   const runningStep = steps.find((s) => s.status === 'running');
 
   return (
-    <div className="mb-5 rounded-2xl border border-border-light/70 bg-surface-secondary/40 p-5 dark:border-white/10">
+    <div className="mb-5 rounded-xl border border-border-light bg-surface-secondary/40 p-4">
       {/* Big status headline + prominent percent. */}
       <div className="mb-3 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5 min-w-0">
+        <div className="flex items-center gap-2 min-w-0">
           {languageReady ? (
             <CheckCircle2 size={20} className="shrink-0 text-semantic-success" />
           ) : (
@@ -2191,7 +2181,7 @@ function ReadyPackProgressPanel({
                 })}
           </span>
         </div>
-        <span className="shrink-0 text-2xl font-bold tabular-nums text-content-primary">
+        <span className="shrink-0 text-2xl font-semibold tabular-nums text-content-primary">
           {pct}%
         </span>
       </div>
@@ -2217,7 +2207,7 @@ function ReadyPackProgressPanel({
 
       {/* Large, legible per-step checklist. */}
       {steps.length > 0 && (
-        <ul className="mt-4 space-y-2.5">
+        <ul className="mt-4 space-y-2">
           {steps.map((s) => {
             const StepIcon = streamStepIcon(s.step);
             return (
@@ -2330,7 +2320,7 @@ function ProfileMark({
         'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-all duration-300',
         thumb && 'overflow-hidden',
         selected
-          ? 'bg-oe-blue text-white shadow-lg shadow-oe-blue/20'
+          ? 'bg-oe-blue text-white'
           : 'bg-surface-secondary text-content-secondary group-hover:bg-surface-tertiary',
       )}
     >
@@ -2377,11 +2367,8 @@ function ProfileCard({
       aria-pressed={selected}
       data-testid={`profile-card-${preset.key}`}
       className={clsx(
-        'group relative flex min-w-0 flex-col items-start rounded-2xl p-5 text-start',
-        'transition-all duration-300 ease-oe',
-        selected
-          ? 'bg-oe-blue-subtle/40 ring-2 ring-oe-blue/45 shadow-lg shadow-oe-blue/10'
-          : 'bg-surface-elevated shadow-sm shadow-black/[0.04] hover:bg-oe-blue-subtle/15 hover:shadow-md hover:-translate-y-0.5 active:scale-[0.99]',
+        'group relative flex min-w-0 flex-col items-start p-4 text-start active:scale-[0.99]',
+        choiceCard(selected),
       )}
     >
       <div className="mb-3 flex w-full items-center gap-2">
@@ -2396,7 +2383,7 @@ function ProfileCard({
 
       <h3
         className={clsx(
-          'text-base font-bold break-words transition-colors',
+          'text-base font-semibold break-words transition-colors',
           selected ? 'text-oe-blue' : 'text-content-primary',
         )}
       >
@@ -2479,19 +2466,17 @@ function StepCompanyProfile({
 
   return (
     <div className="flex flex-col items-center">
-      <h2 className="text-center text-2xl font-bold text-content-primary">
-        {t('onboarding.bizprofile_title', { defaultValue: 'What does your company do?' })}
-      </h2>
-      <p className="mt-2 max-w-lg text-center text-sm text-content-secondary">
-        {t('onboarding.bizprofile_subtitle', {
+      <StepHeader
+        title={t('onboarding.bizprofile_title', { defaultValue: 'What does your company do?' })}
+        subtitle={t('onboarding.bizprofile_subtitle', {
           defaultValue:
             'Pick the profile closest to your business. We switch on the modules it works with, and you review them on the next step.',
         })}
-      </p>
+      />
 
       {/* Businesses: three columns on desktop, two on tablet, one on mobile. */}
       <div
-        className="mt-6 grid w-full max-w-5xl grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3"
+        className="mt-6 grid w-full grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3"
         data-testid="profile-companies"
       >
         {companies.map((preset) => (
@@ -2516,11 +2501,8 @@ function StepCompanyProfile({
             aria-pressed={isSelected}
             data-testid={`profile-card-${everything.key}`}
             className={clsx(
-              'group relative mt-3 flex w-full max-w-2xl items-center gap-4 rounded-2xl p-5 text-start',
-              'transition-all duration-300 ease-oe',
-              isSelected
-                ? 'bg-oe-blue-subtle/40 ring-2 ring-oe-blue/45 shadow-lg shadow-oe-blue/10'
-                : 'bg-surface-elevated shadow-sm shadow-black/[0.04] hover:bg-oe-blue-subtle/15 hover:shadow-md hover:-translate-y-0.5 active:scale-[0.99]',
+              'group relative mt-3 flex w-full items-center gap-4 p-4 text-start active:scale-[0.99]',
+              choiceCard(isSelected),
             )}
           >
             <ProfileMark presetKey={everything.key} icon={Icon} selected={isSelected} />
@@ -2528,7 +2510,7 @@ function StepCompanyProfile({
               <div className="flex items-center gap-2">
                 <h3
                   className={clsx(
-                    'text-base font-bold break-words transition-colors',
+                    'text-base font-semibold break-words transition-colors',
                     isSelected ? 'text-oe-blue' : 'text-content-primary',
                   )}
                 >
@@ -2557,7 +2539,7 @@ function StepCompanyProfile({
 
       {/* Job profiles: for one person setting the tool up for their own job. */}
       {roles.length > 0 && (
-        <div className="mt-5 flex w-full max-w-5xl flex-col items-center">
+        <div className="mt-5 flex w-full flex-col items-center">
           <button
             type="button"
             onClick={() => setRolesOpen((open) => !open)}
@@ -2566,9 +2548,9 @@ function StepCompanyProfile({
             className="inline-flex items-center gap-1.5 text-sm font-medium text-oe-blue transition-colors hover:underline"
           >
             {showRoles ? (
-              <ChevronDown size={15} className="shrink-0" aria-hidden />
+              <ChevronDown size={16} className="shrink-0" aria-hidden />
             ) : (
-              <ChevronRight size={15} className="shrink-0 rtl:rotate-180" aria-hidden />
+              <ChevronRight size={16} className="shrink-0 rtl:rotate-180" aria-hidden />
             )}
             {t('onboarding.bizprofile_roles_toggle', { defaultValue: 'Or pick by your role' })}
           </button>
@@ -2602,12 +2584,12 @@ function StepCompanyProfile({
       {/* What the picked profile switches on, in module names. */}
       {selectedPreset && previewShown.length > 0 && (
         <div
-          className="mt-6 w-full max-w-3xl rounded-2xl border border-border-light bg-surface-secondary/40 p-5 text-start"
+          className="mt-6 w-full rounded-xl border border-border-light bg-surface-secondary/40 p-4 text-start"
           data-testid="profile-preview"
         >
           <div className="flex items-center gap-2">
             <Package size={16} className="shrink-0 text-oe-blue" />
-            <h4 className="min-w-0 text-sm font-semibold text-content-primary break-words">
+            <h4 className="oe-card-title min-w-0 break-words">
               {t('onboarding.bizprofile_you_get', {
                 defaultValue: 'What {{name}} switches on',
                 name: text.label(selectedPreset),
@@ -2664,20 +2646,17 @@ function StepCompanyProfile({
         })}
       </p>
 
-      <div className="mt-6 flex items-center gap-3">
-        <Button variant="ghost" onClick={onBack} icon={<ArrowLeft size={16} />}>
-          {t('common.back', { defaultValue: 'Back' })}
-        </Button>
+      <StepNav onBack={onBack}>
         <Button
           variant="primary"
           onClick={onNext}
           disabled={!selectedType}
-          icon={<ArrowRight size={16} />}
+          icon={<ArrowRight size={16} className="rtl:rotate-180" />}
           iconPosition="right"
         >
           {t('common.continue', { defaultValue: 'Continue' })}
         </Button>
-      </div>
+      </StepNav>
     </div>
   );
 }
@@ -2746,23 +2725,18 @@ function StepModuleConfig({
 
   return (
     <div className="flex flex-col items-center">
-      <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-oe-blue-subtle mb-4">
-        <Package size={24} className="text-oe-blue" />
-      </div>
-
-      <h2 className="text-2xl font-bold text-content-primary">
-        {t('onboarding.modules_title', { defaultValue: 'Your Modules' })}
-      </h2>
       {/* Say what this step actually changes. These toggles set which entries
           appear in YOUR menu; installing and removing modules for the whole
           instance is Settings -> Modules, and conflating the two is what made
           a module look "off" here and still be running. */}
-      <p className="mt-2 text-sm text-content-secondary text-center max-w-md">
-        {t('onboarding.modules_subtitle_switch', {
+      <StepHeader
+        title={t('onboarding.modules_title', { defaultValue: 'Review your modules' })}
+        subtitle={t('onboarding.modules_subtitle_switch', {
           defaultValue:
             'We picked a set that matches your profile. It decides which modules are switched on for you - nothing is deleted, and you can change it any time in Settings.',
         })}
-      </p>
+      />
+      <DesignOffer variant="tour" />
 
       <div className="mt-2 text-sm font-medium text-oe-blue">
         {enabledCount} / {totalCount}{' '}
@@ -2770,11 +2744,11 @@ function StepModuleConfig({
       </div>
 
       {/* AI Tools toggle */}
-      <div className="mt-4 w-full max-w-2xl">
+      <div className="mt-4 w-full">
         <div className="flex items-center justify-between rounded-xl bg-surface-elevated shadow-sm shadow-black/[0.04] px-4 py-3">
           <div className="flex items-center gap-3 min-w-0">
             <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-violet-50 dark:bg-violet-950/30 shrink-0">
-              <Sparkles size={18} className="text-violet-600" />
+              <Sparkles size={20} className="text-violet-600" />
             </div>
             <div className="min-w-0">
               <p className="text-sm font-semibold text-content-primary">
@@ -2803,7 +2777,7 @@ function StepModuleConfig({
             className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out ${
               ALL_MODULES.filter((m) => m.group === 'ai').some((m) => enabledModules.has(m.key))
                 ? 'bg-oe-blue'
-                : 'bg-gray-300 dark:bg-gray-600'
+                : 'bg-border'
             }`}
           >
             <span
@@ -2819,9 +2793,9 @@ function StepModuleConfig({
 
       {/* Search — the fastest route to one known module, and it opens every
           matching group so a hit is never hidden behind a closed header. */}
-      <div className="mt-4 w-full max-w-2xl relative">
+      <div className="mt-4 w-full relative">
         <Search
-          size={15}
+          size={16}
           className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-content-quaternary"
           aria-hidden
         />
@@ -2831,12 +2805,12 @@ function StepModuleConfig({
           onChange={(e) => setQuery(e.target.value)}
           placeholder={t('onboarding.modpick_search', { defaultValue: 'Search modules' })}
           aria-label={t('onboarding.modpick_search', { defaultValue: 'Search modules' })}
-          className="w-full rounded-xl border border-border-light bg-surface-primary py-2 ps-9 pe-3 text-sm text-content-primary placeholder:text-content-quaternary focus:border-oe-blue focus:outline-none"
+          className="w-full oe-input ps-9 pe-3"
         />
       </div>
 
       {/* Module list grouped by what the person does, one closed row per group */}
-      <div className="mt-3 w-full max-w-2xl max-h-[50vh] overflow-y-auto pr-1 space-y-2 scrollbar-thin">
+      <div className="mt-3 w-full max-h-[50vh] overflow-y-auto pr-1 space-y-2 scrollbar-thin">
         {groups.map(({ group, label, all, visible }) => {
           const isOpen = expanded.has(group.id) || !!needle;
           const onCount = all.filter((m) => m.core || enabledModules.has(m.key)).length;
@@ -2856,9 +2830,9 @@ function StepModuleConfig({
                   className="flex min-w-0 flex-1 items-center gap-2 text-left"
                 >
                   {isOpen ? (
-                    <ChevronDown size={15} className="shrink-0 text-content-tertiary" aria-hidden />
+                    <ChevronDown size={16} className="shrink-0 text-content-tertiary" aria-hidden />
                   ) : (
-                    <ChevronRight size={15} className="shrink-0 text-content-tertiary" aria-hidden />
+                    <ChevronRight size={16} className="shrink-0 text-content-tertiary" aria-hidden />
                   )}
                   <span className="truncate text-sm font-semibold text-content-primary">
                     {label}
@@ -2927,19 +2901,16 @@ function StepModuleConfig({
         )}
       </div>
 
-      <div className="mt-6 flex items-center gap-3">
-        <Button variant="ghost" onClick={onBack} icon={<ArrowLeft size={16} />}>
-          {t('common.back', { defaultValue: 'Back' })}
-        </Button>
+      <StepNav onBack={onBack}>
         <Button
           variant="primary"
           onClick={onNext}
-          icon={<ArrowRight size={16} />}
+          icon={<ArrowRight size={16} className="rtl:rotate-180" />}
           iconPosition="right"
         >
           {t('common.continue', { defaultValue: 'Continue' })}
         </Button>
-      </div>
+      </StepNav>
     </div>
   );
 }
@@ -2962,16 +2933,16 @@ export function packDbStateFor(outcome: CostDbLoadOutcome): PackComponentState {
 /** Small status glyph for a Country Pack component (locale / DB / demo). */
 function PackStatusGlyph({ state }: { state: PackComponentState }) {
   if (state === 'running') {
-    return <Loader2 size={15} className="animate-spin text-oe-blue shrink-0" aria-hidden />;
+    return <Loader2 size={16} className="animate-spin text-oe-blue shrink-0" aria-hidden />;
   }
   if (state === 'done') {
-    return <CheckCircle2 size={15} className="text-semantic-success shrink-0" aria-hidden />;
+    return <CheckCircle2 size={16} className="text-semantic-success shrink-0" aria-hidden />;
   }
   if (state === 'skipped') {
     return <span className="text-2xs text-content-quaternary shrink-0">—</span>;
   }
   if (state === 'pending') {
-    return <Clock size={15} className="text-semantic-warning shrink-0" aria-hidden />;
+    return <Clock size={16} className="text-semantic-warning shrink-0" aria-hidden />;
   }
   if (state === 'error') {
     return <span className="text-2xs font-semibold text-semantic-error shrink-0">!</span>;
@@ -3266,13 +3237,13 @@ function PartnerPackInstaller({
   const showChecklist = installing || installedSlug !== null || installFailed;
 
   return (
-    <div className="rounded-2xl bg-surface-elevated shadow-sm shadow-black/[0.04] p-6">
+    <div className="rounded-xl border border-border-light bg-surface-elevated p-5">
       <div className="mb-4 flex items-center gap-3">
         <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-oe-blue-subtle text-oe-blue-text">
           <Globe size={20} />
         </div>
         <div className="min-w-0">
-          <h3 className="text-base font-bold text-content-primary">
+          <h3 className="oe-card-title">
             {t('onboarding.country_pack_title', { defaultValue: 'Set up by country' })}
           </h3>
           <p className="text-xs text-content-tertiary">
@@ -3291,8 +3262,8 @@ function PartnerPackInstaller({
       )}
 
       {!isLoading && isError && (
-        <div className="flex items-center gap-2 rounded-xl bg-amber-50 dark:bg-amber-950/20 px-3 py-3 text-xs text-amber-700 dark:text-amber-400">
-          <AlertTriangle size={15} className="shrink-0" />
+        <div className="flex items-center gap-2 rounded-xl bg-semantic-warning-bg px-3 py-3 text-xs text-semantic-warning">
+          <AlertTriangle size={16} className="shrink-0" />
           <span className="flex-1">
             {t('onboarding.pp_load_error', {
               defaultValue: 'Could not load country packs. You can still pick a country below.',
@@ -3355,13 +3326,13 @@ function PartnerPackInstaller({
                     {pack.partner_name}
                   </div>
                   <PackVariantBadge pack={pack} />
-                  <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-2xs text-content-quaternary">
+                  <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-2xs text-content-quaternary">
                     <span className="inline-flex items-center gap-1">
-                      <Languages size={11} />
+                      <Languages size={12} />
                       {pack.default_locale.toUpperCase()}
                     </span>
                     <span className="inline-flex items-center gap-1">
-                      <Database size={11} />
+                      <Database size={12} />
                       {pack.default_currency}
                     </span>
                   </div>
@@ -3406,9 +3377,9 @@ function PartnerPackInstaller({
               const StepIcon = FULL_INSTALL_STEP_ICONS[step];
               const state = stepStates[step];
               return (
-                <li key={step} className="flex items-center gap-2.5 text-xs">
+                <li key={step} className="flex items-center gap-2 text-xs">
                   <ChecklistGlyph state={state} />
-                  <StepIcon size={13} className="shrink-0 text-content-quaternary" />
+                  <StepIcon size={14} className="shrink-0 text-content-quaternary" />
                   <span
                     className={clsx(
                       'flex-1',
@@ -3491,7 +3462,7 @@ function PackComponentRow({
   const { t } = useTranslation();
   return (
     <div className="flex items-center justify-between gap-3 rounded-xl bg-surface-secondary/60 px-3 py-2.5">
-      <div className="flex min-w-0 items-center gap-2.5">
+      <div className="flex min-w-0 items-center gap-2">
         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-surface-elevated text-content-secondary">
           {icon}
         </span>
@@ -3503,14 +3474,14 @@ function PackComponentRow({
       <div className="flex shrink-0 items-center gap-2">
         {state === 'done' ? (
           <span className="flex items-center gap-1 text-2xs font-medium text-semantic-success">
-            <CheckCircle2 size={13} />
+            <CheckCircle2 size={14} />
             {doneLabel}
           </span>
         ) : state === 'skipped' ? (
           <span className="text-2xs text-content-quaternary">{skippedLabel}</span>
         ) : state === 'pending' ? (
           <span className="flex items-center gap-1 text-2xs font-medium text-semantic-warning">
-            <Clock size={13} />
+            <Clock size={14} />
             {t('onboarding.pack_still_loading', { defaultValue: 'Still loading, check later' })}
           </span>
         ) : (
@@ -3589,13 +3560,13 @@ function CountryPackCard({
   const allDone = localeState === 'done' && dbState === 'done' && demoState === 'done';
 
   return (
-    <div className="rounded-2xl bg-surface-elevated shadow-sm shadow-black/[0.04] p-6">
+    <div className="rounded-xl border border-border-light bg-surface-elevated p-5">
       <div className="mb-4 flex items-center gap-3">
         <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-surface-secondary text-content-secondary">
           <Globe size={20} />
         </div>
         <div className="min-w-0">
-          <h3 className="text-base font-bold text-content-primary">
+          <h3 className="oe-card-title">
             {t('onboarding.other_countries_title', { defaultValue: 'Other countries' })}
           </h3>
           <p className="text-xs text-content-tertiary">
@@ -3764,7 +3735,7 @@ function CountryPackCard({
           ? t('onboarding.country_pack_hide_customize', { defaultValue: 'Hide options' })
           : t('onboarding.country_pack_customize', { defaultValue: 'Customize / install separately' })}
         <ChevronDown
-          size={13}
+          size={14}
           className={clsx('transition-transform duration-200', customizeOpen && 'rotate-180')}
         />
       </button>
@@ -3772,7 +3743,7 @@ function CountryPackCard({
       {customizeOpen && (
         <div className="mt-3 space-y-2">
           <PackComponentRow
-            icon={<Languages size={15} />}
+            icon={<Languages size={16} />}
             label={t('onboarding.country_pack_locale', { defaultValue: 'Language' })}
             detail={selectedPack.locale.toUpperCase()}
             state={localeState}
@@ -3783,7 +3754,7 @@ function CountryPackCard({
             disabled={installing}
           />
           <PackComponentRow
-            icon={<Database size={15} />}
+            icon={<Database size={16} />}
             label={t('onboarding.country_pack_db', { defaultValue: 'Cost database' })}
             detail={selectedPack.region}
             state={dbState}
@@ -3798,7 +3769,7 @@ function CountryPackCard({
               these rows can never reach the finished state, because the demo
               would sit at idle forever with no control able to move it. */}
           <PackComponentRow
-            icon={<Building2 size={15} />}
+            icon={<Building2 size={16} />}
             label={t('onboarding.country_pack_demo', { defaultValue: 'Demo project' })}
             detail={selectedPack.demoId}
             state={demoState}
@@ -4306,28 +4277,26 @@ export function StepDataSetup({
 
   return (
     <div className="flex flex-col items-center">
-      <h2 className="text-2xl font-bold text-content-primary">
-        {t('onboarding.data_setup_title', { defaultValue: 'Data Setup' })}
-      </h2>
-      <p className="mt-2 text-sm text-content-secondary text-center max-w-md">
-        {t('onboarding.data_setup_subtitle', {
+      <StepHeader
+        title={t('onboarding.data_setup_title', { defaultValue: 'Data setup' })}
+        subtitle={t('onboarding.data_setup_subtitle', {
           defaultValue: 'Optional setup steps. You can skip any or all of these.',
         })}
-      </p>
+      />
 
-      <div className="mt-6 w-full max-w-2xl space-y-4">
+      <div className="mt-6 w-full space-y-4">
         {/* Cost base first: pick the regional pricing base(s) you estimate
             with. This leads the step so the choice of bases comes before
             anything else; the ready-made country packs just below can set the
             same thing up in one click once the region is known. */}
         {/* Card 1: Cost Database - full width */}
-        <div className="rounded-2xl bg-surface-elevated shadow-sm shadow-black/[0.04] p-6">
+        <div className="rounded-xl border border-border-light bg-surface-elevated p-5">
           <div className="flex items-center gap-3 mb-4">
             <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-oe-blue-subtle text-oe-blue-text">
               <Database size={20} />
             </div>
             <div>
-              <h3 className="text-base font-bold text-content-primary">
+              <h3 className="oe-card-title">
                 {t('onboarding.load_cost_db', { defaultValue: 'Load Cost Database' })}
               </h3>
               <p className="text-xs text-content-tertiary">
@@ -4341,7 +4310,7 @@ export function StepDataSetup({
               the browser carries its own search across every base. */}
           {!loadedDb &&
             (baseCatalog ? (
-              <div className="max-h-96 overflow-y-auto pr-1 -mr-1 mb-3">
+              <div className="mb-3 max-h-96 overflow-y-auto rounded-lg border border-border-light p-2">
                 <BaseCatalogBrowser
                   catalog={baseCatalog}
                   mode="select"
@@ -4409,7 +4378,13 @@ export function StepDataSetup({
                 </div>
               </div>
             ) : (
-              <Button variant="secondary" size="sm" onClick={handleLoadDb} disabled={!selectedRegion}>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={handleLoadDb}
+                disabled={!selectedRegion}
+                className="w-full justify-center sm:w-auto"
+              >
                 {selectedBaseName
                   ? t('onboarding.load_database_named', { defaultValue: 'Load {{name}}', name: selectedBaseName })
                   : t('onboarding.load_database', { defaultValue: 'Load Database' })}
@@ -4445,7 +4420,7 @@ export function StepDataSetup({
 
         {/* Advanced: optional demo project and AI provider. The cost-base
             picker used to live here; it now leads the step above. */}
-        <details className="group rounded-2xl bg-surface-elevated/60 shadow-sm shadow-black/[0.04]">
+        <details className="group rounded-xl border border-border-light bg-surface-elevated">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-4 text-sm font-medium text-content-secondary hover:text-content-primary transition-colors">
             <span className="flex items-center gap-2">
               <Settings2 size={16} className="text-content-tertiary" />
@@ -4461,14 +4436,14 @@ export function StepDataSetup({
 
           <div className="space-y-4 p-4 pt-0">
         {/* Card 2: Demo Project - full width, simple toggle */}
-        <div className="rounded-2xl bg-surface-elevated shadow-sm shadow-black/[0.04] p-6">
+        <div className="rounded-xl border border-border-light bg-surface-elevated p-5">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-3">
               <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-oe-blue-subtle text-oe-blue-text">
                 <FolderOpen size={20} />
               </div>
               <div>
-                <h3 className="text-base font-bold text-content-primary">
+                <h3 className="oe-card-title">
                   {t('onboarding.install_demo', { defaultValue: 'Install Demo Project' })}
                 </h3>
                 <p className="text-xs text-content-tertiary">
@@ -4509,7 +4484,7 @@ export function StepDataSetup({
         />
 
         {/* Card 3: AI Provider — collapsible */}
-        <div className="rounded-2xl bg-surface-elevated shadow-sm shadow-black/[0.04]">
+        <div className="rounded-xl border border-border-light bg-surface-elevated">
           <button
             type="button"
             onClick={() => setAiExpanded(!aiExpanded)}
@@ -4521,7 +4496,7 @@ export function StepDataSetup({
                 <Sparkles size={20} />
               </div>
               <div className="text-start">
-                <h3 className="text-base font-bold text-content-primary">
+                <h3 className="oe-card-title">
                   {t('onboarding.connect_ai', { defaultValue: 'Connect AI Provider' })}
                 </h3>
                 <p className="text-xs text-content-tertiary">
@@ -4548,7 +4523,7 @@ export function StepDataSetup({
                   setApiKey('');
                   setShowKey(false);
                 }}
-                className="h-9 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue transition-all"
+                className="oe-select w-full"
               >
                 {AI_PROVIDERS.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -4577,7 +4552,7 @@ export function StepDataSetup({
                   placeholder={t('onboarding.api_key_placeholder', {
                     defaultValue: 'Paste API key...',
                   })}
-                  className="h-9 w-full rounded-lg border border-border bg-surface-primary px-3 pe-8 font-mono text-xs text-content-primary placeholder:text-content-tertiary focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue transition-all"
+                  className="oe-input w-full pe-8 font-mono"
                 />
                 <button
                   type="button"
@@ -4631,10 +4606,7 @@ export function StepDataSetup({
         })}
       </p>
 
-      <div className="mt-6 flex items-center gap-3">
-        <Button variant="ghost" onClick={onBack} icon={<ArrowLeft size={16} />}>
-          {t('common.back', { defaultValue: 'Back' })}
-        </Button>
+      <StepNav onBack={onBack}>
         <Button variant="secondary" onClick={onNext}>
           {t('onboarding.skip', { defaultValue: 'Skip - set up later' })}
         </Button>
@@ -4642,12 +4614,12 @@ export function StepDataSetup({
           variant="primary"
           onClick={handleContinue}
           loading={saveMutation.isPending || installingDemo || packInstalling}
-          icon={<ArrowRight size={16} />}
+          icon={<ArrowRight size={16} className="rtl:rotate-180" />}
           iconPosition="right"
         >
           {t('common.continue', { defaultValue: 'Continue' })}
         </Button>
-      </div>
+      </StepNav>
     </div>
   );
 }
@@ -4822,30 +4794,23 @@ export function StepFinish({
 
   return (
     <div className="flex flex-col items-center justify-center text-center">
-      {/* Confetti-like animation via pulsing rings */}
-      <div className="relative mb-6">
-        <div className="absolute inset-0 flex items-center justify-center">
-          <div className="h-24 w-24 rounded-full bg-semantic-success/5 animate-ping" />
-        </div>
-        <div className="relative flex h-16 w-16 items-center justify-center rounded-full bg-semantic-success-bg/60 ring-4 ring-semantic-success/10">
-          <Rocket size={32} className="text-semantic-success" />
-        </div>
+      <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-semantic-success-bg ring-4 ring-semantic-success/10">
+        <Rocket size={28} className="text-semantic-success" />
       </div>
 
-      <h2 className="text-3xl font-bold text-content-primary">
-        {t('onboarding.finish_title', { defaultValue: "You're All Set!" })}
-      </h2>
-
-      <p className="mt-3 max-w-md text-base text-content-secondary leading-relaxed">
-        {packInstalled
-          ? t('onboarding.finish_subtitle_pack', {
-              defaultValue:
-                'Your ready-made pack is installed. Language, cost databases, modules and sample projects are all set up.',
-            })
-          : t('onboarding.finish_subtitle', {
-              defaultValue: 'Your workspace is configured and ready to use.',
-            })}
-      </p>
+      <StepHeader
+        title={t('onboarding.finish_title', { defaultValue: "You're all set" })}
+        subtitle={
+          packInstalled
+            ? t('onboarding.finish_subtitle_pack', {
+                defaultValue:
+                  'Your ready-made pack is installed. Language, cost databases, modules and sample projects are all set up.',
+              })
+            : t('onboarding.finish_subtitle', {
+                defaultValue: 'Your workspace is configured and ready to use.',
+              })
+        }
+      />
 
       {workspace && (
         <p
@@ -4865,6 +4830,7 @@ export function StepFinish({
           defaultValue: 'You can adjust all settings later from the Settings page.',
         })}
       </p>
+      <DesignOffer variant="tour" />
 
       {onEdit && (
         <SetupSummary
@@ -4877,21 +4843,17 @@ export function StepFinish({
         />
       )}
 
-      <div className="mt-8 flex items-center gap-3">
-        <Button variant="ghost" onClick={onBack} icon={<ArrowLeft size={16} />}>
-          {t('common.back', { defaultValue: 'Back' })}
-        </Button>
+      <StepNav onBack={onBack}>
         <Button
           variant="primary"
-          size="lg"
           onClick={handleFinish}
           loading={saving}
-          icon={<ArrowRight size={18} />}
+          icon={<ArrowRight size={16} className="rtl:rotate-180" />}
           iconPosition="right"
         >
-          {t('onboarding.start_working', { defaultValue: 'Start Working' })}
+          {t('onboarding.start_working', { defaultValue: 'Start working' })}
         </Button>
-      </div>
+      </StepNav>
 
       {installedPackSlug && !installedPackSlug.startsWith('country:') && (
         <PackModulesLeftOnNote slug={installedPackSlug} onLeave={markOnboardingCompleted} />
@@ -5229,9 +5191,9 @@ export function OnboardingWizard() {
     setStep(3); // always go to module review
   }, []);
 
-  // Solution packages are the default way through the Profile step; the
-  // single company profile stays one click away.
-  const [useProfiles, setUseProfiles] = useState(false);
+  // The company profile stays the default way through the Profile step;
+  // solution packages are one click away and hand their modules back.
+  const [usePackages, setUsePackages] = useState(false);
   const handlePackagesInstalled = useCallback((modules: string[]) => {
     setCompanyType(null);
     setProfileTouched(true);
@@ -5249,7 +5211,7 @@ export function OnboardingWizard() {
   }
 
   return (
-    <div className="relative flex min-h-screen flex-col bg-surface-primary overflow-hidden">
+    <div className="relative flex min-h-screen flex-col bg-surface-primary overflow-x-clip">
       {/* ── Decorative background: soft mesh + subtle grid ──────────────
           Pure decoration, no interaction. Respects prefers-reduced-motion
           because the gradients are static: this block runs no keyframe
@@ -5295,11 +5257,11 @@ export function OnboardingWizard() {
 
       {/* ── Sticky glass header with progress + skip ────────────────── */}
       <div className="sticky top-0 z-10 bg-surface-primary/85 backdrop-blur-xl">
-        <div className="max-w-3xl mx-auto w-full px-6 sm:px-8 py-4">
-          <div className="flex items-center justify-between gap-4 mb-6">
+        <div className="max-w-[960px] mx-auto w-full px-4 sm:px-6 lg:px-10 pt-4 pb-3">
+          <div className="flex items-center justify-between gap-3 mb-5">
             <div className="flex items-center gap-2 shrink-0">
               <Logo size="sm" />
-              <span className="text-[11px] font-semibold text-content-tertiary uppercase tracking-wider hidden sm:inline">
+              <span className="text-2xs font-semibold text-content-tertiary uppercase tracking-wider hidden sm:inline">
                 {t('onboarding.setup_label', { defaultValue: 'Setup wizard' })}
               </span>
             </div>
@@ -5312,25 +5274,17 @@ export function OnboardingWizard() {
                 })}
               </span>
               {step > 0 && step < TOTAL_STEPS - 1 && (!packFlow || packReady) && (
-                <button
-                  type="button"
-                  onClick={() => setStep(TOTAL_STEPS - 1)}
-                  className="text-xs font-medium text-content-tertiary hover:text-content-secondary transition-colors"
-                >
+                <Button variant="ghost" size="sm" onClick={() => setStep(TOTAL_STEPS - 1)}>
                   {t('onboarding.skip_setup', { defaultValue: 'Skip setup' })}
-                </button>
+                </Button>
               )}
-              {/* Persistent escape hatch on every step: open the app now in
-                  English. A quiet secondary pill so it never competes with the
-                  wizard's primary CTA. */}
-              <button
-                type="button"
-                onClick={handleSkipAll}
-                className="inline-flex items-center gap-1.5 rounded-full border border-border-light bg-surface-elevated/70 px-3 py-1 text-xs font-medium text-content-tertiary backdrop-blur-sm transition-colors hover:border-oe-blue/40 hover:bg-surface-elevated hover:text-content-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue/40"
-              >
-                <Globe size={13} strokeWidth={2} />
-                {t('onboarding.skip_all', { defaultValue: 'Skip setup - open in English' })}
-              </button>
+              {/* One way out per screen: before a language is picked, leave at
+                  once in English; after it, Skip setup jumps to the summary. */}
+              {step === 0 && (
+                <Button variant="ghost" size="sm" onClick={handleSkipAll} icon={<Globe size={14} strokeWidth={2} />}>
+                  {t('onboarding.skip_all', { defaultValue: 'Skip setup - open in English' })}
+                </Button>
+              )}
             </div>
           </div>
           <OnboardingStepper
@@ -5344,9 +5298,9 @@ export function OnboardingWizard() {
           Tight vertical padding so a 6-step wizard fits without scroll
           on ~768-viewport laptops. Previously ``pt-10 pb-24`` + card
           ``py-8 sm:py-12`` added ~150px of shell chrome alone. */}
-      <div className="relative flex flex-1 items-start justify-center px-4 sm:px-6 pt-4 pb-8">
+      <div className="relative flex flex-1 items-start justify-center pt-2 pb-8">
         <div className="w-full max-w-[960px]">
-          <div ref={stepBodyRef} className="px-6 sm:px-10 py-6 sm:py-8">
+          <div ref={stepBodyRef} className="px-4 sm:px-6 lg:px-10 py-6">
             <StepTransition stepKey={step}>
               {step === 0 && (
                 <StepWelcome onNext={goNext} onLanguageChange={handleLanguageChange} />
@@ -5374,22 +5328,33 @@ export function OnboardingWizard() {
                   onFinish={() => setStep(STEP.finish)}
                 />
               )}
-              {step === 2 && !useProfiles && (
+              {step === 2 && usePackages && (
                 <StepSolutionPackages
                   onInstalled={handlePackagesInstalled}
-                  onUseProfiles={() => setUseProfiles(true)}
+                  onUseProfiles={() => setUsePackages(false)}
                   onBack={goBack}
                 />
               )}
-              {step === 2 && useProfiles && (
-                <StepCompanyProfile
-                  onNext={handleNextFromProfile}
-                  onBack={goBack}
-                  presets={presets}
-                  selectedType={companyType}
-                  onSelectType={handleSelectCompanyType}
-                  onConfigureIndividually={handleConfigureIndividually}
-                />
+              {step === 2 && !usePackages && (
+                <>
+                  <StepCompanyProfile
+                    onNext={handleNextFromProfile}
+                    onBack={goBack}
+                    presets={presets}
+                    selectedType={companyType}
+                    onSelectType={handleSelectCompanyType}
+                    onConfigureIndividually={handleConfigureIndividually}
+                  />
+                  <div className="mt-3 text-center">
+                    <button
+                      type="button"
+                      onClick={() => setUsePackages(true)}
+                      className="text-sm font-medium text-oe-blue hover:text-oe-blue-hover hover:underline"
+                    >
+                      {t('packages.use_packages', { defaultValue: 'Start from solution packages instead' })}
+                    </button>
+                  </div>
+                </>
               )}
               {step === 3 && (
                 <StepModuleConfig
@@ -5427,7 +5392,7 @@ export function OnboardingWizard() {
           </div>
 
           {/* Trust footer — small line directly below the card. */}
-          <p className="mt-3 text-center text-[11px] text-content-tertiary">
+          <p className="mt-3 text-center text-2xs text-content-tertiary">
             {t('onboarding.footer_trust', {
               defaultValue:
                 'Free and open-source · Your data stays on your server · AGPL-3.0',

@@ -9,14 +9,16 @@ labour-by-phase ``labor_cost`` / ``total_cost``) are emitted as
 Decimal-as-string in JSON.
 """
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
-from typing import Any, Literal
+from typing import Any, Literal, Self
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator, model_validator
 
 from app.core.cpm import canonical_exception_dates, check_work_days_in_range
+from app.core.decimal_types import Decimal18_4, Decimal20_4, FiniteDecimal
+from app.modules.schedule.constraints import normalize_constraint
 
 
 def _check_calendar_metadata(metadata: Any) -> None:
@@ -280,6 +282,19 @@ class ActivityCreate(BaseModel):
     sort_order: int = Field(default=0, ge=0, le=_INT32_MAX)
     constraint_type: str | None = Field(default=None, max_length=50)
     constraint_date: str | None = Field(default=None, max_length=20)
+
+    @field_validator("constraint_type", mode="before")
+    @classmethod
+    def _known_constraint(cls, value: Any) -> str | None:
+        return normalize_constraint(value, strict=True)
+
+    @field_validator("constraint_date", mode="after")
+    @classmethod
+    def _constraint_date_is_iso(cls, value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return None
+        return _iso_day(value, field="constraint_date")
+
     activity_code: str | None = Field(default=None, max_length=50)
     bim_element_ids: list[str] | None = Field(default=None, max_length=100_000)
     # ── Cost-loaded / progress-rigor columns ──────────────────────────────
@@ -288,14 +303,16 @@ class ActivityCreate(BaseModel):
     # mirror the work-order money pair. The unit quantities take ``ge=0`` only,
     # matching ``progress_schemas.TypedProgressRequest``, which is the other
     # writer of the same two columns.
-    cost_planned: Decimal | None = Field(default=None, ge=0, le=Decimal("1e12"))
-    cost_actual: Decimal | None = Field(default=None, ge=0, le=Decimal("1e12"))
+    cost_planned: Decimal20_4 | None = Field(default=None, ge=0, le=Decimal("1e12"))
+    cost_actual: Decimal20_4 | None = Field(default=None, ge=0, le=Decimal("1e12"))
     percent_complete_type: str = Field(default="physical", pattern=r"^(physical|duration|units)$")
     remaining_duration: int | None = Field(default=None, ge=0, le=_MAX_SCHEDULE_DAYS)
-    budgeted_units: Decimal | None = Field(default=None, ge=0)
-    installed_units: Decimal | None = Field(default=None, ge=0)
+    budgeted_units: Decimal18_4 | None = Field(default=None, ge=0)
+    installed_units: Decimal18_4 | None = Field(default=None, ge=0)
     # Contact responsible for the activity (id in the contacts module).
     assignee_id: UUID | None = None
+    # Or a person named as typed; ignored when ``assignee_id`` is given.
+    assignee_text: str | None = Field(default=None, max_length=255)
     metadata: dict[str, Any] = Field(default_factory=dict)
 
     @field_validator("cost_planned", "cost_actual", "budgeted_units", "installed_units", mode="after")
@@ -314,6 +331,33 @@ class ActivityCreate(BaseModel):
     @model_validator(mode="after")
     def _check_dates(self) -> "ActivityCreate":
         _validate_date_range(self.start_date, self.end_date)
+        return self
+
+
+class ActivityMove(BaseModel):
+    """Move an activity, with its subtree, among its siblings or into another section.
+
+    Exactly one destination: ``target_id`` with ``position`` (beside that
+    activity, under its parent), ``parent_id`` (last child of that section), or
+    ``to_top_level`` (end of the top level).
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    target_id: UUID | None = None
+    position: Literal["before", "after"] | None = None
+    parent_id: UUID | None = None
+    to_top_level: bool = False
+
+    @model_validator(mode="after")
+    def _one_destination(self) -> Self:
+        chosen = sum([self.target_id is not None, self.parent_id is not None, self.to_top_level])
+        if chosen != 1:
+            raise ValueError("give exactly one of target_id, parent_id or to_top_level")
+        if self.target_id is not None and self.position is None:
+            raise ValueError("position is required with target_id")
+        if self.target_id is None and self.position is not None:
+            raise ValueError("position only applies with target_id")
         return self
 
 
@@ -351,17 +395,33 @@ class ActivityUpdate(BaseModel):
     sort_order: int | None = Field(default=None, ge=0, le=_INT32_MAX)
     constraint_type: str | None = Field(default=None, max_length=50)
     constraint_date: str | None = Field(default=None, max_length=20)
+
+    @field_validator("constraint_type", mode="before")
+    @classmethod
+    def _known_constraint(cls, value: Any) -> str | None:
+        return normalize_constraint(value, strict=True)
+
+    @field_validator("constraint_date", mode="after")
+    @classmethod
+    def _constraint_date_is_iso(cls, value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return None
+        return _iso_day(value, field="constraint_date")
+
     activity_code: str | None = Field(default=None, max_length=50)
     bim_element_ids: list[str] | None = Field(default=None, max_length=100_000)
     # ── Cost-loaded / progress-rigor columns ──────────────────────────────
-    cost_planned: Decimal | None = Field(default=None, ge=0, le=Decimal("1e12"))
-    cost_actual: Decimal | None = Field(default=None, ge=0, le=Decimal("1e12"))
+    cost_planned: Decimal20_4 | None = Field(default=None, ge=0, le=Decimal("1e12"))
+    cost_actual: Decimal20_4 | None = Field(default=None, ge=0, le=Decimal("1e12"))
     percent_complete_type: str | None = Field(default=None, pattern=r"^(physical|duration|units)$")
     remaining_duration: int | None = Field(default=None, ge=0, le=_MAX_SCHEDULE_DAYS)
-    budgeted_units: Decimal | None = Field(default=None, ge=0)
-    installed_units: Decimal | None = Field(default=None, ge=0)
+    budgeted_units: Decimal18_4 | None = Field(default=None, ge=0)
+    installed_units: Decimal18_4 | None = Field(default=None, ge=0)
     # Contact responsible for the activity; an explicit null unassigns it.
     assignee_id: UUID | None = None
+    # Or a person named as typed. Setting one clears the other; a contact id
+    # wins when both are sent, and a blank text clears the typed name.
+    assignee_text: str | None = Field(default=None, max_length=255)
     metadata: dict[str, Any] | None = None
 
     @field_validator("cost_planned", "cost_actual", "budgeted_units", "installed_units", mode="after")
@@ -435,6 +495,8 @@ class ActivityResponse(BaseModel):
     calendar_id: UUID | None = None
     # Contact responsible for the activity. None -> unassigned.
     assignee_id: UUID | None = None
+    # A responsible person named as typed, when not a contact.
+    assignee_text: str | None = None
 
     # ── Cost-loaded / progress-rigor columns ──────────────────────────────
     # ``cost_planned`` is the activity's share of BAC, so a client that cannot
@@ -533,8 +595,8 @@ class WorkOrderCreate(BaseModel):
     planned_end: str | None = Field(default=None, max_length=20)
     actual_start: str | None = Field(default=None, max_length=20)
     actual_end: str | None = Field(default=None, max_length=20)
-    planned_cost: Decimal = Field(default=Decimal("0"), ge=0, le=Decimal("1e12"))
-    actual_cost: Decimal = Field(default=Decimal("0"), ge=0, le=Decimal("1e12"))
+    planned_cost: FiniteDecimal = Field(default=Decimal("0"), ge=0, le=Decimal("1e12"))
+    actual_cost: FiniteDecimal = Field(default=Decimal("0"), ge=0, le=Decimal("1e12"))
     status: str = Field(
         default="planned",
         pattern=r"^(planned|issued|in_progress|completed|cancelled)$",
@@ -567,8 +629,8 @@ class WorkOrderUpdate(BaseModel):
     planned_end: str | None = Field(default=None, max_length=20)
     actual_start: str | None = Field(default=None, max_length=20)
     actual_end: str | None = Field(default=None, max_length=20)
-    planned_cost: Decimal | None = Field(default=None, ge=0, le=Decimal("1e12"))
-    actual_cost: Decimal | None = Field(default=None, ge=0, le=Decimal("1e12"))
+    planned_cost: FiniteDecimal | None = Field(default=None, ge=0, le=Decimal("1e12"))
+    actual_cost: FiniteDecimal | None = Field(default=None, ge=0, le=Decimal("1e12"))
     status: str | None = Field(
         default=None,
         pattern=r"^(planned|issued|in_progress|completed|cancelled)$",
@@ -659,10 +721,16 @@ class GanttActivity(BaseModel):
     # Contact responsible for the activity, read by the table's assignee cell.
     assignee_id: UUID | None = None
     # That contact's display name, resolved on the server so every project
-    # member sees it, not only the one whose contact list holds it.
+    # member sees it, not only the one whose contact list holds it; for a
+    # person named as typed, that text.
     assignee_name: str | None = None
+    assignee_text: str | None = None
     # Shown to the client in the portal's upcoming milestones.
     client_visible: bool = False
+    # Scheduling constraint, so the table and the bar's detail panel can show
+    # the "start no earlier than" floor a dragged bar leaves behind.
+    constraint_type: str | None = None
+    constraint_date: str | None = None
     # Activity metadata passthrough. Generated activities carry provenance
     # markers here (e.g. duration_source/duration_method = "estimated_fallback"
     # when the duration was estimated from unit-based production rates), which
@@ -806,6 +874,16 @@ class GenerateFromBOQRequest(BaseModel):
             "total_project_days, the default window). Send the value the preview returned to write that plan."
         ),
     )
+    rollup_depth: int | None = Field(
+        default=None,
+        ge=1,
+        le=20,
+        description=(
+            "Levels of sections to keep as their own activities. Sections below that level roll up into one "
+            "activity each, with the dates of the full plan and the labour and resources summed. When omitted, "
+            "or at least the bill's depth, every position is its own activity."
+        ),
+    )
 
 
 class GenerationNote(BaseModel):
@@ -839,6 +917,14 @@ class GenerationPreviewResponse(BaseModel):
     # being lump sums gives it away all the same.
     lump_sum_positions: int = 0
     summary_count: int
+    # Levels of sections in the bill, the depth the plan was rolled up to (0 for
+    # none), the sections that stand for the work under them, and the hours a
+    # person works a day with where that figure came from.
+    max_depth: int = 0
+    rollup_depth: int = 0
+    rolled_up_count: int = 0
+    hours_per_day: float = 8.0
+    hours_source: str = "region"
     estimated_count: int
     skipped_count: int
     note_counts: dict[str, int] = Field(default_factory=dict)
@@ -901,6 +987,10 @@ class CriticalPathResponse(BaseModel):
     project_duration_days: int = Field(description="Total project duration from CPM")
     critical_path: list[CPMActivityResult] = Field(description="Activities on the critical path (float = 0)")
     all_activities: list[CPMActivityResult] = Field(description="All activities with CPM data")
+    constraint_warnings: list[str] = Field(
+        default_factory=list,
+        description="Stored constraints the run ignored because their date is missing or unreadable",
+    )
 
 
 class RiskAnalysisResponse(BaseModel):
@@ -933,6 +1023,66 @@ class ImportResult(BaseModel):
     source_document_id: str | None = Field(
         default=None, description="The stored original file in the project's documents"
     )
+    baseline_id: str | None = Field(
+        default=None, description="Unapproved baseline created from the file's baseline 0 (MS Project XML only)"
+    )
+
+
+class MspdiIssueOut(BaseModel):
+    """One finding of the ``schedule_mspdi_import`` rules."""
+
+    rule_id: str
+    code: str
+    severity: str
+    ref: str = ""
+    message: str
+
+
+class MspdiPreviewTask(BaseModel):
+    """One task of an MS Project XML file as it would be imported."""
+
+    uid: str
+    name: str
+    wbs: str = ""
+    outline_level: int = 1
+    parent_uid: str | None = None
+    start: str | None = None
+    finish: str | None = None
+    duration_days: int | None = None
+    percent_complete: float = 0.0
+    activity_type: str = "task"
+    baseline_start: str | None = None
+    baseline_finish: str | None = None
+    predecessor_count: int = 0
+
+
+class MspdiPreviewCalendar(BaseModel):
+    uid: str
+    name: str
+    work_days: list[int] = Field(default_factory=list)
+    holiday_count: int = 0
+
+
+class MspdiPreviewResponse(BaseModel):
+    """What an MS Project XML file would import, and whether it may be applied."""
+
+    filename: str = ""
+    name: str = ""
+    minutes_per_day: int = 480
+    task_count: int = 0
+    summary_count: int = 0
+    milestone_count: int = 0
+    link_count: int = 0
+    calendar_count: int = 0
+    baseline_task_count: int = 0
+    start: str | None = None
+    finish: str | None = None
+    error_count: int = 0
+    warning_count: int = 0
+    can_apply: bool = False
+    issues: list[MspdiIssueOut] = Field(default_factory=list)
+    calendars: list[MspdiPreviewCalendar] = Field(default_factory=list)
+    tasks: list[MspdiPreviewTask] = Field(default_factory=list)
 
 
 # ── Schedule Relationship schemas (Phase 13) ──────────────────────────────
@@ -1048,6 +1198,38 @@ class BaselineUpdate(BaseModel):
     is_active: bool | None = None
 
 
+class BaselineCaptureRequest(BaseModel):
+    """Capture the live schedule as the next programme baseline (B0, B1, ...).
+
+    The server builds the snapshot itself, so the stored plan is exactly what
+    the schedule held at that moment. ``approve`` publishes it at once as the
+    schedule's one approved baseline; otherwise it is a saved version that can
+    be reviewed with the diff and approved later.
+    """
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    name: str | None = Field(default=None, max_length=255, description="Defaults to the next B<n> label")
+    approve: bool = False
+    note: str | None = Field(default=None, max_length=1000)
+
+
+class RevisionImpactResponse(BaseModel):
+    """Revised activities between a baseline and the live plan (or a later baseline), with BOQ and variations.
+
+    Each activity row carries before/after dates, finish movement, duration and
+    planned-cost deltas, the linked BOQ positions and the variation requests on
+    them. Money values are decimal strings.
+    """
+
+    schedule_id: UUID
+    base_baseline_id: UUID
+    base_label: str
+    target_label: str
+    activities: list[dict[str, Any]] = Field(default_factory=list)
+    summary: dict[str, Any] = Field(default_factory=dict)
+
+
 class BaselineResponse(BaseModel):
     """Schedule baseline returned from the API."""
 
@@ -1069,45 +1251,93 @@ class BaselineResponse(BaseModel):
 # ── Progress Update schemas ────────────────────────────────────────────────
 
 
-class ProgressUpdateCreate(BaseModel):
-    """Create a progress update record."""
+def _iso_day(value: str | None, *, field: str) -> str | None:
+    """Return ``value`` as ``YYYY-MM-DD`` or raise; accepts a date or a full ISO timestamp."""
+    if value is None:
+        return None
+    text = str(value).strip()
+    try:
+        if len(text) > 10:
+            return datetime.fromisoformat(text.replace("Z", "+00:00")).date().isoformat()
+        return date.fromisoformat(text).isoformat()
+    except ValueError as exc:
+        raise ValueError(f"{field} must be an ISO date (YYYY-MM-DD)") from exc
 
-    model_config = ConfigDict(str_strip_whitespace=True)
+
+def progress_pct_text(value: Decimal | None) -> str | None:
+    """Progress as the compact text the column stores: ``50``, ``12.5``."""
+    if value is None:
+        return None
+    return format(value.quantize(Decimal("0.01")).normalize(), "f")
+
+
+class _ProgressInput(BaseModel):
+    """Shared field rules of the progress-update writers.
+
+    Caller identity is never read from the body: ``submitted_by`` and
+    ``approved_by`` are set by the server, so those keys are ignored.
+    """
+
+    model_config = ConfigDict(str_strip_whitespace=True, extra="ignore")
+
+    progress_pct: FiniteDecimal | None = Field(default=None, ge=0, le=100)
+    actual_start: str | None = Field(default=None, max_length=20)
+    actual_finish: str | None = Field(default=None, max_length=20)
+    remaining_duration: int | None = Field(default=None, ge=0, le=_MAX_SCHEDULE_DAYS)
+
+    @field_validator("actual_start", "actual_finish", mode="after")
+    @classmethod
+    def _dates_are_iso(cls, value: str | None, info: Any) -> str | None:
+        return _iso_day(value, field=info.field_name)
+
+    @model_validator(mode="after")
+    def _finish_not_before_start(self) -> Self:
+        if self.actual_start and self.actual_finish and self.actual_finish < self.actual_start:
+            raise ValueError("actual_finish must not be before actual_start")
+        return self
+
+
+class ProgressUpdateCreate(_ProgressInput):
+    """Create a progress update record."""
 
     project_id: UUID
     activity_id: UUID | None = None
-    update_date: str = Field(..., max_length=20)
-    progress_pct: str | None = Field(default=None, max_length=10)
-    actual_start: str | None = Field(default=None, max_length=20)
-    actual_finish: str | None = Field(default=None, max_length=20)
-    remaining_duration: str | None = Field(default=None, max_length=10)
+    update_date: str = Field(..., max_length=40)
     notes: str | None = Field(default=None, max_length=5000)
     status: str = Field(
         default="draft",
         pattern=r"^(draft|submitted|approved)$",
     )
-    submitted_by: UUID | None = None
-    approved_by: UUID | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
 
+    @field_validator("update_date", mode="after")
+    @classmethod
+    def _update_date_is_iso_and_not_future(cls, value: str) -> str:
+        day = _iso_day(value, field="update_date")
+        if day is not None and date.fromisoformat(day) > date.today() + timedelta(days=1):
+            raise ValueError("update_date must not be in the future")
+        return day or value
 
-class ProgressUpdateEdit(BaseModel):
-    """Partial update for a progress update record."""
 
-    model_config = ConfigDict(str_strip_whitespace=True)
+class ProgressUpdateEdit(_ProgressInput):
+    """Partial update for a progress update record.
 
-    progress_pct: str | None = Field(default=None, max_length=10)
-    actual_start: str | None = Field(default=None, max_length=20)
-    actual_finish: str | None = Field(default=None, max_length=20)
-    remaining_duration: str | None = Field(default=None, max_length=10)
+    The activity and project of a record never change, so naming either is an error.
+    """
+
     notes: str | None = Field(default=None, max_length=5000)
     status: str | None = Field(
         default=None,
         pattern=r"^(draft|submitted|approved)$",
     )
-    submitted_by: UUID | None = None
-    approved_by: UUID | None = None
     metadata: dict[str, Any] | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _reject_reassignment(cls, data: Any) -> Any:
+        if isinstance(data, dict) and ("activity_id" in data or "project_id" in data):
+            raise ValueError("activity_id and project_id cannot be changed on a progress update")
+        return data
 
 
 class ProgressUpdateResponse(BaseModel):
@@ -1144,8 +1374,8 @@ class LaborCostByPhaseRow(BaseModel):
 
     phase: str = Field("", description="Phase label - wbs_code prefix or activity_type")
     activity_count: int = 0
-    labor_cost: Decimal = Decimal("0")
-    total_cost: Decimal = Decimal("0")
+    labor_cost: FiniteDecimal = Decimal("0")
+    total_cost: FiniteDecimal = Decimal("0")
     start_date: str | None = None
     end_date: str | None = None
 

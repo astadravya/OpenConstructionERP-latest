@@ -32,6 +32,7 @@ import {
   saveDslRule,
   type NlBuildResult,
 } from './api';
+import { ClauseCitePicker, NormReferencesPanel } from '@/features/norms-registry';
 import { DslPreview } from './DslPreview';
 import { NlPatternHints } from './NlPatternHints';
 import { complianceGuide } from './complianceGuide';
@@ -85,6 +86,7 @@ export function NlRuleBuilderPanel() {
     },
   });
 
+  const [savedRuleId, setSavedRuleId] = useState<string | null>(null);
   const save = useMutation({
     mutationFn: () => {
       if (!result?.dsl_yaml) {
@@ -93,6 +95,7 @@ export function NlRuleBuilderPanel() {
       return saveDslRule(result.dsl_yaml, true);
     },
     onSuccess: (row) => {
+      setSavedRuleId(row.id);
       addToast({
         type: 'success',
         title: t('compliance.nl.saved', {
@@ -212,7 +215,7 @@ export function NlRuleBuilderPanel() {
             <div className="flex items-center justify-between">
               <label
                 htmlFor="nl-input"
-                className="text-sm font-semibold text-content-primary"
+                className="oe-label"
               >
                 {t('compliance.nl.title', {
                   defaultValue: 'Natural Language',
@@ -248,7 +251,7 @@ export function NlRuleBuilderPanel() {
                 defaultValue:
                   'e.g. all walls must have a fire-rating property',
               })}
-              className="w-full resize-none rounded-lg border border-border bg-surface-primary p-3 text-sm text-content-primary focus:border-oe-blue focus:outline-none focus:ring-2 focus:ring-oe-blue/30"
+              className="oe-textarea w-full resize-none"
             />
             <label className="flex items-center gap-2 text-xs text-content-secondary">
               <input
@@ -350,6 +353,15 @@ export function NlRuleBuilderPanel() {
         {/* ── DSL pane ───────────────────────────────────────────── */}
         <Card>
           <DslPreview yaml={result?.dsl_yaml ?? null} onCopy={handleCopyYaml} />
+        </Card>
+
+        {/* Norm clauses the rule enforces: linked once saved, looked up before. */}
+        <Card>
+          {savedRuleId ? (
+            <NormReferencesPanel targetKind="compliance_rule" targetId={savedRuleId} />
+          ) : (
+            <ClauseCitePicker onSelect={(hit) => void copyToClipboard(hit.citation)} />
+          )}
         </Card>
 
         {/* ── Hints sidebar ──────────────────────────────────────── */}

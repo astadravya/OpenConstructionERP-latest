@@ -144,6 +144,13 @@ class CDEService:
 
         Raises 409 if container_code already exists within the project.
         """
+        # The creator's organisation owns the container and lends it its originator code.
+        from app.modules.cde.organisations import org_of_user
+
+        owner_org = await org_of_user(self.session, data.project_id, user_id)
+        if owner_org is not None and not data.originator_code:
+            data.originator_code = owner_org.code
+
         # Auto-generate container_code from naming convention parts when requested
         if data.container_code.strip().upper() == "AUTO":
             data.container_code = self.generate_container_code(
@@ -194,6 +201,7 @@ class CDEService:
             description=data.description,
             security_classification=data.security_classification,
             created_by=user_id,
+            owner_org_id=owner_org.id if owner_org is not None else None,
             metadata_=client_metadata(data.metadata),
         )
         container = await self.container_repo.create(container)
@@ -223,14 +231,16 @@ class CDEService:
         limit: int = 50,
         cde_state: str | None = None,
         discipline_code: str | None = None,
+        visible: Any = None,
     ) -> tuple[list[DocumentContainer], int]:
-        """List containers for a project."""
+        """List containers for a project (``visible``: the caller's organisation predicate)."""
         return await self.container_repo.list_for_project(
             project_id,
             offset=offset,
             limit=limit,
             cde_state=cde_state,
             discipline_code=discipline_code,
+            visible=visible,
         )
 
     async def update_container(
@@ -562,6 +572,10 @@ class CDEService:
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail="Document belongs to a different project than the container",
                 )
+            from app.modules.cde.organisations import document_hidden
+
+            if await document_hidden(self.session, source_doc, user_id):
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document to link not found")
             linked_doc_id = str(source_doc.id)
             # Reuse the source document's real storage path + metadata so the
             # revision points at the actual file (no broken duplicate path).
@@ -572,6 +586,23 @@ class CDEService:
                 mime_type = source_doc.mime_type
             if not file_name:
                 file_name = source_doc.name
+
+        if data.document_id is None and storage_key:
+            # An uploaded key must not name a file that belongs to another project.
+            from app.modules.documents.models import Document as _Doc
+
+            foreign = (
+                await self.session.execute(
+                    select(_Doc.id)
+                    .where(_Doc.file_path == storage_key, _Doc.project_id != container.project_id)
+                    .limit(1)
+                )
+            ).first()
+            if foreign is not None:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="storage_key refers to a file of a different project",
+                )
 
         rev_number = await self.revision_repo.next_revision_number(container_id)
 
@@ -642,7 +673,7 @@ class CDEService:
                     file_size_int = 0
                 doc = Document(
                     project_id=container.project_id,
-                    name=file_name,
+                    name=file_name[:255],  # Document.name is String(255)
                     description=(f"CDE rev {revision_code} - {container.container_code}"),
                     category="cde",
                     file_size=file_size_int,
@@ -651,6 +682,7 @@ class CDEService:
                     version=rev_number,
                     uploaded_by=str(user_id) if user_id else "",
                     tags=["cde", container.container_code],
+                    owner_org_id=getattr(container, "owner_org_id", None),
                 )
                 self.session.add(doc)
                 await self.session.flush()
@@ -794,9 +826,9 @@ class CDEService:
 
     # ── Stats ────────────────────────────────────────────────────────────
 
-    async def get_stats(self, project_id: uuid.UUID) -> CDEStatsResponse:
-        """Return aggregate CDE statistics for a project."""
-        raw = await self.container_repo.stats_for_project(project_id)
+    async def get_stats(self, project_id: uuid.UUID, visible: Any = None) -> CDEStatsResponse:
+        """Return aggregate CDE statistics for a project (``visible`` narrows to the caller's view)."""
+        raw = await self.container_repo.stats_for_project(project_id, visible=visible)
         return CDEStatsResponse(
             total=raw["total"],
             by_state=raw["by_state"],

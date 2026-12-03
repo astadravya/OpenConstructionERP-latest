@@ -19,8 +19,6 @@ import {
   AlertTriangle,
   CheckCircle2,
   ClipboardPaste,
-  Download,
-  FileUp,
   Loader2,
   PackageOpen,
   Play,
@@ -28,6 +26,8 @@ import {
   Scissors,
   Trash2,
   Warehouse,
+  Upload,
+  FileDown,
 } from 'lucide-react';
 import {
   Badge,
@@ -43,6 +43,7 @@ import {
 } from '@/shared/ui';
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
 import { getErrorMessage } from '@/shared/lib/api';
+import { useRoleReason } from '@/shared/lib/permissionReason';
 import { fmtCurrency, fmtList, fmtNumber } from '@/shared/lib/formatters';
 import { normalizeRole, ROLE_RANK } from '@/shared/lib/roles';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -83,6 +84,7 @@ import {
 } from './api';
 import { LinearPlanDiagram, SheetPlanDiagram } from './CuttingDiagram';
 import { nextRef, oversizePieces, parsePastedPieces, pieceCount, positiveDecimal, uniqueRefs } from './cuttingMath';
+import { DisabledGroup } from '@/shared/ui/DisabledGroup';
 
 type TFn = (key: string, opts?: Record<string, unknown>) => string;
 
@@ -247,7 +249,7 @@ function Explainer({ t }: { t: TFn }) {
   return (
     <CollapsibleSection
       storageKey="cutting.how"
-      icon={<Scissors size={15} className="text-oe-blue" />}
+      icon={<Scissors size={16} className="text-oe-blue" />}
       title={t('cutting.flow_title', { defaultValue: 'How cutting optimisation works' })}
     >
       <p className="text-xs text-content-tertiary">
@@ -259,7 +261,7 @@ function Explainer({ t }: { t: TFn }) {
       <ol className="mt-3 space-y-2">
         {steps.map((s) => (
           <li key={s.num} className="flex gap-3 text-xs">
-            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-oe-blue/10 text-[10px] font-bold text-oe-blue-text">
+            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-oe-blue/10 text-2xs font-semibold text-oe-blue-text">
               {s.num}
             </span>
             <div>
@@ -310,6 +312,7 @@ function JobList({
   onSelect: (id: string) => void;
   canEdit: boolean;
 }) {
+  const canEditReason = useRoleReason(canEdit, 'editor');
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const addToast = useToastStore((s) => s.addToast);
@@ -335,9 +338,9 @@ function JobList({
 
   return (
     <Card className="space-y-3 p-4">
-      <h2 className="text-sm font-semibold text-content-primary">{t('cutting.jobs', { defaultValue: 'Cutting jobs' })}</h2>
+      <h2 className="oe-card-title">{t('cutting.jobs', { defaultValue: 'Cutting jobs' })}</h2>
       {loading ? (
-        <Loader2 className="animate-spin text-content-tertiary" size={18} />
+        <Loader2 className="animate-spin text-content-tertiary" size={20} />
       ) : (
         <ul className="space-y-1" aria-label={t('cutting.jobs', { defaultValue: 'Cutting jobs' })}>
           {jobs.map((job) => (
@@ -364,7 +367,7 @@ function JobList({
           ))}
         </ul>
       )}
-      {canEdit && (
+      <DisabledGroup reason={canEditReason}>
         <form
           className="space-y-2 border-t border-border-light pt-3"
           onSubmit={(e) => {
@@ -381,7 +384,7 @@ function JobList({
           <select
             value={kind}
             onChange={(e) => setKind(e.target.value as JobKind)}
-            className="w-full rounded-lg border border-border bg-surface-primary px-3 py-2 text-sm"
+            className="oe-select w-full"
             aria-label={t('cutting.job_kind', { defaultValue: 'Kind' })}
           >
             <option value="linear">{kindLabel('linear', t)}</option>
@@ -391,7 +394,7 @@ function JobList({
             {t('cutting.new_job', { defaultValue: 'New job' })}
           </Button>
         </form>
-      )}
+      </DisabledGroup>
     </Card>
   );
 }
@@ -401,7 +404,9 @@ function JobList({
 // ---------------------------------------------------------------------------
 
 function JobEditor({ jobId, projectId, canEdit }: { jobId: string; projectId: string; canEdit: boolean }) {
+  const canEditReason = useRoleReason(canEdit, 'editor');
   const { t, i18n } = useTranslation();
+  const editReason = useRoleReason(canEdit, 'editor');
   const queryClient = useQueryClient();
   const addToast = useToastStore((s) => s.addToast);
   const jobQuery = useQuery({ queryKey: QK.job(jobId), queryFn: () => fetchJob(jobId) });
@@ -511,7 +516,7 @@ function JobEditor({ jobId, projectId, canEdit }: { jobId: string; projectId: st
       <Card className="space-y-4 p-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-base font-semibold text-content-primary">{job.name}</h2>
+            <h2 className="oe-section-title">{job.name}</h2>
             <div className="flex flex-wrap gap-2 text-xs text-content-tertiary">
               <Badge variant="neutral">{kindLabel(job.kind, t)}</Badge>
               <Badge variant={job.status === 'applied' ? 'success' : job.status === 'optimised' ? 'blue' : 'neutral'}>
@@ -522,29 +527,29 @@ function JobEditor({ jobId, projectId, canEdit }: { jobId: string; projectId: st
               )}
             </div>
           </div>
-          {canEdit && (
-            <div className="flex flex-wrap gap-2">
-              <Button variant="secondary" size="sm" onClick={() => validateMut.mutate()} loading={validateMut.isPending}>
-                {t('cutting.validate', { defaultValue: 'Validate' })}
-              </Button>
-              <Button size="sm" icon={<Play size={14} />} onClick={() => optimiseMut.mutate()} loading={optimiseMut.isPending}>
-                {t('cutting.optimise', { defaultValue: 'Optimise' })}
-              </Button>
-              <Button variant="ghost" size="sm" icon={<Trash2 size={14} />} onClick={() => setConfirmDelete(true)}>
-                {t('cutting.delete_job', { defaultValue: 'Delete' })}
-              </Button>
-            </div>
-          )}
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" size="sm" disabledReason={editReason} onClick={() => validateMut.mutate()} loading={validateMut.isPending}>
+              {t('cutting.validate', { defaultValue: 'Validate' })}
+            </Button>
+            <Button size="sm" icon={<Play size={14} />} disabledReason={editReason} onClick={() => optimiseMut.mutate()} loading={optimiseMut.isPending}>
+              {t('cutting.optimise', { defaultValue: 'Optimise' })}
+            </Button>
+            <Button variant="ghost" size="sm" icon={<Trash2 size={14} />} disabledReason={editReason} onClick={() => setConfirmDelete(true)}>
+              {t('cutting.delete_job', { defaultValue: 'Delete' })}
+            </Button>
+          </div>
         </div>
         <SettingsForm job={job} canEdit={canEdit} onSaved={refresh} />
       </Card>
 
       <Card className="space-y-3 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold">
+          <h3 className="oe-card-title">
             {t('cutting.pieces_title', { defaultValue: 'Cut list, pieces: {{n}}', n: pieceCount(pieces) })}
           </h3>
-          {canEdit && <ImportBar job={job} projectId={projectId} onImported={onImported} onError={onError} />}
+          <DisabledGroup reason={canEditReason}>
+            <ImportBar job={job} projectId={projectId} onImported={onImported} onError={onError} />
+          </DisabledGroup>
         </div>
         <PiecesTable
           kind={job.kind}
@@ -558,7 +563,7 @@ function JobEditor({ jobId, projectId, canEdit }: { jobId: string; projectId: st
         />
         {oversize.length > 0 && (
           <p className="flex items-center gap-1 text-xs text-semantic-error">
-            <AlertTriangle size={13} />
+            <AlertTriangle size={14} />
             {t('cutting.oversize_hint', {
               defaultValue: 'These pieces fit no stock entry: {{refs}}',
               refs: fmtList(oversize),
@@ -569,8 +574,10 @@ function JobEditor({ jobId, projectId, canEdit }: { jobId: string; projectId: st
 
       <Card className="space-y-3 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold">{t('cutting.stock_title', { defaultValue: 'Stock on offer' })}</h3>
-          {canEdit && <InventoryPicker job={job} projectId={projectId} onAdded={refresh} onError={onError} />}
+          <h3 className="oe-card-title">{t('cutting.stock_title', { defaultValue: 'Stock on offer' })}</h3>
+          <DisabledGroup reason={canEditReason}>
+            <InventoryPicker job={job} projectId={projectId} onAdded={refresh} onError={onError} />
+          </DisabledGroup>
         </div>
         <StocksTable
           kind={job.kind}
@@ -625,6 +632,7 @@ function JobEditor({ jobId, projectId, canEdit }: { jobId: string; projectId: st
 // ---------------------------------------------------------------------------
 
 function SettingsForm({ job, canEdit, onSaved }: { job: CuttingJob; canEdit: boolean; onSaved: (job: CuttingJob) => void }) {
+  const canEditReason = useRoleReason(canEdit, 'editor');
   const { t } = useTranslation();
   const addToast = useToastStore((s) => s.addToast);
   const [form, setForm] = useState<JobSettings>(() => settingsOf(job));
@@ -689,12 +697,12 @@ function SettingsForm({ job, canEdit, onSaved }: { job: CuttingJob; canEdit: boo
               {t('cutting.linked', { defaultValue: 'Linked: {{id}}', id: form.boq_position_id })}
             </div>
           )}
-          {canEdit && (
+          <DisabledGroup reason={canEditReason}>
             <div className="flex flex-wrap gap-2">
               <BOQPicker projectId={job.project_id} selectedBoqId={boqId} onSelectBoq={setBoqId} showProjectSelector={false} />
               {positionsQuery.data && (
                 <select
-                  className="min-w-0 flex-1 rounded-lg border border-border bg-surface-primary px-2 py-1.5 text-sm"
+                  className="oe-select min-w-0 flex-1"
                   value={form.boq_position_id ?? ''}
                   onChange={(e) => setForm({ ...form, boq_position_id: e.target.value || null })}
                   aria-label={t('cutting.link_boq', { defaultValue: 'BOQ line to update' })}
@@ -710,7 +718,7 @@ function SettingsForm({ job, canEdit, onSaved }: { job: CuttingJob; canEdit: boo
                 </select>
               )}
             </div>
-          )}
+          </DisabledGroup>
         </div>
         <div className="space-y-1 text-xs text-content-secondary">
           <span>{t('cutting.link_requisition', { defaultValue: 'Requisition line to update (draft)' })}</span>
@@ -719,10 +727,10 @@ function SettingsForm({ job, canEdit, onSaved }: { job: CuttingJob; canEdit: boo
               {t('cutting.linked', { defaultValue: 'Linked: {{id}}', id: form.procurement_req_item_id })}
             </div>
           )}
-          {canEdit && (
+          <DisabledGroup reason={canEditReason}>
             <div className="flex flex-wrap gap-2">
               <select
-                className="rounded-lg border border-border bg-surface-primary px-2 py-1.5 text-sm"
+                className="oe-select"
                 value={reqId}
                 onChange={(e) => setReqId(e.target.value)}
                 aria-label={t('cutting.requisition', { defaultValue: 'Requisition' })}
@@ -736,7 +744,7 @@ function SettingsForm({ job, canEdit, onSaved }: { job: CuttingJob; canEdit: boo
               </select>
               {reqQuery.data && (
                 <select
-                  className="min-w-0 flex-1 rounded-lg border border-border bg-surface-primary px-2 py-1.5 text-sm"
+                  className="oe-select min-w-0 flex-1"
                   value={form.procurement_req_item_id ?? ''}
                   onChange={(e) => setForm({ ...form, procurement_req_item_id: e.target.value || null })}
                   aria-label={t('cutting.link_requisition', { defaultValue: 'Requisition line to update (draft)' })}
@@ -750,7 +758,7 @@ function SettingsForm({ job, canEdit, onSaved }: { job: CuttingJob; canEdit: boo
                 </select>
               )}
             </div>
-          )}
+          </DisabledGroup>
         </div>
       </div>
       {canEdit && changed && (
@@ -812,42 +820,44 @@ function PiecesTable({
   canEdit: boolean;
   onChange: (rows: CuttingPiece[]) => void;
 }) {
+  const canEditReason = useRoleReason(canEdit, 'editor');
   const { t } = useTranslation();
+  const editReason = useRoleReason(canEdit, 'editor');
   const [paste, setPaste] = useState('');
   const [showPaste, setShowPaste] = useState(false);
   const set = (i: number, patch: Partial<CuttingPiece>) => onChange(pieces.map((p, j) => (j === i ? { ...p, ...patch } : p)));
   return (
     <div className="space-y-2">
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[36rem] text-sm">
-          <thead className="text-left text-2xs uppercase text-content-tertiary">
+        <table className="oe-table-compact w-full min-w-[36rem]">
+          <thead className="text-left text-2xs">
             <tr>
-              <th className="px-1 py-1">{t('cutting.col_ref', { defaultValue: 'Mark' })}</th>
-              <th className="px-1 py-1">{t('cutting.col_length', { defaultValue: 'Length (mm)' })}</th>
-              {kind === 'sheet' && <th className="px-1 py-1">{t('cutting.col_width', { defaultValue: 'Width (mm)' })}</th>}
-              <th className="px-1 py-1">{t('cutting.col_qty', { defaultValue: 'Qty' })}</th>
-              {kind === 'sheet' && <th className="px-1 py-1">{t('cutting.col_rotatable', { defaultValue: 'May rotate' })}</th>}
-              <th className="px-1 py-1">{t('cutting.col_label', { defaultValue: 'Description' })}</th>
+              <th>{t('cutting.col_ref', { defaultValue: 'Mark' })}</th>
+              <th>{t('cutting.col_length', { defaultValue: 'Length (mm)' })}</th>
+              {kind === 'sheet' && <th>{t('cutting.col_width', { defaultValue: 'Width (mm)' })}</th>}
+              <th>{t('cutting.col_qty', { defaultValue: 'Qty' })}</th>
+              {kind === 'sheet' && <th>{t('cutting.col_rotatable', { defaultValue: 'May rotate' })}</th>}
+              <th>{t('cutting.col_label', { defaultValue: 'Description' })}</th>
               <th />
             </tr>
           </thead>
           <tbody>
             {pieces.map((p, i) => (
               <tr key={i}>
-                <td className="w-24 px-1 py-0.5">{cellInput(p.ref, (v) => set(i, { ref: v }), t('cutting.col_ref', { defaultValue: 'Mark' }), !canEdit, oversize.includes(p.ref))}</td>
-                <td className="w-28 px-1 py-0.5">
+                <td className="w-24">{cellInput(p.ref, (v) => set(i, { ref: v }), t('cutting.col_ref', { defaultValue: 'Mark' }), !canEdit, oversize.includes(p.ref))}</td>
+                <td className="w-28">
                   {cellInput(p.length_mm, (v) => set(i, { length_mm: v }), t('cutting.col_length', { defaultValue: 'Length (mm)' }), !canEdit, !positiveDecimal(p.length_mm))}
                 </td>
                 {kind === 'sheet' && (
-                  <td className="w-28 px-1 py-0.5">
+                  <td className="w-28">
                     {cellInput(p.width_mm ?? '', (v) => set(i, { width_mm: v }), t('cutting.col_width', { defaultValue: 'Width (mm)' }), !canEdit, !positiveDecimal(p.width_mm ?? ''))}
                   </td>
                 )}
-                <td className="w-20 px-1 py-0.5">
+                <td className="w-20">
                   {cellInput(String(p.quantity), (v) => set(i, { quantity: Math.max(1, Math.floor(Number(v) || 1)) }), t('cutting.col_qty', { defaultValue: 'Qty' }), !canEdit)}
                 </td>
                 {kind === 'sheet' && (
-                  <td className="px-1 py-0.5 text-center">
+                  <td className="text-center">
                     <input
                       type="checkbox"
                       checked={p.rotatable}
@@ -857,30 +867,28 @@ function PiecesTable({
                     />
                   </td>
                 )}
-                <td className="px-1 py-0.5">{cellInput(p.label, (v) => set(i, { label: v }), t('cutting.col_label', { defaultValue: 'Description' }), !canEdit)}</td>
-                <td className="w-8 px-1 py-0.5">
-                  {canEdit && (
-                    <button
-                      type="button"
-                      onClick={() => onChange(pieces.filter((_, j) => j !== i))}
-                      aria-label={t('cutting.remove_row', { defaultValue: 'Remove row' })}
-                      className="text-content-tertiary hover:text-semantic-error"
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  )}
+                <td>{cellInput(p.label, (v) => set(i, { label: v }), t('cutting.col_label', { defaultValue: 'Description' }), !canEdit)}</td>
+                <td className="w-8">
+                  <button disabled={!canEdit} title={canEditReason}
+                    type="button"
+                    onClick={() => onChange(pieces.filter((_, j) => j !== i))}
+                    aria-label={t('cutting.remove_row', { defaultValue: 'Remove row' })}
+                    className="text-content-tertiary hover:text-semantic-error"
+                  >
+                    <Trash2 size={14} />
+                  </button>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      {canEdit && (
         <div className="flex flex-wrap gap-2">
           <Button
             variant="ghost"
             size="sm"
             icon={<Plus size={14} />}
+            disabledReason={editReason}
             onClick={() =>
               onChange([
                 ...pieces,
@@ -890,18 +898,17 @@ function PiecesTable({
           >
             {t('cutting.add_piece', { defaultValue: 'Add piece' })}
           </Button>
-          <Button variant="ghost" size="sm" icon={<ClipboardPaste size={14} />} onClick={() => setShowPaste((v) => !v)}>
+          <Button variant="ghost" size="sm" icon={<ClipboardPaste size={14} />} disabledReason={editReason} onClick={() => setShowPaste((v) => !v)}>
             {t('cutting.paste_rows', { defaultValue: 'Paste from spreadsheet' })}
           </Button>
         </div>
-      )}
       {showPaste && (
         <div className="space-y-2">
           <textarea
             value={paste}
             onChange={(e) => setPaste(e.target.value)}
             rows={5}
-            className="w-full rounded-lg border border-border bg-surface-primary p-2 font-mono text-xs"
+            className="oe-textarea w-full font-mono"
             placeholder={
               kind === 'sheet'
                 ? t('cutting.paste_hint_sheet', { defaultValue: 'Mark, length, width, quantity, description - one piece per line' })
@@ -939,46 +946,47 @@ function StocksTable({
   canEdit: boolean;
   onChange: (rows: CuttingStock[]) => void;
 }) {
+  const canEditReason = useRoleReason(canEdit, 'editor');
   const { t } = useTranslation();
   const set = (i: number, patch: Partial<CuttingStock>) => onChange(stocks.map((s, j) => (j === i ? { ...s, ...patch } : s)));
   return (
     <div className="space-y-2">
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[36rem] text-sm">
-          <thead className="text-left text-2xs uppercase text-content-tertiary">
+        <table className="oe-table-compact w-full min-w-[36rem]">
+          <thead className="text-left text-2xs">
             <tr>
-              <th className="px-1 py-1">{t('cutting.col_ref', { defaultValue: 'Mark' })}</th>
-              <th className="px-1 py-1">{t('cutting.col_length', { defaultValue: 'Length (mm)' })}</th>
-              {kind === 'sheet' && <th className="px-1 py-1">{t('cutting.col_width', { defaultValue: 'Width (mm)' })}</th>}
-              <th className="px-1 py-1">
+              <th>{t('cutting.col_ref', { defaultValue: 'Mark' })}</th>
+              <th>{t('cutting.col_length', { defaultValue: 'Length (mm)' })}</th>
+              {kind === 'sheet' && <th>{t('cutting.col_width', { defaultValue: 'Width (mm)' })}</th>}
+              <th>
                 {t('cutting.col_unit_cost', { defaultValue: 'Cost per piece' })}
                 {currency ? ` (${currency})` : ''}
               </th>
-              <th className="px-1 py-1">{t('cutting.col_available', { defaultValue: 'Available (empty = unlimited)' })}</th>
-              <th className="px-1 py-1">{t('cutting.col_label', { defaultValue: 'Description' })}</th>
+              <th>{t('cutting.col_available', { defaultValue: 'Available (empty = unlimited)' })}</th>
+              <th>{t('cutting.col_label', { defaultValue: 'Description' })}</th>
               <th />
             </tr>
           </thead>
           <tbody>
             {stocks.map((s, i) => (
-              <tr key={i} className={s.is_offcut ? 'bg-emerald-500/5' : undefined}>
-                <td className="w-24 px-1 py-0.5">{cellInput(s.ref, (v) => set(i, { ref: v }), t('cutting.col_ref', { defaultValue: 'Mark' }), !canEdit)}</td>
-                <td className="w-28 px-1 py-0.5">
+              <tr key={i} className={s.is_offcut ? 'bg-semantic-success/5' : undefined}>
+                <td className="w-24">{cellInput(s.ref, (v) => set(i, { ref: v }), t('cutting.col_ref', { defaultValue: 'Mark' }), !canEdit)}</td>
+                <td className="w-28">
                   {cellInput(s.length_mm, (v) => set(i, { length_mm: v }), t('cutting.col_length', { defaultValue: 'Length (mm)' }), !canEdit || s.is_offcut, !positiveDecimal(s.length_mm))}
                 </td>
                 {kind === 'sheet' && (
-                  <td className="w-28 px-1 py-0.5">
+                  <td className="w-28">
                     {cellInput(s.width_mm ?? '', (v) => set(i, { width_mm: v }), t('cutting.col_width', { defaultValue: 'Width (mm)' }), !canEdit || s.is_offcut, !positiveDecimal(s.width_mm ?? ''))}
                   </td>
                 )}
-                <td className="w-28 px-1 py-0.5">
+                <td className="w-28">
                   {s.is_offcut ? (
-                    <span className="text-2xs text-emerald-700 dark:text-emerald-300">{t('cutting.from_inventory', { defaultValue: 'From inventory' })}</span>
+                    <span className="text-2xs text-semantic-success">{t('cutting.from_inventory', { defaultValue: 'From inventory' })}</span>
                   ) : (
                     cellInput(s.unit_cost, (v) => set(i, { unit_cost: v }), t('cutting.col_unit_cost', { defaultValue: 'Cost per piece' }), !canEdit)
                   )}
                 </td>
-                <td className="w-28 px-1 py-0.5">
+                <td className="w-28">
                   {cellInput(
                     s.available === null ? '' : String(s.available),
                     (v) => set(i, { available: v.trim() === '' ? null : Math.max(0, Math.floor(Number(v) || 0)) }),
@@ -986,48 +994,44 @@ function StocksTable({
                     !canEdit,
                   )}
                 </td>
-                <td className="px-1 py-0.5">{cellInput(s.label, (v) => set(i, { label: v }), t('cutting.col_label', { defaultValue: 'Description' }), !canEdit)}</td>
-                <td className="w-8 px-1 py-0.5">
-                  {canEdit && (
-                    <button
-                      type="button"
-                      onClick={() => onChange(stocks.filter((_, j) => j !== i))}
-                      aria-label={t('cutting.remove_row', { defaultValue: 'Remove row' })}
-                      className="text-content-tertiary hover:text-semantic-error"
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  )}
+                <td>{cellInput(s.label, (v) => set(i, { label: v }), t('cutting.col_label', { defaultValue: 'Description' }), !canEdit)}</td>
+                <td className="w-8">
+                  <button disabled={!canEdit} title={canEditReason}
+                    type="button"
+                    onClick={() => onChange(stocks.filter((_, j) => j !== i))}
+                    aria-label={t('cutting.remove_row', { defaultValue: 'Remove row' })}
+                    className="text-content-tertiary hover:text-semantic-error"
+                  >
+                    <Trash2 size={14} />
+                  </button>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      {canEdit && (
-        <Button
-          variant="ghost"
-          size="sm"
-          icon={<Plus size={14} />}
-          onClick={() =>
-            onChange([
-              ...stocks,
-              {
-                ref: nextRef(stocks, 'S'),
-                label: '',
-                length_mm: kind === 'sheet' ? '2500' : '12000',
-                width_mm: kind === 'sheet' ? '1250' : null,
-                unit_cost: '0',
-                available: null,
-                is_offcut: false,
-                inventory_item_id: null,
-              },
-            ])
-          }
-        >
-          {t('cutting.add_stock', { defaultValue: 'Add stock size' })}
-        </Button>
-      )}
+      <Button disabledReason={canEditReason}
+        variant="ghost"
+        size="sm"
+        icon={<Plus size={14} />}
+        onClick={() =>
+          onChange([
+            ...stocks,
+            {
+              ref: nextRef(stocks, 'S'),
+              label: '',
+              length_mm: kind === 'sheet' ? '2500' : '12000',
+              width_mm: kind === 'sheet' ? '1250' : null,
+              unit_cost: '0',
+              available: null,
+              is_offcut: false,
+              inventory_item_id: null,
+            },
+          ])
+        }
+      >
+        {t('cutting.add_stock', { defaultValue: 'Add stock size' })}
+      </Button>
     </div>
   );
 }
@@ -1107,7 +1111,7 @@ function ImportBar({
           }
           setMode(next);
         }}
-        className="rounded-lg border border-border bg-surface-primary px-2 py-1.5 text-sm"
+        className="oe-select"
         aria-label={t('cutting.import_from', { defaultValue: 'Import cut list from' })}
       >
         <option value="">{t('cutting.import_from', { defaultValue: 'Import cut list from' })}</option>
@@ -1133,7 +1137,7 @@ function ImportBar({
           <select
             value={rebarImportId}
             onChange={(e) => setRebarImportId(e.target.value)}
-            className="rounded-lg border border-border bg-surface-primary px-2 py-1.5 text-sm"
+            className="oe-select"
             aria-label={t('cutting.import_rebar', { defaultValue: 'Bending schedule' })}
           >
             <option value="">{t('cutting.choose_schedule', { defaultValue: 'Choose a schedule' })}</option>
@@ -1146,7 +1150,7 @@ function ImportBar({
           <select
             value={diameter}
             onChange={(e) => setDiameter(e.target.value)}
-            className="rounded-lg border border-border bg-surface-primary px-2 py-1.5 text-sm"
+            className="oe-select"
             aria-label={t('cutting.diameter', { defaultValue: 'Bar diameter' })}
           >
             <option value="">{t('cutting.diameter', { defaultValue: 'Bar diameter' })}</option>
@@ -1176,7 +1180,7 @@ function ImportBar({
             <select
               value={positionId}
               onChange={(e) => setPositionId(e.target.value)}
-              className="max-w-[16rem] rounded-lg border border-border bg-surface-primary px-2 py-1.5 text-sm"
+              className="oe-select max-w-[16rem]"
               aria-label={t('cutting.import_boq', { defaultValue: 'BOQ line' })}
             >
               <option value="">{t('cutting.choose_position', { defaultValue: 'Choose a line' })}</option>
@@ -1208,7 +1212,7 @@ function ImportBar({
         </>
       )}
       {mode && mode !== 'file' && (
-        <Button size="sm" icon={<FileUp size={14} />} disabled={!ready} loading={importMut.isPending} onClick={() => importMut.mutate(undefined)}>
+        <Button size="sm" icon={<FileDown size={14} />} disabled={!ready} loading={importMut.isPending} onClick={() => importMut.mutate(undefined)}>
           {t('cutting.import_run', { defaultValue: 'Import' })}
         </Button>
       )}
@@ -1298,7 +1302,7 @@ function ValidationPanel({ report }: { report: ValidationReport }) {
   return (
     <Card className="space-y-2 p-4" data-testid="cutting-validation">
       <h3 className={`flex items-center gap-2 text-sm font-semibold ${tone}`}>
-        {failed.length === 0 ? <CheckCircle2 size={15} /> : <AlertTriangle size={15} />}
+        {failed.length === 0 ? <CheckCircle2 size={16} /> : <AlertTriangle size={16} />}
         {t('cutting.validation_title', {
           defaultValue: 'Validation: {{errors}} errors, {{warnings}} warnings',
           errors: report.errors,
@@ -1340,6 +1344,7 @@ function PlanPanel({
   onChanged: () => void;
 }) {
   const { t } = useTranslation();
+  const canEditReason = useRoleReason(canEdit, 'editor');
   const addToast = useToastStore((s) => s.addToast);
   const [showProposal, setShowProposal] = useState(false);
   const unit = plan.kind === 'sheet' ? 'm2' : 'm';
@@ -1384,7 +1389,7 @@ function PlanPanel({
   return (
     <Card className="space-y-4 p-4" data-testid="cutting-plan">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold">
+        <h3 className="oe-card-title">
           {t('cutting.plan_title', { defaultValue: 'Cutting plan' })}
           {plan.proven_optimal && (
             <Badge variant="success" className="ml-2">
@@ -1393,19 +1398,19 @@ function PlanPanel({
           )}
         </h3>
         <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" size="sm" icon={<Download size={14} />} onClick={() => void downloadPlan(plan.id, 'pdf', locale)}>
+          <Button variant="secondary" size="sm" icon={<Upload size={14} />} onClick={() => void downloadPlan(plan.id, 'pdf', locale)}>
             {t('cutting.export_pdf', { defaultValue: 'Cutting list PDF' })}
           </Button>
-          <Button variant="secondary" size="sm" icon={<Download size={14} />} onClick={() => void downloadPlan(plan.id, 'xlsx', locale)}>
+          <Button variant="secondary" size="sm" icon={<Upload size={14} />} onClick={() => void downloadPlan(plan.id, 'xlsx', locale)}>
             {t('cutting.export_xlsx', { defaultValue: 'Workbook' })}
           </Button>
-          {canEdit && (job.boq_position_id || job.procurement_req_item_id) && (
-            <Button size="sm" onClick={() => setShowProposal((v) => !v)}>
+          {(job.boq_position_id || job.procurement_req_item_id) && (
+            <Button size="sm" disabledReason={canEditReason} onClick={() => setShowProposal((v) => !v)}>
               {t('cutting.propose', { defaultValue: 'Propose quantities' })}
             </Button>
           )}
-          {canEdit && !plan.inventory_synced_at && (plan.offcuts.length > 0 || plan.stock_usage.some((u) => u.is_offcut)) && (
-            <Button variant="secondary" size="sm" icon={<PackageOpen size={14} />} loading={returnMut.isPending} onClick={() => returnMut.mutate()}>
+          {!plan.inventory_synced_at && (plan.offcuts.length > 0 || plan.stock_usage.some((u) => u.is_offcut)) && (
+            <Button variant="secondary" size="sm" disabledReason={canEditReason} icon={<PackageOpen size={14} />} loading={returnMut.isPending} onClick={() => returnMut.mutate()}>
               {t('cutting.return_offcuts', { defaultValue: 'Book offcuts in inventory' })}
             </Button>
           )}
@@ -1436,7 +1441,7 @@ function PlanPanel({
 
       {plan.pieces_unplaced > 0 && (
         <p className="flex items-center gap-1 text-xs text-semantic-error">
-          <AlertTriangle size={13} />
+          <AlertTriangle size={14} />
           {t('cutting.unplaced_hint', {
             defaultValue: 'Pieces not placed ({{n}}): {{refs}}',
             n: plan.pieces_unplaced,
@@ -1461,24 +1466,24 @@ function PlanPanel({
                 </span>
                 <ConfidenceBadge score={proposalQuery.data.confidence} showScore />
               </div>
-              <table className="w-full text-xs">
-                <thead className="text-left text-content-tertiary">
+              <table className="oe-table-compact w-full">
+                <thead className="text-left">
                   <tr>
-                    <th className="py-1">{t('cutting.proposal_line', { defaultValue: 'Line' })}</th>
-                    <th className="py-1">{t('cutting.proposal_current', { defaultValue: 'Current' })}</th>
-                    <th className="py-1">{t('cutting.proposal_new', { defaultValue: 'Proposed' })}</th>
+                    <th>{t('cutting.proposal_line', { defaultValue: 'Line' })}</th>
+                    <th>{t('cutting.proposal_current', { defaultValue: 'Current' })}</th>
+                    <th>{t('cutting.proposal_new', { defaultValue: 'Proposed' })}</th>
                     <th />
                   </tr>
                 </thead>
                 <tbody>
                   {proposalQuery.data.lines.map((line) => (
                     <tr key={line.target_id}>
-                      <td className="py-1">{line.label || line.target_id}</td>
-                      <td className="py-1 tabular-nums">{`${fmtNumber(line.current_quantity, 2)} ${line.unit}`}</td>
-                      <td className="py-1 font-medium tabular-nums">
+                      <td>{line.label || line.target_id}</td>
+                      <td className="tabular-nums">{`${fmtNumber(line.current_quantity, 2)} ${line.unit}`}</td>
+                      <td className="font-medium tabular-nums">
                         {line.appliable ? `${fmtNumber(line.proposed_quantity, 2)} ${line.unit}` : '-'}
                       </td>
-                      <td className="py-1 text-content-tertiary">
+                      <td className="text-content-tertiary">
                         {line.reason ? reasonLabel(line.reason, t) : ''}
                       </td>
                     </tr>

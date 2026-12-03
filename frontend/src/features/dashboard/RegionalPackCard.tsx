@@ -52,7 +52,9 @@ import {
 import { SUPPORTED_LANGUAGES, normalizePackLocale } from '@/app/i18n';
 import { CountryFlag, Skeleton } from '@/shared/ui';
 import { usePartnerPack } from '@/shared/hooks/usePartnerPack';
-import { packCountryCode, packNameSlug } from '@/shared/lib/regionalPack';
+import { useProjectContextStore } from '@/stores/useProjectContextStore';
+import { packCountryCode, packNameSlug, packOutsideMarkets } from '@/shared/lib/regionalPack';
+import { useMarketScope } from '@/features/market/api';
 import { ruleSetLabel } from '@/features/validation/ruleSetLabels';
 
 /** Where a reader with no pack goes to pick one. Same destination the
@@ -77,10 +79,10 @@ const TILE_GRID = 'grid grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))] gap-2';
 function PackTile({ icon: Icon, label, value }: { icon: LucideIcon; label: string; value: ReactNode }) {
   return (
     <li
-      className="flex min-w-0 items-center gap-2.5 rounded-lg bg-surface-secondary/60 px-2.5 py-2"
+      className="flex min-w-0 items-center gap-2 rounded-lg bg-surface-secondary/60 px-2.5 py-2"
       data-testid="regional-pack-tile"
     >
-      <Icon size={15} strokeWidth={1.75} className="shrink-0 text-oe-blue" aria-hidden="true" />
+      <Icon size={15} strokeWidth={1.75} className="shrink-0 text-oe-blue" aria-hidden="true" data-decorative-icon />
       <div className="min-w-0">
         <p className="truncate text-2xs text-content-tertiary" title={label}>
           {label}
@@ -117,8 +119,12 @@ export function validationSummary(ruleSets: readonly string[]): {
 export function RegionalPackCard() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { data, isLoading, isError, refetch } = usePartnerPack();
+  // The open project's own market pack: a Riyadh project shows the Saudi pack
+  // even when the install applied another one, or none.
+  const projectId = useProjectContextStore((s) => s.activeProjectId);
+  const { data, isLoading, isError, refetch } = usePartnerPack(projectId);
   const [rulesOpen, setRulesOpen] = useState(false);
+  const { data: marketScope } = useMarketScope(true, projectId);
 
   // The card's own skeleton, in the card's own frame. Returning null here left
   // the cell blank until the answer came: the grid's WidgetSkeleton is a
@@ -151,7 +157,7 @@ export function RegionalPackCard() {
     return (
       <div className={SHELL} role="alert" data-testid="regional-pack-error">
         <div className="flex items-center gap-3">
-          <AlertTriangle size={18} strokeWidth={1.75} className="shrink-0 text-semantic-warning" aria-hidden="true" />
+          <AlertTriangle size={20} strokeWidth={1.75} className="shrink-0 text-semantic-warning" aria-hidden="true" />
           <p className="min-w-0 flex-1 text-xs text-content-secondary">
             {t('dashboard.regional_pack_error', { defaultValue: 'Could not load your regional pack' })}
           </p>
@@ -160,7 +166,7 @@ export function RegionalPackCard() {
             onClick={() => void refetch()}
             className="inline-flex shrink-0 items-center gap-1.5 rounded-md text-xs font-semibold text-oe-blue transition-colors hover:text-oe-blue-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue/40"
           >
-            <RotateCw size={13} aria-hidden="true" />
+            <RotateCw size={14} aria-hidden="true" />
             {t('common.retry', { defaultValue: 'Retry' })}
           </button>
         </div>
@@ -181,10 +187,10 @@ export function RegionalPackCard() {
       <div className={SHELL} data-testid="regional-pack-none">
         <div className="flex items-start gap-3">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface-secondary text-content-tertiary">
-            <Globe2 size={18} strokeWidth={1.75} aria-hidden="true" />
+            <Globe2 size={20} strokeWidth={1.75} aria-hidden="true" data-decorative-icon />
           </div>
           <div className="min-w-0 flex-1">
-            <h3 className="text-sm font-semibold text-content-primary">
+            <h3 className="oe-card-title">
               {t('dashboard.regional_pack_none', { defaultValue: 'No regional pack is active' })}
             </h3>
             <p className="mt-0.5 text-xs leading-relaxed text-content-tertiary">
@@ -212,13 +218,16 @@ export function RegionalPackCard() {
           className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-oe-blue px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-oe-blue/90"
         >
           {t('dashboard.regional_pack_choose', { defaultValue: 'Install a country pack' })}
-          <ArrowRight size={13} className="rtl:rotate-180" aria-hidden="true" />
+          <ArrowRight size={14} className="rtl:rotate-180" aria-hidden="true" />
         </button>
       </div>
     );
   }
 
   const country = packCountryCode(manifest);
+  // With no project open the card names the server's one applied pack; a workspace that works in
+  // another market has nothing to do with it, and the pack card for its own market is the only one it sees.
+  if (!projectId && packOutsideMarkets(country, marketScope)) return null;
   // The pack's own name, translated. Written as an inline template literal
   // inside t() because that is the only shape check_i18n_computed_keys.py can
   // see - see the note in @/shared/lib/regionalPack.
@@ -268,8 +277,7 @@ export function RegionalPackCard() {
         <ChevronDown
           size={12}
           className={rulesOpen ? 'rotate-180 transition-transform' : 'transition-transform'}
-          aria-hidden="true"
-        />
+          aria-hidden="true" />
       </button>
     );
   }
@@ -281,14 +289,14 @@ export function RegionalPackCard() {
           <CountryFlag code={country} size={28} className="shrink-0 rounded-sm shadow-sm" />
         ) : (
           <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-surface-secondary text-content-tertiary">
-            <Globe2 size={16} strokeWidth={1.75} aria-hidden="true" />
+            <Globe2 size={16} strokeWidth={1.75} aria-hidden="true" data-decorative-icon />
           </div>
         )}
         <div className="min-w-0 flex-1">
-          <p className="truncate text-2xs font-semibold uppercase tracking-wide text-content-tertiary">
+          <p className="oe-overline truncate">
             {t('dashboard.regional_pack_title', { defaultValue: 'Your regional pack' })}
           </p>
-          <h3 className="truncate text-sm font-semibold text-content-primary" title={name}>
+          <h3 className="oe-card-title truncate" title={name}>
             {name}
           </h3>
         </div>
@@ -308,7 +316,7 @@ export function RegionalPackCard() {
           {t('dashboard.regional_pack_manage', {
             defaultValue: 'Change or add a country pack',
           })}
-          <ArrowRight size={13} className="rtl:rotate-180" aria-hidden="true" />
+          <ArrowRight size={14} className="rtl:rotate-180" aria-hidden="true" />
         </button>
       </div>
 

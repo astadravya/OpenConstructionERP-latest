@@ -277,19 +277,19 @@ function AddToBoqDialog({ row, onClose }: { row: EstimateRow; onClose: () => voi
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 animate-fade-in"
+      className="fixed inset-0 z-modal flex items-center justify-center bg-black/40 p-4 animate-fade-in"
       onClick={onClose}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="ce-add-boq-title"
-        className="w-full max-w-md overflow-hidden rounded-2xl border border-border bg-surface-elevated shadow-2xl"
+        className="w-full max-w-md overflow-hidden rounded-2xl border border-border-light bg-surface-elevated shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3 border-b border-border-light px-5 py-4">
           <div className="min-w-0">
-            <h2 id="ce-add-boq-title" className="text-sm font-semibold text-content-primary">
+            <h2 id="ce-add-boq-title" className="oe-card-title">
               {t('costExplorer.addToBoq.title', { defaultValue: 'Add to a BOQ' })}
             </h2>
             <p className="mt-0.5 truncate text-xs text-content-tertiary">
@@ -311,7 +311,7 @@ function AddToBoqDialog({ row, onClose }: { row: EstimateRow; onClose: () => voi
           <div>
             <label
               htmlFor="ce-add-boq-project"
-              className="mb-1 block text-xs font-medium text-content-secondary"
+              className="oe-label"
             >
               {t('costExplorer.addToBoq.project', { defaultValue: 'Project' })}
             </label>
@@ -340,7 +340,7 @@ function AddToBoqDialog({ row, onClose }: { row: EstimateRow; onClose: () => voi
           <div>
             <label
               htmlFor="ce-add-boq-boq"
-              className="mb-1 block text-xs font-medium text-content-secondary"
+              className="oe-label"
             >
               {t('costExplorer.addToBoq.boq', { defaultValue: 'BOQ' })}
             </label>

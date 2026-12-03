@@ -25,7 +25,7 @@ import clsx from 'clsx';
 import { Card, CardHeader, CardContent } from '@/shared/ui';
 import { apiGet, apiPatch } from '@/shared/lib/api';
 import { formatCurrency } from '@/shared/lib/money';
-import { usePreferencesStore, resolveNumberLocale, adoptServerNumberFormat, useNumberLocale, NUMBER_LOCALES, type MeasurementSystem, type DateFormat, type NumberLocale, type DigitSystem } from '@/stores/usePreferencesStore';
+import { usePreferencesStore, useSecondaryCalendar, type SecondaryCalendar, resolveNumberLocale, adoptServerNumberFormat, secondaryCalendarToWire, useNumberLocale, NUMBER_LOCALES, type MeasurementSystem, type DateFormat, type NumberLocale, type DigitSystem } from '@/stores/usePreferencesStore';
 import { DIGIT_SYSTEMS } from '@/shared/lib/intlLocale';
 import { useToastStore } from '@/stores/useToastStore';
 import {
@@ -36,7 +36,9 @@ import {
 
 // ── Static data ──────────────────────────────────────────────────────────────
 
-const TIMEZONES = [
+// Fallback only: the dropdown offers every IANA zone the browser knows (see
+// TIMEZONES below), so a country is never missing because nobody listed it.
+const FALLBACK_TIMEZONES = [
   'UTC',
   'Europe/London',
   'Europe/Berlin',
@@ -70,6 +72,21 @@ const TIMEZONES = [
   'America/Toronto',
   'America/Sao_Paulo',
 ] as const;
+
+/** Every IANA zone the runtime supports, UTC first; the short list when Intl cannot enumerate. */
+export function listTimezones(): readonly string[] {
+  const intl = Intl as typeof Intl & { supportedValuesOf?: (key: 'timeZone') => string[] };
+  let zones: string[] = [];
+  try {
+    zones = intl.supportedValuesOf?.('timeZone') ?? [];
+  } catch {
+    zones = [];
+  }
+  if (zones.length === 0) return FALLBACK_TIMEZONES;
+  return ['UTC', ...zones.filter((z) => z !== 'UTC')];
+}
+
+const TIMEZONES = listTimezones();
 
 // 'auto' is added in the component so its label can be translated; the four
 // explicit sizes are shown as their own dimensions, which need no translation.
@@ -199,6 +216,7 @@ interface UserPreferencesResponse {
   // vanished on reload. Use the real wire key so it persists server-side.
   currency_code?: string;
   digit_system?: string;
+  secondary_calendar?: string | null;
 }
 
 // ── Searchable Dropdown ──────────────────────────────────────────────────────
@@ -242,6 +260,8 @@ function SearchableSelect<T extends string>({
       <button
         type="button"
         onClick={() => { setOpen(!open); setSearch(''); }}
+        aria-haspopup="listbox"
+        aria-expanded={open}
         className={clsx(
           'flex h-9 w-full items-center justify-between rounded-lg border px-3',
           'text-sm text-content-primary bg-surface-primary',
@@ -268,13 +288,13 @@ function SearchableSelect<T extends string>({
       {open && (
         <>
           {/* Backdrop to close */}
-          <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-          <div className="absolute z-50 mt-1 w-full rounded-xl border border-border-light bg-surface-elevated shadow-lg overflow-hidden">
+          <div className="fixed inset-0 z-drawer" onClick={() => setOpen(false)} />
+          <div className="absolute z-dropdown mt-1 w-full rounded-xl border border-border-light bg-surface-elevated shadow-lg overflow-hidden">
             {/* Search input */}
             <div className="px-2 py-1.5 border-b border-border-light">
               <div className="relative">
                 <Search
-                  size={13}
+                  size={14}
                   className="absolute left-2 top-1/2 -translate-y-1/2 text-content-quaternary pointer-events-none"
                 />
                 <input
@@ -282,7 +302,7 @@ function SearchableSelect<T extends string>({
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder={placeholder}
-                  className="w-full rounded-md border border-border-light bg-surface-secondary pl-7 pr-2 py-1 text-xs text-content-primary placeholder:text-content-quaternary focus:outline-none focus:ring-1 focus:ring-oe-blue/40"
+                  className="oe-input oe-input-sm pl-7"
                   autoFocus
                 />
               </div>
@@ -330,7 +350,7 @@ function ToggleGroup<T extends string>({
   onChange: (val: T) => void;
 }) {
   return (
-    <div className="flex gap-2">
+    <div className="flex flex-wrap gap-2">
       {options.map((opt) => {
         const active = opt.value === value;
         return (
@@ -366,6 +386,8 @@ export function RegionalSettings({ animationDelay = '0ms' }: { animationDelay?: 
   const storeDateFormat = usePreferencesStore((s) => s.dateFormat);
   const storeNumberLocale = usePreferencesStore((s) => s.numberLocale);
   const storeDigitSystem = usePreferencesStore((s) => s.digitSystem);
+  const setPreferences = usePreferencesStore((s) => s.setPreferences);
+  const secondaryCalendar = useSecondaryCalendar();
 
   // Fetch current preferences from backend
   const { data: prefs } = useQuery({
@@ -566,7 +588,7 @@ export function RegionalSettings({ animationDelay = '0ms' }: { animationDelay?: 
             </label>
             <SearchableSelect
               value={timezone}
-              options={TIMEZONES as unknown as readonly string[]}
+              options={TIMEZONES}
               onChange={(val) => handleChange('timezone', val)}
               renderOption={(tz) => tz.replace(/_/g, ' ')}
               placeholder={t('common.search', { defaultValue: 'Search...' })}
@@ -634,6 +656,36 @@ export function RegionalSettings({ animationDelay = '0ms' }: { animationDelay?: 
               ]}
               onChange={(val) => handleChange('date_format', val)}
             />
+          </div>
+
+          {/* Secondary calendar (local preference; the market supplies the default) */}
+          <div>
+            <label className="flex items-center gap-2 text-sm font-medium text-content-primary mb-1.5">
+              <Calendar size={14} className="text-content-tertiary" />
+              {t('settings.secondary_calendar', { defaultValue: 'Secondary calendar' })}
+            </label>
+            <ToggleGroup
+              value={secondaryCalendar}
+              options={[
+                {
+                  value: 'none' as SecondaryCalendar,
+                  label: t('settings.secondary_calendar_none', { defaultValue: 'None' }),
+                },
+                {
+                  value: 'islamic-umalqura' as SecondaryCalendar,
+                  label: t('settings.secondary_calendar_umalqura', { defaultValue: 'Hijri (Umm al-Qura)' }),
+                },
+              ]}
+              onChange={(val) => {
+                setPreferences({ secondaryCalendar: val as SecondaryCalendar, secondaryCalendarChosen: true });
+                patchMutation.mutate({ secondary_calendar: secondaryCalendarToWire(val as SecondaryCalendar) });
+              }}
+            />
+            <p className="mt-1.5 text-xs text-content-tertiary">
+              {t('settings.secondary_calendar_hint', {
+                defaultValue: 'Shows the Hijri date next to the Gregorian date on every date in the app.',
+              })}
+            </p>
           </div>
 
           {/* Number Format */}
@@ -732,12 +784,12 @@ export function RegionalSettings({ animationDelay = '0ms' }: { animationDelay?: 
                   className={clsx(
                     'mt-2 h-10 w-full rounded-lg border bg-surface-primary px-3 text-sm text-content-primary uppercase placeholder:normal-case placeholder:text-content-tertiary focus:outline-none focus:ring-2 focus:border-transparent',
                     customCurrencyInvalid
-                      ? 'border-amber-400 focus:ring-amber-400'
+                      ? 'border-semantic-warning/60 focus:ring-semantic-warning/60'
                       : 'border-border focus:ring-oe-blue',
                   )}
                 />
                 {customCurrencyInvalid && (
-                  <p className="mt-1 text-[11px] text-amber-700 dark:text-amber-400">
+                  <p className="mt-1 text-2xs text-semantic-warning">
                     {t('currency_picker.custom_hint', {
                       defaultValue: 'Use a 3-letter ISO code (e.g. XAF) so amounts format correctly.',
                     })}

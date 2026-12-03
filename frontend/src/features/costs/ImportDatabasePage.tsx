@@ -860,7 +860,8 @@ function CWICRDatabaseGrid(_props: { onLoadDatabase: (file: File) => void }) {
           activeRegion={activeDb}
           activeMarkets={activeMarkets}
           onLoad={handleLoad}
-          onReprice={canPriceMarkets ? handleLoad : undefined}
+          onReprice={handleLoad}
+          canReprice={canPriceMarkets}
           onRestoreHome={canPriceMarkets ? handleRestoreHome : undefined}
           onSetActive={handleSetActive}
           elapsedSeconds={elapsed}
@@ -911,7 +912,7 @@ function CWICRDatabaseGrid(_props: { onLoadDatabase: (file: File) => void }) {
                 )}
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2">
-                    <h3 className="text-sm font-semibold text-content-primary">
+                    <h3 className="oe-card-title">
                       {result ? t('costs.db_installed', { defaultValue: 'Database installed successfully' }) : t('costs.db_installing', { defaultValue: 'Installing {{name}}...', name: loadingDb?.market ?? 'database' })}
                     </h3>
                     {!result && (
@@ -940,7 +941,7 @@ function CWICRDatabaseGrid(_props: { onLoadDatabase: (file: File) => void }) {
                 </div>
                 <div className="h-2.5 w-full overflow-hidden rounded-full bg-surface-secondary">
                   <div
-                    className={`h-full rounded-full transition-all duration-1000 ease-out ${
+                    className={`h-full rounded-full transition-all duration-500 ease-out ${
                       result
                         ? 'bg-semantic-success'
                         : 'bg-gradient-to-r from-oe-blue via-blue-400 to-oe-blue bg-[length:200%_100%] animate-shimmer'
@@ -976,19 +977,19 @@ function CWICRDatabaseGrid(_props: { onLoadDatabase: (file: File) => void }) {
               {result && (
                 <div className="mt-3 grid grid-cols-3 gap-2">
                   <div className="rounded-lg bg-semantic-success-bg/50 px-3 py-2 text-center">
-                    <div className="text-lg font-bold text-semantic-success tabular-nums">
+                    <div className="text-lg font-semibold text-semantic-success tabular-nums">
                       {result.imported.toLocaleString(getNumberLocale())}
                     </div>
                     <div className="text-2xs text-semantic-success">{t('costs.items_installed', { defaultValue: 'items installed' })}</div>
                   </div>
                   <div className="rounded-lg bg-surface-secondary px-3 py-2 text-center">
-                    <div className="text-lg font-bold text-content-secondary tabular-nums">
+                    <div className="text-lg font-semibold text-content-secondary tabular-nums">
                       {result.skipped.toLocaleString(getNumberLocale())}
                     </div>
                     <div className="text-2xs text-content-tertiary">{t('costs.duplicates_skipped', { defaultValue: 'duplicates skipped' })}</div>
                   </div>
                   <div className="rounded-lg bg-surface-secondary px-3 py-2 text-center">
-                    <div className="text-lg font-bold text-content-secondary tabular-nums">
+                    <div className="text-lg font-semibold text-content-secondary tabular-nums">
                       {loadingDb?.currency ?? '—'}
                     </div>
                     <div className="text-2xs text-content-tertiary">{t('costs.currency', { defaultValue: 'currency' })}</div>
@@ -1004,13 +1005,13 @@ function CWICRDatabaseGrid(_props: { onLoadDatabase: (file: File) => void }) {
                   <Database size={10} /> {t('costs.cost_items_count', { defaultValue: '55,000+ cost items' })}
                 </span>
                 <span className="flex items-center gap-1">
-                  <span className="h-1.5 w-1.5 rounded-full bg-amber-400" /> {t('costs.labor_rates', { defaultValue: 'Labor rates' })}
+                  <span className="h-1.5 w-1.5 rounded-full bg-semantic-warning" /> {t('costs.labor_rates', { defaultValue: 'Labor rates' })}
                 </span>
                 <span className="flex items-center gap-1">
                   <span className="h-1.5 w-1.5 rounded-full bg-blue-400" /> {t('costs.equipment', { defaultValue: 'Equipment' })}
                 </span>
                 <span className="flex items-center gap-1">
-                  <span className="h-1.5 w-1.5 rounded-full bg-green-400" /> {t('costs.materials', { defaultValue: 'Materials' })}
+                  <span className="h-1.5 w-1.5 rounded-full bg-semantic-success" /> {t('costs.materials', { defaultValue: 'Materials' })}
                 </span>
                 <span className="ml-auto font-medium text-content-secondary">
                   {result ? t('costs.available_offline', { defaultValue: 'Available offline' }) : t('costs.one_time_download', { defaultValue: 'One-time download' })}
@@ -1173,7 +1174,7 @@ export function LoadedDatabasesSection() {
         {/* Header — always rendered so users always have a way to manage installed DBs */}
         <div className="flex items-center justify-between mb-4">
           <div>
-            <h3 className="text-sm font-semibold text-content-primary">
+            <h3 className="oe-card-title">
               {t('costs.loaded_databases', { defaultValue: 'Installed Databases' })}
             </h3>
             <p className="text-xs text-content-tertiary mt-0.5">
@@ -1200,7 +1201,7 @@ export function LoadedDatabasesSection() {
                   exportMutation.isPending ? (
                     <Loader2 size={14} className="animate-spin" />
                   ) : (
-                    <Download size={14} />
+                    <Upload size={14} />
                   )
                 }
                 onClick={() => exportMutation.mutate()}
@@ -1255,17 +1256,17 @@ export function LoadedDatabasesSection() {
         {/* Per-region table — only when at least one region is installed */}
         {hasData && (
         <div className="rounded-lg border border-border-light overflow-hidden">
-          <table className="w-full text-sm">
+          <table className="oe-table w-full">
             <thead>
               <tr className="bg-surface-tertiary text-left">
-                <th className="px-3 py-2 text-xs font-medium text-content-secondary">{t('costs.col_region', { defaultValue: 'Region' })}</th>
-                <th className="px-3 py-2 text-xs font-medium text-content-secondary text-right">{t('costs.col_items', { defaultValue: 'Items' })}</th>
-                <th className="px-3 py-2 text-xs font-medium text-content-secondary text-center">{t('costs.col_status', { defaultValue: 'Status' })}</th>
-                <th className="px-3 py-2 text-xs font-medium text-content-secondary text-center">{t('costs.col_vector', { defaultValue: 'Vector' })}</th>
-                <th className="px-3 py-2 w-10" />
+                <th>{t('costs.col_region', { defaultValue: 'Region' })}</th>
+                <th className="text-right">{t('costs.col_items', { defaultValue: 'Items' })}</th>
+                <th className="text-center">{t('costs.col_status', { defaultValue: 'Status' })}</th>
+                <th className="text-center">{t('costs.col_vector', { defaultValue: 'Vector' })}</th>
+                <th className="w-10" />
               </tr>
             </thead>
-            <tbody className="divide-y divide-border-light">
+            <tbody>
               {regionStats!.map((rs) => {
                 const db = CWICR_DATABASES.find((d) => d.id === rs.region);
                 const isActive = activeDbId === rs.region;
@@ -1286,8 +1287,8 @@ export function LoadedDatabasesSection() {
                 // catch up on.
                 const deleteLabel = t('common.delete', { defaultValue: 'Delete' });
                 return (
-                  <tr key={rs.region} className="hover:bg-surface-secondary/50 transition-colors">
-                    <td className="px-3 py-2.5">
+                  <tr key={rs.region}>
+                    <td>
                       <div className="flex items-center gap-2">
                         <span className="inline-flex h-5 w-8 items-center justify-center">
                           <CountryFlag code={flagCode} size={32} className="shadow-xs border border-black/5" />
@@ -1314,10 +1315,10 @@ export function LoadedDatabasesSection() {
                         </div>
                       </div>
                     </td>
-                    <td className="px-3 py-2.5 text-right tabular-nums text-sm font-semibold text-content-primary">
+                    <td className="text-right tabular-nums font-semibold">
                       {rs.count.toLocaleString(getNumberLocale())}
                     </td>
-                    <td className="px-3 py-2.5 text-center">
+                    <td className="text-center">
                       {isActive ? (
                         <Badge variant="blue" size="sm">
                           <Star size={10} className="fill-current mr-0.5" /> Active
@@ -1328,10 +1329,10 @@ export function LoadedDatabasesSection() {
                         </Badge>
                       )}
                     </td>
-                    <td className="px-3 py-2.5 text-center">
+                    <td className="text-center">
                       <span className="text-2xs text-content-quaternary">--</span>
                     </td>
-                    <td className="px-2 py-2.5">
+                    <td>
                       {/* Both branches sit in the same 28px box so starting a
                           delete does not shrink the cell and jump the row. */}
                       {isDeleting ? (
@@ -1361,7 +1362,7 @@ export function LoadedDatabasesSection() {
                           aria-label={deleteLabel}
                           className="flex h-7 w-7 items-center justify-center rounded-lg text-content-tertiary transition-all duration-fast ease-oe hover:text-semantic-error hover:bg-semantic-error-bg active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue mx-auto"
                         >
-                          <Trash2 size={13} />
+                          <Trash2 size={14} />
                         </button>
                       )}
                     </td>
@@ -1846,11 +1847,11 @@ export function VectorDatabaseSection() {
         {/* Header */}
         <div className="flex items-center gap-3 mb-4">
           <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-purple-500 to-blue-500 text-white">
-            <Sparkles size={18} />
+            <Sparkles size={20} />
           </div>
           <div className="flex-1">
             <div className="flex items-center gap-2">
-              <h3 className="text-sm font-semibold text-content-primary">
+              <h3 className="oe-card-title">
                 CWICR Vector Database - AI Semantic Search
               </h3>
               {isConnected ? (
@@ -1892,8 +1893,8 @@ export function VectorDatabaseSection() {
 
         {/* Not connected state */}
         {!isConnected ? (
-          <div className="rounded-xl border border-amber-200/40 bg-amber-50/30 dark:bg-amber-500/5 dark:border-amber-500/10 p-4">
-            <p className="text-sm font-medium text-amber-700 dark:text-amber-400 mb-2">
+          <div className="rounded-xl border border-semantic-warning/30 bg-semantic-warning/10 p-4">
+            <p className="text-sm font-medium text-semantic-warning mb-2">
               Vector search not available
             </p>
             <div className="space-y-2 text-xs text-content-tertiary">
@@ -1910,7 +1911,7 @@ export function VectorDatabaseSection() {
         ) : (
           <>
             {/* Region grid — same style as CWICR */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5 mb-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2 mb-5">
               {CWICR_DATABASES.map((db) => {
                 const isLoadingThis = loadingRegion === db.id;
                 const isVectorized = vectorizedRegions.has(db.id);
@@ -1996,7 +1997,7 @@ export function VectorDatabaseSection() {
                 "ready" number here is always wrong for one of them. */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
               <div className="rounded-lg bg-surface-secondary p-3 text-center">
-                <div className="text-lg font-bold tabular-nums text-content-primary">
+                <div className="text-lg font-semibold tabular-nums text-content-primary">
                   {totalItems.toLocaleString(getNumberLocale())}
                 </div>
                 <div className="text-2xs text-content-tertiary">Cost items</div>
@@ -2004,7 +2005,7 @@ export function VectorDatabaseSection() {
               <div className="rounded-lg bg-surface-secondary p-3 text-center">
                 <div
                   data-testid="tile-ai-vectors"
-                  className={`text-lg font-bold tabular-nums ${indexedCount > 0 ? 'text-purple-600' : 'text-content-tertiary'}`}
+                  className={`text-lg font-semibold tabular-nums ${indexedCount > 0 ? 'text-purple-600' : 'text-content-tertiary'}`}
                 >
                   {indexedCount.toLocaleString(getNumberLocale())}
                 </div>
@@ -2015,7 +2016,7 @@ export function VectorDatabaseSection() {
               <div className="rounded-lg bg-surface-secondary p-3 text-center">
                 <div
                   data-testid="tile-ai-coverage"
-                  className={`text-lg font-bold ${isFullyIndexed ? 'text-semantic-success' : 'text-content-tertiary'}`}
+                  className={`text-lg font-semibold ${isFullyIndexed ? 'text-semantic-success' : 'text-content-tertiary'}`}
                 >
                   {isFullyIndexed ? '100%' : indexedCount > 0 ? `${Math.round((indexedCount / Math.max(totalItems, 1)) * 100)}%` : '0%'}
                 </div>
@@ -2038,11 +2039,11 @@ export function VectorDatabaseSection() {
                     to close. */}
                 <div
                   data-testid="tile-matching-catalogues"
-                  className={`text-lg font-bold tabular-nums ${
+                  className={`text-lg font-semibold tabular-nums ${
                     !cataloguesReachable
                       ? 'text-content-tertiary'
                       : loadedCatalogues > 0
-                        ? 'text-emerald-600'
+                        ? 'text-semantic-success'
                         : 'text-content-tertiary'
                   }`}
                 >
@@ -2105,7 +2106,7 @@ export function VectorDatabaseSection() {
               return (
                 <div className="mb-4 rounded-xl border border-purple-300/40 bg-purple-50/30 dark:bg-purple-500/5 overflow-hidden">
                   <div className="px-4 pt-3 pb-3">
-                    <div className="flex items-center gap-2.5 mb-2.5">
+                    <div className="flex items-center gap-2 mb-2.5">
                       <div className="relative flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-purple-500 to-blue-500 text-white">
                         <Sparkles size={16} />
                         <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-purple-400 animate-ping" />
@@ -2113,7 +2114,7 @@ export function VectorDatabaseSection() {
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2">
-                          <h4 className="text-sm font-semibold text-content-primary truncate">
+                          <h4 className="oe-card-title truncate">
                             {isIndexingAll
                               ? t('costs.vec_indexing_all', {
                                   defaultValue: 'Generating vectors for all regions...',
@@ -2148,7 +2149,7 @@ export function VectorDatabaseSection() {
                       </div>
                       <div className="h-2 w-full overflow-hidden rounded-full bg-surface-secondary">
                         <div
-                          className="h-full rounded-full transition-all duration-700 ease-out bg-gradient-to-r from-purple-500 via-blue-500 to-purple-500 bg-[length:200%_100%] animate-shimmer"
+                          className="h-full rounded-full transition-all duration-500 ease-out bg-gradient-to-r from-purple-500 via-blue-500 to-purple-500 bg-[length:200%_100%] animate-shimmer"
                           style={{ width: `${progressPct}%` }}
                         />
                       </div>
@@ -2353,7 +2354,7 @@ function ColumnMappingPanel({
   const selectedExisting = catalogs.find((c) => c.id === existingCatalogId);
 
   const modeOptionClass = (active: boolean) =>
-    `flex items-start gap-2.5 rounded-lg border px-3 py-2.5 cursor-pointer transition-colors ${
+    `flex items-start gap-2 rounded-lg border px-3 py-2.5 cursor-pointer transition-colors ${
       active
         ? 'border-oe-blue/50 bg-oe-blue-subtle/15'
         : 'border-border-light hover:bg-surface-secondary/50'
@@ -2386,10 +2387,10 @@ function ColumnMappingPanel({
       <div className="px-6 pt-5 pb-4">
         <div className="flex items-start gap-3 mb-1">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-oe-blue-subtle">
-            <FileSpreadsheet size={18} className="text-oe-blue" />
+            <FileSpreadsheet size={20} className="text-oe-blue" />
           </div>
           <div>
-            <h3 className="text-sm font-semibold text-content-primary">
+            <h3 className="oe-card-title">
               {t('costs_import.map_columns_title', { defaultValue: 'Map your columns' })}
             </h3>
             <p className="text-xs text-content-tertiary mt-0.5">
@@ -2463,7 +2464,7 @@ function ColumnMappingPanel({
         {duplicateHeaders.length > 0 && (
           <div className="mt-2 space-y-0.5">
             {duplicateHeaders.map((name) => (
-              <p key={name} className="text-2xs text-amber-700 dark:text-amber-400">
+              <p key={name} className="text-2xs text-semantic-warning">
                 {t('costs_import.duplicate_header', {
                   defaultValue:
                     'Duplicate column name "{{name}}" - only the first occurrence is used.',
@@ -2478,11 +2479,11 @@ function ColumnMappingPanel({
       {/* Sample preview table */}
       {sampleRows.length > 0 && (
         <div className="px-6 pt-3 pb-2">
-          <p className="text-2xs font-medium uppercase tracking-wider text-content-tertiary mb-2">
+          <p className="oe-overline mb-2">
             {t('costs_import.sample_preview', { defaultValue: 'Sample from your file' })}
           </p>
           <div className="rounded-xl border border-border-light overflow-x-auto">
-            <table className="w-full text-xs">
+            <table className="oe-table-compact w-full">
               <thead>
                 <tr className="bg-surface-tertiary text-left">
                   {data.headers.map((header, ci) => (
@@ -2495,7 +2496,7 @@ function ColumnMappingPanel({
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border-light">
+              <tbody>
                 {sampleRows.map((row, ri) => (
                   <tr key={`sample-${ri}`} className="hover:bg-surface-secondary/40">
                     {data.headers.map((header, ci) => (
@@ -2551,7 +2552,7 @@ function ColumnMappingPanel({
                       defaultValue: 'e.g. My price book 2026',
                     })}
                     aria-label={t('costs_import.catalog_name', { defaultValue: 'Catalog name' })}
-                    className="w-full rounded-lg border border-border-light bg-surface-elevated px-3 py-2 text-sm text-content-primary placeholder:text-content-quaternary focus:outline-none focus:border-oe-blue/50 transition-colors"
+                    className="oe-input w-full"
                   />
                   <select
                     value={catalogCurrency}
@@ -2621,7 +2622,7 @@ function ColumnMappingPanel({
                         value={existingCatalogId}
                         onChange={(e) => onExistingCatalogChange(e.target.value)}
                         aria-label={t('costs_catalogs.import_existing_catalog', { defaultValue: 'Add to an existing catalog' })}
-                        className="w-full rounded-lg border border-border-light bg-surface-elevated px-3 py-2 text-sm text-content-primary focus:outline-none focus:border-oe-blue/50 transition-colors"
+                        className="oe-select w-full"
                       >
                         <option value="">
                           {t('costs_catalogs.import_existing_select', { defaultValue: 'Select a catalog...' })}
@@ -2656,7 +2657,7 @@ function ColumnMappingPanel({
             instead of leaving a dead button. */}
         {unmappedRequired.length > 0 && (
           <span className="mr-auto inline-flex items-center gap-1.5 text-xs text-semantic-error">
-            <AlertTriangle size={13} className="shrink-0" />
+            <AlertTriangle size={14} className="shrink-0" />
             {t('costs_catalogs.import_required_missing', {
               defaultValue: 'Map the required columns before importing: {{fields}}.',
               fields: fmtList(unmappedRequired.map((f) => fieldMeta(f).label)),
@@ -2680,7 +2681,7 @@ function ColumnMappingPanel({
           onClick={onImport}
           disabled={!canImport}
           icon={
-            importing ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />
+            importing ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />
           }
         >
           <BusyLabel
@@ -2991,10 +2992,10 @@ export function ImportDatabasePage() {
         <div className="px-6 pt-5 pb-2">
           <div className="flex items-center gap-3 mb-1">
             <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-oe-blue text-white">
-              <Database size={18} />
+              <Database size={20} />
             </div>
             <div>
-              <h3 className="text-sm font-semibold text-content-primary">
+              <h3 className="oe-card-title">
                 {t('costs_import.cwicr_title', { defaultValue: 'CWICR Construction Cost Database' })}
               </h3>
               <p className="text-xs text-content-tertiary">
@@ -3038,7 +3039,7 @@ export function ImportDatabasePage() {
       {/* Divider */}
       <div className="flex items-center gap-3">
         <div className="h-px flex-1 bg-border-light" />
-        <span className="text-xs font-medium text-content-tertiary uppercase tracking-wider">
+        <span className="oe-overline">
           {t('costs.or_upload_own', { defaultValue: 'or upload your own file' })}
         </span>
         <div className="h-px flex-1 bg-border-light" />
@@ -3063,7 +3064,7 @@ export function ImportDatabasePage() {
                 </div>
               )}
               <div>
-                <h3 className="text-base font-semibold text-content-primary">
+                <h3 className="oe-section-title">
                   {t('costs.import_complete', { defaultValue: 'Import Complete' })}
                 </h3>
                 <p className="text-sm text-content-secondary">
@@ -3078,19 +3079,19 @@ export function ImportDatabasePage() {
 
             <div className="grid grid-cols-3 gap-3">
               <div className="rounded-xl bg-semantic-success-bg/50 px-4 py-3 text-center">
-                <div className="text-2xl font-bold text-semantic-success">{result.imported}</div>
+                <div className="text-2xl font-semibold text-semantic-success">{result.imported}</div>
                 <div className="text-xs text-content-secondary mt-0.5">
                   {t('costs.import_imported', { defaultValue: 'Imported' })}
                 </div>
               </div>
               <div className="rounded-xl bg-surface-secondary px-4 py-3 text-center">
-                <div className="text-2xl font-bold text-content-secondary">{result.skipped}</div>
+                <div className="text-2xl font-semibold text-content-secondary">{result.skipped}</div>
                 <div className="text-xs text-content-secondary mt-0.5">
                   {t('costs.import_skipped', { defaultValue: 'Skipped' })}
                 </div>
               </div>
               <div className="rounded-xl bg-semantic-error-bg/50 px-4 py-3 text-center">
-                <div className="text-2xl font-bold text-semantic-error">
+                <div className="text-2xl font-semibold text-semantic-error">
                   {result.errors.length}
                 </div>
                 <div className="text-xs text-content-secondary mt-0.5">
@@ -3113,7 +3114,7 @@ export function ImportDatabasePage() {
 
             {/* Mixed-currency warning - rows kept their own currency */}
             {(result.mixed_currency_count ?? 0) > 0 && (
-              <div className="flex items-start gap-2 rounded-lg border border-amber-300/60 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-500/40 dark:bg-amber-900/20 dark:text-amber-200">
+              <div className="flex items-start gap-2 rounded-lg border border-semantic-warning/30 bg-semantic-warning-bg px-3 py-2 text-xs text-semantic-warning">
                 <AlertTriangle size={14} className="mt-0.5 shrink-0" />
                 <span>
                   <span className="font-semibold block mb-0.5">
@@ -3181,7 +3182,7 @@ export function ImportDatabasePage() {
                 <Database size={20} className="text-oe-blue" />
               </div>
               <div>
-                <h3 className="text-sm font-semibold text-content-primary">
+                <h3 className="oe-card-title">
                   {t('costs.import_formats_title', { defaultValue: 'Supported formats' })}
                 </h3>
                 <ul className="mt-2 space-y-1.5 text-sm text-content-secondary">
@@ -3234,7 +3235,7 @@ export function ImportDatabasePage() {
                     {t('costs.import_template_recipes', { defaultValue: 'Recipes JSON (6 assemblies)' })}
                   </a>
                 </div>
-                <p className="mt-2 text-[11px] text-content-tertiary">
+                <p className="mt-2 text-2xs text-content-tertiary">
                   {t('costs.import_template_help', {
                     defaultValue: 'See docs/cost-database-import.md for the full resource-based costing guide.',
                   })}
@@ -3378,7 +3379,7 @@ export function ImportDatabasePage() {
                   directImportMutation.isPending ? (
                     <Loader2 size={16} className="animate-spin" />
                   ) : (
-                    <Upload size={16} />
+                    <Download size={16} />
                   )
                 }
               >

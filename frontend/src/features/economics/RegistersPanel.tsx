@@ -41,6 +41,8 @@ import {
   VAT_TREATMENT,
   type KeyText,
 } from './labels';
+import { useRoleReason } from '@/shared/lib/permissionReason';
+import { DisabledGroup } from '@/shared/ui/DisabledGroup';
 
 const SECURITY_KINDS = Object.keys(SECURITY_KIND) as SecurityKind[];
 const SECURITY_STATUSES = Object.keys(SECURITY_STATUS) as SecurityStatus[];
@@ -63,7 +65,7 @@ const word = (t: Translate, entry: KeyText) => t(entry[0], { defaultValue: entry
 function Section({ title, children, testId }: { title: string; children: ReactNode; testId: string }) {
   return (
     <section className="space-y-3" data-testid={testId}>
-      <h2 className="text-base font-semibold text-content-primary">{title}</h2>
+      <h2 className="oe-section-title">{title}</h2>
       {children}
     </section>
   );
@@ -95,6 +97,7 @@ function StatusSelect<T extends string>({
 }
 
 function SecuritiesSection({ projectId, data, canEdit, currency }: { projectId: string; data: Registers; canEdit: boolean; currency: string }) {
+  const canEditReason = useRoleReason(canEdit, 'editor');
   const { t } = useTranslation();
   const { money } = useMoney(currency);
   const day = useDay();
@@ -112,31 +115,31 @@ function SecuritiesSection({ projectId, data, canEdit, currency }: { projectId: 
   return (
     <Section title={t('economics.registers.securities_title', { defaultValue: 'Securities' })} testId="economics-securities">
       <div className="overflow-x-auto rounded-lg border border-border bg-surface-elevated shadow-sm">
-        <table className="w-full text-sm">
-          <thead className="bg-surface-secondary text-left text-xs text-content-secondary">
+        <table className="oe-table w-full">
+          <thead className="text-left">
             <tr>
-              <th className="px-3 py-2">{t('economics.registers.col_description', { defaultValue: 'Description' })}</th>
-              <th className="px-3 py-2 text-right">{t('economics.registers.col_amount', { defaultValue: 'Amount' })}</th>
-              <th className="px-3 py-2">{t('economics.registers.col_issuer', { defaultValue: 'Issuer' })}</th>
-              <th className="px-3 py-2">{t('economics.registers.col_valid_until', { defaultValue: 'Valid until' })}</th>
-              <th className="px-3 py-2">{t('economics.registers.col_status', { defaultValue: 'Status' })}</th>
-              <th className="px-3 py-2" />
+              <th>{t('economics.registers.col_description', { defaultValue: 'Description' })}</th>
+              <th className="text-right">{t('economics.registers.col_amount', { defaultValue: 'Amount' })}</th>
+              <th>{t('economics.registers.col_issuer', { defaultValue: 'Issuer' })}</th>
+              <th>{t('economics.registers.col_valid_until', { defaultValue: 'Valid until' })}</th>
+              <th>{t('economics.registers.col_status', { defaultValue: 'Status' })}</th>
+              <th />
             </tr>
           </thead>
           <tbody>
             {data.securities.map((row) => (
-              <tr key={row.id} className="border-t border-border" data-testid="economics-security">
-                <td className="px-3 py-2">
+              <tr key={row.id} data-testid="economics-security">
+                <td>
                   <div>{row.description}</div>
                   <div className="text-xs text-content-secondary">
                     {word(t, SECURITY_KIND[row.kind])}
                     {row.reference && ` - ${row.reference}`}
                   </div>
                 </td>
-                <td className="px-3 py-2 text-right tabular-nums">{money(row.amount)}</td>
-                <td className="px-3 py-2">{orDash(row.issuer)}</td>
-                <td className={row.lapsed ? 'px-3 py-2 text-semantic-error' : 'px-3 py-2'}>{orDash(day(row.valid_until))}</td>
-                <td className="px-3 py-2">
+                <td className="text-right tabular-nums">{money(row.amount)}</td>
+                <td>{orDash(row.issuer)}</td>
+                <td className={row.lapsed ? 'text-semantic-error' : ''}>{orDash(day(row.valid_until))}</td>
+                <td>
                   {canEdit ? (
                     <StatusSelect
                       value={row.status}
@@ -149,8 +152,8 @@ function SecuritiesSection({ projectId, data, canEdit, currency }: { projectId: 
                     <Badge variant={STATUS_VARIANT[row.status] ?? 'neutral'}>{word(t, SECURITY_STATUS[row.status])}</Badge>
                   )}
                 </td>
-                <td className="px-3 py-2 text-right">
-                  {canEdit && (
+                <td className="text-right">
+                  <DisabledGroup reason={canEditReason}>
                     <ConfirmDelete
                       label={t('economics.registers.delete_security', { defaultValue: 'Delete the security' })}
                       title={t('economics.confirm.title', { defaultValue: 'Delete this entry?' })}
@@ -160,14 +163,14 @@ function SecuritiesSection({ projectId, data, canEdit, currency }: { projectId: 
                       })}
                       onConfirm={() => remove(row.id)}
                     />
-                  )}
+                  </DisabledGroup>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      {canEdit && (
+      <DisabledGroup reason={canEditReason}>
         <div className="rounded-lg border border-border p-3">
           <AddRow
             submitLabel={t('economics.registers.add_security', { defaultValue: 'Add a security' })}
@@ -209,12 +212,13 @@ function SecuritiesSection({ projectId, data, canEdit, currency }: { projectId: 
             </Field>
           </AddRow>
         </div>
-      )}
+      </DisabledGroup>
     </Section>
   );
 }
 
 function InsuranceSection({ projectId, data, canEdit, currency }: { projectId: string; data: Registers; canEdit: boolean; currency: string }) {
+  const canEditReason = useRoleReason(canEdit, 'editor');
   const { t } = useTranslation();
   const { money } = useMoney(currency);
   const day = useDay();
@@ -232,33 +236,33 @@ function InsuranceSection({ projectId, data, canEdit, currency }: { projectId: s
   return (
     <Section title={t('economics.registers.insurance_title', { defaultValue: 'Insurance' })} testId="economics-insurance">
       <div className="overflow-x-auto rounded-lg border border-border bg-surface-elevated shadow-sm">
-        <table className="w-full text-sm">
-          <thead className="bg-surface-secondary text-left text-xs text-content-secondary">
+        <table className="oe-table w-full">
+          <thead className="text-left">
             <tr>
-              <th className="px-3 py-2">{t('economics.registers.col_policy', { defaultValue: 'Policy' })}</th>
-              <th className="px-3 py-2 text-right">{t('economics.registers.col_sum_insured', { defaultValue: 'Sum insured' })}</th>
-              <th className="px-3 py-2 text-right">{t('economics.registers.col_deductible', { defaultValue: 'Deductible' })}</th>
-              <th className="px-3 py-2">{t('economics.registers.col_period', { defaultValue: 'Period' })}</th>
-              <th className="px-3 py-2">{t('economics.registers.col_status', { defaultValue: 'Status' })}</th>
-              <th className="px-3 py-2" />
+              <th>{t('economics.registers.col_policy', { defaultValue: 'Policy' })}</th>
+              <th className="text-right">{t('economics.registers.col_sum_insured', { defaultValue: 'Sum insured' })}</th>
+              <th className="text-right">{t('economics.registers.col_deductible', { defaultValue: 'Deductible' })}</th>
+              <th>{t('economics.registers.col_period', { defaultValue: 'Period' })}</th>
+              <th>{t('economics.registers.col_status', { defaultValue: 'Status' })}</th>
+              <th />
             </tr>
           </thead>
           <tbody>
             {data.insurances.map((row) => (
-              <tr key={row.id} className="border-t border-border" data-testid="economics-insurance-row">
-                <td className="px-3 py-2">
+              <tr key={row.id} data-testid="economics-insurance-row">
+                <td>
                   <div>{word(t, INSURANCE_KIND[row.kind])}</div>
                   <div className="text-xs text-content-secondary">
                     {row.insurer}
                     {row.policy_number && ` - ${row.policy_number}`}
                   </div>
                 </td>
-                <td className="px-3 py-2 text-right tabular-nums">{money(row.sum_insured)}</td>
-                <td className="px-3 py-2 text-right tabular-nums">{money(row.deductible)}</td>
-                <td className={row.lapsed ? 'px-3 py-2 text-semantic-error' : 'px-3 py-2'}>
+                <td className="text-right tabular-nums">{money(row.sum_insured)}</td>
+                <td className="text-right tabular-nums">{money(row.deductible)}</td>
+                <td className={row.lapsed ? 'text-semantic-error' : ''}>
                   {orDash(day(row.period_from))} - {orDash(day(row.period_to))}
                 </td>
-                <td className="px-3 py-2">
+                <td>
                   {canEdit ? (
                     <StatusSelect
                       value={row.status}
@@ -271,8 +275,8 @@ function InsuranceSection({ projectId, data, canEdit, currency }: { projectId: s
                     <Badge variant={STATUS_VARIANT[row.status] ?? 'neutral'}>{word(t, INSURANCE_STATUS[row.status])}</Badge>
                   )}
                 </td>
-                <td className="px-3 py-2 text-right">
-                  {canEdit && (
+                <td className="text-right">
+                  <DisabledGroup reason={canEditReason}>
                     <ConfirmDelete
                       label={t('economics.registers.delete_insurance', { defaultValue: 'Delete the insurance' })}
                       title={t('economics.confirm.title', { defaultValue: 'Delete this entry?' })}
@@ -282,14 +286,14 @@ function InsuranceSection({ projectId, data, canEdit, currency }: { projectId: s
                       })}
                       onConfirm={() => remove(row.id)}
                     />
-                  )}
+                  </DisabledGroup>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      {canEdit && (
+      <DisabledGroup reason={canEditReason}>
         <div className="rounded-lg border border-border p-3">
           <AddRow
             submitLabel={t('economics.registers.add_insurance', { defaultValue: 'Add an insurance' })}
@@ -331,12 +335,13 @@ function InsuranceSection({ projectId, data, canEdit, currency }: { projectId: s
             </Field>
           </AddRow>
         </div>
-      )}
+      </DisabledGroup>
     </Section>
   );
 }
 
 function TaxSection({ projectId, data, canEdit }: { projectId: string; data: Registers; canEdit: boolean }) {
+  const canEditReason = useRoleReason(canEdit, 'editor');
   const { t } = useTranslation();
   const tax = data.tax;
   const save = useEconomicsAction(projectId, (body: Record<string, unknown>) => putTax(projectId, body));
@@ -385,7 +390,7 @@ function TaxSection({ projectId, data, canEdit }: { projectId: string; data: Reg
           </p>
         )}
       </div>
-      {canEdit && (
+      <DisabledGroup reason={canEditReason}>
         <div className="rounded-lg border border-border p-3">
           <AddRow
             submitLabel={t('economics.registers.save_tax', { defaultValue: 'Save the tax treatment' })}
@@ -424,14 +429,14 @@ function TaxSection({ projectId, data, canEdit }: { projectId: string; data: Reg
             </label>
           </AddRow>
         </div>
-      )}
+      </DisabledGroup>
     </Section>
   );
 }
 
 function ProcessCard({ projectId, row, canEdit }: { projectId: string; row: ProcessRow; canEdit: boolean }) {
+  const canEditReason = useRoleReason(canEdit, 'editor');
   const { t } = useTranslation();
-  const day = useDay();
   const save = useEconomicsAction(projectId, (body: Record<string, unknown>) => putProcess(projectId, row.area, body));
   const [owner, setOwner] = useState(row.owner);
   const [description, setDescription] = useState(row.description);
@@ -446,16 +451,7 @@ function ProcessCard({ projectId, row, canEdit }: { projectId: string; row: Proc
             : t('economics.registers.process_open', { defaultValue: 'Open' })}
         </Badge>
       </div>
-      {!canEdit && (
-        <>
-          <p className="text-sm text-content-secondary">{orDash(row.description)}</p>
-          <p className="text-xs text-content-secondary">
-            {t('economics.registers.owner', { defaultValue: 'Responsible' })}: {orDash(row.owner)}
-            {row.set_up_on && ` - ${day(row.set_up_on)}`}
-          </p>
-        </>
-      )}
-      {canEdit && (
+      <DisabledGroup reason={canEditReason}>
         <AddRow
           submitLabel={t('economics.registers.save_process', { defaultValue: 'Save' })}
           onSubmit={() => save({ owner: owner.trim(), description: description.trim(), status: done ? 'set_up' : 'open' })}
@@ -471,7 +467,7 @@ function ProcessCard({ projectId, row, canEdit }: { projectId: string; row: Proc
             {t('economics.registers.process_is_set_up', { defaultValue: 'The process is set up' })}
           </label>
         </AddRow>
-      )}
+      </DisabledGroup>
     </div>
   );
 }

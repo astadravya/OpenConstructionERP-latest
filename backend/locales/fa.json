@@ -1,4 +1,11 @@
 {
+  "document_tables.rules.empty_ok": "جدول {table} ردیف دارد.",
+  "document_tables.rules.empty_fail": "جدول {table} خالی است.",
+  "document_tables.rules.no_tables": "جدولی پیدا نشد.",
+  "document_tables.rules.numeric_ok": "هر ستون عددی جدول {table} شامل عدد است.",
+  "document_tables.rules.numeric_fail": "جدول {table}، ستون {column}: «{value}» عدد نیست.",
+  "document_tables.rules.header_ok": "جدول {table} ردیف سرستون دارد.",
+  "document_tables.rules.header_fail": "جدول {table} ردیف سرستون ندارد؛ ستون‌های آن شماره‌گذاری شده‌اند.",
   "costs.catalog_name_unavailable": "این نام را نمی‌توان برای کاتالوگ جدید استفاده کرد. نام دیگری انتخاب کنید.",
   "app": {
     "name": "OpenConstructionERP",
@@ -788,7 +795,8 @@
         "no_rejections": "هیچ قلمی مردود نشد.",
         "sig_delivered_by": "تحویل‌دهنده",
         "counterparty_tax_id": "شناسه مالیاتی",
-        "counterparty_address": "نشانی"
+        "counterparty_address": "نشانی",
+        "delivery_address": "نشانی تحویل"
       },
       "labels": {
         "po_status": {
@@ -861,7 +869,8 @@
         "gross_settled": "مبلغ ناخالص تسویه‌شده",
         "no_withholding": "از این پرداخت چیزی کسر نشده است.",
         "counterparty_tax_id": "شناسه مالیاتی",
-        "counterparty_address": "نشانی"
+        "counterparty_address": "نشانی",
+        "supply_date": "تاریخ تحویل"
       },
       "labels": {
         "invoice_status": {
@@ -1393,6 +1402,49 @@
     },
     "boq_pdf": {
       "strings": {
+        "offer_item": "قلم",
+        "offer_description": "شرح",
+        "offer_qty": "مقدار",
+        "offer_unit": "واحد",
+        "offer_unit_price": "بهای واحد",
+        "offer_total": "جمع",
+        "offer_optional": "اختیاری",
+        "offer_alternative": "جایگزین {ref}",
+        "offer_provisional": "مبلغ موقت",
+        "offer_lump_sum": "مبلغ مقطوع",
+        "offer_daywork": "نرخ روزانه",
+        "offer_by_others": "توسط دیگران",
+        "offer_not_included": "در جمع کل لحاظ نشده",
+        "offer_schedule": "برنامه پرداخت",
+        "offer_instalment": "قسط",
+        "offer_percent": "٪",
+        "offer_amount": "خالص",
+        "offer_gross": "ناخالص",
+        "offer_due": "سررسید",
+        "offer_acceptance": "پذیرش",
+        "offer_accepted_on": "تاریخ",
+        "offer_signature": "امضا و نام",
+        "offer_number": "شماره پیشنهاد",
+        "offer_date": "تاریخ",
+        "offer_valid_until": "معتبر تا",
+        "offer_reference": "ارجاع شما",
+        "offer_project": "پروژه",
+        "offer_site": "کارگاه",
+        "offer_contact": "تماس",
+        "offer_licence": "شماره پروانه",
+        "offer_subtotal": "جمع جزء {name}",
+        "offer_net_total": "جمع خالص",
+        "offer_tax_on": "{label} {rate}٪ از {base}",
+        "offer_exclusions": "استثناها",
+        "offer_assumptions": "فرض‌ها",
+        "offer_preliminaries": "کارهای مقدماتی",
+        "offer_draft": "پیش‌نویس",
+        "offer_attn": "به توجه",
+        "offer_reverse_charge": "معکوس‌سازی مالیات: مالیات بر عهده گیرنده است",
+        "offer_tax_exempt": "معاف از مالیات",
+        "offer_signing": "هنگام امضا",
+        "offer_completion": "هنگام تکمیل",
+        "offer_days_after": "{days} روز پس از {event}",
         "ai_generated": "تولیدشده با هوش مصنوعی",
         "drawing": "نقشه",
         "cost_estimate": "برآورد هزینه",
@@ -1431,7 +1483,12 @@
         "status_final": "نهایی",
         "status_archived": "بایگانی‌شده",
         "subject": "صورت مقادیر",
-        "tax_vat": "VAT"
+        "tax_vat": "VAT",
+        "tax_included_in_prices": "{tax} در قیمت‌ها لحاظ شده است",
+        "client": "کارفرما",
+        "client_address": "نشانی کارفرما",
+        "project_number": "شماره پروژه",
+        "payment_terms": "شرایط پرداخت"
       }
     },
     "einvoice_pdf": {
@@ -1549,6 +1606,221 @@
           "Top Risks": "مهم‌ترین ریسک‌ها",
           "Site Photos": "عکس‌های کارگاه",
           "Summary": "خلاصه"
+        }
+      }
+    },
+    "site_sensors_pour_record": {
+      "strings": {
+        "title": "صورت‌جلسه بتن‌ریزی",
+        "element": "عنصر",
+        "sensor": "حسگر",
+        "pour": "مرحله",
+        "mix": "طرح اختلاط",
+        "cast_at": "بتن‌ریزی شده",
+        "struck_at": "قالب‌برداری شده",
+        "target": "مقاومت هدف (MPa)",
+        "strength": "مقاومت هنگام قالب‌برداری (MPa)",
+        "maturity": "بلوغ هنگام قالب‌برداری",
+        "struck_by": "قالب‌بردار",
+        "reason": "دلیل قالب‌برداری زیر مقاومت هدف",
+        "no_reason": "در مقاومت هدف یا بالاتر قالب‌برداری شد.",
+        "curve": "دما و بلوغ",
+        "time": "زمان",
+        "temp": "دما (°C)",
+        "index_c_h": "بلوغ (°C·h)",
+        "index_h": "سن معادل (h)",
+        "status": "قالب‌برداری شد",
+        "page": "صفحه {page} از {total}",
+        "generated": "ایجاد شده {timestamp}"
+      }
+    },
+    "site_sensors_evidence": {
+      "strings": {
+        "register_title": "مدرک حسگر",
+        "register_filename": "sensor-evidence",
+        "empty_register": "در این بازه قرائتی نیست.",
+        "device": "دستگاه",
+        "sensor_kind": "نوع",
+        "limit": "حد",
+        "period_from": "از (UTC)",
+        "period_to": "تا (UTC)",
+        "reading_count": "قرائت‌ها",
+        "peak": "بیشترین مقدار",
+        "lowest": "کمترین مقدار",
+        "mean": "میانگین",
+        "over_limit": "تجاوزهای ثبت‌شده",
+        "csv_digest": "کد صحت فایل CSV (SHA-256)",
+        "summarised": "خلاصه ساعتی از {total} قرائت. فایل CSV همه قرائت‌ها را دارد.",
+        "col_time": "زمان (UTC)",
+        "col_value": "مقدار",
+        "col_min": "کمترین",
+        "col_max": "بیشترین",
+        "col_count": "قرائت‌ها"
+      }
+    },
+    "gantt_pdf": {
+      "strings": {
+        "title": "برنامه زمان‌بندی (نمودار گانت)",
+        "project": "پروژه",
+        "schedule": "برنامه زمان‌بندی",
+        "baseline": "خط مبنا",
+        "no_baseline": "هیچ",
+        "exported": "تاریخ خروجی",
+        "data_date": "تاریخ داده",
+        "col_wbs": "WBS",
+        "col_activity": "فعالیت",
+        "col_start": "شروع",
+        "col_finish": "پایان",
+        "col_duration": "روز",
+        "legend_current": "برنامه فعلی",
+        "legend_progress": "پیشرفت",
+        "legend_critical": "مسیر بحرانی",
+        "legend_baseline": "برنامه مبنا",
+        "legend_actual": "واقعی",
+        "legend_milestone": "نقطه عطف",
+        "legend_summary": "خلاصه",
+        "week_short": "ه{n}",
+        "quarter_short": "ف{n}",
+        "sheet_of": "برگه {page} از {total}",
+        "no_activities": "این برنامه هنوز فعالیتی ندارد."
+      }
+    },
+    "contracts": {
+      "strings": {
+        "doc_title": "قرارداد",
+        "col_code": "کد",
+        "col_title": "عنوان",
+        "col_type": "نوع قرارداد",
+        "col_role": "سمت قرارداد",
+        "col_counterparty": "طرف مقابل",
+        "col_original_value": "مبلغ اولیه",
+        "col_total_value": "مبلغ قرارداد",
+        "col_retention": "کسورات حسن انجام کار",
+        "col_start": "تاریخ شروع",
+        "col_end": "تاریخ پایان",
+        "col_signed": "تاریخ امضا",
+        "line_code": "کد",
+        "line_description": "شرح",
+        "line_unit": "واحد",
+        "line_quantity": "مقدار",
+        "line_unit_rate": "بهای واحد",
+        "lines": "جدول ارزش اقلام",
+        "signer_company": "از طرف شرکت"
+      },
+      "labels": {
+        "status": {
+          "draft": "پیش‌نویس",
+          "active": "فعال",
+          "suspended": "معلق",
+          "completed": "تکمیل‌شده",
+          "terminated": "فسخ‌شده"
+        },
+        "type": {
+          "lump_sum": "مبلغ مقطوع",
+          "gmp": "GMP",
+          "cost_plus": "هزینه به‌علاوه",
+          "tm": "زمان و مصالح",
+          "unit_price": "قیمت واحد",
+          "design_build": "طرح و ساخت",
+          "combination": "ترکیبی",
+          "remeasurement": "متره مجدد",
+          "framework": "قرارداد چارچوب",
+          "call_off": "سفارش بر پایه قرارداد چارچوب"
+        },
+        "party": {
+          "client": "قرارداد با کارفرما",
+          "subcontractor": "قرارداد با پیمانکار جزء"
+        }
+      }
+    },
+    "opening_register": {
+      "strings": {
+        "register_title": "فهرست بازشوها",
+        "col_number": "شماره",
+        "col_level": "تراز",
+        "col_host": "عضو میزبان",
+        "col_title": "شرح",
+        "col_system": "سامانه",
+        "col_size": "ابعاد (mm)",
+        "col_fire": "مقاومت در برابر آتش",
+        "col_seal": "سامانه درزبندی",
+        "col_decided": "تاریخ تصمیم",
+        "col_requesting": "رشته درخواست‌کننده",
+        "col_host_stable_id": "شناسه عضو",
+        "col_coordinates": "مختصات (m)",
+        "register_filename": "fehrest-bazshoha"
+      },
+      "labels": {
+        "status": {
+          "draft": "پیش‌نویس",
+          "submitted": "ارسال‌شده",
+          "under_review": "در حال بررسی",
+          "approved": "تأییدشده",
+          "approved_with_changes": "تأییدشده با تغییرات",
+          "rejected": "ردشده",
+          "built": "اجراشده",
+          "verified": "بازرسی‌شده",
+          "withdrawn": "پس‌گرفته‌شده",
+          "resolved": "حل‌شده"
+        },
+        "system": {
+          "duct": "کانال هوا",
+          "pipe": "لوله",
+          "cable_tray": "سینی کابل",
+          "conduit": "لوله محافظ",
+          "busbar": "باس‌داکت",
+          "sprinkler": "اسپرینکلر",
+          "drainage": "فاضلاب",
+          "gas": "گاز",
+          "other": "سایر"
+        }
+      }
+    },
+    "issues_register": {
+      "strings": {
+        "register_title": "فهرست مشکلات",
+        "col_reference": "ارجاع",
+        "col_source": "منبع",
+        "col_title": "مشکل",
+        "col_status": "وضعیت",
+        "col_priority": "اولویت",
+        "col_assignee": "مسئول",
+        "col_company": "شرکت",
+        "col_due": "سررسید",
+        "col_location": "محل",
+        "col_revision": "ثبت‌شده در بازنگری",
+        "empty_register": "هیچ مشکلی با این فهرست مطابقت ندارد.",
+        "register_filename": "fehrest-moshkelat"
+      },
+      "labels": {
+        "source": {
+          "punch": "مورد رفع نواقص",
+          "ncr": "NCR",
+          "rfi": "RFI",
+          "clash": "تداخل",
+          "bcf": "موضوع BCF",
+          "inspection": "بازرسی",
+          "supervision": "ملاحظه نظارت",
+          "task": "وظیفه",
+          "defect": "عیب",
+          "commissioning": "راه‌اندازی آزمایشی",
+          "neighbour": "شکایت همسایه",
+          "markup": "نشانه‌گذاری",
+          "opening": "درخواست بازشو",
+          "site_notice": "اطلاعیه کارگاه"
+        },
+        "status": {
+          "open": "باز",
+          "in_progress": "در حال انجام",
+          "resolved": "حل‌شده",
+          "closed": "بسته"
+        },
+        "priority": {
+          "critical": "بحرانی",
+          "high": "زیاد",
+          "medium": "متوسط",
+          "low": "کم",
+          "none": "هیچ"
         }
       }
     }
@@ -1978,7 +2250,25 @@
       "notifications.portal.user_invited.title": "کاربر پورتال دعوت شد",
       "notifications.portal.user_invited.body": "{portal_user_email} با نقش {portal_role} دعوت شد.",
       "notifications.portal.message_received.title": "پیام جدید در پورتال",
-      "notifications.portal.message_received.body": "{buyer_name} پیامی ارسال کرد."
+      "notifications.portal.message_received.body": "{buyer_name} پیامی ارسال کرد.",
+      "dispatch.notify.plan_title": "Your daily plan is ready",
+      "dispatch.notify.plan_body": "Plan for {day}: {lines} lines.",
+      "notifications.monitoring.alert.title": "هشدار پایش",
+      "notifications.monitoring.action.title": "سطح اقدام پایش",
+      "notifications.monitoring.alarm.title": "آلارم پایش",
+      "notifications.monitoring.crossed.body": "نقطه {point}: {displacement} mm، {rate} mm/day.",
+      "notifications.bi.dashboard_snapshot.title": "تصویر لحظه‌ای داشبورد بایگانی شد",
+      "notifications.bi.dashboard_snapshot.body": "یک تصویر لحظه‌ای PDF از {dashboard} در CDE پروژه است.",
+      "notification.opening_submitted_title": "درخواست بازشو برای بررسی",
+      "notification.opening_submitted_body": "{number} - {title}، مهلت {due_date}",
+      "notification.opening_approved_title": "درخواست بازشو تأیید شد",
+      "notification.opening_approved_with_changes_title": "بازشو با تغییرات تأیید شد",
+      "notification.opening_rejected_title": "درخواست بازشو رد شد",
+      "notification.opening_decided_body": "{number} - {title}",
+      "notifications.issues.assigned.title": "یک موضوع به شما واگذار شد",
+      "notifications.issues.assigned.body": "{source}: {title}",
+      "notifications.issues.guest_response.title": "پاسخ بیرونی به یک موضوع",
+      "notifications.issues.guest_response.body": "{guest} ({company}) در «{title}» پاسخ داد."
     },
     "schedule_headers": {
       "headers": {
@@ -2535,5 +2825,122 @@
         "cumulative": "موقعیت تجمعی"
       }
     }
+  },
+  "photos": {
+    "errors": {
+      "not_found": "عکس پیدا نشد",
+      "no_files": "حداقل یک عکس برای بارگذاری انتخاب کنید",
+      "too_many_files": "در هر بار حداکثر {max} عکس بارگذاری کنید",
+      "target_not_found": "رکوردی که می‌خواهید پیوند بزنید در این پروژه پیدا نشد",
+      "link_not_found": "این عکس به آن رکورد پیوند نخورده است",
+      "album_not_found": "آلبوم پیدا نشد",
+      "album_name_required": "برای آلبوم یک نام بگذارید",
+      "album_exists": "آلبومی با نام '{name}' از قبل در این پروژه وجود دارد",
+      "plan_room_unavailable": "سنجاق روی نقشه به ماژول Plan Room نیاز دارد",
+      "document_not_found": "نقشه در این پروژه پیدا نشد",
+      "compare_same_photo": "برای مقایسه دو عکس متفاوت انتخاب کنید",
+      "compare_not_found": "مقایسه پیدا نشد",
+      "suggestion_not_found": "پیشنهاد پیدا نشد",
+      "suggestion_reviewed": "این پیشنهاد قبلاً بررسی شده است",
+      "suggestion_invalid": "پیشنهاد ویرایش‌شده معتبر نیست",
+      "bad_source": "منبع عکس ناشناخته است",
+      "bad_device": "داده‌های ثبت دستگاه خوانده نشد",
+      "target_incomplete": "هم نوع رکورد و هم شناسه رکورد را وارد کنید",
+      "rate_limited": "درخواست‌ها زیاد است، یک دقیقه بعد دوباره تلاش کنید",
+      "export_not_found": "خروجی پیدا نشد",
+      "export_not_ready": "خروجی هنوز آماده نیست",
+      "gps_pair": "عرض و طول جغرافیایی را با هم وارد کنید",
+      "bad_ai_kinds": "شرح، برچسب‌ها، پیشرفت یا خطر را انتخاب کنید",
+      "file_missing": "فایل عکس در فضای ذخیره‌سازی نیست",
+      "walk_not_found": "بازدید کارگاه یافت نشد",
+      "walk_point_not_found": "نقطه عکس‌برداری در این بازدید یافت نشد",
+      "walk_route_not_found": "در پروژه بازدیدی با این مسیر وجود ندارد",
+      "walk_too_many_points": "یک بازدید حداکثر می‌تواند {max} نقطه داشته باشد",
+      "walk_station_taken": "ایستگاه {station} قبلاً در این بازدید استفاده شده است",
+      "walk_reorder_mismatch": "ترتیب جدید باید هر نقطه بازدید را دقیقاً یک بار شامل شود",
+      "issue_module_unavailable": "ماژول این نوع مشکل نصب نشده است",
+      "walk_without_sheet": "این بازدید روی برگه نقشه قرار نگرفته است"
+    },
+    "validation": {
+      "taken_at_missing": "عکس '{name}' زمان ثبت ندارد",
+      "taken_at_missing_fix": "تاریخ گرفتن عکس را وارد کنید یا آن را دوباره در برنامه بگیرید",
+      "taken_at_future": "تاریخ عکس '{name}' برابر {taken_at} و در آینده است",
+      "taken_at_before_project": "تاریخ عکس '{name}' برابر {taken_at} و بیش از یک سال پیش از شروع پروژه است",
+      "taken_at_fix": "تاریخ ثبت را اصلاح کنید یا ساعت دوربین را بررسی کنید",
+      "gps_inaccurate": "موقعیت '{name}' فقط تا {accuracy} متر دقیق است",
+      "gps_off_site": "عکس '{name}' در {distance_km} کیلومتری کارگاه گرفته شده است",
+      "gps_fix": "موقعیت را بررسی کنید یا عکس را در کارگاه با روشن بودن موقعیت‌یاب دوباره بگیرید",
+      "link_missing": "عکس '{name}' به {kind}ی پیوند خورده که دیگر در این پروژه وجود ندارد",
+      "link_missing_fix": "پیوند را حذف کنید یا عکس را به رکورد درست پیوند بزنید",
+      "duplicate": "عکس '{name}' {count} بار دیگر هم بایگانی شده است",
+      "duplicate_fix": "یک نسخه را نگه دارید و هر جا لازم است پیوند بزنید",
+      "evidence_weak": "عکس '{name}' درجه مستندات '{grade}' دارد",
+      "evidence_weak_fix": "عکس را در برنامه با روشن بودن موقعیت‌یاب بگیرید",
+      "ai_unreviewed": "پیشنهاد {kind} هوش مصنوعی بیش از {days} روز منتظر بررسی است",
+      "ai_unreviewed_fix": "پیشنهاد را بپذیرید یا رد کنید",
+      "hazard_open": "برای خطر پذیرفته‌شده '{hazard}' مشاهده ایمنی ثبت نشده است",
+      "hazard_open_fix": "یک مشاهده ایمنی ثبت کنید و عکس را به آن پیوند بزنید",
+      "file_missing": "فایل عکس '{name}' در فضای ذخیره‌سازی نیست",
+      "file_missing_fix": "عکس را دوباره بارگذاری کنید یا از پشتیبان بازیابی کنید"
+    },
+    "walk_validation": {
+      "point_off_sheet": "نقطه {station} خارج از برگه است",
+      "point_off_sheet_fix": "نقطه را روی نقشه جابه‌جا کنید",
+      "heading_missing": "نقطه {station} جهت ندارد",
+      "heading_missing_fix": "مشخص کنید مرکز پانوراما به کدام سو است",
+      "point_not_captured": "نقطه {station} هنوز عکس ندارد",
+      "point_not_captured_fix": "در این نقطه یک پانوراما بگیرید",
+      "not_panorama": "عکس نقطه {station} پانورامای ۳۶۰ درجه نیست",
+      "not_panorama_fix": "یک عکس ۳۶۰ درجه بگیرید یا عکس را پانوراما علامت بزنید",
+      "panorama_small": "عرض پانورامای نقطه {station} برابر {width} پیکسل و کمتر از {min} پیکسل است",
+      "panorama_small_fix": "از وضوح عکس‌برداری بالاتری استفاده کنید"
+    }
+  },
+  "capital_plan": {
+    "export": {
+      "sheet": "طرح سرمایه‌ای",
+      "col": {
+        "title": "پروژه",
+        "priority": "اولویت",
+        "status": "وضعیت",
+        "total": "هزینه کل"
+      },
+      "row": {
+        "envelope": "سقف بودجه",
+        "demand": "نیاز",
+        "gap": "شکاف"
+      }
+    }
+  },
+  "monitoring.crossed.fail": "نقطه‌ی {id}: جابه‌جایی {d} میلی‌متر یا نرخ {r} میلی‌متر/روز از سطح {level} گذشت",
+  "monitoring.crossed.suggestion": "نقطه و سازه را بررسی کنید، سپس هشدار را با یادداشت تأیید کنید.",
+  "monitoring.level.ok": "OK",
+  "monitoring.level.alert": "هشدار",
+  "monitoring.level.action": "اقدام",
+  "monitoring.level.alarm": "هشدار بحرانی",
+  "monitoring.risk.title": "نقطه‌ی پایش {id} در سطح {level}",
+  "monitoring.risk.description": "جابه‌جایی {d} میلی‌متر، نرخ {r} میلی‌متر/روز نسبت به {profile}. پیش‌نویس توسط پایش باز شد: بررسی کنید و مسئول تعیین کنید.",
+  "monitoring.report.title": "گزارش هشدار پایش",
+  "monitoring.report.project": "پروژه",
+  "monitoring.report.crs": "سیستم مختصات",
+  "monitoring.report.profile": "پروفایل حدها",
+  "monitoring.report.generated": "تولیدشده",
+  "monitoring.report.point": "نقطه",
+  "monitoring.report.baseline": "مقدار پایه (متر)",
+  "monitoring.report.latest": "آخرین مقدار (متر)",
+  "monitoring.report.displacement": "جابه‌جایی (میلی‌متر)",
+  "monitoring.report.rate": "نرخ (میلی‌متر/روز)",
+  "monitoring.report.level": "سطح",
+  "monitoring.report.acknowledged": "تأییدشده",
+  "monitoring.report.counts": "هشدار: {alarm} · اقدام: {action} · هشدار: {alert} · OK: {ok}",
+  "monitoring.report.findings": "یافته‌ها",
+  "monitoring.report.no_profile": "پروفایلی نیست، یکی تعیین کنید",
+  "monitoring.report.ack_yes": "بله",
+  "monitoring.report.ack_no": "خیر",
+  "issues_register": {
+    "overdue": "مشکل '{title}' باز است و سررسید آن {due} بود",
+    "unassigned": "مشکل '{title}' باز است و به کسی واگذار نشده است",
+    "stale": "مشکل '{title}' در تاریخ {raised} ثبت شده است؛ بازنگری فعلی {current} است",
+    "urgent_no_due": "مشکل فوری '{title}' تاریخ سررسید ندارد"
   }
 }

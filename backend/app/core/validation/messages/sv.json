@@ -12,6 +12,10 @@
       "fail": "Prognosen ligger över det planerade beloppet.",
       "suggestion": "Kontrollera prognosens källa; registrera en manuell prognos med orsak om du väntar dig besparingar."
     },
+    "forecast_over_target": {
+      "fail": "Prognosen ligger över målkostnaden för posterna på denna kostnadsrad.",
+      "suggestion": "Jämför beställningar och underentreprenader med målpriserna; registrera en manuell prognos med motivering om målet inte längre håller."
+    },
     "partly_awarded": {
       "fail": "Bara en del av det planerade beloppet är tilldelad; prognosen kan sakna arbete som ännu ska upphandlas.",
       "suggestion": "Om mer arbete ska upphandlas på den här raden, ange en manuell prognos."
@@ -84,9 +88,18 @@
       "fail": "\"{markup}\" är {percentage}% som rad av kategorin {category}, utanför det rimliga intervallet 0 till {ceiling}%",
       "suggestion": "Kontrollera decimaltecknet. Raden prissätts i båda fallen exakt enligt inmatningen"
     },
+    "tax_included_and_tax_markup": {
+      "fail": "Kalkylen är markerad som att skatten ingår i priserna, men har också det aktiva skattepåslaget ”{markup}”, så skatten räknas två gånger",
+      "suggestion": "Rensa inställningen ”Skatt ingår i priserna” eller inaktivera skattepåslaget"
+    },
     "cumulative_base_is_settled": {
       "fail": "\"{markup}\" tillämpas på \"{apply_to}\", men inga rader föregår den, så den beräknas enbart på direkt kostnad",
       "suggestion": "Flytta den efter de rader som ska ingå i beräkningsunderlaget eller beräkna den på direkt kostnad"
+    },
+    "tender_adjustment_plausible": {
+      "fail": "\"{markup}\" lägger {percentage}% mot prislistan, utanför det rimliga intervallet plus/minus {band}%",
+      "duplicate": "\"{markup}\" är ett andra anbudspåslag eller en andra rabatt på samma omfattning som \"{other}\", så de två adderas",
+      "suggestion": "Behåll ett påslag eller en rabatt per kalkyl eller avdelning och kontrollera tecknet och decimaltecknet. Raden prissätts ändå exakt så som den angavs"
     }
   },
   "common": {
@@ -242,6 +255,10 @@
       "fail_import": "Import från {format}: post {ordinal}, {field} kom inte fram intakt (fil: {original}, kalkyl: {written})",
       "fail_export": "Export till {format}: post {ordinal}, {field} lämnade inte kalkylen intakt (kalkyl: {original}, fil: {written})",
       "suggestion": "Öppna utbytesrapporten för den här filen, rätta raden eller källan och upprepa utbytet"
+    },
+    "linked_occurrences_agree": {
+      "fail": "De länkade förekomsterna {ordinals} har olika pris eller enhet.",
+      "suggestion": "Öppna återkommande rader och länka förekomsterna igen från den rätta."
     }
   },
   "din276": {
@@ -282,6 +299,22 @@
     "quantity_decimals": {
       "fail": "Post {ordinal}: mängden {quantity} har {decimals} decimaler – GAEB X83-konventionen begränsar antalet till 3",
       "suggestion": "Avrunda mängden till högst 3 decimaler enligt GAEB X83"
+    },
+    "provis_without_total": {
+      "fail": "Post {ordinal} är en optionspost utan summa: beloppet {total} visas men räknas inte in i någon summa",
+      "suggestion": "Beställ den separat om beställaren avropar den; enligt GAEB ligger den utanför anbudssumman"
+    },
+    "ordinal_changed": {
+      "fail": "Post {ordinal}: OZ ändrat jämfört med källfilen ({source}); beställaren matchar anbudet på OZ",
+      "suggestion": "Återställ ursprungligt OZ så att anbud och beställarens hänvisningar stämmer"
+    },
+    "unit_exportable": {
+      "fail": "Post {ordinal}: enheten '{unit}' ryms inte i GAEB-fältet QU på 4 tecken och kortas vid export",
+      "suggestion": "Använd en GAEB-enhetskod på högst 4 tecken (m, m2, m3, St, h, psch, kg, t)"
+    },
+    "short_text_length": {
+      "fail": "Post {ordinal}: korttexten har {length} tecken; GAEB-export kortar den till 70",
+      "suggestion": "Korta korttexten till 70 tecken och behåll detaljerna i långtexten"
     }
   },
   "nrm": {
@@ -395,7 +428,10 @@
       "suggestion": "Tilldela en niosiffrig GB/T 50500-kod (t.ex. 010101001)"
     },
     "valid_code": {
-      "fail": "Ogiltig GB/T 50500-kod '{code}' – 9 eller 12 siffror förväntas"
+      "fail": "Ogiltig GB/T 50500-kod '{code}' – 9 eller 12 siffror eller en tilläggskod som 01B001 förväntas"
+    },
+    "code_unique": {
+      "fail": "Postkoden '{code}' används mer än en gång i samma delprojekt"
     }
   },
   "cpwd": {
@@ -512,6 +548,10 @@
       "fail": "Entreprenörens vinst och allmänna omkostnader läggs på {count} rader, {total} procent tillsammans, över de enkla {limit} procenten",
       "suggestion": "De 25 procenten läggs på en gång. Behåll en rad, och ta bort den helt när priserna är publicerade enhetspriser, som redan innehåller dem"
     },
+    "overheads_not_applied_twice": {
+      "fail": "Mängdförteckningen är prissatt med publicerade enhetspriser som redan innehåller entreprenörens vinst och allmänna kostnader, men de läggs ändå till igen ({percent} procent)",
+      "suggestion": "Ta bort raden för vinst och allmänna kostnader från mängdförteckningen, eller stäng av inställningen „Priserna är publicerade enhetspriser” om dina priser är utan dem"
+    },
     "unit_matches_poz_definition": {
       "fail": "Poz '{code}' på post {ordinal} är mätt i '{unit}', men den installerade enhetsprisboken definierar den i '{book_unit}'",
       "suggestion": "Ett poz-nummer är definierat i en enhet. Mät raden i bokens enhet, eller numrera det avvikande arbetet som en egen post (ÖZEL-1)",
@@ -616,6 +656,15 @@
     "escrow_release_within_progress": {
       "fail": "Spärrkonto {account}: frisläppt {released} överstiger taket {cap} (certifierad framdrift {progress}% av inbetalda medel)",
       "suggestion": "Håll inne ytterligare frisläppningar till nästa framdriftscertifikat, eller registrera certifikatet som höjer framdriften"
+    },
+    "broker_licence_default_label": "mäklarlicens",
+    "broker_licence_valid_on_deal_date": {
+      "fail": "Mäklaren {broker} hade ingen giltig {label} den {date} för {deal}",
+      "suggestion": "Registrera en licens som täcker affärsdatumet eller flytta affären till en licensierad mäklare"
+    },
+    "broker_licence_expiring_soon": {
+      "fail": "{label} för mäklaren {broker} går ut {date}, om {days} dagar",
+      "suggestion": "Förnya licensen innan den går ut och uppdatera licensregistret"
     }
   },
   "schedule_5d": {
@@ -671,6 +720,18 @@
     "dates_match_source": {
       "fail": "{activity} slutar {days} dagar från slutdatumet i den importerade filen ({source}).",
       "suggestion": "Jämför de omräknade datumen med källfilen och godkänn dem eller återställ källdatumen."
+    },
+    "constraint_date_missing": {
+      "fail": "Aktiviteten '{activity}' har begränsningen {constraint} men inget begränsningsdatum, så begränsningen ignoreras.",
+      "suggestion": "Ange begränsningsdatum eller ta bort begränsningen."
+    },
+    "constraint_conflict": {
+      "fail": "Aktiviteten '{activity}' är begränsad av {constraint} till {date}, men dess föregångare tillåter det först {days} dagar senare.",
+      "suggestion": "Flytta begränsningsdatumet, korta föregångarkedjan eller acceptera den negativa slacken."
+    },
+    "duration_follows_bill_quantity": {
+      "fail": "{activity} dimensionerades för en mängd på {planned}, mängdförteckningen har nu {current}.",
+      "suggestion": "Spara posten igen för att räkna om varaktigheten, eller skriv in en varaktighet för att låsa den."
     }
   },
   "sheet_completeness": {
@@ -772,6 +833,14 @@
       "fail": "Rad {line} är inte länkad till en kostnadsrad, så dess order visas inte som bunden mot budgeten",
       "suggestion": "Skapa raden från BOQ, eller länka den till en kostnadsrad före beställning"
     },
+    "requisition_value_band_currency": {
+      "fail": "Rad {line} är prissatt i {currency}, men värdegränserna för godkännande är satta i {band_currency}, så dess värde kan inte avgöra godkännarna",
+      "suggestion": "Prissätt raden i värdegränsernas valuta eller flytta den till en separat rekvisition"
+    },
+    "requisition_unpriced_under_bands": {
+      "fail": "Rad {line} saknar pris och räknas därför som noll i värdet som avgör vem som godkänner denna rekvisition",
+      "suggestion": "Ange ett styckpris för raden innan du skickar in"
+    },
     "requisition_suggested_vendor_in_directory": {
       "fail": "Rad {line} föreslår leverantören {vendor}, som inte finns i leverantörsregistret",
       "suggestion": "Välj den föreslagna leverantören från leverantörsregistret eller ta bort förslaget"
@@ -831,6 +900,14 @@
     "receipt_inspection_closed": {
       "fail": "Den inkommande kontrollen av godsmottagning {receipt} på beställning {po} är ännu inte godkänd",
       "suggestion": "Slutför kontrollen, eller dokumentera varför materialet får betalas före den"
+    },
+    "po_line_budget_line": {
+      "fail": "Rad {line} är inte bokförd på en budgetrad (kostnadskod och kostnadsslag)",
+      "suggestion": "Välj den budgetrad som raden binder"
+    },
+    "po_line_budget_type_known": {
+      "fail": "Rad {line} är bokförd på en budgetrad med kategorin \"{category}\", som inte är ett kostnadsslag",
+      "suggestion": "Bokför raden på en budgetrad av typen arbete, material, maskiner, underentreprenad eller övrigt"
     }
   },
   "subcontract": {
@@ -873,6 +950,68 @@
     "contact_linked": {
       "fail": "Kontaktpersonen {contact} är inte kopplad till kontaktregistret, så samma person kan finnas med två gånger",
       "suggestion": "Lägg till en e-postadress för kontaktpersonen så att den kan matchas mot registret"
+    },
+    "change_owner_linked": {
+      "fail": "Underentreprenadändring {code} är back-to-back men anger ingen ÄTA eller ändringsorder från beställaren",
+      "suggestion": "Koppla beställarens ändring som förs vidare eller ta bort back-to-back-markeringen"
+    },
+    "change_amount_set": {
+      "fail": "Underentreprenadändring {code} saknar belopp",
+      "suggestion": "Ange det överenskomna priset för ändringen, negativt för bortfall"
+    },
+    "change_within_owner_value": {
+      "fail": "Underentreprenadändringarna för {code} uppgår till {sub_total}, mer än beställarens ändringsvärde {owner_value}",
+      "suggestion": "Kontrollera underentreprenörens priser eller driv in skillnaden från beställaren innan du godkänner"
+    },
+    "change_owner_approved": {
+      "fail": "Underentreprenadändringen {code} är back-to-back, men beställarens ändring är ännu inte godkänd (status: {status})",
+      "suggestion": "Vänta på att beställaren godkänner ändringen innan underentreprenadändringen godkänns"
+    },
+    "change_time_within_owner": {
+      "fail": "Underentreprenörernas tidspåverkan för {code} uppgår till {sub_days} dagar, mer än de {owner_days} dagar beställaren beviljat",
+      "suggestion": "Kontrollera underentreprenörernas tidskrav eller begär motsvarande förlängning från beställaren"
+    },
+    "pay_app_over_complete": {
+      "fail": "Rad {line} når {percent} % av sitt planerade värde efter denna period ({completed} av {scheduled})",
+      "suggestion": "Sänk beloppet för denna period eller ange skälet till fakturering över det planerade värdet"
+    },
+    "pay_app_line_negative": {
+      "fail": "Rad {line} skulle uppgå till {completed} hittills, alltså under noll"
+    },
+    "pay_app_within_agreement": {
+      "fail": "Betalningsansökningarna uppgår tillsammans till {billed}, över avtalsvärdet plus godkända ändringar på {limit}"
+    },
+    "pay_app_correct": {
+      "suggestion": "Korrigera beloppen i denna betalningsansökan eller höj avtalsvärdet genom en godkänd ändring"
+    },
+    "required_documents": {
+      "fail": "Obligatoriskt dokument: {document} ({state})",
+      "suggestion": "Bifoga dokumentet, undertecknat och giltigt, till underentreprenadavtalet",
+      "states": {
+        "missing": "saknas",
+        "unsigned": "ej undertecknat",
+        "expired": "utgånget"
+      }
+    },
+    "document_roles": {
+      "terms_and_conditions": "Avtalsvillkor",
+      "safety_agreement": "Säkerhetsavtal",
+      "safety_plan": "Säkerhetsplan",
+      "insurance": "Försäkring",
+      "method_statement": "Metodbeskrivning",
+      "other": "Annat dokument"
+    },
+    "levies_reconcile": {
+      "fail": "Arbetsvärdet minus avgifter och innehållande blir {expected}, men beloppet att betala är {payable}",
+      "suggestion": "Räkna om sammanställningen från underentreprenadvillkoren i stället för att ändra belopp för hand."
+    },
+    "payment_discount_reconciles": {
+      "fail": "Kassarabatten är {discount}, men den avtalade satsen på beloppet att betala ger {expected}",
+      "suggestion": "Räkna om rabatten från den avtalade satsen och beloppet att betala."
+    },
+    "agreement_budget_line": {
+      "fail": "Avtalet är inte bokfört på en budgetrad med ett känt kostnadsslag",
+      "suggestion": "Välj den budgetrad som denna underentreprenad binder"
     }
   },
   "submittal": {
@@ -985,7 +1124,26 @@
     "baseline_not_found": "Baslinjen hittades inte",
     "fx_rate_set_locked": "ECB-kurserna för {date} är låsta, så denna uppdatering skrev inte över dem. Lås först upp den kursuppsättningen om den ska ersättas med den nya publiceringen.",
     "boq_locked": "Mängdförteckningen är låst och kan inte ändras. Skapa en revision för att göra ändringar.",
-    "boq_link_owner_locked": "Koden '{code}' definieras av en rad i den låsta mängdförteckningen '{bill}', och en koppling till den skulle ändra den mängdförteckningen. Lås först upp den eller registrera raden under en ny kod."
+    "boq_link_owner_locked": "Koden '{code}' definieras av en rad i den låsta mängdförteckningen '{bill}', och en koppling till den skulle ändra den mängdförteckningen. Lås först upp den eller registrera raden under en ny kod.",
+    "boq_budget_nothing_budgetable": "Inga budgeterbara poster hittades i mängdförteckningen.",
+    "boq_fix_position_id_required": "position_id krävs för den här åtgärden",
+    "boq_fix_duplicates_required": "'duplicate_position_ids' måste vara en icke-tom lista",
+    "boq_budget_requires_lock": "Mängdförteckningen måste vara låst innan en budget skapas. Lås kalkylen först.",
+    "boq_not_locked": "Mängdförteckningen är inte låst.",
+    "boq_fix_unit_required": "En icke-tom parameter 'unit' krävs",
+    "project_access_denied": "Du har inte åtkomst till det här projektet",
+    "boq_costmodel_budget_failed": "Det gick inte att skapa budgetrader i kostnadsmodellen. Kostnadsmodellmodulen kanske inte är tillgänglig.",
+    "boq_unlock_role": "Bara en administratör eller chef kan låsa upp en mängdförteckning.",
+    "boq_bulk_all_failed": "Alla {count} poster misslyckades med valideringen. Första felet: {error}",
+    "boq_position_not_in_boq": "Post {position_id} hittades inte i mängdförteckningen {boq_id}",
+    "boq_already_locked": "Mängdförteckningen är redan låst.",
+    "boq_budget_failed": "Det gick inte att skapa budgetrader. Ekonomimodulen kanske inte är tillgänglig.",
+    "boq_bulk_items_required": "Listan 'items' krävs och får inte vara tom",
+    "boq_classification_unavailable": "Klassificeringstjänsten är inte tillgänglig",
+    "boq_budget_no_positions": "Mängdförteckningen har inga poster: inget att budgetera.",
+    "boq_fix_unit_rate_required": "En icke-negativ parameter 'unit_rate' krävs",
+    "levy_code_taken": "En avgift med den här koden finns redan i katalogen.",
+    "role_required": "Den här åtgärden kräver rollen {role} eller högre"
   },
   "variations": {
     "boq_lines_are_traced": {
@@ -1111,6 +1269,10 @@
       "norm_collapsed": "Post {ordinal}: resursraderna har förlorat katalogens normtal och innehåller i stället postens mängd, så à-priset har inte räknats om utifrån dem",
       "whole_position_quantities": "Post {ordinal}: resursraderna innehåller mängder för hela posten i stället för normtal per enhet, så à-priset har inte räknats om utifrån dem",
       "suggestion": "Granska prisuppbyggnaden – härled posten på nytt från katalogposten via granskningen av resursnormtal eller korrigera raderna manuellt"
+    },
+    "aligned_rate_kept": {
+      "fail": "Post {ordinal}: resurspriserna har justerats mot prislistan, men enhetspriset behölls eftersom resursraderna inte kan härleda det på nytt",
+      "suggestion": "Granska postens resursrader och sätt enhetspriset manuellt, eller rätta kalkylen och räkna om priserna."
     }
   },
   "poland": {
@@ -1365,6 +1527,20 @@
     "manual_ref_without_revision": {
       "fail": "Post {ordinal}: ritning {drawing} är angiven utan revision",
       "suggestion": "Lägg till revisionen för ritningen som kvantiteten prissattes från"
+    },
+    "carried_unconfirmed": {
+      "fail": "Post {ordinal}: {count} mätning(ar) fördes över från en tidigare ritningsrevision och är ännu inte bekräftade",
+      "suggestion": "Kontrollera varje överförd mätning på den nya revisionen och bekräfta den, eller mät om"
+    },
+    "low_confidence_pending": {
+      "fail": "Post {ordinal}: {count} överförda mätningar placerades på den nya revisionen med låg säkerhet och väntar på granskning",
+      "suggestion": "Öppna granskningen av överförda mätningar, kontrollera varje mätning med låg säkerhet på den nya ritningen och bekräfta eller mät om"
+    }
+  },
+  "field_diary": {
+    "offline_op_fresh": {
+      "fail": "Den här registreringen är {days} dagar gammal, över gränsen på {limit} dagar för synk från en enhet",
+      "suggestion": "Ange den igen i appen online så får den dagens datum"
     }
   },
   "offline_sync": {
@@ -1428,6 +1604,1557 @@
     "forecast_missing": {
       "fail": "{project} är aktivt men saknar kontrakt, faktura, beställning, underentreprenadavtal eller plan att prognostisera kassaflödet från.",
       "suggestion": "Ange kundkontraktet med betalningsplanen, eller ett planerat kassaflöde i kostnadsmodellen."
+    }
+  },
+  "peru": {
+    "igv_line_present": {
+      "fail": "Budgeten innehåller ingen rad för IGV",
+      "suggestion": "Lägg till IGV som egen rad efter delsumman, med 18 procent (16 procent IGV plus 2 procent kommunal främjandeskatt)"
+    },
+    "igv_rate_18": {
+      "fail": "IGV-raden tar ut {percent} procent, inte den lagstadgade satsen på 18 procent",
+      "suggestion": "Sätt IGV-raden till 18 procent, eller bekräfta i avtalet att arbetet är undantaget eller beskattas annorlunda"
+    },
+    "gastos_generales_utilidad_stated": {
+      "fail": "Budgeten har inte dessa rader som egna poster: {missing}",
+      "suggestion": "Lägg till gastos generales och utilidad som separata rader mellan direktkostnaden och IGV, så som en offentlig upphandling anger dem"
+    },
+    "partida_numbering": {
+      "fail": "Position {ordinal} är inte numrerad som partida (två siffror per nivå, till exempel 03.02 eller 03.02.01)",
+      "suggestion": "Numrera varje prissatt rad efter kapitel och post, så som en peruansk presupuesto listar sina partidas, till exempel 03.02"
+    }
+  },
+  "bid_leveling": {
+    "plug_share": {
+      "fail": "{bidder}: kompletterad omfattning är {plug_total} av en utjämnad summa på {leveled_total} ({share} %, tröskel {threshold} %)",
+      "suggestion": "Be anbudsgivaren prissätta de saknade posterna innan du förlitar dig på den utjämnade summan"
+    },
+    "gaps_plugged": {
+      "fail": "{bidder}: {count} saknade eller uteslutna poster har inget kompletteringsvärde (plug)",
+      "suggestion": "Sätt en plug från kalkylpriset, övriga anbud eller ett manuellt värde för varje lucka"
+    },
+    "award_leveled": {
+      "fail": "Paket {package} tilldelas utan beräknad anbudsutjämning",
+      "suggestion": "Beräkna utjämningen så att saknad omfattning är prissatt före tilldelning"
+    },
+    "linked_tender_awarded": {
+      "fail": "Paketet {package} är kopplat till huvudkontraktets upphandling {tender} och är inte tilldelat ännu, så den upphandlingen saknar kontrakt",
+      "suggestion": "Tilldela paketet (det skapar kontraktet) eller koppla bort upphandlingen så att den upprättar ett eget"
+    }
+  },
+  "bid_outcome": {
+    "winner_recorded": {
+      "fail": "Förlorat anbud {bid} saknar vinnande pris",
+      "suggestion": "Ange det vinnande priset för att mäta skillnaden"
+    },
+    "won_matches_price": {
+      "fail": "Vunnet anbud {bid}: vinnande pris {winning} avviker från vårt pris {ours}",
+      "suggestion": "Vid ett vunnet anbud är det vinnande priset vårt eget; rätta det ena av dem"
+    },
+    "second_above_winner": {
+      "fail": "Anbud {bid}: näst bästa pris {second} ligger under det vinnande priset {winning}",
+      "suggestion": "Näst bästa pris kan inte vara lägre än vinnarens; kontrollera båda"
+    },
+    "competitors_recorded": {
+      "fail": "Avgjort anbud {bid} saknar antal konkurrenter",
+      "suggestion": "Ange hur många andra anbudsgivare som deltog"
+    },
+    "lost_reason_recorded": {
+      "fail": "Förlorat anbud {bid} saknar orsak",
+      "suggestion": "Välj huvudorsaken så att nästa anbud kan lära av den"
+    }
+  },
+  "bid_no_bid": {
+    "weights_sum_100": {
+      "fail": "Vikterna summerar till {total}, inte 100."
+    },
+    "all_criteria_rated": {
+      "fail": "Kriteriet {criterion} är inte betygsatt."
+    },
+    "override_has_reason": {
+      "fail": "Beslutet avviker från rekommendationen; ange en orsak."
+    },
+    "low_rating_has_note": {
+      "fail": "Kriteriet {criterion} har betyg 1 utan anteckning."
+    },
+    "criteria": {
+      "capacity": "Kapacitet",
+      "client": "Kund",
+      "competition": "Konkurrens",
+      "margin": "Marginal",
+      "risk": "Risker"
+    }
+  },
+  "sheet_intake": {
+    "number_present": {
+      "fail": "Sida {page} har inget läsbart ritningsnummer",
+      "suggestion": "Ange ritningsnumret från ritningshuvudet; utan det kan ritningen inte läggas över tidigare revisioner"
+    },
+    "number_unique_in_set": {
+      "fail": "Ritning {sheet} revision {revision} förekommer på sidorna {first_page} och {page} i samma uppladdning",
+      "suggestion": "Kontrollera ritningshuvudena på båda sidorna och rätta numret eller revisionen på en av dem"
+    },
+    "revision_not_lower": {
+      "fail": "Ritning {sheet} har revision {revision} men den aktuella ritningen är redan på {current_revision}",
+      "suggestion": "Bekräfta avläsningen bara om det verkligen är en senare utgåva; rätta annars revisionen eller kassera ritningen"
+    },
+    "low_confidence_unconfirmed": {
+      "fail": "Ritning {sheet} lästes av med säkerhet {confidence} och är inte bekräftad",
+      "suggestion": "Jämför fälten med ritningshuvudet och bekräfta eller rätta dem"
+    }
+  },
+  "boq_roundtrip": {
+    "formula_in_id": {
+      "fail": "Rad {row}: cellen Post-ID börjar med ett formeltecken och importerades inte",
+      "suggestion": "Lämna kolumnen Post-ID som den exporterades, eller töm cellen för att lägga till en ny post"
+    },
+    "unknown_id": {
+      "fail": "Rad {row}: Post-ID tillhör inte den här mängdförteckningen, så raden behandlades som en ny post",
+      "suggestion": "Exportera mängdförteckningen igen före redigering, eller töm cellen Post-ID om raden ska vara ny"
+    },
+    "duplicate_id": {
+      "fail": "Rad {row}: Post-ID används av en tidigare rad, så den här raden behandlades som en ny post",
+      "suggestion": "Töm Post-ID på kopierade rader, eller ta bort kopiorna"
+    },
+    "stale_row": {
+      "fail": "Rad {row}: post {ordinal} ändrades i appen efter att bladet exporterades",
+      "suggestion": "Behåll värdet i appen, eller välj Excel-värdet för den här raden för att skriva över det"
+    },
+    "locked_boq": {
+      "fail": "Den här mängdförteckningen är låst, så ändringar från Excel kan inte tillämpas",
+      "suggestion": "Lås först upp mängdförteckningen, eller spara bladet till senare"
+    }
+  },
+  "boq_risk": {
+    "contingency_stale": {
+      "suggestion": "Kör kostnadsriskanalysen igen och tillämpa reserven på nytt, eller behåll raden och notera varför",
+      "fail": "Reservraden \"{markup}\" tillämpades vid P{percentile} den {applied_at}, men dess källa ({source}) har ändrats sedan dess"
+    },
+    "contingency_below_p50": {
+      "suggestion": "Kör kostnadsriskanalysen igen och tillämpa reserven på nytt, eller behåll raden och notera varför",
+      "fail": "Riskreserven \"{markup}\" uppgår till {amount}, mindre än den aktuella P50-uppskattningen på {p50}"
+    },
+    "source": {
+      "positions": "radsummor i mängdförteckningen",
+      "register": "riskregistret"
+    },
+    "contingency_double_count": {
+      "suggestion": "Inaktivera en av de två raderna, eller notera varför båda behövs",
+      "fail": "Reservraden \"{markup}\" är aktiv bredvid riskreserven \"{risk_markup}\"; samma osäkerhet kan vara reserverad två gånger"
+    }
+  },
+  "field_productivity": {
+    "hours_without_progress": {
+      "fail": "Post {ref} har {hours} h bokade mellan {date_from} och {date_to} men ingen uppmätt framdrift",
+      "suggestion": "Registrera en mätning eller framdrift för posten, eller flytta timmarna till den post som faktiskt arbetats på"
+    },
+    "factor_implausible": {
+      "fail": "Produktivitetsfaktorn {factor} för post {ref} ligger utanför det rimliga intervallet {low} till {high}",
+      "suggestion": "Kontrollera de bokade timmarna, den monterade mängden och enheten i kalkylnormen"
+    }
+  },
+  "workforce": {
+    "activity_labour_without_trade": {
+      "fail": "Aktiviteten {activity} ({project}) belastar arbetskraft men anger inget yrke, så behovet kan inte matchas till någon",
+      "suggestion": "Ange ett yrke på aktivitetens arbetskraftsresurs"
+    }
+  },
+  "doc_assistant": {
+    "citations_present": {
+      "fail": "Det sparade svaret hänvisar inte till något projektdokument, så inget stöder det.",
+      "suggestion": "Fråga igen tills svaret hänvisar till ett dokument, eller markera texten som egen anteckning."
+    }
+  },
+  "ai_agent_drafts": {
+    "review_overdue": {
+      "fail": "Agentutkastet '{title}' har väntat på granskning i {days} dagar (gräns {limit}).",
+      "suggestion": "Godkänn eller avvisa utkastet, eller stäng av agenten om dess utkast inte används."
+    }
+  },
+  "geo_hub_survey": {
+    "captured_on_not_future": {
+      "suggestion": "Ange dagen då platsen flögs över.",
+      "fail": "Registreringsdatumet {captured_on} ligger i framtiden."
+    },
+    "observation_requires_activity_in_project": {
+      "suggestion": "Välj en aktivitet från det här projektets tidplan.",
+      "fail": "Aktiviteten tillhör inte det här projektet."
+    },
+    "georeferenced": {
+      "suggestion": "Exportera ortofotot som GeoTIFF med sitt koordinatsystem.",
+      "fail": "Ortofotot saknar koordinatsystem och gränser, så det kan inte placeras på jordklotet."
+    },
+    "gsd_reasonable": {
+      "suggestion": "Flyg lägre eller exportera i full upplösning för att kontrollera mängder.",
+      "fail": "Markupplösningen är {gsd_cm} cm per pixel, för grov för att kontrollera mängder."
+    },
+    "observed_pct_range": {
+      "suggestion": "Ange en procentsats mellan 0 och 100.",
+      "fail": "Observerad framdrift {observed_pct} ligger utanför 0 till 100."
+    },
+    "captured_on_in_project_window": {
+      "suggestion": "Kontrollera flygdatumet, eller projektets start- och slutdatum.",
+      "fail": "Registreringsdatumet {captured_on} ligger mer än 30 dagar utanför projektets datum."
+    },
+    "bbox_intersects_anchor": {
+      "suggestion": "Kontrollera exportens koordinatsystem, eller projektets förankringspunkt.",
+      "fail": "Ortofotot ligger {distance_km} km från projektets förankringspunkt."
+    }
+  },
+  "budget_ledger": {
+    "net_zero": {
+      "fail": "Delarna i denna överföring måste summera till noll på två eller fler olika kostnadsposter (differens: {difference}).",
+      "suggestion": "Ta samma belopp från en kostnadspost och lägg det på en annan."
+    },
+    "below_committed": {
+      "fail": "{line} skulle få en budget på {budget}, lägre än de {committed} som redan är bokade på den.",
+      "suggestion": "Flytta ett mindre belopp, eller frigör åtaganden på kostnadsposten först."
+    },
+    "approved_immutable": {
+      "fail": "{code} har beslutats och kan inte längre ändras eller tas bort.",
+      "suggestion": "Registrera en ny överföring eller budgetändring som rättar den."
+    }
+  },
+  "schedule": {
+    "4d": {
+      "cost_coverage_low": {
+        "fail": "Endast {coverage} % av budgeten ligger på element kopplade till aktiviteter (gräns {limit} %); resten kan inte visas bredvid modellen.",
+        "suggestion": "Koppla fler element till aktiviteter med kostnader, eller kontrollera EAC-kopplingsreglerna."
+      }
+    }
+  },
+  "money": {
+    "total_matches_lines": {
+      "fail": "Summan {label} {stated} stämmer inte med summan av dess rader {expected}.",
+      "suggestion": "Räkna om summan från raderna eller rätta den felaktiga raden."
+    },
+    "value_in_range": {
+      "fail": "Värdet {value} för {field} ligger utanför det tillåtna intervallet {low} till {high}.",
+      "suggestion": "Kontrollera talet och enheten; vanligen är ett felplacerat decimaltecken orsaken."
+    },
+    "currency_present": {
+      "fail": "Ingen valuta är angiven.",
+      "suggestion": "Ange postens valuta innan du förlitar dig på beloppen."
+    },
+    "currency_consistent": {
+      "fail": "Posten blandar valutor ({currencies}).",
+      "suggestion": "Använd en valuta genomgående eller räkna först om beloppen."
+    },
+    "reference_present": {
+      "fail": "Den obligatoriska referensen {field} saknas.",
+      "suggestion": "Koppla posten till dess projekt, avtal eller part."
+    },
+    "status_transition": {
+      "fail": "Statusen kan inte ändras från {from_status} till {to_status}.",
+      "suggestion": "Följ arbetsflödets ordning; öppna posten igen först om den måste tillbaka."
+    },
+    "dates_ordered": {
+      "fail": "Datumen {earlier} och {later} är i fel ordning eller utanför perioden.",
+      "suggestion": "Rätta datumen så att det tidigare kommer först och varje post ligger inom perioden."
+    }
+  },
+  "quality": {
+    "field_required_for_state": {
+      "fail": "Status är {state} men {field} saknas.",
+      "suggestion": "Fyll i det saknade fältet eller flytta tillbaka posten till en tidigare status."
+    },
+    "overdue": {
+      "fail": "Fortfarande {status}, trots att förfallodatumet var {date}.",
+      "suggestion": "Slutför eller planera om, eller stäng med en orsak."
+    },
+    "result_contradicts_checklist": {
+      "fail": "Resultatet är {result}, men {count} checklistpunkter underkändes.",
+      "suggestion": "Rätta resultatet eller granska de underkända punkterna."
+    }
+  },
+  "cost_rules": {
+    "duplicate_line": {
+      "fail": "{label} förekommer mer än en gång och räknas därför två gånger.",
+      "suggestion": "Behåll en rad med summerade mängder eller ta bort dubbletten."
+    },
+    "burden_high": {
+      "fail": "De procentuella lönebikostnaderna uppgår till {percent} % av grundlönen, över de vanliga {limit} %.",
+      "suggestion": "Kontrollera raderna för sociala avgifter, försäkring och semesterersättning med avseende på felplacerat decimaltecken eller dubbelräknad avgift."
+    },
+    "empty_assembly": {
+      "fail": "Kalkylposten {code} saknar komponenter eller har pris noll, så posten skulle prissättas till noll.",
+      "suggestion": "Lägg till prissatta komponenter innan kalkylposten används i en kalkyl."
+    },
+    "unit_mismatch": {
+      "fail": "Enheten {unit} passar inte mätningen: sträcka mäts i längdenheter, yta i areaenheter, antal i styck.",
+      "suggestion": "Rätta enheten eller markeringstypen innan mängden förs till kalkylen."
+    },
+    "link_without_measurement": {
+      "fail": "Markeringen saknar uppmätt värde, så det finns ingen mängd att koppla till posten.",
+      "suggestion": "Mät objektet med en markering för sträcka, yta eller antal och koppla den sedan."
+    },
+    "scale_unit_not_length": {
+      "fail": "Skalan är kalibrerad i {unit}, som inte är en längd.",
+      "suggestion": "Kalibrera mot en känd sträcka, till exempel i meter."
+    },
+    "measurement_without_scale": {
+      "fail": "Sidan saknar kalibrerad skala, så det uppmätta värdet är osäkert.",
+      "suggestion": "Kalibrera sidans skala mot en känd sträcka."
+    },
+    "unallocated_share": {
+      "fail": "{share} % av direkt kostnad ({count} poster) saknar användbart NRM 1-element.",
+      "suggestion": "Koppla posterna till ett NRM 1-element så att elementuppdelningen blir komplett."
+    },
+    "gifa_missing": {
+      "fail": "Ingen bruttoarea är angiven, så kostnad per m2 kan inte visas.",
+      "suggestion": "Ange arean i projektet eller för den här visningen."
+    },
+    "markup_load": {
+      "fail": "Påläggen uppgår till {percent} % av direkt kostnad.",
+      "suggestion": "Kontrollera raderna för omkostnader, vinst, risk och prisglidning med avseende på procent angiven som belopp eller dubbelräknad."
+    }
+  },
+  "control": {
+    "date_invalid": {
+      "fail": "Datumet {value} i {field} finns inte i kalendern.",
+      "suggestion": "Ange ett riktigt kalenderdatum."
+    },
+    "checklist_open": {
+      "fail": "{count} av {total} punkter i checklistan är fortfarande öppna.",
+      "suggestion": "Bocka av eller ta bort de öppna punkterna innan uppgiften slutförs."
+    },
+    "decision_unrecorded": {
+      "fail": "Beslutsuppgiften är slutförd men inget beslut är noterat.",
+      "suggestion": "Skriv in beslutet i resultatet så att arbetsplatsteamet kan agera efter det."
+    },
+    "owner_missing": {
+      "fail": "Ingen är utsedd som ansvarig.",
+      "suggestion": "Utse en ansvarig person eller kontakt innan arbetet påbörjas."
+    },
+    "high_risk_unmitigated": {
+      "fail": "En ändring med risknivå {risk_level} kan inte godkännas utan en riskreducerande åtgärd.",
+      "suggestion": "Notera åtgärden på en påverkansrad och godkänn sedan ändringen."
+    },
+    "decline_reason_missing": {
+      "fail": "Ändringen har avslagits utan motivering.",
+      "suggestion": "Notera varför den avslogs så att sökanden och revisionsspåret kan följa det."
+    },
+    "mitigation_missing": {
+      "fail": "Risken har status {status} men ingen riskreducerande strategi eller åtgärd är noterad.",
+      "suggestion": "Beskriv åtgärden innan risken flyttas till den här statusen."
+    },
+    "response_exceeds_exposure": {
+      "fail": "Kostnaden för åtgärden {response} är högre än hela påverkan {impact}.",
+      "suggestion": "Kontrollera båda beloppen, eller acceptera risken i stället för att lägga mer på att hantera den än den kan kosta."
+    },
+    "closed_unaddressed": {
+      "fail": "En risk med allvarlighetsgrad {level} har stängts utan att ha reducerats eller inträffat.",
+      "suggestion": "Reducera den först, eller notera varför den inte längre gäller."
+    },
+    "progress_regression": {
+      "fail": "Avläsningen {new} % är lägre än föregående avläsning {previous} %.",
+      "suggestion": "Om det är en rättelse, ange orsaken; kontrollera annars uppgiften."
+    },
+    "completion_unevidenced": {
+      "fail": "100 % rapporteras utan foto eller anteckning som belägg.",
+      "suggestion": "Bifoga ett foto eller lägg till en anteckning så att färdigställandet kan kontrolleras."
+    },
+    "geo_incomplete": {
+      "fail": "Bara latitud eller longitud är angiven.",
+      "suggestion": "Ange båda koordinaterna eller lämna platsen tom."
+    },
+    "plan_order": {
+      "fail": "Planerade {pct} % för {period} strider mot {other_pct} % planerade för {other}; en ackumulerad plan sjunker aldrig.",
+      "suggestion": "Rätta de planerade procenten så att de ökar från period till period."
+    },
+    "location_hierarchy": {
+      "fail": "En {kind} kan inte ligga under en {parent_kind} ({ref}); hierarkin är byggplats > byggnad > plan > zon, rum eller rutnätsområde.",
+      "suggestion": "Välj en överordnad av högre typ eller ändra typen för den här platsen."
+    },
+    "location_polygon": {
+      "fail": "Konturen för {ref} har {points} användbara punkter; en kontur behöver minst 3 punkter inom arket (0 till 1).",
+      "suggestion": "Rita om konturen på arket med minst tre hörn."
+    },
+    "location_code_taken": {
+      "fail": "Koden {code} används redan av en annan plats i det här projektet.",
+      "suggestion": "Välj en kod som är unik inom projektet."
+    },
+    "zone_progress_regression": {
+      "fail": "{ref} sjunker från {previous} % till {new} %; zonens framsteg brukar bara öka.",
+      "suggestion": "Kontrollera avläsningen eller anteckna varför arbete har tagits bort eller gjorts om."
+    },
+    "zone_progress_unevidenced": {
+      "fail": "{ref} saknar foto eller anteckning som underlag, och det här projektet kräver underlag för framsteg.",
+      "suggestion": "Bifoga ett foto eller lägg till en anteckning om vad som kontrollerades på byggplatsen."
+    }
+  },
+  "transmittals": {
+    "unique_item_numbers": {
+      "fail": "Radnumren {numbers} förekommer mer än en gång i denna handlingsöverlämning."
+    },
+    "item_identifies_document": {
+      "fail": "Rad {numbers} anger varken handling, revision eller beskrivning."
+    },
+    "recipient_identified": {
+      "fail": "{count} mottagare saknar organisation, användare, namn eller e-postadress."
+    },
+    "action_needs_deadline": {
+      "fail": "En åtgärd begärs av {count} mottagare men inget svarsdatum är satt."
+    },
+    "suggestion": "Numrera om raderna, ange varje skickad handling och varje mottagare och sätt ett svarsdatum innan utfärdandet."
+  },
+  "correspondence": {
+    "received_not_before_sent": {
+      "fail": "Brevet är registrerat som mottaget {received}, före avsändandet {sent}."
+    },
+    "response_deadline_after_notice": {
+      "fail": "Svaret ska lämnas {due}, före brevets datum {start}."
+    },
+    "notice_cites_clause": {
+      "fail": "Meddelandet anger ingen avtalsklausul och kan därför inte gälla som meddelande enligt avtalet."
+    },
+    "suggestion": "Rätta datumen och ange den avtalsklausul som meddelandet lämnas enligt."
+  },
+  "temporary_works": {
+    "checker_missing": {
+      "fail": "En konstruktion i kategori {category} kräver en utsedd oberoende granskare innan den markeras som granskad."
+    },
+    "checker_is_designer": {
+      "fail": "Granskaren {name} är även konstruktör; en konstruktion i kategori 2 eller 3 kräver oberoende granskning."
+    },
+    "coordinator_assigned": {
+      "fail": "Ingen samordnare för tillfälliga konstruktioner är utsedd, trots att objektet är godkänt för belastning eller i bruk."
+    },
+    "strike_before_load": {
+      "fail": "Rivningsdatumet {strike} ligger före belastningsdatumet {load}."
+    },
+    "design_due_after_load": {
+      "fail": "Konstruktionen ska vara klar {due}, efter det krävda belastningsdatumet {load}."
+    },
+    "valid_to_before_from": {
+      "fail": "Tillståndet upphör {end}, före starten {start}."
+    },
+    "closed_before_issued": {
+      "fail": "Tillståndet stängs {closed}, före utfärdandet {issued}."
+    },
+    "design_check_not_accepted": {
+      "fail": "Ett gällande belastningstillstånd kräver registrerad, godkänd konstruktionsgranskning."
+    },
+    "inspection_not_passed": {
+      "fail": "Ett gällande belastningstillstånd kräver registrerad, godkänd besiktning."
+    },
+    "suggestion": "Utse den oberoende granskaren och samordnaren, rätta datumen och registrera konstruktionsgranskning och besiktning innan belastning medges."
+  },
+  "commissioning": {
+    "issue_closed_has_resolution": {
+      "fail": "Avvikelsen är stängd utan registrerad åtgärd."
+    },
+    "tests_complete_requires_passed_tests": {
+      "fail": "Provningarna kan inte markeras som klara medan funktionsprov är öppna eller en kritisk avvikelse är olöst."
+    },
+    "prefunctional_failed": {
+      "fail": "{count} förkontroller av detta system har underkänts."
+    },
+    "prefunctional_open": {
+      "fail": "{count} förkontroller av detta system är fortfarande öppna."
+    },
+    "failed_test_needs_note": {
+      "fail": "Det underkända provet saknar anteckning om vad som observerats."
+    },
+    "suggestion": "Registrera åtgärden eller iakttagelsen och slutför förkontroller och funktionsprov före avslut."
+  },
+  "site": {
+    "future_date": "Datumet {field} ({value}) ligger i framtiden.",
+    "contradiction": "{field} ({value}) strider mot {other_field} ({other_value}).",
+    "required_when": "{field} måste anges när {other_field} är {other_value}.",
+    "limit_exceeded": "{field} ({value}) överskrider gränsen {limit} som anges av {limit_field}.",
+    "suggestion": "Kontrollera posten och rätta det felaktiga värdet eller datumet innan du sparar."
+  },
+  "site_records": {
+    "dates_not_ordered": {
+      "fail": "Slutet {end} ligger inte efter början {start}.",
+      "suggestion": "Rätta datumen så att slutet följer efter början."
+    },
+    "period_outside_stay": {
+      "fail": "Debiteringsperioden {start} till {end} ligger utanför vistelsen {stay_start} till {stay_end}.",
+      "suggestion": "Jämför debiteringsperioden med bokningsdatumen."
+    },
+    "currency_missing": {
+      "fail": "Ett belopp på {amount} anges utan valuta.",
+      "suggestion": "Ange valuta på posten, rumspriset eller projektet."
+    },
+    "capacity_exceeded": {
+      "fail": "Rummen summerar till {total} bäddar, mer än den angivna kapaciteten {capacity}.",
+      "suggestion": "Höj den angivna kapaciteten eller se över rummens kapacitet."
+    },
+    "camp_room_charged": {
+      "fail": "Rum {label} i ett arbetsläger har priset {rate}.",
+      "suggestion": "Lägerboende ställs normalt gratis till arbetslaget; bekräfta att priset är avsett."
+    },
+    "nothing_recorded": {
+      "fail": "Status är {state} men rapporten saknar arbeten, förseningar, anteckningar och personal.",
+      "suggestion": "Beskriv dagen före inlämning eller behåll rapporten som utkast."
+    },
+    "delay_unexplained": {
+      "fail": "{hours} timmars försening är registrerad utan angiven orsak.",
+      "suggestion": "Beskriv orsaken till förseningen, till exempel väder, sen leverans eller tillträde."
+    },
+    "date_in_future": {
+      "fail": "Posten är daterad {date}, vilket ännu inte har inträffat.",
+      "suggestion": "Rätta datumet eller registrera posten när dagen är slut."
+    },
+    "hours_exceed_day": {
+      "fail": "{item}: {hours} timmar per person eller maskin på en dag, mer än dygnets 24 timmar.",
+      "suggestion": "Kontrollera om arbetslagets summa angetts som timmar per person, eller om enheten är fel."
+    },
+    "hours_without_crew": {
+      "fail": "{hours} arbetstimmar är registrerade men bemanningen är noll.",
+      "suggestion": "Ange hur många personer som fanns på plats."
+    },
+    "incident_undescribed": {
+      "fail": "En incident är registrerad utan beskrivning.",
+      "suggestion": "Beskriv vad som hände, vem som var inblandad och vad som gjordes."
+    },
+    "delay_undescribed": {
+      "fail": "En försening på {hours} h är registrerad utan orsak.",
+      "suggestion": "Lägg till orsaken till förseningen."
+    },
+    "hours_exceed_window": {
+      "fail": "{hours} timmar är registrerade i ett fönster på bara {span} timmar.",
+      "suggestion": "Rätta timmarna eller start- och sluttiderna."
+    },
+    "crew_without_record": {
+      "fail": "Ett arbetslag på {headcount} fanns på plats men inget arbete, ingen kontroll och ingen försening är registrerad.",
+      "suggestion": "Lägg till vad arbetslaget gjorde, eller förseningen som stoppade arbetet."
+    }
+  },
+  "framework_agreement": {
+    "item_not_in_agreement": {
+      "fail": "Rad {code} är inte en aktiv post i avtalet {agreement}; registrera den som tilläggsarbete.",
+      "suggestion": "Ta bort raden från beställningen och registrera arbetet som tillägg till beställningen."
+    },
+    "rate_deviates": {
+      "fail": "Rad {code} har pris {rate} som avviker från avtalspriset {expected}.",
+      "suggestion": "Priser på en avropsbeställning kommer från ramavtalet; räkna om raden från prislistan."
+    },
+    "order_outside_validity": {
+      "fail": "Beställningsdatum {date} ligger utanför avtalstiden {from} till {to}.",
+      "suggestion": "Datera beställningen inom avtalstiden, eller förläng ramavtalet först."
+    },
+    "rate_period_gap": {
+      "fail": "Ingen prisperiod täcker {date}.",
+      "suggestion": "Lägg till en prisperiod som täcker datumet under fliken Priser och indexering."
+    },
+    "escalation_unresolved": {
+      "fail": "Index {series} saknar värde för {period}; priset kan inte justeras.",
+      "suggestion": "Ange indexvärdet för månaden under Prisindex och räkna sedan om beställningen."
+    },
+    "cap_exceeded": {
+      "fail": "Den här beställningen tar avtalet till {total} av ett tak på {cap}; kvar {headroom}.",
+      "suggestion": "Minska beställningen till det som återstår, eller utfärda den med ett motiverat undantag."
+    },
+    "cap_threshold": {
+      "fail": "Avtalet har använts till {pct} % av taket.",
+      "suggestion": "Informera beställaren i god tid så att ett uppföljande avtal kan förberedas."
+    },
+    "item_max_qty": {
+      "fail": "Post {code}: {qty} beställt hittills, över angivet maximum {max}.",
+      "suggestion": "Stäm av den extra mängden med beställaren före nästa beställning."
+    },
+    "min_at_risk": {
+      "fail": "{days} dagar kvar och {pct} % av garanterat minimum är beställt.",
+      "suggestion": "Ta upp bristen med beställaren medan det fortfarande finns tid att beställa."
+    },
+    "currency_mismatch": {
+      "fail": "Beställningens valuta {cur} skiljer sig från avtalets valuta {agr}.",
+      "suggestion": "Beställningar prissätts i avtalets valuta."
+    },
+    "adjustment_unknown": {
+      "fail": "Villkor {tag} har ingen justering i det här avtalet.",
+      "suggestion": "Lägg till justeringen under fliken Villkor, eller ta bort villkoret från beställningen."
+    },
+    "direct_claim": {
+      "fail": "Krav ställs på avropsbeställningar, inte på ramavtalet.",
+      "suggestion": "Öppna beställningen som arbetet utfördes under och ställ kravet där."
+    },
+    "duplicate_item": {
+      "fail": "Postkod {code} förekommer två gånger i prisperiod {period}.",
+      "suggestion": "Behåll en rad per postkod innan prislistan sparas."
+    },
+    "measured_over_ordered": {
+      "fail": "Uppmätt {m} överstiger beställt {o} på rad {code}; överväg tilläggsarbete.",
+      "suggestion": "Registrera den extra mängden som en ändring av beställningen."
+    },
+    "term_over_legal_max": {
+      "fail": "Löptiden {years} år överskrider gränsen {max} år i {source} (paket).",
+      "suggestion": "Kontrollera löptiden med beställaren; gränsen anges av paketet men tillämpas inte."
+    }
+  },
+  "estimate_archive": {
+    "arc_hash_mismatch": {
+      "fail": "Fingeravtrycket stämmer inte: posten ger {actual}, förseglingen anger {sealed}. Behandla posten som ändrad."
+    },
+    "arc_total_mismatch": {
+      "fail": "Den förseglade summan {seal} skiljer sig från kontraktet {award} med {diff}."
+    },
+    "arc_no_breakdown": {
+      "fail": "{n} poster saknar resursuppdelning; deras priser kan inte spåras senare."
+    },
+    "arc_no_markups": {
+      "fail": "Kalkylen har inga påslag att försegla."
+    },
+    "arc_sealed_after_signing": {
+      "fail": "Förseglad {days} dagar efter att kontraktet undertecknades."
+    },
+    "arc_no_receipt": {
+      "fail": "Motparten har ännu inte bekräftat fingeravtrycket."
+    },
+    "arc_open_not_closed": {
+      "fail": "Öppning {id} har varit öppen i {days} dagar utan protokoll."
+    },
+    "arc_open_no_reason": {
+      "fail": "En öppning kräver ett skäl och en referens."
+    },
+    "arc_open_one_party": {
+      "fail": "Bara en part anges; anteckna varför den andra saknas."
+    },
+    "var_basis_no_seal": {
+      "fail": "Post {code} är prissatt på ursprunglig grund, men ingen förseglad kalkyl finns."
+    },
+    "var_basis_deviation": {
+      "fail": "Post {code}: {field} ändrat från {old} till {new} utan anteckning."
+    },
+    "var_new_resource_no_evidence": {
+      "fail": "Ny resurs {res} saknar prisdatum och offertreferens."
+    },
+    "var_markup_not_sealed": {
+      "fail": "Post {code} använder påslag {m}, som inte finns i förseglingen."
+    },
+    "var_abnormal_carried_rate": {
+      "fail": "Överförd kostnad {c} avviker {pct} % från referensen."
+    },
+    "arc_mutation_refused": {
+      "fail": "En förseglad kalkyl kan inte ändras eller raderas. Försegla en ny version som ersätter den."
+    },
+    "contents_locked": "Innehållet förblir förseglat tills en formell öppning börjar.",
+    "market_off": "Förseglade kalkyler ingår inte i projektets marknadsprofil.",
+    "contract_required": "Ett kundavtal behövs innan en kalkyl kan förseglas som avtalsgrund."
+  },
+  "boq_revision": {
+    "superseded_still_editable": {
+      "fail": "Revision {label} kan fortfarande redigeras trots att {later} har skapats sedan dess; ändringar här förs inte över",
+      "suggestion": "Lås {label} för att frysa den, eller fortsätt arbeta i den senaste revisionen"
+    }
+  },
+  "schedule_baseline": {
+    "single_approved": {
+      "fail": "Den här tidplanen har mer än en godkänd baslinje ({baselines}).",
+      "suggestion": "Godkänn den baslinje som ska gälla; att godkänna en drar tillbaka godkännandet av de andra."
+    }
+  },
+  "project_catalogue": {
+    "unit_present": {
+      "fail": "Priset {code} saknar enhet.",
+      "suggestion": "Ange den enhet priset gäller, till exempel m2, m3 eller h."
+    },
+    "duplicate_code": {
+      "fail": "Koden {code} används av mer än ett pris i det här projektet.",
+      "suggestion": "Behåll ett pris per kod eller ge varianten en egen kod."
+    },
+    "currency_differs": {
+      "fail": "Priset {code} är i {currency}, men projektet kalkyleras i {project_currency}.",
+      "suggestion": "Räkna om priset till projektets valuta eller bekräfta att den utländska valutan är avsedd."
+    },
+    "override_far": {
+      "fail": "Det lokala priset för {code} avviker {percent} % från källpriset {source_rate}.",
+      "suggestion": "Kontrollera om ett decimaltecken har hamnat fel, eller notera varför projektet behöver ett annat pris."
+    },
+    "source_changed": {
+      "fail": "Källpriset för {code} har ändrats från {old} till {new} sedan projektet kopierade det.",
+      "suggestion": "Ta över det nya källpriset eller behåll medvetet det lokala priset."
+    }
+  },
+  "schedule_mspdi_import": {
+    "task_dates": {
+      "missing_dates": "Aktivitet {ref} \"{name}\" saknar start- eller slutdatum.",
+      "finish_before_start": "Aktivitet {ref} \"{name}\" slutar ({finish}) innan den börjar ({start}).",
+      "suggestion": "Rätta datumen i källplanen och exportera den igen. Datum gissas aldrig vid import."
+    },
+    "unique_ids": {
+      "duplicate_uid": "Aktivitets-ID {ref} förekommer mer än en gång; endast den första aktiviteten behålls.",
+      "suggestion": "Ge varje aktivitet ett unikt ID i källplanen."
+    },
+    "links_resolve": {
+      "dangling_link": "Aktivitet {ref} \"{name}\": föregångare {predecessor} finns inte i filen, länken hoppas över.",
+      "duplicate_link": "Aktivitet {ref} \"{name}\": en andra koppling från föregångare {predecessor} hoppas över, en koppling per par behålls.",
+      "self_link": "Aktivitet {ref} \"{name}\" är länkad till sig själv, länken hoppas över.",
+      "unknown_link_type": "Aktivitet {ref} \"{name}\": länktyp {type} är okänd och läses som slut-till-start.",
+      "suggestion": "Kontrollera de logiska länkarna i källplanen."
+    },
+    "values_in_range": {
+      "percent_out_of_range": "Aktivitet {ref} \"{name}\": {value} % färdigt ligger utanför 0-100 och begränsas.",
+      "outline_gap": "Aktivitet {ref} \"{name}\" hoppar över en dispositionsnivå ({level}); den placeras under närmaste sammanfattningsaktivitet ovanför.",
+      "suggestion": "Kontrollera % färdigt och indraget i källplanen."
+    },
+    "calendar_work_days": {
+      "calendar_no_work_days": "Kalendern {calendar} har ingen arbetsdag.",
+      "suggestion": "Markera kalenderns arbetsdagar i källplanen."
+    }
+  },
+  "schedule_pdf_import": {
+    "no_text_layer": {
+      "fail": "PDF:en saknar textlager, så tabellen kan inte läsas.",
+      "suggestion": "Exportera tidplanen som MS Project XML, XER eller Excel och importera den filen."
+    },
+    "dates_parsed": {
+      "fail": "Rad {row}: en start eller ett slut är inte ett datum.",
+      "suggestion": "Kontrollera datumkolumnerna och ordningen dag/månad, eller rätta datumet i källan."
+    },
+    "finish_before_start": {
+      "fail": "Rad {row}: slutet ligger före starten.",
+      "suggestion": "Rätta datumen i källtidplanen."
+    },
+    "duration_mismatch": {
+      "fail": "Rad {row}: den tryckta varaktigheten skiljer sig från arbetsdagarna mellan start och slut.",
+      "suggestion": "Datumen behålls; kontrollera varaktighetskolumnen och projektkalendern."
+    },
+    "unique_ids": {
+      "fail": "Rad {row}: aktivitets-ID:t används av en annan rad.",
+      "suggestion": "Ge varje aktivitet ett unikt ID i källtidplanen."
+    },
+    "links_resolve": {
+      "fail": "Rad {row}: en föregångare är inte en aktivitet i tabellen.",
+      "suggestion": "Kontrollera föregångarkolumnen; olösta länkar hoppas över."
+    }
+  },
+  "commercial_control": {
+    "ok": "Kontrollerat, inga anmärkningar",
+    "cvr": {
+      "target_rate_basis": {
+        "fail": "{missing} av {total} prissatta poster saknar målpris och budgeteras till försäljningspris (till exempel {sample})",
+        "suggestion": "Ange målkostnaden på dessa poster så att budgeten blir den kostnad bygget hålls till"
+      },
+      "unmapped_cost": {
+        "fail": "{kind} {label} saknar WBS och kostnadskod: åtaget {committed}, utfall {actual}",
+        "suggestion": "Kontera orderraden, underentreprenaden eller fakturan på ett WBS-element så att CVR kan placera den"
+      },
+      "wbs_rollup_reconciles": {
+        "fail": "WBS {label}: {field} är {total}, men egna rader och underelement summerar till {parts}",
+        "suggestion": "Uppdatera rapporten från kostnadsstrukturen eller kontrollera rader bokade på ett WBS-element utanför projektet"
+      }
+    },
+    "procurement": {
+      "line_over_committed": {
+        "fail": "Post {ordinal} är överåtagen: {committed_qty} av {budget_qty} beställt, {committed_value} mot en budget på {budget_value}",
+        "suggestion": "Kontrollera dubbelbeställning eller registrera en ändring eller budgetomföring innan ni åtar er mer"
+      }
+    },
+    "approval_routes": {
+      "bands_contiguous": {
+        "gap": {
+          "fail": "Belopp från {low} upp till {high} når ingen godkännare (steg {step})",
+          "suggestion": "Utöka ett angränsande intervall eller lägg till ett steg så att varje belopp har en godkännare"
+        },
+        "overlap": {
+          "fail": "Steg {step} överlappar ett lägre intervall från {low} upp till {high}; båda godkännarna signerar de beloppen",
+          "suggestion": "Låt varje intervall börja där det föregående slutar, om inte båda ska signera"
+        },
+        "empty": {
+          "fail": "Steg {step} har ett intervall från {low} till {high} som inte innehåller något belopp",
+          "suggestion": "Sätt minimum under maximum, eller lämna maximum tomt för inget tak"
+        }
+      }
+    },
+    "valuation": {
+      "assessed_within_submitted": {
+        "fail": "Rad {line}: bedömd mängd {assessed} överstiger inlämnad {submitted}",
+        "suggestion": "Bedöm högst det som lämnats in och registrera extra arbete som ändring"
+      },
+      "certified_within_assessed": {
+        "fail": "Rad {line}: certifierad mängd {certified} överstiger bedömd {assessed}",
+        "suggestion": "Certifiera högst det som bedömts, eller bedöm raden på nytt först"
+      },
+      "cumulative_not_decreasing": {
+        "fail": "Rad {line}: ackumulerat {cumulative} är lägre än föregående {prior} utan anteckning",
+        "suggestion": "Lägg till en anteckning som förklarar ommätningen eller rättelsen"
+      }
+    }
+  },
+  "norm_base": {
+    "code_present": {
+      "fail": "Rad {ordinal} anger ingen normkod från {base}. En normbaserad kalkyl anger en norm på varje rad.",
+      "suggestion": "Ange normkoden under radens klassificering {classification}."
+    },
+    "code_shape": {
+      "fail": "”{code}” på rad {ordinal} är ingen kod från {base}. En kod som {example} förväntas."
+    },
+    "legacy_prefix": {
+      "fail": "”{code}” på rad {ordinal} använder det upphörda prefixet {old}. Gällande kod är {new}."
+    },
+    "resource_breakdown": {
+      "fail": "Normraden {code} saknar arbetstimmar eller genomsnittlig lönegrupp.",
+      "suggestion": "Lägg till arbetsresursen med timmar per enhet och normens genomsnittliga lönegrupp."
+    },
+    "grade_range": {
+      "fail": "Lönegrupp {grade} på rad {ordinal} ligger utanför {min} till {max} eller inte i steg om {step}."
+    }
+  },
+  "public_funding": {
+    "markup_cap": {
+      "fail": "{funding}: {markup} är {percent} %, taket är {cap} % av de direkta kostnaderna ({source}).",
+      "suggestion": "Sänk påslaget till taket, eller ange privat finansiering om inga offentliga medel betalar arbetet."
+    },
+    "investor_exact": {
+      "fail": "Beställarens kalkyl med {funding}: {markup} bör vara exakt {cap} % ({source})."
+    },
+    "material_price_evidence": {
+      "fail": "{funding}: materialet {material} på rad {ordinal} har {count} av {required} prisofferter och ingen prisanalys.",
+      "suggestion": "Registrera leverantörernas offerter för materialet eller bifoga prisanalysrapporten."
+    }
+  },
+  "vat_rate": {
+    "standard_rate": {
+      "fail": "{markup} är {percent} %; normalskattesatsen för moms i {country} är {rate} %.",
+      "suggestion": "Sätt skatteraden till normalsatsen eller ange i kalkylen varför en annan sats eller ett undantag gäller."
+    }
+  },
+  "survey": {
+    "no_crs": {
+      "fail": "Punktmängden {name} saknar koordinatsystem: ange EPSG eller lokalt nät före volymer eller fastigheter.",
+      "suggestion": "Ange projektets koordinatsystem och ange sedan i vilket system filen mättes."
+    },
+    "crs_unconfirmed": {
+      "fail": "Koordinatsystem identifierat automatiskt (säkerhet {confidence}); bekräfta före användning.",
+      "suggestion": "Öppna Ange projektets koordinatsystem och bekräfta det identifierade systemet eller välj ett annat."
+    },
+    "duplicate_point": {
+      "fail": "Dubblerat punktnummer {point_id} med olika koordinater.",
+      "suggestion": "Behåll en mätning: radera punktmängden med den felaktiga och importera den igen."
+    },
+    "traverse_misclosure": {
+      "fail": "Polygontåget {name} sluter på 1:{r}, under profilens minimum 1:{min}.",
+      "suggestion": "Kontrollera sidorna för grova fel, mät om den svagaste sidan eller bekräfta profilvärdet."
+    },
+    "level_misclosure": {
+      "fail": "Avvägningens slutfel {f} mm överstiger k·√km med k = {k} mm.",
+      "suggestion": "Gör om avvägningen eller kontrollera höjderna på de använda fixpunkterna."
+    },
+    "cogo_parallel": {
+      "fail": "Linjerna är parallella: ingen skärningspunkt.",
+      "suggestion": "Kontrollera riktningsvinklarna eller välj två linjer som skär varandra."
+    },
+    "cogo_two_solutions": {
+      "fail": "Längdinbindning med två lösningar; välj en.",
+      "suggestion": "Behåll punkten på rätt sida om baslinjen."
+    },
+    "angular_misclosure": {
+      "fail": "Vinkelslutfel {a}\" överskrider {k}\" × √{n}.",
+      "suggestion": "Kontrollera vinklarna för grova fel, mät om dem eller bekräfta noggrannhetsklassen."
+    },
+    "level_arithmetic": {
+      "fail": "Avvägningsprotokoll {name}: räknekontrollen stämmer inte, ΣB − ΣF = {d} men sista höjd − första = {r}.",
+      "suggestion": "Kontrollera avläsningarna och beräkningen på varje rad."
+    },
+    "geoid_missing": {
+      "fail": "Höjdsystem {v} behöver geoidgittret {g}, som inte är installerat; höjder behålls som uppmätta.",
+      "suggestion": "Be administratören installera gitterfilen i PROJ-datamappen, eller behåll de uppmätta höjderna."
+    },
+    "legacy_grid": {
+      "fail": "System {epsg} är ett äldre system i {country}; huvudsystemet är {p}.",
+      "suggestion": "Behåll det om ritningarna använder det; nytt arbete görs oftast i huvudsystemet."
+    },
+    "local_grid_points": {
+      "fail": "Ett lokalt system behöver minst 2 gemensamma punkter.",
+      "suggestion": "Lägg till punkter som är kända i både arbetsplatsens och det nationella systemet."
+    },
+    "local_grid_residual": {
+      "fail": "Restfel {r} mm på {id} över {t} mm.",
+      "suggestion": "Kontrollera punkten i båda listorna, eller använd den bara som kontrollpunkt."
+    },
+    "local_grid_scale": {
+      "fail": "Skala {s} ppm avviker från 1 med mer än {t} ppm; kontrollera enheterna (fot eller meter).",
+      "suggestion": "Se till att båda koordinatlistorna har samma enhet."
+    },
+    "ground_grid": {
+      "fail": "Avstånd på utsättningsbladet är plana avstånd; skillnaden mark/plan över {d} m är {mm} mm.",
+      "suggestion": "Avstånd uppmätta på plats är markavstånd: dela plana avstånd med den kombinerade skalfaktorn."
+    },
+    "gsi_unit": {
+      "fail": "GSI-ord {wi} har okänd enhetskod {u}.",
+      "suggestion": "Exportera filen igen i meter eller fot."
+    },
+    "foot_definition": {
+      "fail": "Filen är i fot men projektet använder meter; välj fotdefinition.",
+      "suggestion": "Välj internationell fot (0,3048 m) eller US survey foot (1200/3937 m)."
+    },
+    "raw_skipped": {
+      "fail": "{n} råa observationer utan reducerade koordinater hoppades över.",
+      "suggestion": "Reducera observationerna i handenheten och exportera koordinater."
+    },
+    "export_crs": {
+      "fail": "Export-CRS {a} skiljer sig från projektets CRS {b}; koordinater transformerade.",
+      "suggestion": "Kontrollera att den mottagande programvaran förväntar sig exportsystemet."
+    },
+    "control_check": {
+      "fail": "Stompunkt {id}: kontrollmätningen avviker {r} mm, mer än toleransen {t} mm.",
+      "suggestion": "Mät in punkten igen; om den har flyttat sig, sätt inte ut från den förrän den är återetablerad."
+    },
+    "lsq_global_test": {
+      "fail": "Utjämningens globala test underkänt: sigma0 {s}, viktad kvadratsumma av residualerna {v} ligger utanför [{lo}, {hi}].",
+      "suggestion": "Jämför a priori-standardavvikelserna med det använda instrumentet och leta sedan efter ett grovt fel i den markerade observationen."
+    },
+    "lsq_outlier": {
+      "fail": "Observationen vid {obs} har en standardiserad residual på {w}, över det kritiska värdet 3,29.",
+      "suggestion": "Kontrollera hur observationen bokfördes eller mät om den innan utjämningen godtas."
+    },
+    "code_unknown": {
+      "fail": "Kod {code} finns inte i kodbiblioteket ({count} punkter).",
+      "suggestion": "Lägg till koden i biblioteket eller rätta punkternas koder."
+    },
+    "string_short": {
+      "fail": "Strängen {name} har bara en punkt, så ingen linje ritas.",
+      "suggestion": "Koda en andra punkt på strängen eller rätta strängnumret."
+    },
+    "string_short_closed": {
+      "fail": "Strängen {name} är sluten men har bara {count} punkter.",
+      "suggestion": "En sluten sträng behöver minst tre punkter."
+    },
+    "ring_open": {
+      "fail": "En ritad polygon har färre än tre olika hörnpunkter.",
+      "suggestion": "Lägg till hörnpunkter eller ta bort polygonen."
+    },
+    "ring_crosses": {
+      "fail": "En ritad polygon korsar sig själv nära E {e}, N {n}.",
+      "suggestion": "Flytta eller ta bort en hörnpunkt så att kanterna inte längre korsar varandra."
+    },
+    "code_duplicate": {
+      "fail": "Kodbiblioteket innehåller kod {code} mer än en gång.",
+      "suggestion": "Behåll en post per kod."
+    }
+  },
+  "volumes": {
+    "no_overlap": {
+      "fail": "De två ytorna överlappar bara på {p} % av området: volymen är meningslös.",
+      "suggestion": "Kontrollera att båda ytorna är i samma koordinatsystem och täcker samma terräng."
+    },
+    "low_coverage": {
+      "fail": "Bara {c} % av området har data i båda ytorna (minimum {min} %).",
+      "suggestion": "Lägg till mätpunkter där en yta saknas eller minska avgränsningen till det täckta området."
+    },
+    "coarse_scan": {
+      "fail": "En grov skanning (LOA10) ger denna volym utan angivet skäl.",
+      "suggestion": "Använd en skanning med mätnoggrannhet eller skriv varför denna skanning räcker."
+    },
+    "bank_volume": {
+      "fail": "Mängden är fast volym (i marken); svällningsfaktorn är inte tillämpad.",
+      "suggestion": "Skicka i stället lös schaktmassa om mängdförteckningens post mäts som löst material."
+    },
+    "no_ground_class": {
+      "fail": "Punktmolnet saknar markpunkter (klass 2); alla punkter användes för ytan {code}.",
+      "suggestion": "Klassa punktmolnet i skanningsprogrammet, eller kontrollera att vegetation och maskiner inte finns i ytan."
+    },
+    "breakline_missed": {
+      "fail": "{n} brytlinjesegment i ytan {code} kunde inte behållas som triangelkanter.",
+      "suggestion": "Kontrollera att brytlinjer inte korsar varandra och ligger inom ytan."
+    },
+    "no_factors": {
+      "fail": "Inga faktorer för fast, löst och packat för {material}: bara fasta volymer visas.",
+      "suggestion": "Ange faktorerna för materialet från den geotekniska rapporten."
+    },
+    "pad_ring_open": {
+      "fail": "Konturen för plattan {name} är inte en sluten ring med en area.",
+      "suggestion": "Rita minst tre hörn och stäng ringen."
+    },
+    "pad_self_intersects": {
+      "fail": "Konturen för plattan {name} korsar sig själv {n} gånger.",
+      "suggestion": "Flytta hörnen så att inga sidor korsar varandra."
+    },
+    "pad_no_level": {
+      "fail": "Plattan {name} saknar nivå.",
+      "suggestion": "Ange plattans projekterade nivå i meter."
+    },
+    "pad_batter_open": {
+      "fail": "{n} släntens hörn för plattan {name} når inte markytan.",
+      "suggestion": "Utöka markytan runt plattan eller minska släntlutningen."
+    }
+  },
+  "setting_out": {
+    "stake_off": {
+      "fail": "Utsättningspunkt {id} avviker {d} mm, tolerans {t} mm",
+      "suggestion": "Sätt ut punkten igen och registrera den, eller skapa ett NCR-utkast."
+    },
+    "record_untraceable": {
+      "fail": "Utsättningspost {id} saknar instrument eller anslutningspunkter.",
+      "suggestion": "Ange instrumentet och de stompunkter stationen etablerades på."
+    },
+    "sheet": {
+      "title": "Utsättningsprotokoll",
+      "project": "Projekt",
+      "crs": "Koordinatsystem",
+      "request": "Begäran",
+      "tolerance": "Tolerans",
+      "element": "Objekt",
+      "generated": "Skapad",
+      "point": "Punkt",
+      "design_e": "Projekterad E",
+      "design_n": "Projekterad N",
+      "design_z": "Projekterad Z",
+      "measured_e": "Uppmätt E",
+      "measured_n": "Uppmätt N",
+      "verdict": "Resultat",
+      "by": "Uppmätt av",
+      "verdict_pass": "Godkänd",
+      "verdict_fail": "Underkänd",
+      "verdict_open": "Öppen",
+      "verdict_no_tolerance": "Ingen profil",
+      "counts": "Godkända: {passed} · Underkända: {failed} · Öppna: {open}",
+      "findings": "Avvikelser",
+      "no_profile": "Ingen profil, ange en",
+      "d": "d (mm)",
+      "dz": "dZ (mm)",
+      "scale": "Plan / mark",
+      "scale_line": "KSF {csf} (k {k}, h {h} m): {grid} m plan = {ground} m mark"
+    },
+    "profile_uncovered": {
+      "fail": "Längdprofilen täcker inte sektion {c}.",
+      "suggestion": "Förläng profilen eller begränsa utsättningslistan till dess omfång."
+    },
+    "spiral_skipped": {
+      "fail": "Klotoidparameter saknas; element {n} hoppades över.",
+      "suggestion": "Exportera linjen igen med klotoidlängd och båda radierna."
+    },
+    "stake_unresolved": {
+      "fail": "Utsättningspunkt {id} ligger utanför toleransen och har varken en NCR eller en godkänd avvikelse.",
+      "suggestion": "Skapa ett NCR-utkast eller godkänn avvikelsen med en motivering."
+    },
+    "radius_below_min": {
+      "fail": "Radien {r} m vid {ip} är mindre än minimiradien {rmin} m för {v} km/h.",
+      "suggestion": "Öka radien eller sänk dimensionerande hastighet och notera skälet."
+    },
+    "curves_overlap": {
+      "fail": "Kurvorna {a} och {b} överlappar: de behöver {need} m av en {have} m lång rakläng.",
+      "suggestion": "Minska en av radierna eller flytta en brytpunkt."
+    }
+  },
+  "land_parcels": {
+    "area_mismatch": {
+      "fail": "Fastighet {id}: beräknad areal {a} m2 skiljer sig från registrerad areal {l} m2 med mer än toleransen ({t}).",
+      "suggestion": "Kontrollera gränspunkterna mot registerutdraget, eller notera varför arealerna skiljer sig."
+    },
+    "ring_invalid": {
+      "fail": "Fastighet {id}: gränslinjen är inte sluten eller korsar sig själv.",
+      "suggestion": "Rätta gränspunkterna så att de går ett varv runt fastigheten utan att korsas."
+    },
+    "zone_not_acquired": {
+      "fail": "Arbetsområdet överlappar fastighet {id} som ännu inte är förvärvad ({area} m2).",
+      "suggestion": "Förvärva fastigheten eller avtala tillträde innan arbetena startar, eller flytta arbetsområdet."
+    },
+    "overlap": {
+      "fail": "Fastigheterna {a} och {b} överlappar med {area} m2.",
+      "suggestion": "Rätta den gemensamma gränsen så att båda fastigheterna använder samma punkter."
+    },
+    "gap": {
+      "fail": "Glapp på {gap} m mellan fastigheterna {a} och {b}.",
+      "suggestion": "Låt båda fastigheterna använda samma gränspunkter, eller bekräfta att remsan hör till en annan fastighet."
+    },
+    "id_format": {
+      "fail": "Beteckningen {id} följer inte formatet {label} (till exempel {example}).",
+      "suggestion": "Skriv av beteckningen exakt som registret skriver den."
+    },
+    "pdf": {
+      "title": "Fastighetsförteckning",
+      "project": "Projekt",
+      "crs": "Koordinatsystem",
+      "method": "Metod",
+      "method_value": "Areal från gränskoordinater (Gauss formel), avrundad till {decimals} decimaler, m2",
+      "printed": "Utskriven av",
+      "legal": "Registrerad areal (m2)",
+      "computed": "Beräknad (m2)",
+      "diff": "Skillnad (m2)",
+      "status": "Fastighetsstatus",
+      "rights": "Rättigheter",
+      "cost": "Kostnad",
+      "findings": "Anmärkningar",
+      "total": "Totalt, {count} fastigheter",
+      "acquired_of": "Förvärvade {acquired} av {total}",
+      "findings_title": "Anmärkningar",
+      "no_findings": "Inga anmärkningar.",
+      "disclaimer": "Ägare och rättigheter visas som de är registrerade i detta projekt. Förteckningen är varken ett juridiskt utlåtande eller ett registerutdrag.",
+      "status_needed": "Behövs",
+      "status_negotiating": "Förhandling",
+      "status_acquired": "Förvärvad",
+      "status_expropriation": "Expropriationsförfarande"
+    },
+    "subdivision_area": {
+      "fail": "Delarnas areor {a} + {b} skiljer sig från stamfastigheten {p} (skillnad {d} m²).",
+      "suggestion": "Kontrollera delningslinjen: delarna ska tillsammans bli stamfastigheten."
+    },
+    "corner_rpp": {
+      "fail": "Gränspunkt {id} har noggrannheten {r} m, över {limit} m.",
+      "suggestion": "Mät punkten igen eller kontrollera den tilldelade noggrannhetsklassen."
+    },
+    "setback": {
+      "fail": "Fotavtrycket {f} ligger {d} m från gräns {b}; krav på avstånd {s} m.",
+      "suggestion": "Kontrollera fotavtryckets läge mot det krävda avståndet."
+    }
+  },
+  "monitoring": {
+    "crossed": {
+      "fail": "Punkt {id}: förskjutning {d} mm eller hastighet {r} mm/day överskred {level}",
+      "suggestion": "Kontrollera punkten och konstruktionen och kvittera sedan larmet med en notering."
+    },
+    "level": {
+      "ok": "Normal",
+      "alert": "Varning",
+      "action": "Åtgärd",
+      "alarm": "Larm"
+    },
+    "risk": {
+      "title": "Mätpunkt {id} vid {level}",
+      "description": "Förskjutning {d} mm, hastighet {r} mm/day mot {profile}. Utkastet öppnades av övervakningen: granska det och utse en ansvarig."
+    },
+    "report": {
+      "title": "Larmrapport för övervakning",
+      "project": "Projekt",
+      "crs": "Koordinatsystem",
+      "profile": "Tröskelprofil",
+      "generated": "Genererad",
+      "point": "Punkt",
+      "baseline": "Referensvärde (m)",
+      "latest": "Senaste (m)",
+      "displacement": "Förskjutning (mm)",
+      "rate": "Hastighet (mm/day)",
+      "level": "Nivå",
+      "acknowledged": "Kvitterad",
+      "counts": "Larm: {alarm} · Åtgärd: {action} · Varning: {alert} · Normal: {ok}",
+      "findings": "Iakttagelser",
+      "no_profile": "Ingen profil, ange en",
+      "ack_yes": "Ja",
+      "ack_no": "Nej"
+    },
+    "forecast": {
+      "fail": "Punkt {id} väntas nå {level} om {d} dagar.",
+      "suggestion": "Planera en extra mätning och granska trenden innan gränsvärdet nås."
+    }
+  },
+  "stockpiles": {
+    "density_assumed": {
+      "fail": "Densiteten är antagen, inte uppmätt: tonen är bara så tillförlitlig som antagandet.",
+      "suggestion": "Väg ett prov eller ta densiteten från leverantörens följesedlar."
+    },
+    "variance_high": {
+      "fail": "Inmätningen avviker {v} % från bokfört lager, över toleransen på {t} %.",
+      "suggestion": "Kontrollera densiteten och basytan, föreslå sedan en justering och bekräfta den om skillnaden är verklig."
+    }
+  },
+  "mine_survey": {
+    "compliance_outside": {
+      "fail": "Periodens måluppfyllelse {c} % ligger utanför bandet {lo}-{hi} %.",
+      "suggestion": "Kontrollera planen och inmätningen och förklara avvikelsen i periodens anteckning före kravet."
+    },
+    "truck_differs": {
+      "fail": "Ton enligt lastbilsräkning avviker {v} % från inmätta ton, över kontrollen på {t} %.",
+      "suggestion": "Kontrollera nyttolasten per tur och densiteten och jämför sedan de två ytorna igen."
+    },
+    "material_unassigned": {
+      "fail": "Materialpolygonerna täcker bara {p} % av enheten; resten saknar densitet och ton."
+    },
+    "overbreak": {
+      "fail": "Överberg i orten på {o} % ({n} profiler under projekt) överstiger kontrollen på {t} %."
+    },
+    "profile_outside": {
+      "fail": "Profilen vid sektion {c} m ligger utanför ortens projekterade sektionering."
+    },
+    "hole_collar": {
+      "fail": "Borrhål {id}: påhugget ligger {v} m från projektet, över toleransen på {t} m."
+    },
+    "hole_depth": {
+      "fail": "Borrhål {id}: djupet avviker {v} m från projektet, över toleransen på {t} m."
+    }
+  },
+  "hongkong": {
+    "sopo_applicability": {
+      "fail": "Cap. 652 (Security of Payment) gäller avtalet: svar inom 30 dagar, betalning inom 60 dagar från kravet"
+    },
+    "sopo_private_scope_check": {
+      "fail": "Ett privat avtal omfattas av Cap. 652 bara vid nybyggnad eller arbeten som kräver Building Authority-godkännande: bekräfta omfattningen"
+    },
+    "sopo_response_late": {
+      "fail": "Inget betalningssvar delgavs före {date}: det krävda beloppet är omtvistat och kan gå till adjudikation"
+    },
+    "sopo_payment_term_exceeds_60": {
+      "fail": "Betalningstiden på {n} dagar överskrider de 60 dagar Cap. 652 tillåter"
+    },
+    "sopo_response_term_exceeds_30": {
+      "fail": "Svarstiden på {n} dagar överskrider de 30 dagar Cap. 652 tillåter"
+    },
+    "sopo_adjudication_window": {
+      "fail": "En betalningstvist har uppstått: delge adjudikationsmeddelandet före {date}"
+    },
+    "contract_pay_when_paid": {
+      "fail": "Pay-when-paid-klausul: Cap. 652 gör villkorad betalning ogiltig"
+    },
+    "levy_missing": {
+      "fail": "Arbetena överstiger HK$3,000,000 men kalkylen saknar CIC-avgiften (0,5 %) eller CWR-avgiften (0,03 %)"
+    },
+    "levy_below_threshold": {
+      "fail": "Arbetena är högst HK$3,000,000: ingen CIC- eller CWR-avgift"
+    },
+    "tax_nonzero": {
+      "fail": "En moms- eller GST-rad debiteras, men Hongkong har ingen sådan skatt: sätt noll"
+    },
+    "retention_over_limit": {
+      "fail": "Innehållet belopp {x} överskrider avtalets gräns {limit}"
+    },
+    "pc_sum_no_attendance": {
+      "fail": "En prime cost-summa saknar poster för vinst och biträde"
+    },
+    "index_attribution": {
+      "fail": "ArchSD-prisindexet saknar källangivelse: ange Architectural Services Department"
+    }
+  },
+  "tender": {
+    "recipient_outside_radius": {
+      "fail": "Företaget ligger {distance} km från arbetsplatsen, utanför sökradien {radius} km",
+      "suggestion": "Behåll företaget om det verkar i området, eller öka radien."
+    }
+  },
+  "de": {
+    "payment_discount_unagreed": {
+      "fail": "Kassarabatt på {discount} använd men inte avtalad i kontraktet (VOB/B 16 (5) 2)",
+      "suggestion": "Ange rabattsats och dagar i underentreprenadkontraktet, eller betala utan rabatt."
+    },
+    "retention_over_vob_cap": {
+      "fail": "Innehållande på {rate}% per betalning överstiger {maximum}% (VOB/B 17 (6) 1)",
+      "suggestion": "Sänk innehållandet per betalning till VOB/B-maximum."
+    }
+  },
+  "bundle": {
+    "project_share_missing": {
+      "fail": "Rad {code} saknar andel för projekt {project}; kostnaden kan inte fördelas.",
+      "suggestion": "Ange projektets mängd, eller 0 om det inte tar något av raden."
+    },
+    "share_sum_mismatch": {
+      "fail": "Andelarna på rad {code} blir {sum}, radens mängd är {qty}.",
+      "suggestion": "Rätta andelarna eller mängden så att de stämmer exakt."
+    },
+    "share_cost_line_missing": {
+      "fail": "Andelen för {project} på rad {code} saknar kostnadsrad; den syns inte i kostnadsrapporten.",
+      "suggestion": "Välj projektets kostnadsrad för andelen."
+    },
+    "entity_missing": {
+      "fail": "Projekt {project} saknar juridisk person; avtalet kan inte ange köparen.",
+      "suggestion": "Koppla projektet till ett bolag i koncernen i projektinställningarna."
+    },
+    "project_over_budget": {
+      "fail": "{project}: tilldelningen {net} överskrider budgeten {budget} med {delta}.",
+      "suggestion": "Kontrollera projektbudgeten eller stäm av överskridandet före tilldelning."
+    },
+    "award_split_unreconciled": {
+      "fail": "Projektandelarna blir {sum}, tilldelningen är {total}.",
+      "suggestion": "Räkna om fördelningen; avrundningsöret går till det största projektet."
+    },
+    "calloff_project_not_in_bundle": {
+      "fail": "Projekt {project} ingår inte i detta samordnade köp.",
+      "suggestion": "Gör avrop bara för projekt i det samordnade köpet."
+    },
+    "calloff_over_share": {
+      "fail": "{project} har avropat {used} av {share} {unit} på rad {code}.",
+      "suggestion": "Höj projektets andel eller stäm av den extra mängden först."
+    },
+    "bidder_blocked": {
+      "fail": "{vendor} är spärrad i underentreprenörsregistret och kan inte tilldelas.",
+      "suggestion": "Häv spärren i registret eller tilldela ett annat företag."
+    }
+  },
+  "gaeb_exchange": {
+    "item_description_not_empty": {
+      "fail": "Post {ordinal} saknar text",
+      "suggestion": "Ange en kort text för posten; mottagaren läser förteckningen utifrån den"
+    },
+    "unit_specified_per_item": {
+      "fail": "Post {ordinal} saknar enhet",
+      "suggestion": "Ange postens enhet (m, m2, m3, st, ...)"
+    },
+    "quantity_present_x83": {
+      "fail": "Post {ordinal} saknar kvantitet",
+      "suggestion": "Ange den kvantitet som anbudsgivarna ska prissätta"
+    },
+    "unit_price_present_x84": {
+      "fail": "Post {ordinal} saknar enhetspris",
+      "suggestion": "Prissätt alla poster innan filen skickas"
+    },
+    "total_price_calculated_correctly": {
+      "fail": "Post {ordinal}: summan {total} är inte kvantitet x enhetspris ({expected})",
+      "suggestion": "Räkna om postens summa"
+    },
+    "lv_numbering_consistent": {
+      "fail": "Postnummer {ordinal} används mer än en gång",
+      "suggestion": "Ge varje post ett eget postnummer"
+    },
+    "oz_format_valid": {
+      "fail": "Postnumret '{ordinal}' stämmer inte med ett GAEB-ordningsnummer",
+      "suggestion": "Använd högst fem nivåer med upp till 14 bokstäver eller siffror var, t.ex. 01.02.0030"
+    },
+    "currency_element_present": {
+      "fail": "Utbytet anger ingen valuta",
+      "suggestion": "Ange projektets valuta så att filen anger den"
+    },
+    "xml_schema_valid": {
+      "fail": "Filen är inte giltig GAEB DA XML 3.3 ({reason})",
+      "suggestion": "Exportera filen på nytt från avsändarprogrammet som GAEB DA XML 3.3"
+    },
+    "phase_structure_valid": {
+      "fail": "{phase}-filen har inte den struktur som hör till dess fas: {problems}",
+      "suggestion": "Kontrollera att filen avser rätt fas och är komplett"
+    },
+    "bidder_info_present_x84": {
+      "fail": "Filen anger ingen anbudsgivare",
+      "suggestion": "Ange företagsnamnet i anbudsgivarens uppgifter i filen"
+    }
+  },
+  "pointcloud": {
+    "out_of_tolerance": {
+      "fail": "{share} % av skanningspunkterna över {surface} ligger utanför toleransen ±{tol} mm; gränsen är {limit} %.",
+      "suggestion": "Öppna värmekartan, kontrollera de röda och blå områdena på plats och åtgärda eller mät in dem igen innan mängden används."
+    },
+    "low_coverage": {
+      "fail": "Skanningen täcker {share} % av projekterad yta {surface}; minst {floor} % förväntas.",
+      "suggestion": "Skanna de saknade områdena, eller läs statistiken som gällande endast den skannade delen."
+    },
+    "no_overlap": {
+      "fail": "Ingen skanningspunkt ligger över projekterad yta {surface}.",
+      "suggestion": "Kontrollera att skanning och projektering ligger i samma koordinatsystem och att rätt yta är vald."
+    }
+  },
+  "pointcloud_report": {
+    "title": "Skanning mot projektering",
+    "scan": "Skanning",
+    "design": "Projekterad yta",
+    "tolerance": "Tolerans",
+    "points": "Punkter jämförda / lästa",
+    "mean": "Medelavvikelse",
+    "rms": "Kvadratiskt medelvärde",
+    "p95": "P95 av absolut avvikelse",
+    "within": "Inom tolerans",
+    "high": "Över projektering",
+    "low": "Under projektering",
+    "coverage": "Täckt projekterad yta",
+    "findings": "Anmärkningar",
+    "map": "Avvikelsekarta (sämsta cell per block)"
+  },
+  "design": {
+    "estimate_unpriced": {
+      "fail": "Posten '{position}' saknar à-pris, så projektkalkylen utelämnar den.",
+      "suggestion": "Ange ett à-pris eller välj en kostnadspost för posten."
+    },
+    "revision_awaiting_decision": {
+      "fail": "Modellrevision {number} har väntat {days} dagar på godkännande.",
+      "suggestion": "Godkänn eller avvisa revisionen så att kalkylen följer den aktuella modellen."
+    },
+    "estimate_quantity_missing": {
+      "fail": "Posten '{position}' har ingen mängd från modellen, eller saknar några av dess element uppmätt mängd.",
+      "suggestion": "Kontrollera att de valda elementen har uppmätt mängd, eller ange mängden manuellt."
+    },
+    "brief_plausible": {
+      "unknown_type": "Byggnadstypen '{value}' är okänd.",
+      "gfa_invalid": "Bruttoarean måste vara ett positivt tal.",
+      "storeys_invalid": "Antal våningar måste vara ett heltal på minst 1.",
+      "storeys_over_type_max": "Denna byggnadstyp planeras med högst {max} våningar.",
+      "quality_invalid": "Kvaliteten måste vara ekonomi, standard eller hög.",
+      "height_over_limit": "Våningarna når {height} m, över höjdgränsen på {limit} m.",
+      "clear_height_below_minimum": "Den fria rumshöjden på {clear} m är under landets minimum på {minimum} m.",
+      "storey_too_small": "Varje våning skulle bli {footprint} m2, under minimum på {minimum} m2.",
+      "footprint_over_plot": "Fotavtrycket på {footprint} m2 är större än tomten på {plot} m2.",
+      "fx_invalid": "Växelkursen måste vara ett positivt tal.",
+      "source_missing": "Ingen källa anger '{field}' för denna byggnadstyp; ange det i programmet.",
+      "wwr_invalid": "Fönsterandelen måste vara mellan 0 och 1.",
+      "value_invalid": "'{field}' måste vara ett positivt tal i ett rimligt intervall."
+    }
+  },
+  "bim_link": {
+    "elements_unlinked": {
+      "fail": "Modell {model}: {count} element av typen {element_type} är inte kopplade till någon post i kalkylen.",
+      "suggestion": "Koppla elementen i BIM-visaren eller ge posten en enhet som modellen mäter (m, m2, m3, kg, st)."
+    },
+    "position_no_elements": {
+      "fail": "Post {ordinal} är bunden till modell {model}, men inget element i den modellen är kopplat till den.",
+      "suggestion": "Koppla elementen i BIM-visaren eller ge posten en enhet som modellen mäter (m, m2, m3, kg, st)."
+    },
+    "unit_no_quantity": {
+      "fail": "Post {ordinal} i {unit} får ingen mängd från sina {count} kopplade element: modellen har inget värde i den dimensionen för dem.",
+      "suggestion": "Koppla elementen i BIM-visaren eller ge posten en enhet som modellen mäter (m, m2, m3, kg, st)."
+    },
+    "suggestion": "Koppla elementen i BIM-visaren eller ge posten en enhet som modellen mäter (m, m2, m3, kg, st)."
+  },
+  "cost_types": {
+    "position_unsplit": {
+      "fail": "{line} har inga resurser, så hela budgeten gick till Övrigt",
+      "suggestion": "Lägg till postens resurser eller flytta beloppet till rätt kostnadsslag"
+    },
+    "resources_unpriced": {
+      "fail": "{line} har resurser prissatta i en valuta utan växelkurs till projektvalutan, så de deltog inte i fördelningen: {resources}",
+      "suggestion": "Lägg till växelkursen under projektets valutainställningar och generera sedan budgeten på nytt"
+    },
+    "unknown_type": {
+      "fail": "{line} har kategorin \"{category}\", som inte är ett kostnadsslag",
+      "suggestion": "Sätt raden till arbete, material, maskiner, underentreprenad eller övrigt"
+    }
+  },
+  "invoice_posting": {
+    "within_commitment": {
+      "fail": "Faktura {invoice} är {excess} mer än de {remaining} som återstår på {commitment}",
+      "suggestion": "Godkänn en ändringsorder som höjer åtagandet eller rätta fakturabeloppet"
+    },
+    "commitment_currency": {
+      "fail": "Faktura {invoice} är i {invoice_currency}, men {commitment} är i {commitment_currency}",
+      "suggestion": "Registrera fakturan i valutan för dess order eller underentreprenad"
+    },
+    "commitment_retention": {
+      "fail": "Faktura {invoice} innehåller {retention}, mindre än det på {commitment} avtalade innehållandet {expected} ({percent}%)",
+      "suggestion": "Innehåll det avtalade beloppet eller notera varför det inte gäller"
+    },
+    "duplicate_number": {
+      "fail": "Fakturanummer {invoice} från denna leverantör är redan registrerat",
+      "fail_other_project": "Fakturanummer {invoice} från denna leverantör är redan registrerat i ett annat projekt",
+      "suggestion": "Öppna den tidigare fakturan; makulera denna om det är samma dokument"
+    },
+    "possible_duplicate": {
+      "fail": "Faktura {invoice} har samma leverantör, belopp ({amount}) och datum ({on}) som faktura {other}",
+      "suggestion": "Kontrollera att det inte är samma faktura registrerad två gånger under ett annat nummer"
+    },
+    "payment_date_before_invoice": {
+      "fail": "Betalningen är planerad till {scheduled}, före fakturadatumet {invoice_date}",
+      "suggestion": "Planera betalningen på eller efter fakturadatumet"
+    },
+    "unallocated_change_order": {
+      "fail": "Ändringar som inte räknas på {commitment} förrän de fördelats: {count}",
+      "suggestion": "Fördela den här ändringen: ange andelen för varje berörd beställning eller underentreprenad"
+    },
+    "po_line_within_balance": {
+      "fail": "Rad {line} på faktura {invoice} ligger {excess} över sitt återstående belopp {balance}",
+      "suggestion": "Godkänn en ändring som täcker överskridandet, eller rätta radbeloppet"
+    }
+  },
+  "invoice_release": {
+    "overdue_unreleased": {
+      "fail": "Faktura {invoice} skulle betalas {scheduled} och har inte lämnats till bokföringen",
+      "suggestion": "Ta med den i en bokföringsexport, eller flytta det planerade betalningsdatumet"
+    }
+  },
+  "co_allocation": {
+    "sum": {
+      "fail": "Fördelningen av ändring {code} blir {allocated}, inte dess belopp {amount}",
+      "suggestion": "Justera fördelningen så att den blir ändringens belopp"
+    },
+    "missing": {
+      "fail": "Ändring {code} berör {count} åtaganden och är inte fördelad",
+      "suggestion": "Fördela den här ändringen: ange beloppet för varje beställning eller underentreprenad"
+    }
+  },
+  "boq_quantity_link": {
+    "inherit_missing_variables": {
+      "fail": "Post {ordinal}: {left_out} av {total} element i den överordnade sektionen saknar {variables} och utelämnas ur mängden",
+      "suggestion": "Lägg till egenskapen på modellelementen, eller ange ett fast värde för variabeln i postens formel"
+    },
+    "inherit_ancestor_without_elements": {
+      "fail": "Post {ordinal} hämtar sin mängd från den överordnade sektionen, men ingen sektion ovanför är längre kopplad till modellelement",
+      "suggestion": "Koppla sektionen till modellelement igen, eller ge posten egna element eller en manuell mängd"
+    }
+  },
+  "project_skills": {
+    "examples_agree": {
+      "fail": "Exemplet {value} för regel {skill} strider mot regeln.",
+      "suggestion": "Rätta exemplet eller regel {skill} så att de stämmer överens."
+    },
+    "template_unverified": {
+      "fail": "Regel {skill} kommer från en mall som inte har kontrollerats mot gällande utgåva.",
+      "suggestion": "Kontrollera regel {skill} mot gällande standard och spara den för att bekräfta."
+    }
+  },
+  "issue_anchors": {
+    "sheet_missing": {
+      "fail": "Ritningen {document} som det här problemet är fäst vid finns inte längre.",
+      "suggestion": "Fäst problemet vid en ritning som fortfarande finns i projektet, eller ta bort nålen."
+    },
+    "version_missing": {
+      "fail": "Ritningsversionen {version} som det här problemet är fäst vid har tagits bort.",
+      "suggestion": "Fäst problemet vid den aktuella versionen av ritningen."
+    },
+    "model_missing": {
+      "fail": "Modellen {model} som det här problemet är fäst vid finns inte längre.",
+      "suggestion": "Fäst problemet vid element i en modell som fortfarande finns i projektet."
+    },
+    "elements_missing": {
+      "fail": "{count} fästa element finns inte i modellen, första {first}.",
+      "suggestion": "Markera elementen igen i den aktuella modellen och fäst problemet på nytt."
+    },
+    "sheet_superseded": {
+      "fail": "Problemet är fäst vid en ersatt ritningsrevision (rev. {revision}).",
+      "suggestion": "Kontrollera nålen på den aktuella revisionen; den förs över automatiskt."
+    }
+  },
+  "bi_dashboards": {
+    "widget_type_unknown": {
+      "fail": "Widgettypen {widget_type} är inte registrerad.",
+      "suggestion": "Välj en registrerad widgettyp eller aktivera modulen som tillhandahåller den."
+    },
+    "widget_kpi_unknown": {
+      "fail": "Widgeten läser KPI:n {kpi_code}, som inte är definierad.",
+      "suggestion": "Välj en befintlig KPI eller definiera den som en anpassad KPI."
+    }
+  },
+  "openings": {
+    "size_missing": {
+      "fail": "Håltagningen saknar mått: en håltagning med formen {shape} behöver mått innan den skickas.",
+      "suggestion": "Ange bredd och höjd för en rektangulär håltagning, eller diametern för en rund."
+    },
+    "size_implausible": {
+      "fail": "Ett hålmått på {value} {unit} ligger utanför det rimliga intervallet.",
+      "suggestion": "Kontrollera enhet och värde; håltagningar anges i millimeter."
+    },
+    "host_thickness_implausible": {
+      "fail": "En tjocklek på {value} {unit} är inte rimlig för en vägg, ett bjälklag eller en balk.",
+      "suggestion": "Kontrollera den bärande byggdelen och dess tjocklek, eller ange tjockleken manuellt."
+    },
+    "beam_depth_ratio": {
+      "fail": "En håltagning på {size} mm försvagar mer än {ratio} % av en {depth} mm hög balk.",
+      "suggestion": "Be konstruktören kontrollera balken, eller flytta eller minska håltagningen."
+    },
+    "fire_rating_missing": {
+      "fail": "Byggdelen har brandklass ({rating}) men håltagningen anger ingen.",
+      "suggestion": "Ange den brandklass som genomföringstätningen måste behålla."
+    },
+    "firestop_missing": {
+      "fail": "Byggdelen har brandklass ({rating}) men ingen brandtätning är föreskriven.",
+      "suggestion": "Markera att håltagningen kräver brandtätning och ange systemet."
+    }
+  },
+  "norms_registry": {
+    "superseded_selected": {
+      "fail": "{document} anges som tillämplig för projektet men gäller inte längre (ersatt av {successor}).",
+      "suggestion": "Välj den gällande utgåvan i projektets norminställningar, eller notera varför den äldre utgåvan fortfarande gäller."
+    },
+    "superseded_reference": {
+      "fail": "En post av typen {record} hänvisar till {citation} från en norm som inte längre gäller (ersatt av {successor}).",
+      "suggestion": "Kontrollera avsnittet i den gällande utgåvan och uppdatera hänvisningen."
+    },
+    "unverified_reference": {
+      "fail": "{citation} kommer från exempeldata som ännu inte kontrollerats mot den publicerade texten.",
+      "suggestion": "Kontrollera nummer och titel mot den officiella utgåvan innan du förlitar dig på dem."
+    },
+    "effective_dates": {
+      "fail": "{document} upphör att gälla {end}, innan den börjar gälla {start}.",
+      "suggestion": "Rätta dokumentets giltighetsdatum."
+    }
+  },
+  "cde_naming": {
+    "name_matches_mask": {
+      "fail": "{name} följer inte namngivningsmasken (fält: {fields}). Föreslaget namn: {suggestion}.",
+      "suggestion": "Byt namn på filen till det föreslagna namnet eller korrigera de angivna fälten."
+    },
+    "mask_configured": {
+      "fail": "Projektet har ingen namngivningsmask för dokument, så filnamn kontrolleras inte.",
+      "suggestion": "Välj en namngivningsförinställning i CDE-inställningarna och ställ in läget på varna eller blockera."
+    },
+    "originator_matches_org": {
+      "fail": "Containern {name} har ursprungskoden {originator}, men tillhör organisationen {org_code}.",
+      "suggestion": "Ange ursprungsfältet till den ägande organisationens kod eller flytta containern till rätt organisation."
     }
   }
 }

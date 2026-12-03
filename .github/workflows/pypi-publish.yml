@@ -83,8 +83,8 @@ jobs:
           cd frontend
           npm ci
           npm run build
-          # xz-pack the large assets in place; app/cli_static.py expands each one
-          # on its first request. Takes about 14 MiB off the wheel.
+          # xz-pack the large assets in place; app/cli_static.py expands them once
+          # at startup. Takes about 14 MiB off the wheel.
           python ../scripts/pack_frontend_dist.py dist
           # NOTE: do NOT copy dist into backend/app/_frontend_dist here.
           # backend/pyproject.toml already declares
@@ -102,6 +102,14 @@ jobs:
         run: |
           cd backend
           python -m build --wheel --outdir ../dist/
+
+      - name: Keep the wheel as a run artifact
+        # The demo server installs this file, so keep it even when PyPI refuses the upload.
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: wheel
+          path: dist/*.whl
+          retention-days: 30
 
       - name: Check the wheel fits, per file and against the project total
         shell: bash
@@ -137,7 +145,8 @@ jobs:
           # 18.8.3 (2026-10-25): large frontend assets ship xz-packed
           # (scripts/pack_frontend_dist.py), the wheel fell to about 75 MiB and the
           # budget is that plus 6.
-          LIMIT_MIB = 81
+          # 19.1.1: back to 95; project space is freed by removing old releases.
+          LIMIT_MIB = 95
           HARD_CAP_MIB = 100
 
           whl = sorted(glob.glob("dist/*.whl"))

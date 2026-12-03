@@ -2,8 +2,10 @@
 // Copyright (c) 2026 Artem Boiko / DataDrivenConstruction
 import { useState, useMemo, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
+import { designRecordName, designRecordText } from '@/shared/lib/designRecordName';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useHasPermission } from '@/shared/lib/permissionGates';
+import { roleAtLeast, useRoleReason } from '@/shared/lib/permissionReason';
 import { normalizeListResponse } from '@/shared/lib/apiHelpers';
 import { resolvePartyName } from '@/shared/lib/partyName';
 import {
@@ -33,8 +35,11 @@ import {
 } from 'lucide-react';
 import { Button, Card, Badge, EmptyState, Breadcrumb, InfoHint, DismissibleInfo, IntroRichText, ConfirmDialog, RecoveryCard, SkeletonTable, SkeletonCard, ModuleGuideButton } from '@/shared/ui';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { SubcontractChangesPanel } from '@/features/subcontractors/SubcontractChangesPanel';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { RegisterExportButton, RecordPdfButton } from '@/shared/ui/RegisterExport';
+import { IssueDocumentButton } from '@/features/doc-templates/IssueDocumentButton';
+import { useLayoutCustomizer } from '@/features/doc-templates';
 import type { DocumentExportItem } from '@/shared/ui/DocumentExportMenu';
 import { TruncationNotice } from '@/shared/ui/TruncationNotice';
 import { RequiresProject } from '@/shared/auth/RequiresProject';
@@ -58,6 +63,7 @@ import { boqDeepLink, changeOrderWriteback, FINANCE_BUDGETS_LINK } from '@/share
 import { matchesSearch } from '@/shared/lib/highlightMatch';
 import { ProvabilityGauge, EvidenceThreadPanel } from '@/features/claims-evidence';
 import { ApprovalTimeline } from './ApprovalTimeline';
+import { ChangeOrderAllocations, type CommitmentAllocation } from './ChangeOrderAllocations';
 import { ImpactSimulator, type SavedScenario } from './ImpactSimulator';
 import { changeOrderSource } from './changeOrderSource';
 import { AIDraftModal } from './AIDraftModal';
@@ -80,6 +86,8 @@ import { CostLinePicker } from '@/features/costmodel/CostLinePicker';
 import { AccountChooser, overrideReason } from '@/features/costmodel/AccountChooser';
 import { OverrideReasonDialog } from '@/features/costmodel/OverrideReasonDialog';
 import { problemOf } from '@/features/costmodel/structureApi';
+import { VideoHint } from '@/features/videos/VideoHint';
+import { DisabledGroup } from '@/shared/ui/DisabledGroup';
 
 /* ── Types ─────────────────────────────────────────────────────────────── */
 
@@ -151,6 +159,7 @@ interface ChangeOrder {
   // T3: construction-management-platform-style approval chain + commitment / RFI links.
   linked_po_ids?: string[];
   linked_rfi_ids?: string[];
+  commitment_allocations?: CommitmentAllocation[];
   current_approval_step?: number | null;
 }
 
@@ -401,7 +410,7 @@ function CreateDialog({
   const busy = mutation.isPending || linkMutation.isPending || checking;
 
   const fieldCls =
-    'h-10 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue';
+    'w-full';
 
   if (checkRows) {
     return (
@@ -503,7 +512,7 @@ function CreateDialog({
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder={t('changeorders.title_placeholder', { defaultValue: 'e.g. Additional foundation work' })}
-            className={fieldCls}
+            className={`oe-input-lg ${fieldCls}`}
           />
         </WideModalField>
         <WideModalField
@@ -516,7 +525,7 @@ function CreateDialog({
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             rows={3}
-            className="w-full rounded-lg border border-border bg-surface-primary px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue resize-none"
+            className="oe-textarea w-full resize-none"
           />
         </WideModalField>
         <WideModalField
@@ -527,7 +536,7 @@ function CreateDialog({
             id="co-reason"
             value={reason}
             onChange={(e) => setReason(e.target.value)}
-            className={fieldCls}
+            className={`oe-select-lg ${fieldCls}`}
           >
             {Object.entries(getReasonLabels(t)).map(([k, v]) => (
               <option key={k} value={k}>
@@ -546,7 +555,7 @@ function CreateDialog({
             min={0}
             value={scheduleDays}
             onChange={(e) => setScheduleDays(parseInt(e.target.value) || 0)}
-            className={fieldCls}
+            className={`oe-input-lg ${fieldCls}`}
           />
         </WideModalField>
         {linkableContracts.length > 0 && (
@@ -562,7 +571,7 @@ function CreateDialog({
               id="co-contract"
               value={contractId}
               onChange={(e) => setContractId(e.target.value)}
-              className={fieldCls}
+              className={`oe-select-lg ${fieldCls}`}
             >
               <option value="">
                 {t('changeorders.apply_to_contract_none', { defaultValue: 'None - project budget only' })}
@@ -622,6 +631,7 @@ function AddItemDialog({
   const [costLineId, setCostLineId] = useState('');
   const [askReason, setAskReason] = useState(false);
   const canCost = useHasPermission('costmodel.write');
+  const canCostReason = useRoleReason(canCost, 'editor');
   const addToast = useToastStore((s) => s.addToast);
 
   // Pre-fill the form from a chosen BOQ position. The position's quantity/rate
@@ -686,7 +696,7 @@ function AddItemDialog({
   const costDelta = (newQty * newRate) - (origQty * origRate);
 
   const fieldCls =
-    'h-10 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue';
+    'w-full';
 
   return (
     <>
@@ -762,7 +772,7 @@ function AddItemDialog({
             id="item-description"
             value={desc}
             onChange={(e) => setDesc(e.target.value)}
-            className={fieldCls}
+            className={`oe-input-lg ${fieldCls}`}
           />
         </WideModalField>
         <WideModalField
@@ -773,7 +783,7 @@ function AddItemDialog({
             id="item-change-type"
             value={changeType}
             onChange={(e) => setChangeType(e.target.value)}
-            className={fieldCls}
+            className={`oe-select-lg ${fieldCls}`}
           >
             <option value="added">{t('changeorders.type_added', { defaultValue: 'Added' })}</option>
             <option value="removed">{t('changeorders.type_removed', { defaultValue: 'Removed' })}</option>
@@ -789,10 +799,10 @@ function AddItemDialog({
             value={unit}
             onChange={(e) => setUnit(e.target.value)}
             placeholder={t('changeorders.unit_placeholder', { defaultValue: 'm2, m3, pcs...' })}
-            className={fieldCls}
+            className={`oe-input-lg ${fieldCls}`}
           />
         </WideModalField>
-        {canCost && (
+        <DisabledGroup reason={canCostReason}>
           <WideModalField
             label={t('changeorders.cost_line', { defaultValue: 'Cost line' })}
             span={2}
@@ -813,7 +823,7 @@ function AddItemDialog({
               data-testid="co-item-cost-line"
             />
           </WideModalField>
-        )}
+        </DisabledGroup>
       </WideModalSection>
 
       <WideModalSection
@@ -831,7 +841,7 @@ function AddItemDialog({
             step="any"
             value={origQty}
             onChange={(e) => setOrigQty(parseFloat(e.target.value) || 0)}
-            className={fieldCls}
+            className={`oe-input-lg ${fieldCls}`}
           />
         </WideModalField>
         <WideModalField
@@ -845,7 +855,7 @@ function AddItemDialog({
             step="any"
             value={newQty}
             onChange={(e) => setNewQty(parseFloat(e.target.value) || 0)}
-            className={fieldCls}
+            className={`oe-input-lg ${fieldCls}`}
           />
         </WideModalField>
         <WideModalField
@@ -859,7 +869,7 @@ function AddItemDialog({
             step="any"
             value={origRate}
             onChange={(e) => setOrigRate(parseFloat(e.target.value) || 0)}
-            className={fieldCls}
+            className={`oe-input-lg ${fieldCls}`}
           />
         </WideModalField>
         <WideModalField
@@ -873,7 +883,7 @@ function AddItemDialog({
             step="any"
             value={newRate}
             onChange={(e) => setNewRate(parseFloat(e.target.value) || 0)}
-            className={fieldCls}
+            className={`oe-input-lg ${fieldCls}`}
           />
         </WideModalField>
         <div className="sm:col-span-2 rounded-lg bg-surface-secondary p-3 text-sm">
@@ -984,7 +994,7 @@ function BoqPositionPickerDialog({
   }, [boqDetail, search]);
 
   const fieldCls =
-    'h-10 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue';
+    'w-full';
 
   return (
     <WideModal
@@ -1009,7 +1019,7 @@ function BoqPositionPickerDialog({
             value={boqId}
             onChange={(e) => setBoqId(e.target.value)}
             disabled={boqsLoading}
-            className={fieldCls}
+            className={`oe-select-lg ${fieldCls}`}
           >
             <option value="">
               {boqsLoading
@@ -1039,7 +1049,7 @@ function BoqPositionPickerDialog({
               placeholder={t('changeorders.boq_picker_search_placeholder', {
                 defaultValue: 'Filter by description or ordinal…',
               })}
-              className={fieldCls}
+              className={`oe-input-lg ${fieldCls}`}
               autoComplete="off"
             />
           </WideModalField>
@@ -1056,19 +1066,19 @@ function BoqPositionPickerDialog({
             </p>
           ) : (
             <div className="max-h-80 overflow-y-auto rounded-lg border border-border">
-              <table className="w-full text-sm">
-                <thead className="sticky top-0 bg-surface-secondary text-content-tertiary text-xs uppercase tracking-wide">
+              <table className="oe-table w-full">
+                <thead className="sticky top-0">
                   <tr>
-                    <th className="px-3 py-2 text-left">
+                    <th>
                       {t('changeorders.boq_picker_ordinal', { defaultValue: 'Ord.' })}
                     </th>
-                    <th className="px-3 py-2 text-left">
+                    <th>
                       {t('common.description', { defaultValue: 'Description' })}
                     </th>
-                    <th className="px-3 py-2 text-right">
+                    <th className="text-right">
                       {t('changeorders.boq_picker_qty', { defaultValue: 'Qty' })}
                     </th>
-                    <th className="px-3 py-2 text-right">
+                    <th className="text-right">
                       {t('changeorders.boq_picker_rate', { defaultValue: 'Rate' })}
                     </th>
                   </tr>
@@ -1088,16 +1098,16 @@ function BoqPositionPickerDialog({
                           unit_rate: Number(p.unit_rate) || 0,
                         })
                       }
-                      className="cursor-pointer border-t border-border-light hover:bg-surface-secondary"
+                      className="cursor-pointer"
                     >
-                      <td className="px-3 py-2 font-mono text-xs text-content-secondary whitespace-nowrap">
+                      <td className="font-mono text-content-secondary whitespace-nowrap">
                         {p.ordinal}
                       </td>
-                      <td className="px-3 py-2 text-content-primary">{p.description}</td>
-                      <td className="px-3 py-2 text-right tabular-nums text-content-secondary">
+                      <td>{p.description}</td>
+                      <td className="text-right tabular-nums text-content-secondary">
                         {formatQuantity(p.quantity)} {p.unit}
                       </td>
-                      <td className="px-3 py-2 text-right tabular-nums text-content-secondary">
+                      <td className="text-right tabular-nums text-content-secondary">
                         {formatCurrency(Number(p.unit_rate) || 0, currency)}
                       </td>
                     </tr>
@@ -1214,7 +1224,7 @@ function ApprovalChainBuilderDialog({
     onConfirm(usePicker ? chosen.map((u) => u.id) : rawIds);
 
   const fieldCls =
-    'h-10 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue';
+    'oe-input-lg w-full';
 
   return (
     <WideModal
@@ -1315,7 +1325,7 @@ function ApprovalChainBuilderDialog({
                     key={u.id}
                     className="flex items-center gap-2 rounded-lg border border-border bg-surface-secondary/40 px-3 py-2"
                   >
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-oe-blue-subtle text-2xs font-bold text-oe-blue-text">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-oe-blue-subtle text-2xs font-semibold text-oe-blue-text">
                       {idx + 1}
                     </span>
                     <span className="min-w-0 flex-1">
@@ -1371,7 +1381,7 @@ function ApprovalChainBuilderDialog({
               rows={5}
               disabled={busy}
               placeholder={'b1f7e8e2-…\n5c0a9d1f-…\n8e4f1a32-…'}
-              className="w-full rounded-lg border border-border bg-surface-primary p-2 font-mono text-xs focus:border-oe-blue focus:outline-none focus:ring-2 focus:ring-oe-blue/30"
+              className="oe-textarea w-full font-mono"
             />
             <p className="mt-1 text-xs text-content-tertiary">
               {t('changeorders.approver_directory_unavailable', {
@@ -1414,7 +1424,7 @@ function WorkflowStepper({ status, t }: { status: string; t: (key: string, opts?
         return (
           <div key={step.key} className="flex items-center" role="listitem">
             <div className="flex flex-col items-center">
-              <div className={`flex h-8 w-8 items-center justify-center rounded-full border-2 text-xs font-bold transition-colors ${
+              <div className={`flex h-8 w-8 items-center justify-center rounded-full border-2 text-xs font-semibold transition-colors ${
                 showRejected
                   ? 'border-semantic-error bg-semantic-error-bg text-semantic-error'
                   : isCompleted
@@ -1473,6 +1483,10 @@ function DetailView({
   onBack: () => void;
 }) {
   const { t } = useTranslation();
+  const orderLayout = useLayoutCustomizer(
+    'changeorders.change_order',
+    t('changeorders.document_title', { defaultValue: 'Change order' }),
+  );
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const addToast = useToastStore((s) => s.addToast);
@@ -1482,13 +1496,14 @@ function DetailView({
   const [showAddItem, setShowAddItem] = useState(false);
   const [showChainBuilder, setShowChainBuilder] = useState(false);
 
-  // Only admins and managers can approve/reject change orders. Backend
-  // permission `changeorders.approve` enforces this server-side; we hide
-  // the buttons in the UI to give a better experience than 403 errors.
-  const canApprove = userRole === 'admin' || userRole === 'manager';
-  // Marking a CO executed is an editor-level operation (changeorders.update),
-  // so it is available to editors too, not just approvers.
-  const canExecute = userRole === 'admin' || userRole === 'manager' || userRole === 'editor';
+  // Only admins and managers can approve/reject change orders (backend
+  // `changeorders.approve`). Everyone sees the buttons; below manager they are
+  // disabled with the reason, so nobody clicks into a 403.
+  const canApprove = roleAtLeast(userRole, 'manager');
+  const approveReason = useRoleReason(canApprove, 'manager');
+  // Line items need changeorders.update (editor).
+  const editReason = useRoleReason(roleAtLeast(userRole, 'editor'), 'editor');
+  // Marking a CO executed is editor-level (changeorders.update), like the line items.
   const currentUserId = useMemo(
     () => decodeUserIdFromToken(accessToken),
     [accessToken],
@@ -1730,6 +1745,7 @@ function DetailView({
 
   return (
     <div>
+      {orderLayout.drawer}
       {/* Header */}
       <div className="mb-6">
         <nav className="flex items-center gap-1.5 text-sm mb-4" aria-label={t('common.breadcrumb', { defaultValue: 'Breadcrumb' })}>
@@ -1780,7 +1796,7 @@ function DetailView({
             order.currency,
           );
           return (
-            <div className="mb-4 flex items-start gap-2.5 rounded-lg border border-oe-blue/25 bg-oe-blue/[0.06] dark:bg-oe-blue/[0.1] p-3 text-sm text-content-secondary">
+            <div className="mb-4 flex items-start gap-2 rounded-lg border border-oe-blue/25 bg-oe-blue/[0.06] dark:bg-oe-blue/[0.1] p-3 text-sm text-content-secondary">
               <Info className="mt-0.5 h-4 w-4 shrink-0 text-oe-blue" />
               <div className="min-w-0">
                 <p className="font-medium text-content-primary">
@@ -1827,10 +1843,12 @@ function DetailView({
             src.number ||
             (src.kind === 'rfi'
               ? t('changeorders.source_kind_rfi', { defaultValue: 'RFI' })
-              : t('changeorders.source_kind_ncr', { defaultValue: 'NCR' }));
+              : src.kind === 'design_revision'
+                ? t('changeorders.source_kind_design', { defaultValue: 'Design revision' })
+                : t('changeorders.source_kind_ncr', { defaultValue: 'NCR' }));
           return (
             <div
-              className="mb-4 flex items-start gap-2.5 rounded-lg border border-semantic-warning/30 bg-semantic-warning/5 p-3 text-sm text-content-secondary"
+              className="mb-4 flex items-start gap-2 rounded-lg border border-semantic-warning/30 bg-semantic-warning/5 p-3 text-sm text-content-secondary"
               data-testid="co-auto-draft-banner"
             >
               <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-semantic-warning" />
@@ -1867,7 +1885,7 @@ function DetailView({
           if (!src?.amountUnread || order.status !== 'draft') return null;
           return (
             <div
-              className="mb-4 flex items-start gap-2.5 rounded-lg border border-semantic-warning/30 bg-semantic-warning/5 p-3 text-sm text-content-secondary"
+              className="mb-4 flex items-start gap-2 rounded-lg border border-semantic-warning/30 bg-semantic-warning/5 p-3 text-sm text-content-secondary"
               data-testid="co-amount-unread"
             >
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-semantic-warning" />
@@ -1891,9 +1909,9 @@ function DetailView({
               <h1 className="text-xl font-semibold text-content-primary">{order.code}</h1>
               <Badge variant={STATUS_COLORS[order.status] || 'neutral'}>{translateStatus(order.status, t)}</Badge>
             </div>
-            <h2 className="mt-1 text-lg text-content-secondary">{order.title}</h2>
+            <h2 className="mt-1 text-lg text-content-secondary">{designRecordName(t, order.title)}</h2>
             {order.description && (
-              <p className="mt-2 text-sm text-content-tertiary max-w-2xl">{order.description}</p>
+              <p className="mt-2 text-sm text-content-tertiary max-w-2xl whitespace-pre-line">{designRecordText(t, order.description)}</p>
             )}
           </div>
 
@@ -1903,6 +1921,13 @@ function DetailView({
             <RecordPdfButton
               download={(locale) => downloadChangeOrderPdf(order.id, locale, order.code)}
               testId="changeorder-pdf"
+              onCustomize={orderLayout.open({ recordId: order.id, projectId: order.project_id })}
+            />
+            <IssueDocumentButton
+              kind="changeorders.change_order"
+              recordId={order.id}
+              fallbackName={order.code || 'change-order'}
+              testId="changeorder-document"
             />
             {order.status === 'draft' && (
               <Button variant="primary" size="sm" onClick={async () => {
@@ -1933,7 +1958,7 @@ function DetailView({
                 aria-label={t('changeorders.approve_boq_label', {
                   defaultValue: 'Bill of quantities to receive the approved scope',
                 })}
-                className="h-9 rounded-lg border border-border bg-surface-primary px-2 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue"
+                className="oe-select"
               >
                 <option value="">{t('common.select_boq', { defaultValue: 'Select BOQ...' })}</option>
                 {targetBoqs.map((b) => (
@@ -1951,9 +1976,16 @@ function DetailView({
             {order.status === 'submitted' &&
               !order.current_approval_step &&
               approvals.length === 0 && (
-              canApprove ? (
-                <>
-                  <Button variant="primary" size="sm" onClick={async () => {
+              <>
+                {!canApprove && (
+                  <div className="flex items-center gap-2 rounded-lg border border-semantic-warning/30 bg-semantic-warning-bg px-3 py-1.5">
+                    <CheckCircle2 size={14} className="text-semantic-warning" />
+                    <p className="text-xs font-medium text-semantic-warning">
+                      {t('changeorders.pending_approval', { defaultValue: 'Awaiting approval' })}
+                    </p>
+                  </div>
+                )}
+                  <Button variant="primary" size="sm" disabledReason={approveReason} onClick={async () => {
                     const ok = await confirm({
                       title: t('changeorders.approve_confirm_title', { defaultValue: 'Approve change order?' }),
                       message: t('changeorders.approve_confirm', { defaultValue: 'Approve this change order? Cost impact will be applied to the project budget.' }),
@@ -1965,7 +1997,7 @@ function DetailView({
                     <CheckCircle2 size={14} className="mr-1.5" />
                     {t('changeorders.approve', { defaultValue: 'Approve' })}
                   </Button>
-                  <Button variant="ghost" size="sm" onClick={async () => {
+                  <Button variant="ghost" size="sm" disabledReason={approveReason} onClick={async () => {
                     const ok = await confirm({
                       title: t('changeorders.reject_confirm_title', { defaultValue: 'Reject change order?' }),
                       message: t('changeorders.reject_confirm', { defaultValue: 'Reject this change order?' }),
@@ -1977,30 +2009,13 @@ function DetailView({
                     <XCircle size={14} className="mr-1.5" />
                     {t('changeorders.reject', { defaultValue: 'Reject' })}
                   </Button>
-                </>
-              ) : (
-                // Non-admin/manager: show clear "awaiting approval" state instead
-                // of an Approve button that would just return 403.
-                <div className="flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-900/20 dark:border-amber-800 px-3 py-1.5">
-                  <CheckCircle2 size={14} className="text-amber-600 dark:text-amber-400" />
-                  <div className="text-xs">
-                    <p className="font-medium text-amber-900 dark:text-amber-200">
-                      {t('changeorders.pending_approval', { defaultValue: 'Awaiting approval' })}
-                    </p>
-                    <p className="text-amber-800 dark:text-amber-300">
-                      {t('changeorders.pending_approval_hint', {
-                        defaultValue: 'Only managers and admins can approve.',
-                      })}
-                    </p>
-                  </div>
-                </div>
-              )
+              </>
             )}
             {/* Terminal step: an approved CO whose work has been done on site.
                 Moves it approved -> executed so dashboards can tell committed
                 from realised scope. */}
-            {order.status === 'approved' && canExecute && (
-              <Button variant="secondary" size="sm" onClick={async () => {
+            {order.status === 'approved' && (
+              <Button variant="secondary" size="sm" disabledReason={editReason} onClick={async () => {
                 const ok = await confirm({
                   title: t('changeorders.execute_confirm_title', { defaultValue: 'Mark as executed?' }),
                   message: t('changeorders.execute_confirm', { defaultValue: 'Mark this change order as executed? This records that the scope change has been carried out on site. It cannot be undone.' }),
@@ -2140,6 +2155,15 @@ function DetailView({
         </div>
       )}
 
+      <ChangeOrderAllocations
+        orderId={order.id}
+        poIds={order.linked_po_ids ?? []}
+        allocations={order.commitment_allocations ?? []}
+        amount={order.cost_impact}
+        currency={order.currency}
+        canEdit={order.status !== 'rejected'}
+      />
+
       {/* Related records — the commitment (PO) and RFI links the CO ties to,
           plus the source variation when this CO was mirrored from a variation
           order (service stamps origin + variation ids onto metadata). All ids
@@ -2193,7 +2217,7 @@ function DetailView({
           'flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 dark:bg-blue-950/20 dark:border-blue-800 px-2.5 py-1.5 text-xs text-blue-700 dark:text-blue-300 hover:bg-blue-100 transition-colors';
         return (
           <div className="mb-6">
-            <h3 className="text-base font-semibold text-content-primary mb-3">
+            <h3 className="oe-section-title mb-3">
               {t('changeorders.related_records', { defaultValue: 'Related' })}
             </h3>
             <div className="flex flex-wrap items-center gap-2">
@@ -2220,16 +2244,28 @@ function DetailView({
                       ? t('changeorders.source_hint_rfi', {
                           defaultValue: 'Open the RFI this change order was raised from',
                         })
-                      : t('changeorders.source_hint_ncr', {
-                          defaultValue: 'Open the NCR this change order was raised from',
-                        })
+                      : sourcePill.kind === 'design_revision'
+                        ? t('changeorders.source_hint_design', {
+                            defaultValue: 'Open the design revision this change order was raised from',
+                          })
+                        : t('changeorders.source_hint_ncr', {
+                            defaultValue: 'Open the NCR this change order was raised from',
+                          })
                   }
                 >
-                  {sourcePill.kind === 'rfi' ? <HelpCircle size={12} /> : <AlertTriangle size={12} />}
+                  {sourcePill.kind === 'rfi' ? (
+                    <HelpCircle size={12} />
+                  ) : sourcePill.kind === 'design_revision' ? (
+                    <GitBranch size={12} />
+                  ) : (
+                    <AlertTriangle size={12} />
+                  )}
                   {sourcePill.number ||
                     (sourcePill.kind === 'rfi'
                       ? t('changeorders.source_kind_rfi', { defaultValue: 'RFI' })
-                      : t('changeorders.source_kind_ncr', { defaultValue: 'NCR' }))}
+                      : sourcePill.kind === 'design_revision'
+                        ? t('changeorders.source_kind_design', { defaultValue: 'Design revision' })
+                        : t('changeorders.source_kind_ncr', { defaultValue: 'NCR' }))}
                 </button>
               )}
               {linkedContractId && (
@@ -2308,21 +2344,20 @@ function DetailView({
           a chain already or is in 'submitted' state (so an admin/manager
           can start one). Hidden on plain draft/approved/rejected COs with
           no chain to avoid cluttering simple workflows. */}
-      {(approvals.length > 0 ||
-        (order.status === 'submitted' && canApprove)) && (
+      {(approvals.length > 0 || order.status === 'submitted') && (
         <div className="mb-6">
           <div className="flex items-center justify-between mb-3">
-            <h3 className="text-base font-semibold text-content-primary">
+            <h3 className="oe-section-title">
               {t('changeorders.approvals_section', {
                 defaultValue: 'Approvals',
               })}
             </h3>
             {approvals.length === 0 &&
-              order.status === 'submitted' &&
-              canApprove && (
+              order.status === 'submitted' && (
                 <Button
                   variant="secondary"
                   size="sm"
+                  disabledReason={approveReason}
                   onClick={() => setShowChainBuilder(true)}
                   disabled={startChainMut.isPending}
                 >
@@ -2367,13 +2402,22 @@ function DetailView({
         />
       )}
 
+      <div className="mb-4">
+        <SubcontractChangesPanel
+          ownerType="change_order"
+          ownerId={order.id}
+          projectId={order.project_id}
+          ownerTitle={order.title}
+        />
+      </div>
+
       {/* Items */}
       <div className="flex items-center justify-between mb-4">
-        <h3 className="text-base font-semibold text-content-primary">
+        <h3 className="oe-section-title">
           {t('changeorders.items', { defaultValue: 'Line Items' })} ({order.items.length})
         </h3>
         {canEdit && (
-          <Button variant="secondary" size="sm" onClick={() => setShowAddItem(true)}>
+          <Button variant="secondary" size="sm" disabledReason={editReason} onClick={() => setShowAddItem(true)}>
             <Plus size={14} className="mr-1.5" />
             {t('changeorders.add_item', { defaultValue: 'Add Item' })}
           </Button>
@@ -2387,7 +2431,7 @@ function DetailView({
             title={t('changeorders.no_items', { defaultValue: 'No items yet' })}
             description={t('changeorders.no_items_desc', { defaultValue: 'Add line items to define the scope change' })}
             action={
-              canEdit
+              canEdit && !editReason
                 ? { label: t('changeorders.add_item', { defaultValue: 'Add Item' }), onClick: () => setShowAddItem(true) }
                 : undefined
             }
@@ -2396,26 +2440,26 @@ function DetailView({
       ) : (
         <Card className="overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-sm" aria-label={t('changeorders.items_table_aria', { defaultValue: 'Change order line items' })}>
+            <table className="oe-table w-full" aria-label={t('changeorders.items_table_aria', { defaultValue: 'Change order line items' })}>
               <thead>
-                <tr className="border-b border-border bg-surface-secondary/50">
-                  <th className="px-4 py-3 text-left font-medium text-content-secondary">
+                <tr>
+                  <th>
                     {t('common.description', { defaultValue: 'Description' })}
                   </th>
-                  <th className="px-4 py-3 text-left font-medium text-content-secondary">
+                  <th>
                     {t('changeorders.type', { defaultValue: 'Type' })}
                   </th>
-                  <th className="px-4 py-3 text-right font-medium text-content-secondary">
+                  <th className="text-right">
                     {t('changeorders.orig_qty', { defaultValue: 'Orig Qty' })}
                   </th>
-                  <th className="px-4 py-3 text-right font-medium text-content-secondary">
+                  <th className="text-right">
                     {t('changeorders.new_qty', { defaultValue: 'New Qty' })}
                   </th>
-                  <th className="px-4 py-3 text-right font-medium text-content-secondary">
+                  <th className="text-right">
                     {t('changeorders.cost_delta', { defaultValue: 'Cost Delta' })}
                   </th>
                   {canEdit && (
-                    <th className="px-4 py-3 w-12" />
+                    <th className="w-12" />
                   )}
                 </tr>
               </thead>
@@ -2423,9 +2467,9 @@ function DetailView({
                 {order.items.map((item) => {
                   const costDelta = Number(item.cost_delta);
                   return (
-                  <tr key={item.id} className="border-b border-border last:border-0 hover:bg-surface-secondary/30">
-                    <td className="px-4 py-3 text-content-primary">
-                      {item.description}
+                  <tr key={item.id} className="last:border-0">
+                    <td>
+                      {designRecordText(t, item.description)}
                       <AccountChooser
                         compact
                         projectId={order.project_id}
@@ -2438,22 +2482,22 @@ function DetailView({
                         onSaved={() => queryClient.invalidateQueries({ queryKey: ['changeorder', orderId] })}
                       />
                     </td>
-                    <td className="px-4 py-3">
+                    <td>
                       <Badge variant={item.change_type === 'added' ? 'success' : item.change_type === 'removed' ? 'error' : 'neutral'}>
                         {t(`changeorders.type_${item.change_type}`, { defaultValue: item.change_type })}
                       </Badge>
                     </td>
-                    <td className="px-4 py-3 text-right text-content-secondary tabular-nums">
+                    <td className="text-right text-content-secondary tabular-nums">
                       {formatQuantity(item.original_quantity)} {item.unit}
                     </td>
-                    <td className="px-4 py-3 text-right text-content-secondary tabular-nums">
+                    <td className="text-right text-content-secondary tabular-nums">
                       {formatQuantity(item.new_quantity)} {item.unit}
                     </td>
                     <td className={`px-4 py-3 text-right font-medium tabular-nums whitespace-nowrap ${costDelta >= 0 ? 'text-semantic-error' : 'text-semantic-success'}`}>
                       {formatSignedCurrency(costDelta, order.currency)}
                     </td>
                     {canEdit && (
-                      <td className="px-4 py-3 text-center">
+                      <td className="text-center">
                         <button
                           onClick={async () => {
                             const ok = await confirm({
@@ -2462,8 +2506,9 @@ function DetailView({
                             });
                             if (ok) deleteItemMut.mutate(item.id);
                           }}
-                          className="text-content-tertiary hover:text-semantic-error transition-colors"
-                          title={t('common.delete', { defaultValue: 'Delete' })}
+                          disabled={!!editReason}
+                          className="text-content-tertiary hover:text-semantic-error transition-colors disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:text-content-tertiary"
+                          title={editReason ?? t('common.delete', { defaultValue: 'Delete' })}
                           aria-label={t('changeorders.delete_item_aria', {
                             defaultValue: 'Delete item: {{desc}}',
                             desc: item.description,
@@ -2570,7 +2615,7 @@ export function ChangeOrdersPage() {
   // the project has none the panel draws nothing rather than inventing rows to
   // fill it. Declared here, above the detail-view early return further down, so
   // the hook order stays stable.
-  const insights = useModuleInsights('changeorders', { defaultOpen: true });
+  const insights = useModuleInsights('changeorders');
   const { datasets: insightDatasets, builtins: insightBuiltins } = useMemo(
     () => buildChangeordersInsights(orders, project?.currency || summary?.currency || '', t),
     [orders, project, summary, t],
@@ -2709,6 +2754,7 @@ export function ChangeOrdersPage() {
               <Sparkles size={16} className="mr-1.5" />
               {t('changeorders.ai_draft', { defaultValue: 'AI Draft' })}
             </Button>
+            <VideoHint topic="change-order" className="self-center" />
             <Button variant="primary" onClick={() => setShowCreate(true)} disabled={!projectId}>
               <Plus size={16} className="mr-1.5" />
               {t('changeorders.new', { defaultValue: 'New Change Order' })}
@@ -2850,11 +2896,11 @@ export function ChangeOrdersPage() {
       )}
 
       {/* Status filter */}
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2">
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
-          className="h-9 rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30"
+          className="oe-select w-48"
           aria-label={t('changeorders.filter_status', { defaultValue: 'Filter by status' })}
         >
           <option value="">{t('changeorders.all_statuses', { defaultValue: 'All Statuses' })}</option>
@@ -2863,7 +2909,7 @@ export function ChangeOrdersPage() {
           <option value="approved">{translateStatus('approved', t)}</option>
           <option value="rejected">{translateStatus('rejected', t)}</option>
         </select>
-        <span className="text-xs text-content-tertiary">
+        <span className="whitespace-nowrap text-xs text-content-tertiary">
           {filteredOrders.length} {t('changeorders.of_total', { defaultValue: 'of' })} {orders.length}
         </span>
       </div>
@@ -2897,31 +2943,31 @@ export function ChangeOrdersPage() {
         ) : (
           <Card className="overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full text-sm" aria-label={t('changeorders.table_aria', { defaultValue: 'Change orders list' })}>
+              <table className="oe-table w-full" aria-label={t('changeorders.table_aria', { defaultValue: 'Change orders list' })}>
                 <thead>
-                  <tr className="border-b border-border bg-surface-secondary/50">
-                    <th className="px-4 py-3 text-left font-medium text-content-secondary">
+                  <tr>
+                    <th>
                       {t('changeorders.code', { defaultValue: 'Code' })}
                     </th>
-                    <th className="px-4 py-3 text-left font-medium text-content-secondary">
+                    <th>
                       {t('common.title')}
                     </th>
-                    <th className="px-4 py-3 text-left font-medium text-content-secondary">
+                    <th>
                       {t('common.status')}
                     </th>
-                    <th className="px-4 py-3 text-left font-medium text-content-secondary">
+                    <th>
                       {t('changeorders.reason', { defaultValue: 'Reason' })}
                     </th>
-                    <th className="px-4 py-3 text-right font-medium text-content-secondary">
+                    <th className="text-right">
                       {t('changeorders.cost_impact', { defaultValue: 'Cost Impact' })}
                     </th>
-                    <th className="px-4 py-3 text-right font-medium text-content-secondary">
+                    <th className="text-right">
                       {t('changeorders.schedule', { defaultValue: 'Schedule' })}
                     </th>
-                    <th className="px-4 py-3 text-left font-medium text-content-secondary">
+                    <th>
                       {t('common.date', { defaultValue: 'Date' })}
                     </th>
-                    <th className="px-4 py-3 w-16" />
+                    <th className="w-16" />
                   </tr>
                 </thead>
                 <tbody>
@@ -2930,23 +2976,23 @@ export function ChangeOrdersPage() {
                     return (
                     <tr
                       key={order.id}
-                      className="border-b border-border last:border-0 hover:bg-surface-secondary/30 cursor-pointer"
+                      className="last:border-0 cursor-pointer"
                       onClick={() => setSelectedOrderId(order.id)}
                     >
-                      <td className="px-4 py-3 font-mono text-xs text-content-secondary whitespace-nowrap">{order.code}</td>
+                      <td className="font-mono text-content-secondary whitespace-nowrap">{order.code}</td>
                       {/* The title is the one free-text column here. It was
                           capped at a flat 200px, so it cut at the same ~40
                           characters whether the window was 1120px or 1720px
                           wide. w-full + max-w-0 hands it whatever the seven
                           fixed columns do not use, and truncates only past
                           that. */}
-                      <td className="px-4 py-3 text-content-primary font-medium w-full max-w-0 truncate" title={order.title}>
-                        {order.title}
+                      <td className="font-medium w-full max-w-0 truncate" title={designRecordName(t, order.title)}>
+                        {designRecordName(t, order.title)}
                       </td>
-                      <td className="px-4 py-3">
+                      <td>
                         <Badge variant={STATUS_COLORS[order.status] || 'neutral'}>{translateStatus(order.status, t)}</Badge>
                       </td>
-                      <td className="px-4 py-3 text-content-secondary text-xs">
+                      <td className="text-content-secondary">
                         {t(`changeorders.reason_${order.reason_category}`, {
                           defaultValue: getReasonLabels(t)[order.reason_category] || order.reason_category,
                         })}
@@ -2954,15 +3000,15 @@ export function ChangeOrdersPage() {
                       <td className={`px-4 py-3 text-right font-medium tabular-nums whitespace-nowrap ${impact >= 0 ? 'text-semantic-error' : 'text-semantic-success'}`}>
                         {formatSignedCurrency(impact, order.currency)}
                       </td>
-                      <td className="px-4 py-3 text-right text-content-secondary tabular-nums">
+                      <td className="text-right text-content-secondary tabular-nums">
                         {order.schedule_impact_days > 0
                           ? `+${order.schedule_impact_days}d`
                           : order.schedule_impact_days === 0
                             ? '-'
                             : `${order.schedule_impact_days}d`}
                       </td>
-                      <td className="px-4 py-3 text-content-tertiary text-xs whitespace-nowrap">{formatDate(order.created_at)}</td>
-                      <td className="px-4 py-3">
+                      <td className="text-content-tertiary whitespace-nowrap">{formatDate(order.created_at)}</td>
+                      <td>
                         <div className="flex items-center gap-1">
                           {order.status === 'draft' && (
                             <button

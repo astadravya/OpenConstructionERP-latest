@@ -37,6 +37,9 @@ from app.modules.risk.contingency import (
     risk_weight,
     to_decimal,
 )
+from app.modules.risk.mc_core import CostItem, draw, quantile, simulate_cost, widen_point
+from app.modules.risk.mc_core import pert_triple_or_point as _pert_triple_or_point
+from app.modules.risk.mc_core import safe_float as _safe_float
 from app.modules.risk.models import RiskItem
 from app.modules.risk.repository import RiskRepository
 from app.modules.risk.schemas import (
@@ -157,6 +160,35 @@ class RiskService:
 
     # ── Create ────────────────────────────────────────────────────────────
 
+    async def _gate(
+        self,
+        risk_id: Any,
+        project_id: uuid.UUID,
+        values: dict[str, Any],
+        *,
+        previous_status: str | None = None,
+        before_values: dict[str, Any] | None = None,
+    ) -> list[dict[str, Any]]:
+        """Run the risk rules over the register entry as it will be after the write; errors raise a coded 422.
+
+        With ``before_values`` (the stored entry) only errors the edit introduces block.
+        """
+        from app.core.validation.control_rules import gate  # noqa: PLC0415
+        from app.modules.risk.validators import RISK_RULE_SET  # noqa: PLC0415
+
+        return await gate(
+            RISK_RULE_SET,
+            {"risk": {"id": str(risk_id or ""), "previous_status": previous_status, **values}},
+            target_type="risk",
+            target_id=str(risk_id or ""),
+            project_id=project_id,
+            before=(
+                None
+                if before_values is None
+                else {"risk": {"id": str(risk_id or ""), "previous_status": previous_status, **before_values}}
+            ),
+        )
+
     async def create_risk(
         self,
         data: RiskCreate,
@@ -164,12 +196,25 @@ class RiskService:
         user_id: str | None = None,
     ) -> RiskItem:
         """Create a new risk item with auto-generated code."""
-        count = await self.repo.count_for_project(data.project_id)
-        code = f"R-{count + 1:03d}"
+        code = await self.repo.next_code(data.project_id)
 
         # Currency is data-driven: an explicit payload value wins, else it
         # is inherited from the owning project. Never a hardcoded "EUR".
         currency = data.currency or await self._get_project_currency(data.project_id)
+
+        warnings = await self._gate(
+            None,
+            data.project_id,
+            {
+                "status": data.status,
+                "impact_severity": data.impact_severity,
+                "impact_cost": data.impact_cost,
+                "response_cost": data.response_cost,
+                "mitigation_strategy": data.mitigation_strategy,
+                "owner_name": data.owner_name,
+                "owner_user_id": data.owner_user_id,
+            },
+        )
 
         risk_score = _compute_risk_score(data.probability, data.impact_severity)
 
@@ -204,6 +249,7 @@ class RiskService:
             metadata_=data.metadata,
         )
         item = await self.repo.create(item)
+        item.validation_warnings = warnings  # type: ignore[attr-defined]
         logger.info("Risk created: %s for project %s", code, data.project_id)
         # On-create escalation hook: a risk can be born already critical (or
         # imported with a lapsed review date), so evaluate it immediately.
@@ -307,6 +353,34 @@ class RiskService:
             fields["impact_score_time"] = impact_score
             fields["risk_tier"] = _compute_risk_tier(prob_score, impact_score)
 
+        warnings = await self._gate(
+            risk_id,
+            item.project_id,
+            {
+                "status": fields.get("status", item.status),
+                "impact_severity": fields.get("impact_severity", item.impact_severity),
+                "impact_cost": fields.get("impact_cost", item.impact_cost),
+                "response_cost": fields.get("response_cost", item.response_cost),
+                "mitigation_strategy": fields.get("mitigation_strategy", item.mitigation_strategy),
+                "mitigation_actions": item.mitigation_actions,
+                "owner_name": fields.get("owner_name", item.owner_name),
+                "owner_user_id": fields.get("owner_user_id", item.owner_user_id),
+                "written": list(fields),
+            },
+            previous_status=item.status,
+            before_values={
+                "status": item.status,
+                "impact_severity": item.impact_severity,
+                "impact_cost": item.impact_cost,
+                "response_cost": item.response_cost,
+                "mitigation_strategy": item.mitigation_strategy,
+                "mitigation_actions": item.mitigation_actions,
+                "owner_name": item.owner_name,
+                "owner_user_id": item.owner_user_id,
+                "written": [],
+            },
+        )
+
         # Convert float fields to strings for storage
         for key in ("probability", "impact_cost", "response_cost"):
             if key in fields:
@@ -321,6 +395,7 @@ class RiskService:
 
         await self.repo.update_fields(risk_id, **fields)
         await self.session.refresh(item)
+        item.validation_warnings = warnings  # type: ignore[attr-defined]
 
         # On-update escalation hook: re-score may have crossed the threshold,
         # or the metadata may carry a (now lapsed) review date. Idempotent -
@@ -553,8 +628,17 @@ class RiskService:
         *,
         iterations: int = 10000,
         mode: Literal["cost", "schedule", "both"] = "both",
+        confidence: int = 80,
+        range_low_pct: float = 0.0,
+        range_high_pct: float = 0.0,
     ) -> dict[str, Any]:
         """Run a Monte Carlo simulation across this project's risks.
+
+        ``confidence`` is the percentile the team plans to (P80 by default); the
+        result reports it as ``target_cost`` / ``target_schedule_days`` next to the
+        fixed P50/P80/P90/P95. ``range_low_pct`` / ``range_high_pct`` spread a risk
+        that has a single cost or delay figure instead of a three-point estimate;
+        at 0/0 such a risk is a fixed value, as before.
 
         Uses ``random.triangular(low, high, mode)`` per risk per iteration
         - a PERT-style three-point estimate sampling - and multiplies each
@@ -579,6 +663,16 @@ class RiskService:
         # Bound iterations defensively even though the schema already
         # enforces 1000 ≤ iterations ≤ 100 000.
         iterations = max(1, min(int(iterations), 100_000))
+        # The caller seeds the generator first; awaits below must not let other draws shift the stream.
+        rng_state = random.getstate()
+        confidence = max(50, min(int(confidence), 99))
+        range_low_pct = max(0.0, min(float(range_low_pct), 90.0))
+        range_high_pct = max(0.0, min(float(range_high_pct), 300.0))
+        settings: dict[str, Any] = {
+            "confidence": confidence,
+            "range_low_pct": range_low_pct,
+            "range_high_pct": range_high_pct,
+        }
 
         # ── One query, no N+1: load every risk for the project once. ──
         items = await self.repo.all_for_project(project_id)
@@ -594,14 +688,20 @@ class RiskService:
                 "mode": mode,
                 "p50_cost": None,
                 "p80_cost": None,
+                "p90_cost": None,
                 "p95_cost": None,
+                "target_cost": None,
                 "p50_schedule_days": None,
                 "p80_schedule_days": None,
+                "p90_schedule_days": None,
                 "p95_schedule_days": None,
+                "target_schedule_days": None,
+                "point_estimate_risks": 0,
                 "histogram_bins": [],
                 "tornado": [],
                 "currency": currency,
                 "mixed_currency": False,
+                **settings,
             }
 
         # Build per-risk PERT triples. Where a triple is incomplete we
@@ -651,6 +751,14 @@ class RiskService:
                 )
             )
 
+        # Single-value risks take the chosen range; three-point estimates stand.
+        point_estimate_ids: set[int] = set()
+        for idx in range(len(items)):
+            cost_triples[idx], c_point = widen_point(cost_triples[idx], range_low_pct, range_high_pct)
+            schedule_triples[idx], s_point = widen_point(schedule_triples[idx], range_low_pct, range_high_pct)
+            if (c_point and mode != "schedule") or (s_point and mode != "cost"):
+                point_estimate_ids.add(idx)
+
         # Currency honesty (F-PFO-RISK-04): the per-iteration cost sum blends
         # every risk's cost draw into one number, which is only meaningful when
         # the cost-bearing risks share a single currency. Collect the distinct
@@ -683,46 +791,47 @@ class RiskService:
         per_risk_cost_sum = [0.0] * len(items)
         per_risk_schedule_sum = [0.0] * len(items)
 
-        for _ in range(iterations):
-            c_total = 0.0
-            s_total = 0.0
-            for idx in range(len(items)):
-                c_weight = cost_weights[idx]
-                s_weight = schedule_weights[idx]
-                if sample_cost and c_weight > 0.0:
-                    lo, mid, hi = cost_triples[idx]
-                    # random.triangular(low, high, mode) - note the
-                    # argument order is (low, high, mode), NOT
-                    # (low, mode, high). Easy off-by-one to make.
-                    draw = random.triangular(lo, hi, mid) if hi > lo else mid
-                    contrib = draw * c_weight
-                    c_total += contrib
-                    per_risk_cost_sum[idx] += contrib
-                if sample_schedule and s_weight > 0.0:
-                    lo, mid, hi = schedule_triples[idx]
-                    draw = random.triangular(lo, hi, mid) if hi > lo else mid
-                    contrib = draw * s_weight
-                    s_total += contrib
-                    per_risk_schedule_sum[idx] += contrib
-            if sample_cost:
-                cost_totals.append(c_total)
-            if sample_schedule:
-                schedule_totals.append(s_total)
+        random.setstate(rng_state)
+        if sample_cost and not sample_schedule:
+            sim = simulate_cost(
+                [CostItem(lo, mid, hi, w) for (lo, mid, hi), w in zip(cost_triples, cost_weights, strict=True)],
+                iterations,
+            )
+            cost_totals = sim.totals
+            per_risk_cost_sum = sim.per_item_sum
+        else:
+            # Cost and schedule draws interleave on one generator, so this path keeps its own loop.
+            for _ in range(iterations):
+                c_total = 0.0
+                s_total = 0.0
+                for idx in range(len(items)):
+                    c_weight = cost_weights[idx]
+                    s_weight = schedule_weights[idx]
+                    if sample_cost and c_weight > 0.0:
+                        contrib = draw(random, *cost_triples[idx]) * c_weight
+                        c_total += contrib
+                        per_risk_cost_sum[idx] += contrib
+                    if sample_schedule and s_weight > 0.0:
+                        contrib = draw(random, *schedule_triples[idx]) * s_weight
+                        s_total += contrib
+                        per_risk_schedule_sum[idx] += contrib
+                if sample_cost:
+                    cost_totals.append(c_total)
+                if sample_schedule:
+                    schedule_totals.append(s_total)
 
         # ── Percentile read-out ─────────────────────────────────────
         # Suppress the cost percentiles when currencies are mixed (a blended
         # total would be mislabelled under one currency).
-        if sample_cost and cost_currency_ok:
-            p50_cost, p80_cost, p95_cost = _percentiles(cost_totals)
-        else:
-            p50_cost, p80_cost, p95_cost = None, None, None
-        if sample_schedule:
-            ps50, ps80, ps95 = _percentiles(schedule_totals)
-            p50_sched = int(round(ps50)) if ps50 is not None else None
-            p80_sched = int(round(ps80)) if ps80 is not None else None
-            p95_sched = int(round(ps95)) if ps95 is not None else None
-        else:
-            p50_sched = p80_sched = p95_sched = None
+        levels = (50, 80, 90, 95, confidence)
+        cost_q: dict[int, float | None] = dict.fromkeys(levels)
+        sched_q: dict[int, int | None] = dict.fromkeys(levels)
+        if sample_cost and cost_currency_ok and cost_totals:
+            ordered = sorted(cost_totals)
+            cost_q = {lv: quantile(ordered, lv / 100.0) for lv in levels}
+        if sample_schedule and schedule_totals:
+            ordered = sorted(schedule_totals)
+            sched_q = {lv: int(round(quantile(ordered, lv / 100.0))) for lv in levels}
 
         # ── Histogram: 10 equal-width bins over the cost distribution
         # (or schedule if cost wasn't sampled). The frontend draws this
@@ -770,16 +879,22 @@ class RiskService:
             "iterations": iterations,
             "risk_count": len(items),
             "mode": mode,
-            "p50_cost": _round_or_none(p50_cost),
-            "p80_cost": _round_or_none(p80_cost),
-            "p95_cost": _round_or_none(p95_cost),
-            "p50_schedule_days": p50_sched,
-            "p80_schedule_days": p80_sched,
-            "p95_schedule_days": p95_sched,
+            "p50_cost": _round_or_none(cost_q[50]),
+            "p80_cost": _round_or_none(cost_q[80]),
+            "p90_cost": _round_or_none(cost_q[90]),
+            "p95_cost": _round_or_none(cost_q[95]),
+            "target_cost": _round_or_none(cost_q[confidence]),
+            "p50_schedule_days": sched_q[50],
+            "p80_schedule_days": sched_q[80],
+            "p90_schedule_days": sched_q[90],
+            "p95_schedule_days": sched_q[95],
+            "target_schedule_days": sched_q[confidence],
+            "point_estimate_risks": len(point_estimate_ids),
             "histogram_bins": histogram_bins,
             "tornado": tornado_entries,
             "currency": currency,
             "mixed_currency": mixed_currency,
+            **settings,
         }
 
         # Persist the snapshot on every risk so a page refresh keeps the
@@ -807,6 +922,14 @@ class RiskService:
             },
         )
         return result
+
+    async def last_simulation(self, project_id: uuid.UUID) -> dict[str, Any] | None:
+        """The project's most recent simulation, as stamped on its risks, or ``None``."""
+        for item in await self.repo.all_for_project(project_id):
+            snap = item.last_simulation
+            if isinstance(snap, dict) and snap.get("iterations"):
+                return snap
+        return None
 
     # ── Risk-based contingency (EMV vs the finance contingency line) ─────
 
@@ -1081,52 +1204,6 @@ def _line_drawdowns(budget: Any, line_currency: str) -> tuple[DrawdownRecord, ..
 
 
 # ── Monte Carlo helpers (module-level, pure) ──────────────────────────────
-
-
-def _safe_float(value: object, default: float = 0.0) -> float:
-    """Coerce a stored string/Decimal/None numeric to a finite float safely."""
-    if value is None or value == "":
-        return default
-    try:
-        result = float(value)  # type: ignore[arg-type]
-    except (TypeError, ValueError):
-        return default
-    # A legacy / raw-written absurd value (e.g. "1e400") yields inf here with no
-    # exception; inf would poison the simulation percentiles -> Pydantic 500.
-    # Treat non-finite as the default. New rows are guarded by the schema.
-    if not math.isfinite(result):
-        return default
-    return result
-
-
-def _pert_triple_or_point(
-    p10: object,
-    p50: object,
-    p90: object,
-    *,
-    fallback: float,
-) -> tuple[float, float, float]:
-    """Return a (low, mode, high) PERT triple, with safe fallbacks.
-
-    * If all three are present and well-ordered, return them as floats.
-    * If any are missing/unparseable, treat ``fallback`` as a zero-
-      variance point estimate (lo == mid == hi == fallback) - folds the
-      risk into the simulation without inventing data.
-    * If the triple is mis-ordered (e.g. p10 > p90) we clamp it so
-      ``random.triangular`` never raises.
-    """
-    lo = _safe_float(p10, fallback)
-    mid = _safe_float(p50, fallback)
-    hi = _safe_float(p90, fallback)
-    # Clamp ordering: lo ≤ mid ≤ hi. random.triangular requires lo ≤ hi
-    # and the mode in [lo, hi], so a swapped triple would otherwise raise.
-    if hi < lo:
-        lo, hi = hi, lo
-    if mid < lo:
-        mid = lo
-    if mid > hi:
-        mid = hi
-    return lo, mid, hi
 
 
 def _percentiles(

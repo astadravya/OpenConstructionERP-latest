@@ -1,6 +1,6 @@
 // DDC-CWICR-OE: DataDrivenConstruction · OpenConstructionERP​‌‍⁠​‌‍⁠​‌‍⁠​‌‍⁠
 // Copyright (c) 2026 Artem Boiko / DataDrivenConstruction
-import { forwardRef, type ButtonHTMLAttributes } from 'react';
+import { createContext, forwardRef, useContext, useId, useState, type ButtonHTMLAttributes } from 'react';
 import clsx from 'clsx';
 
 type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
@@ -12,43 +12,62 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   loading?: boolean;
   icon?: React.ReactNode;
   iconPosition?: 'left' | 'right';
+  /**
+   * Why the action is unavailable to this user ("Only a manager can do this").
+   * A non-empty reason disables the button and shows the reason in a tooltip
+   * that opens on hover, keyboard focus or tap of a wrapper (a disabled button
+   * gets no pointer or focus events); the button stays visible, so a reader sees what exists and who can use it.
+   */
+  disabledReason?: string | null;
 }
 
+// One control system for the whole platform: every size shares the same 8px
+// radius (pills are for chips and badges only), and no hover scaling.
 const variantStyles: Record<ButtonVariant, string> = {
   primary: clsx(
     'bg-oe-blue text-content-inverse',
     'hover:bg-oe-blue-hover active:bg-oe-blue-active',
-    'shadow-xs hover:shadow-md',
+    'shadow-xs',
     'border border-transparent',
-    'hover:scale-[1.02] active:scale-[0.98]',
   ),
   secondary: clsx(
     'bg-surface-primary text-content-primary',
     'border border-border',
     'hover:bg-surface-secondary active:bg-surface-tertiary',
-    'shadow-xs hover:shadow-sm',
-    'active:scale-[0.98]',
+    'shadow-xs',
   ),
   ghost: clsx(
     'bg-transparent text-content-secondary',
-    'hover:bg-surface-secondary active:bg-surface-tertiary',
+    'hover:bg-surface-secondary hover:text-content-primary active:bg-surface-tertiary',
     'border border-transparent',
-    'active:scale-[0.98]',
   ),
   danger: clsx(
     'bg-semantic-error text-content-inverse',
     'hover:opacity-90 active:opacity-80',
-    'shadow-xs hover:shadow-md',
+    'shadow-xs',
     'border border-transparent',
-    'hover:scale-[1.02] active:scale-[0.98]',
   ),
 };
 
 const sizeStyles: Record<ButtonSize, string> = {
-  sm: 'h-7 px-2.5 text-xs gap-1.5 rounded-md',
-  md: 'h-8 px-3.5 text-sm gap-1.5 rounded-lg',
-  lg: 'h-10 px-5 text-sm gap-2 rounded-xl',
+  sm: 'h-7 px-2.5 text-xs gap-1.5 rounded-lg',
+  md: 'h-8 px-3 text-sm gap-1.5 rounded-lg',
+  lg: 'h-10 px-4 text-sm gap-2 rounded-lg',
 };
+
+/** Square icon-only geometry per size (used when a Button has no children). */
+const iconOnlyStyles: Record<ButtonSize, string> = {
+  sm: 'w-7 px-0',
+  md: 'w-8 px-0',
+  lg: 'w-10 px-0',
+};
+
+/**
+ * Set by `PageHeader` around its action row: every Button inside renders at
+ * the header size, whatever size the page asked for, so one row never mixes
+ * 28px and 32px controls.
+ */
+export const ButtonSizeOverrideContext = createContext<ButtonSize | null>(null);
 
 const Button = forwardRef<HTMLButtonElement, ButtonProps>(
   (
@@ -59,27 +78,44 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       icon,
       iconPosition = 'left',
       disabled,
+      disabledReason,
       className,
       children,
+      title,
       ...props
     },
     ref,
   ) => {
-    const isDisabled = disabled || loading;
+    const forcedSize = useContext(ButtonSizeOverrideContext);
+    const effSize = forcedSize ?? size;
+    const reason = disabledReason?.trim() || undefined;
+    const isDisabled = disabled || loading || !!reason;
+    const iconOnly = !children && !!icon && !loading;
+    const tipId = useId();
+    const [tipOpen, setTipOpen] = useState(false);
 
-    return (
+    const control = (
       <button
         ref={ref}
+        data-oe-button={variant}
         disabled={isDisabled}
+        aria-disabled={isDisabled || undefined}
         aria-busy={loading || undefined}
+        title={reason ?? title}
+        aria-describedby={reason ? tipId : props['aria-describedby']}
+        // The reason takes the tooltip; the control keeps its own name.
+        aria-label={reason && title && !props['aria-label'] ? title : undefined}
         className={clsx(
           'inline-flex items-center justify-center',
           'font-medium whitespace-nowrap select-none',
-          'transition-all duration-normal ease-oe transform-gpu will-change-transform',
-          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue focus-visible:ring-offset-2',
+          'transition-colors duration-normal ease-oe active:scale-[0.98]',
+          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue/60',
+          'focus-visible:ring-offset-2 focus-visible:ring-offset-surface-primary',
           variantStyles[variant],
-          sizeStyles[size],
-          isDisabled && 'pointer-events-none',
+          sizeStyles[effSize],
+          iconOnly && iconOnlyStyles[effSize],
+          // A reason needs the pointer to reach the button, or its tooltip never shows.
+          isDisabled && (reason ? 'cursor-not-allowed active:scale-100' : 'pointer-events-none'),
           isDisabled && !loading && 'opacity-40',
           className,
         )}
@@ -88,7 +124,7 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         {loading ? (
           // Keep the label beside the spinner: a bare spinner tells nobody what is running.
           <>
-            <Spinner size={size} />
+            <Spinner size={effSize} />
             {children && <span className="ms-2 inline-flex items-center">{children}</span>}
           </>
         ) : (
@@ -99,6 +135,38 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(
           </>
         )}
       </button>
+    );
+
+    if (!reason) return control;
+    return (
+      <span
+        tabIndex={0}
+        data-oe-disabled-reason=""
+        className={clsx(
+          'relative inline-flex cursor-not-allowed rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue/60',
+          className?.includes('w-full') && 'w-full',
+        )}
+        onMouseEnter={() => setTipOpen(true)}
+        onMouseLeave={() => setTipOpen(false)}
+        onFocus={() => setTipOpen(true)}
+        onBlur={() => setTipOpen(false)}
+        onClick={() => setTipOpen((o) => !o)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') setTipOpen(false);
+        }}
+      >
+        {control}
+        {
+          <span
+            id={tipId}
+            role="tooltip"
+            hidden={!tipOpen}
+            className="absolute start-0 top-full z-50 mt-1 w-max max-w-[16rem] whitespace-normal rounded-md border border-border bg-surface-primary px-2 py-1 text-2xs leading-snug text-content-tertiary shadow-sm"
+          >
+            {reason}
+          </span>
+        }
+      </span>
     );
   },
 );

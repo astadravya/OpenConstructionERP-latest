@@ -41,6 +41,7 @@ import {
   WideModalField,
   ModuleGuideButton,
   CollapsibleSection,
+  StatCard,
 } from '@/shared/ui';
 import { RequiresProject } from '@/shared/auth/RequiresProject';
 import { PageHeader } from '@/shared/ui/PageHeader';
@@ -84,6 +85,7 @@ import {
 } from './requestTypes';
 import { RequestTypesDialog, requestTypesKey } from './RequestTypesDialog';
 import { ApprovalTargetBadge } from '@/features/approval-routes';
+import { LocationPicker } from '@/features/locations/LocationPicker';
 import { CreateTaskFromSourceDialog } from '@/features/tasks';
 import { InsightsPanel, InsightsToggleButton, useModuleInsights } from '@/features/insights';
 import { buildRFIInsights } from './rfiInsights';
@@ -91,6 +93,8 @@ import { SaveDefaultFilter } from '@/shared/ui/SaveDefaultFilter';
 import { initialFilter } from '@/shared/lib/defaultFilters';
 import { fmtDate, getIntlLocale } from '@/shared/lib/formatters';
 import { matchesSearch } from '@/shared/lib/highlightMatch';
+import { RunAgentButton } from '@/features/ai-agents/components/RunAgentButton';
+import { IssueHubLink } from '@/features/issues/IssueHubLink';
 
 // English fallbacks for the computed `rfi.status_*` keys. The default used to be
 // the raw value, so until the key lands in a locale the screen shows the bare
@@ -132,10 +136,10 @@ export const STATUS_CONFIG: Record<
   RFIStatus,
   { variant: 'neutral' | 'blue' | 'success' | 'error' | 'warning'; cls: string }
 > = {
-  draft: { variant: 'neutral', cls: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400' },
+  draft: { variant: 'neutral', cls: 'bg-surface-secondary text-content-secondary' },
   open: { variant: 'blue', cls: '' },
   answered: { variant: 'success', cls: '' },
-  closed: { variant: 'neutral', cls: 'bg-gray-200 text-gray-700 dark:bg-gray-700 dark:text-gray-300' },
+  closed: { variant: 'neutral', cls: 'bg-surface-secondary text-content-secondary' },
   void: { variant: 'error', cls: '' },
 };
 
@@ -149,10 +153,10 @@ export const STATUS_CONFIG: Record<
  *   critical → red
  */
 export const PRIORITY_DOT: Record<RFIPriority, string> = {
-  low: 'bg-gray-400',
+  low: 'bg-content-quaternary',
   normal: 'bg-blue-500',
-  high: 'bg-amber-500',
-  critical: 'bg-red-500',
+  high: 'bg-semantic-warning',
+  critical: 'bg-semantic-error',
 };
 
 /** Ordered list — keeps the chip row and the filter dropdown in sync. */
@@ -215,7 +219,7 @@ export const BIC_SIDE_CFG: Record<
   { cls: string; key: string; fallback: string }
 > = {
   you: {
-    cls: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300 border border-amber-200 dark:border-amber-800',
+    cls: 'bg-semantic-warning-bg text-semantic-warning border border-semantic-warning/30',
     key: 'rfi.bic_with_you',
     fallback: 'With you',
   },
@@ -225,12 +229,12 @@ export const BIC_SIDE_CFG: Record<
     fallback: 'With them',
   },
   answered: {
-    cls: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800',
+    cls: 'bg-semantic-success-bg text-semantic-success border border-semantic-success/30',
     key: 'rfi.bic_answered',
     fallback: 'Answered',
   },
   closed: {
-    cls: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400 border border-border-light',
+    cls: 'bg-surface-secondary text-content-secondary border border-border-light',
     key: 'rfi.bic_closed',
     fallback: 'Closed',
   },
@@ -271,9 +275,9 @@ export function daysOverdue(responseDueDate: string | null): number | null {
 }
 
 const inputCls =
-  'h-10 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue';
+  'oe-input oe-input-lg';
 const textareaCls =
-  'w-full rounded-lg border border-border bg-surface-primary px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue resize-none';
+  'oe-textarea resize-none';
 
 /* ── Helpers ───────────────────────────────────────────────────────────── */
 
@@ -300,6 +304,7 @@ export interface RFIFormData {
   priority: RFIPriority;
   /** Empty string = unset. Picker offers {@link RFI_DISCIPLINES}. */
   discipline: string;
+  location_id?: string | null;
   /**
    * Document UUIDs the user has either picked from the existing-documents
    * list-modal or just uploaded via the inline dropzone.
@@ -332,6 +337,7 @@ const EMPTY_FORM: RFIFormData = {
   schedule_impact_days: '',
   priority: 'normal',
   discipline: '',
+  location_id: null,
   linked_drawing_ids: [],
 };
 
@@ -367,6 +373,7 @@ export function buildUpdatePayload(formData: RFIFormData): UpdateRFIPayload {
         : null,
     priority: formData.priority,
     discipline: formData.discipline || null,
+    location_id: formData.location_id ?? null,
   };
 }
 
@@ -395,6 +402,7 @@ export function buildRfiPatch(form: RFIFormData, base: RFIFormData): UpdateRFIPa
   if (form.due_date !== base.due_date) patch.response_due_date = full.response_due_date;
   if (form.priority !== base.priority) patch.priority = full.priority;
   if (form.discipline !== base.discipline) patch.discipline = full.discipline;
+  if ((form.location_id ?? null) !== (base.location_id ?? null)) patch.location_id = full.location_id;
   if (form.cost_impact !== base.cost_impact) patch.cost_impact = full.cost_impact;
   if (form.schedule_impact !== base.schedule_impact) patch.schedule_impact = full.schedule_impact;
   // The sub-values are a function of their flag as well as their own field:
@@ -446,6 +454,7 @@ export function formFromRfi(rfi: RFI): RFIFormData {
       rfi.schedule_impact_days != null ? String(rfi.schedule_impact_days) : '',
     priority: rfi.priority ?? 'normal',
     discipline: rfi.discipline ?? '',
+    location_id: rfi.location_id ?? null,
     linked_drawing_ids: rfi.linked_drawing_ids ?? [],
   };
 }
@@ -529,7 +538,7 @@ function DocumentPickerModal({
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 backdrop-blur-lg animate-fade-in"
+      className="fixed inset-0 z-modal flex items-center justify-center bg-black/70 backdrop-blur-lg animate-fade-in"
       onClick={onClose}
     >
       <div
@@ -540,7 +549,7 @@ function DocumentPickerModal({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-5 py-3 border-b border-border-light">
-          <h3 className="text-sm font-semibold text-content-primary">
+          <h3 className="oe-card-title">
             {t('rfi.attach_drawings', { defaultValue: 'Attach drawings' })}
           </h3>
           <button
@@ -962,7 +971,7 @@ export function CreateRFIModal({
                       return next;
                     });
                   }}
-                  className={clsx(inputCls, 'pr-9 appearance-none')}
+                  className="oe-select oe-input-lg"
                 >
                   {typeOptions.map((rt) => (
                     <option key={rt.code} value={rt.code}>
@@ -992,11 +1001,7 @@ export function CreateRFIModal({
             placeholder={t('rfi.subject_placeholder', {
               defaultValue: 'e.g. Clarification on foundation depth at Grid Line A-3',
             })}
-            className={clsx(
-              'h-12 w-full rounded-lg border border-border bg-surface-primary px-3 text-base font-medium focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue',
-              errors.subject &&
-                'border-semantic-error focus:ring-red-300 focus:border-semantic-error',
-            )}
+            className={clsx('oe-input oe-input-lg')} aria-invalid={!!(errors.subject)}
           />
         </WideModalField>
 
@@ -1012,14 +1017,22 @@ export function CreateRFIModal({
             value={form.question}
             onChange={(e) => set('question', e.target.value)}
             rows={5}
-            className={clsx(
-              textareaCls,
-              errors.question &&
-                'border-semantic-error focus:ring-red-300 focus:border-semantic-error',
-            )}
+            className={textareaCls} aria-invalid={!!(errors.question)}
             placeholder={t('rfi.question_placeholder', {
               defaultValue: 'Describe the information you need...',
             })}
+          />
+        </WideModalField>
+
+        <WideModalField
+          label={t('locations.field_location', { defaultValue: 'Location' })}
+          htmlFor="rfi-location-id"
+        >
+          <LocationPicker
+            id="rfi-location-id"
+            projectId={projectId}
+            value={form.location_id ?? null}
+            onChange={(id) => set('location_id', id)}
           />
         </WideModalField>
 
@@ -1069,7 +1082,7 @@ export function CreateRFIModal({
               id="rfi-discipline"
               value={form.discipline}
               onChange={(e) => set('discipline', e.target.value)}
-              className={clsx(inputCls, 'pr-9 appearance-none')}
+              className="oe-select oe-input-lg"
             >
               <option value="">
                 {t('rfi.discipline_none', { defaultValue: 'No discipline' })}
@@ -1175,7 +1188,7 @@ export function CreateRFIModal({
             className={clsx(
               'flex items-center gap-3 rounded-lg border-2 px-4 py-3 transition-all text-left w-full',
               form.cost_impact
-                ? 'border-amber-400 bg-amber-50 dark:bg-amber-950/20 dark:border-amber-600'
+                ? 'border-semantic-warning/60 bg-semantic-warning-bg'
                 : 'border-border bg-surface-primary hover:bg-surface-secondary',
             )}
           >
@@ -1183,7 +1196,7 @@ export function CreateRFIModal({
               className={clsx(
                 'flex h-8 w-8 items-center justify-center rounded-full shrink-0',
                 form.cost_impact
-                  ? 'bg-amber-100 text-amber-600 dark:bg-amber-900/40 dark:text-amber-400'
+                  ? 'bg-semantic-warning-bg text-semantic-warning'
                   : 'bg-surface-tertiary text-content-quaternary',
               )}
             >
@@ -1193,7 +1206,7 @@ export function CreateRFIModal({
               <p
                 className={clsx(
                   'text-sm font-medium',
-                  form.cost_impact ? 'text-amber-700 dark:text-amber-400' : 'text-content-secondary',
+                  form.cost_impact ? 'text-semantic-warning' : 'text-content-secondary',
                 )}
               >
                 {t('rfi.cost_impact', { defaultValue: 'Cost Impact' })}
@@ -1316,7 +1329,7 @@ export function CreateRFIModal({
                     key={id}
                     className="inline-flex items-center gap-1 rounded-full bg-oe-blue/10 text-oe-blue px-2.5 py-1 text-xs font-medium"
                   >
-                    <FileText size={11} />
+                    <FileText size={12} />
                     <span className="max-w-[180px] truncate" title={label}>
                       {label}
                     </span>
@@ -1328,7 +1341,7 @@ export function CreateRFIModal({
                       })}
                       className="ml-0.5 rounded-full hover:bg-oe-blue/20 p-0.5"
                     >
-                      <X size={11} />
+                      <X size={12} />
                     </button>
                   </span>
                 );
@@ -1443,10 +1456,10 @@ function RespondModal({
   }, [onClose]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-lg animate-fade-in">
+    <div className="fixed inset-0 z-modal flex items-center justify-center bg-black/70 backdrop-blur-lg animate-fade-in">
       <div className="w-full max-w-lg bg-surface-elevated rounded-xl shadow-xl border border-border animate-card-in mx-4" role="dialog" aria-modal="true" aria-label={t('rfi.respond_title', { defaultValue: 'Respond to RFI #{{number}}', number: rfi.rfi_number })}>
         <div className="flex items-center justify-between px-6 py-4 border-b border-border-light">
-          <h2 className="text-lg font-semibold text-content-primary">
+          <h2 className="oe-section-title">
             {t('rfi.respond_title', { defaultValue: 'Respond to RFI #{{number}}', number: rfi.rfi_number })}
           </h2>
           <button
@@ -1454,7 +1467,7 @@ function RespondModal({
             aria-label={t('common.close', { defaultValue: 'Close' })}
             className="flex h-8 w-8 items-center justify-center rounded-lg text-content-tertiary hover:bg-surface-secondary hover:text-content-primary transition-colors"
           >
-            <X size={18} />
+            <X size={20} />
           </button>
         </div>
         <div className="px-6 py-4 space-y-3">
@@ -1463,7 +1476,7 @@ function RespondModal({
             <p className="text-sm text-content-primary">{rfi.question}</p>
           </div>
           <div>
-            <label htmlFor="rfi-response" className="block text-sm font-medium text-content-primary mb-1.5">
+            <label htmlFor="rfi-response" className="oe-label">
               {t('rfi.field_response', { defaultValue: 'Response' })}
             </label>
             <textarea
@@ -1660,7 +1673,7 @@ const RFIRow = React.memo(function RFIRow({
           {showOverduePill && (
             <span
               role="status"
-              className="inline-flex items-center rounded-full bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300 px-1.5 py-0.5 text-2xs font-bold"
+              className="inline-flex items-center rounded-full bg-semantic-error-bg text-semantic-error px-1.5 py-0.5 text-2xs font-semibold"
               aria-label={t('rfi.overdue_by_days', {
                 defaultValue: 'Overdue by {{count}} days',
                 count: overdueDelta!,
@@ -1691,12 +1704,12 @@ const RFIRow = React.memo(function RFIRow({
         <div className="flex items-center gap-1.5 w-14 shrink-0 justify-end">
           {rfi.cost_impact && (
             <span title={t('rfi.cost_impact', { defaultValue: 'Cost Impact' })}>
-              <DollarSign size={13} className="text-amber-500" />
+              <DollarSign size={14} className="text-semantic-warning" />
             </span>
           )}
           {rfi.schedule_impact && (
             <span title={t('rfi.schedule_impact', { defaultValue: 'Schedule Impact' })}>
-              <Clock size={13} className="text-orange-500" />
+              <Clock size={14} className="text-orange-500" />
             </span>
           )}
         </div>
@@ -1715,8 +1728,8 @@ const RFIRow = React.memo(function RFIRow({
 
           {/* Response */}
           {rfi.official_response && (
-            <div className="rounded-lg bg-green-50 dark:bg-green-950/20 border border-green-200 dark:border-green-800 p-3">
-              <p className="text-xs text-green-700 dark:text-green-400 mb-1 font-medium uppercase tracking-wide">
+            <div className="rounded-lg bg-semantic-success-bg border border-semantic-success/30 p-3">
+              <p className="text-xs text-semantic-success mb-1 font-medium uppercase tracking-wide">
                 {t('rfi.label_response', { defaultValue: 'Response' })}
               </p>
               <p className="text-sm text-content-primary whitespace-pre-wrap">{rfi.official_response}</p>
@@ -1737,7 +1750,7 @@ const RFIRow = React.memo(function RFIRow({
               UUIDs the operator cannot act on. */}
           {rfi.linked_drawing_ids && rfi.linked_drawing_ids.length > 0 && (
             <div className="flex items-center gap-2 flex-wrap">
-              <FileText size={13} className="text-content-tertiary" />
+              <FileText size={14} className="text-content-tertiary" />
               <span className="text-xs text-content-secondary">
                 {t('rfi.attached_documents', { defaultValue: 'Attached documents' })}
               </span>
@@ -1896,7 +1909,7 @@ function RFIHowItWorks() {
   return (
     <CollapsibleSection
       storageKey="rfi.how"
-      icon={<Network size={15} className="text-oe-blue" />}
+      icon={<Network size={16} className="text-oe-blue" />}
       title={t('rfi.flow_title', { defaultValue: 'How RFIs work and connect' })}
     >
       <p className="text-xs text-content-tertiary">
@@ -1970,6 +1983,7 @@ export function RFIPage() {
   const [priorityFilter, setPriorityFilter] = useState<RFIPriority | ''>(savedFilter.priority as RFIPriority | '');
   const [disciplineFilter, setDisciplineFilter] = useState<string>(savedFilter.discipline);
   const [typeFilter, setTypeFilter] = useState<string>(savedFilter.type);
+  const [locationFilter, setLocationFilter] = useState<string | null>(null);
   const [showTypesDialog, setShowTypesDialog] = useState(false);
   /**
    * Saved-view chip. ``all`` is the no-op baseline; the other three are
@@ -2034,13 +2048,14 @@ export function RFIPage() {
     error,
     refetch,
   } = useQuery({
-    queryKey: ['rfis', projectId, statusFilter, debouncedSearch, typeFilter],
-    queryFn: () =>
+    queryKey: ['rfis', projectId, statusFilter, debouncedSearch, typeFilter, locationFilter],
+    queryFn: (): Promise<Page<RFI>> =>
       fetchRFIs({
         project_id: projectId,
         status: statusFilter || undefined,
         search: debouncedSearch || undefined,
         request_type: typeFilter || undefined,
+        location_id: locationFilter,
         limit: 100,
       }),
     enabled: !!projectId,
@@ -2058,7 +2073,7 @@ export function RFIPage() {
      absent on purpose: they are applied here rather than by the endpoint,
      so they leave `total` alone. */
   const registerMayHold =
-    rfiTotal > 0 || Boolean(statusFilter) || Boolean(debouncedSearch) || Boolean(typeFilter);
+    rfiTotal > 0 || Boolean(statusFilter) || Boolean(debouncedSearch) || Boolean(typeFilter) || Boolean(locationFilter);
 
   /* Server already filters by ?status= / ?search= but priority + discipline
      are filtered client-side for now — the column list endpoint does not
@@ -2130,7 +2145,7 @@ export function RFIPage() {
   // client-side from the RFIs already loaded; when the project has none the
   // panel draws nothing rather than inventing rows to fill it. Declared with
   // the other top-of-component hooks so the hook order stays stable.
-  const insights = useModuleInsights('rfi', { defaultOpen: true });
+  const insights = useModuleInsights('rfi');
   const { datasets: insightDatasets, builtins: insightBuiltins } = useMemo(
     () => buildRFIInsights(rfis, '', t),
     [rfis, t],
@@ -2149,9 +2164,11 @@ export function RFIPage() {
     onSuccess: (newRfi) => {
       // Optimistically add the new RFI to the cache so it appears immediately,
       // then also invalidate to ensure eventual consistency with the server.
-      qc.setQueryData<RFI[]>(
-        ['rfis', projectId, statusFilter],
-        (old) => (old ? [newRfi, ...old] : [newRfi]),
+      // The list is cached as a page under ['rfis', projectId, ...filters].
+      qc.setQueriesData<Page<RFI>>({ queryKey: ['rfis', projectId] }, (old) =>
+        old && Array.isArray(old.items) && !old.items.some((r) => r.id === newRfi.id)
+          ? { ...old, items: [newRfi, ...old.items], total: old.total + 1 }
+          : old,
       );
       invalidateAll();
       setShowCreateModal(false);
@@ -2264,6 +2281,7 @@ export function RFIPage() {
             : undefined,
         priority: formData.priority,
         discipline: formData.discipline || undefined,
+        location_id: formData.location_id ?? undefined,
         linked_drawing_ids:
           formData.linked_drawing_ids.length > 0
             ? formData.linked_drawing_ids
@@ -2377,7 +2395,9 @@ export function RFIPage() {
         subtitle={t('rfi.subtitle', { defaultValue: 'Submit, track, and resolve design and construction queries' })}
         actions={
           <>
+            <IssueHubLink />
             <InsightsToggleButton open={insights.open} onClick={insights.toggle} />
+            <RunAgentButton agent="rfi_drafter" />
             {/* How it works guide - explains the raise / attach / track /
                 respond flow and the impact-to-Variation handoff. Sits at the
                 head of the action cluster as the leading help pill. */}
@@ -2470,41 +2490,15 @@ export function RFIPage() {
       <>
       {/* Stats */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3" data-guide="rfi-stats">
-        <div className="rounded-xl border border-border-light bg-surface-elevated/90 p-4 shadow-xs transition-shadow duration-normal ease-oe hover:shadow-sm animate-card-in">
-          <p className="text-2xs font-medium text-content-tertiary uppercase tracking-wide">
-            {t('rfi.stat_total', { defaultValue: 'Total RFIs' })}
-          </p>
-          <p className="text-lg font-semibold mt-1 tabular-nums text-content-primary">
-            {stats.total}
-          </p>
-        </div>
-        <div className="rounded-xl border border-border-light bg-surface-elevated/90 p-4 shadow-xs transition-shadow duration-normal ease-oe hover:shadow-sm animate-card-in">
-          <p className="text-2xs font-medium text-content-tertiary uppercase tracking-wide">
-            {t('rfi.stat_open', { defaultValue: 'Open' })}
-          </p>
-          <p className="text-lg font-semibold mt-1 tabular-nums text-oe-blue">{stats.open}</p>
-        </div>
-        <div className="rounded-xl border border-border-light bg-surface-elevated/90 p-4 shadow-xs transition-shadow duration-normal ease-oe hover:shadow-sm animate-card-in">
-          <p className="text-2xs font-medium text-content-tertiary uppercase tracking-wide">
-            {t('rfi.stat_overdue', { defaultValue: 'Overdue' })}
-          </p>
-          <p
-            className={clsx(
-              'text-lg font-semibold mt-1 tabular-nums',
-              stats.overdue > 0 ? 'text-semantic-error' : 'text-content-primary',
-            )}
-          >
-            {stats.overdue}
-          </p>
-        </div>
-        <div className="rounded-xl border border-border-light bg-surface-elevated/90 p-4 shadow-xs transition-shadow duration-normal ease-oe hover:shadow-sm animate-card-in">
-          <p className="text-2xs font-medium text-content-tertiary uppercase tracking-wide">
-            {t('rfi.stat_avg_days', { defaultValue: 'Avg. Days Open' })}
-          </p>
-          <p className="text-lg font-semibold mt-1 tabular-nums text-content-primary">
-            {stats.avgDays}
-          </p>
-        </div>
+        <StatCard label={t('rfi.stat_total', { defaultValue: 'Total RFIs' })} value={stats.total} />
+        <StatCard label={t('rfi.stat_open', { defaultValue: 'Open' })} value={stats.open} tone="blue" tintValue />
+        <StatCard
+          label={t('rfi.stat_overdue', { defaultValue: 'Overdue' })}
+          value={stats.overdue}
+          tone={stats.overdue > 0 ? 'danger' : 'default'}
+          tintValue={stats.overdue > 0}
+        />
+        <StatCard label={t('rfi.stat_avg_days', { defaultValue: 'Avg. Days Open' })} value={stats.avgDays} />
       </div>
 
       {/* Requests by type - one chip per type the project uses, from the
@@ -2539,7 +2533,7 @@ export function RFIPage() {
                   <span className="tabular-nums font-semibold text-content-primary">{counts.total}</span>
                   {counts.overdue > 0 && (
                     <span
-                      className="inline-flex h-4 min-w-[1rem] items-center justify-center rounded-full px-1 text-2xs font-semibold tabular-nums bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300"
+                      className="inline-flex h-4 min-w-[1rem] items-center justify-center rounded-full px-1 text-2xs font-semibold tabular-nums bg-semantic-error-bg text-semantic-error"
                       title={t('rfi.stat_overdue', { defaultValue: 'Overdue' })}
                     >
                       {counts.overdue}
@@ -2594,7 +2588,7 @@ export function RFIPage() {
                     active
                       ? 'bg-oe-blue text-white'
                       : chip.key === 'overdue'
-                        ? 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300'
+                        ? 'bg-semantic-error-bg text-semantic-error'
                         : 'bg-surface-tertiary text-content-secondary',
                   )}
                 >
@@ -2618,11 +2612,11 @@ export function RFIPage() {
       </div>
 
       {/* Toolbar */}
-      <div className="mb-6 flex flex-col sm:flex-row sm:items-center gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-center gap-2">
         {/* Search */}
         <div className="relative flex-1 max-w-sm">
           <Search
-            size={16}
+            size={14}
             className="absolute left-3 top-1/2 -translate-y-1/2 text-content-tertiary"
           />
           <input
@@ -2632,7 +2626,7 @@ export function RFIPage() {
               defaultValue: 'Search RFIs...',
             })}
             aria-label={t('rfi.search_placeholder', { defaultValue: 'Search RFIs...' })}
-            className={inputCls + ' pl-9'}
+            className="oe-input pl-9"
           />
         </div>
 
@@ -2644,7 +2638,7 @@ export function RFIPage() {
               onChange={(e) => setTypeFilter(e.target.value)}
               aria-label={t('rfi.filter_type_all', { defaultValue: 'All types' })}
               data-testid="rfi-type-filter"
-              className="h-10 appearance-none rounded-lg border border-border bg-surface-primary ps-3 pe-9 text-sm text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue sm:w-48"
+              className="oe-select sm:w-48"
             >
               <option value="">{t('rfi.filter_type_all', { defaultValue: 'All types' })}</option>
               {requestTypes.map((rt) => (
@@ -2665,7 +2659,7 @@ export function RFIPage() {
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as RFIStatus | '')}
             aria-label={t('rfi.filter_all', { defaultValue: 'All Statuses' })}
-            className="h-10 appearance-none rounded-lg border border-border bg-surface-primary ps-3 pe-9 text-sm text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue sm:w-40"
+            className="oe-select sm:w-40"
           >
             <option value="">
               {t('rfi.filter_all', { defaultValue: 'All Statuses' })}
@@ -2683,13 +2677,18 @@ export function RFIPage() {
           </div>
         </div>
 
+        {/* Location filter */}
+        <div className="sm:w-48" aria-label={t('locations.filter_location', { defaultValue: 'Location' })}>
+          <LocationPicker projectId={projectId} value={locationFilter} onChange={(id) => setLocationFilter(id)} />
+        </div>
+
         {/* Priority filter */}
         <div className="relative">
           <select
             value={priorityFilter}
             onChange={(e) => setPriorityFilter(e.target.value as RFIPriority | '')}
             aria-label={t('rfi.filter_priority', { defaultValue: 'All priorities' })}
-            className="h-10 appearance-none rounded-lg border border-border bg-surface-primary ps-3 pe-9 text-sm text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue sm:w-40"
+            className="oe-select sm:w-40"
           >
             <option value="">
               {t('rfi.filter_priority', { defaultValue: 'All priorities' })}
@@ -2715,7 +2714,7 @@ export function RFIPage() {
             aria-label={t('rfi.filter_discipline', {
               defaultValue: 'All disciplines',
             })}
-            className="h-10 appearance-none rounded-lg border border-border bg-surface-primary ps-3 pe-9 text-sm text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue sm:w-40"
+            className="oe-select sm:w-40"
           >
             <option value="">
               {t('rfi.filter_discipline', { defaultValue: 'All disciplines' })}
@@ -2893,7 +2892,7 @@ export function RFIPage() {
                           raw ball_in_court UUID here was unreadable to operators,
                           so it is intentionally omitted. */}
                       {isOverdue && overdueDelta !== null && overdueDelta > 0 && (
-                        <div className="inline-flex items-center rounded-full bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300 px-1.5 py-0.5 text-2xs font-bold">
+                        <div className="inline-flex items-center rounded-full bg-semantic-error-bg text-semantic-error px-1.5 py-0.5 text-2xs font-semibold">
                           {t('rfi.overdue_by_days', { defaultValue: 'Overdue by {{count}} days', count: overdueDelta })}
                         </div>
                       )}
@@ -2907,7 +2906,7 @@ export function RFIPage() {
                       </div>
                       <div className="flex items-center gap-2 mt-1">
                         {rfi.cost_impact && (
-                          <span className="flex items-center gap-0.5 text-amber-500"><DollarSign size={12} /> {t('rfi.cost_impact_short', { defaultValue: 'Cost' })}</span>
+                          <span className="flex items-center gap-0.5 text-semantic-warning"><DollarSign size={12} /> {t('rfi.cost_impact_short', { defaultValue: 'Cost' })}</span>
                         )}
                         {rfi.schedule_impact && (
                           <span className="flex items-center gap-0.5 text-orange-500"><Clock size={12} /> {t('rfi.schedule_impact_short', { defaultValue: 'Schedule' })}</span>

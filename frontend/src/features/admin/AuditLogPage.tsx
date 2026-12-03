@@ -49,7 +49,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
-  Download,
   Eye,
   FileJson,
   Filter,
@@ -59,13 +58,14 @@ import {
   ShieldCheck,
   User as UserIcon,
   X,
+  Upload,
 } from 'lucide-react';
-import { Badge, EmptyState, Breadcrumb, DismissibleInfo, IntroRichText, Button, ModuleGuideButton } from '@/shared/ui';
+import { Badge, EmptyState, Breadcrumb, DismissibleInfo, IntroRichText, Button, ModuleGuideButton, SideDrawer } from '@/shared/ui';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { adminGuide } from './adminGuide';
 import { useToastStore } from '@/stores/useToastStore';
 import { triggerDownload } from '@/shared/lib/api';
-import { fetchUsers, type User } from '@/features/users/api';
+import { fetchAllUsers, type User } from '@/features/users/api';
 import {
   countAuditEntries,
   listAuditEntries,
@@ -155,9 +155,11 @@ function extractDiff(details: Record<string, unknown> | null): {
   return { before: null, after: null, raw: d };
 }
 
-function toCsvCell(value: unknown): string {
+export function toCsvCell(value: unknown): string {
   if (value == null) return '';
-  const s = typeof value === 'string' ? value : JSON.stringify(value);
+  let s = typeof value === 'string' ? value : JSON.stringify(value);
+  // A recorded name or id that starts with = + - @ would run as a formula in a spreadsheet.
+  if (typeof value === 'string' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   const needsQuote = /[",\n\r]/.test(s);
   const escaped = s.replace(/"/g, '""');
   return needsQuote ? `"${escaped}"` : escaped;
@@ -298,13 +300,13 @@ function FilterBar({
   ];
 
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-white/40 bg-white/60 backdrop-blur-xl shadow-sm dark:border-white/5 dark:bg-slate-900/40">
+    <div className="relative overflow-hidden rounded-xl border border-border-light bg-surface-elevated">
       <div className="p-4 grid gap-3 md:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6">
         {/* Free-text search — first column, spans two on wide screens */}
         <div className="xl:col-span-2">
           <label
             htmlFor="audit-search"
-            className="block text-xs font-medium text-content-secondary mb-1"
+            className="oe-label"
           >
             {t('audit.search_label', { defaultValue: 'Search' })}
           </label>
@@ -319,14 +321,14 @@ function FilterBar({
                 defaultValue: 'Search actor, entity, IP, payload…',
               })}
               data-testid="audit-search"
-              className="h-9 w-full rounded-lg border border-border bg-surface-primary ps-8 pe-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue"
+              className="oe-input w-full ps-8 pe-2.5"
             />
           </div>
         </div>
 
         {/* User picker */}
         <div className="relative">
-          <label className="block text-xs font-medium text-content-secondary mb-1">
+          <label className="oe-label">
             {t('audit.filter_user', { defaultValue: 'User' })}
           </label>
           <div className="relative">
@@ -344,7 +346,7 @@ function FilterBar({
                 setUserQuery(e.target.value);
                 if (draft.userId) onChange({ ...draft, userId: null });
               }}
-              className="h-9 w-full rounded-lg border border-border bg-surface-primary ps-8 pe-8 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue"
+              className="oe-input w-full ps-8 pe-8"
             />
             {(draft.userId || userQuery) && (
               <button
@@ -390,13 +392,13 @@ function FilterBar({
 
         {/* Module / entity-type */}
         <div>
-          <label className="block text-xs font-medium text-content-secondary mb-1">
+          <label className="oe-label">
             {t('audit.filter_module', { defaultValue: 'Module / entity' })}
           </label>
           <select
             value={draft.entityType ?? ''}
             onChange={(e) => onChange({ ...draft, entityType: e.target.value || null })}
-            className="h-9 w-full rounded-lg border border-border bg-surface-primary px-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue"
+            className="oe-select w-full"
             aria-label={t('audit.filter_module', { defaultValue: 'Module / entity' })}
           >
             <option value="">{t('audit.filter_module_all', { defaultValue: 'All entities' })}</option>
@@ -410,7 +412,7 @@ function FilterBar({
 
         {/* Action — free text with datalist hint */}
         <div>
-          <label className="block text-xs font-medium text-content-secondary mb-1">
+          <label className="oe-label">
             {t('audit.filter_action', { defaultValue: 'Action' })}
           </label>
           <div className="relative">
@@ -421,7 +423,7 @@ function FilterBar({
               value={draft.action ?? ''}
               onChange={(e) => onChange({ ...draft, action: e.target.value || null })}
               placeholder={t('audit.filter_action_placeholder', { defaultValue: 'create, update, delete…' })}
-              className="h-9 w-full rounded-lg border border-border bg-surface-primary ps-8 pe-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue"
+              className="oe-input w-full ps-8 pe-2.5"
               aria-label={t('audit.filter_action', { defaultValue: 'Action' })}
             />
             <datalist id="audit-action-suggestions">
@@ -434,7 +436,7 @@ function FilterBar({
 
         {/* Date range — from / to as two native date inputs (visible only when "custom") */}
         <div className={preset === 'custom' ? '' : 'opacity-60'}>
-          <label className="block text-xs font-medium text-content-secondary mb-1">
+          <label className="oe-label">
             {t('audit.filter_from', { defaultValue: 'From' })}
           </label>
           <input
@@ -450,7 +452,7 @@ function FilterBar({
         </div>
 
         <div className={preset === 'custom' ? '' : 'opacity-60'}>
-          <label className="block text-xs font-medium text-content-secondary mb-1">
+          <label className="oe-label">
             {t('audit.filter_to', { defaultValue: 'To' })}
           </label>
           <input
@@ -565,7 +567,7 @@ function TimelineRow({ entry, user, onOpen }: TimelineRowProps) {
     >
       <td className="whitespace-nowrap px-4 py-3 align-top min-h-[56px]">
         <span className="inline-flex items-center gap-1 font-mono text-xs text-content-tertiary">
-          <Clock size={11} />
+          <Clock size={12} />
           {formatTimestamp(entry.created_at)}
         </span>
       </td>
@@ -583,7 +585,7 @@ function TimelineRow({ entry, user, onOpen }: TimelineRowProps) {
             <div className="text-xs text-content-tertiary truncate">{user.email}</div>
           )}
           {entry.ip_address && (
-            <div className="font-mono text-[11px] text-content-tertiary">{entry.ip_address}</div>
+            <div className="font-mono text-2xs text-content-tertiary">{entry.ip_address}</div>
           )}
         </div>
       </td>
@@ -594,7 +596,7 @@ function TimelineRow({ entry, user, onOpen }: TimelineRowProps) {
         <div className="min-w-0">
           <div className="text-sm text-content-primary">{entry.entity_type}</div>
           {entry.entity_id && (
-            <div className="font-mono text-[11px] text-content-tertiary truncate">
+            <div className="font-mono text-2xs text-content-tertiary truncate">
               #{entry.entity_id.slice(0, 12)}
             </div>
           )}
@@ -653,53 +655,23 @@ function DetailDrawer({
   const diff = extractDiff(entry.details);
   const hasDiff = diff.before !== null || diff.after !== null;
 
-  // ESC to close — important for keyboard nav.
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
-  }, [onClose]);
-
   return (
-    <div
-      className="fixed inset-0 z-40 flex"
-      role="dialog"
-      aria-modal="true"
-      aria-label={t('audit.drawer_title', { defaultValue: 'Audit entry detail' })}
+    <SideDrawer
+      open
+      onClose={onClose}
+      widthClass="max-w-2xl"
+      title={t('audit.drawer_title', { defaultValue: 'Audit entry detail' })}
     >
-      <div
-        className="absolute inset-0 bg-black/30"
-        onClick={onClose}
-        aria-hidden="true"
-      />
-      <aside
-        data-testid="audit-drawer"
-        className="relative ml-auto h-full w-full max-w-2xl overflow-y-auto bg-surface-primary shadow-xl"
-      >
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-surface-primary px-4 py-3">
-          <div className="min-w-0">
-            <div className="text-xs text-content-tertiary">
-              {formatTimestamp(entry.created_at)}
-            </div>
-            <div className="truncate font-medium">
-              {entry.action} · {entry.entity_type}
-              {entry.entity_id ? ` · ${entry.entity_id}` : ''}
-            </div>
+      <div data-testid="audit-drawer" className="space-y-4 p-4">
+        <section>
+          <div className="text-xs text-content-tertiary">{formatTimestamp(entry.created_at)}</div>
+          <div className="truncate text-sm font-medium">
+            {entry.action} · {entry.entity_type}
+            {entry.entity_id ? ` · ${entry.entity_id}` : ''}
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t('common.close', { defaultValue: 'Close' })}
-            className="flex h-8 w-8 items-center justify-center rounded-md text-content-tertiary hover:bg-surface-secondary hover:text-content-primary"
-          >
-            <X size={16} />
-          </button>
-        </div>
-        <div className="space-y-4 p-4">
+        </section>
           <section>
-            <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-content-tertiary">
+            <div className="oe-overline mb-1">
               {t('audit.actor', { defaultValue: 'Actor' })}
             </div>
             <div className="text-sm">
@@ -723,7 +695,7 @@ function DetailDrawer({
 
           {hasDiff ? (
             <section>
-              <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-content-tertiary">
+              <div className="oe-overline mb-1">
                 {t('audit.diff', { defaultValue: 'Before / after' })}
               </div>
               <div className="grid gap-3 md:grid-cols-2">
@@ -744,14 +716,13 @@ function DetailDrawer({
           ) : null}
 
           <section>
-            <div className="mb-1 text-xs font-semibold uppercase tracking-wide text-content-tertiary">
+            <div className="oe-overline mb-1">
               {t('audit.raw_payload', { defaultValue: 'Raw payload' })}
             </div>
             <JsonBlock data={diff.raw} />
           </section>
-        </div>
-      </aside>
-    </div>
+      </div>
+    </SideDrawer>
   );
 }
 
@@ -813,10 +784,8 @@ export function AuditLogPage() {
 
   const usersQuery = useQuery({
     queryKey: ['audit-log', 'users'],
-    // Backend caps /v1/users/?limit at 100 (422 above it). The audit-log
-    // page only uses this list to resolve user IDs to display names — 100
-    // is plenty and avoids a 422 every time /admin/audit-log mounts.
-    queryFn: () => fetchUsers({ limit: 100 }),
+    // Resolves user ids to display names, so it needs every user, not one page.
+    queryFn: () => fetchAllUsers(),
     staleTime: 60_000,
   });
 
@@ -1004,7 +973,7 @@ export function AuditLogPage() {
           <select
             value={limit}
             onChange={(e) => handleLimitChange(Number(e.target.value))}
-            className="h-7 rounded-md border border-border bg-surface-primary px-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-oe-blue/30"
+            className="oe-select-sm"
             aria-label={t('audit.page_size', { defaultValue: 'Rows' })}
           >
             {LIMIT_OPTIONS.map((n) => (
@@ -1056,7 +1025,7 @@ export function AuditLogPage() {
             <Button
               variant="secondary"
               size="sm"
-              icon={<Download size={14} />}
+              icon={<Upload size={14} />}
               onClick={handleExportCsv}
               data-testid="audit-export-csv"
             >
@@ -1112,7 +1081,7 @@ export function AuditLogPage() {
 
         {PageControls}
 
-        <div className="overflow-hidden rounded-2xl border border-white/40 bg-white/70 backdrop-blur-xl shadow-sm dark:border-white/5 dark:bg-slate-900/40">
+        <div className="overflow-hidden rounded-xl border border-border-light bg-surface-elevated">
           {entriesQuery.isLoading ? (
             <div className="divide-y divide-border-light" aria-busy="true">
               {Array.from({ length: 6 }).map((_, i) => (
@@ -1157,13 +1126,13 @@ export function AuditLogPage() {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-sm">
+              <table className="oe-table w-full">
                 <caption className="sr-only">
                   {t('admin.audit_log_title', { defaultValue: 'Audit Log' })}
                 </caption>
-                <thead className="bg-surface-secondary/50 text-xs uppercase tracking-wide text-content-tertiary">
+                <thead>
                   <tr>
-                    <th scope="col" className="px-4 py-2 text-left font-medium">
+                    <th scope="col">
                       <button
                         type="button"
                         onClick={handleSort}
@@ -1176,19 +1145,19 @@ export function AuditLogPage() {
                         {filters.sort === 'asc' ? <ArrowUpAZ size={12} /> : <ArrowDownAZ size={12} />}
                       </button>
                     </th>
-                    <th scope="col" className="px-4 py-2 text-left font-medium">
+                    <th scope="col">
                       {t('audit.col_severity', { defaultValue: 'Severity' })}
                     </th>
-                    <th scope="col" className="px-4 py-2 text-left font-medium">
+                    <th scope="col">
                       {t('audit.col_actor', { defaultValue: 'Actor' })}
                     </th>
-                    <th scope="col" className="px-4 py-2 text-left font-medium">
+                    <th scope="col">
                       {t('audit.col_action', { defaultValue: 'Action' })}
                     </th>
-                    <th scope="col" className="px-4 py-2 text-left font-medium">
+                    <th scope="col">
                       {t('audit.col_target', { defaultValue: 'Target' })}
                     </th>
-                    <th scope="col" className="px-4 py-2 text-left font-medium">
+                    <th scope="col">
                       {t('audit.col_preview', { defaultValue: 'Preview' })}
                     </th>
                   </tr>

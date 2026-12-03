@@ -7,9 +7,10 @@ Tables:
 """
 
 import uuid
+from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import JSON, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Date, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import GUID, Base
@@ -57,7 +58,22 @@ class NCR(Base):
     # NULL means the accuracy was not reported, not that it was perfect.
     location_accuracy_m: Mapped[Decimal | None] = mapped_column(Numeric(6, 2), nullable=True)
     linked_inspection_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    # Drawings / documents the non-conformity concerns (document UUID strings). A JSON array,
+    # not an association table: a handful per NCR, read-mostly. Lets the document side list
+    # every NCR raised against it, and flag one raised against a superseded revision.
+    linked_document_ids: Mapped[list] = mapped_column(  # type: ignore[assignment]
+        JSON,
+        nullable=False,
+        default=list,
+        server_default="[]",
+    )
     change_order_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    # The document the issue was raised on, with the exact version in ``file_version_id``.
+    document_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True, default=None)
+    # The file version the issue was raised against; NULL = unknown or not raised on a file.
+    file_version_id: Mapped[uuid.UUID | None] = mapped_column(
+        GUID(), ForeignKey("oe_file_version.id", ondelete="SET NULL"), nullable=True, index=True, default=None
+    )
     # Contract package the NCR belongs to (soft ref); a partial handover counts only
     # the NCRs of its own packages.
     package_ref: Mapped[str | None] = mapped_column(String(64), nullable=True)
@@ -66,7 +82,18 @@ class NCR(Base):
     # auto-creation is idempotent on the same clash. Nullable + no
     # server_default: absent means "not clash-sourced".
     clash_result_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    # Date the corrective action is owed by; NULL means none was set.
+    due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # Who verified the fix and when, stamped when the NCR is closed.
+    verified_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    # Where on a sheet or in a model the record is pinned: an
+    # ``issue_anchors.schemas.LocationAnchor`` dict, NULL when not pinned.
+    # ``anchor_document_id`` copies the sheet's document id so a sheet view
+    # finds its pins through an index instead of scanning JSON.
+    location_anchor: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    anchor_document_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
     metadata_: Mapped[dict] = mapped_column(  # type: ignore[assignment]
         "metadata",
         JSON,
@@ -74,6 +101,9 @@ class NCR(Base):
         default=dict,
         server_default="{}",
     )
+
+    # Shared project location (oe_locations_location); the free-text location fields stay as they are.
+    location_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True, index=True)
 
     def __repr__(self) -> str:
         return f"<NCR {self.ncr_number} - {self.title[:40]} ({self.status})>"

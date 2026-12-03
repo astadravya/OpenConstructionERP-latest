@@ -79,7 +79,14 @@ SOLUTION_PACKAGES: dict[str, SolutionPackage] = {
             id="estimate_quote",
             icon="Calculator",
             required=("boq", "validation", "cost_match", "match", "estimate_rollup", "preliminaries"),
-            optional=("estimate_basis", "rom_estimate", "quote_capture", "cost_benchmarks", "reporting"),
+            optional=(
+                "estimate_basis",
+                "rom_estimate",
+                "quote_capture",
+                "owner_schedule",
+                "cost_benchmarks",
+                "reporting",
+            ),
             menu=("/boq", "/costs", "/assemblies", "/cost-match", "/validation", "/reports"),
             widgets=("continue_work", "projects", "estimate_resources", "kpi", "validation_portfolio"),
             demo_id="residential-berlin",
@@ -106,7 +113,7 @@ SOLUTION_PACKAGES: dict[str, SolutionPackage] = {
             id="tender_procurement",
             icon="Gavel",
             required=("tendering", "bid_management", "rfq_bidding", "procurement", "supplier_catalogs"),
-            optional=("quote_capture", "contracts", "subcontractors", "cost_benchmarks"),
+            optional=("quote_capture", "bid_day", "contracts", "subcontractors", "cost_benchmarks"),
             menu=("/tendering", "/bid-management", "/procurement", "/supplier-catalogs", "/quotes"),
             widgets=("continue_work", "projects", "finance_summary", "inbox", "activity"),
             demo_id="commercial-london",
@@ -454,6 +461,19 @@ def set_module(
     metadata[STATE_KEY] = {**state, "modules": modules}
     _sync_preferences(metadata, modules)
     return metadata, affected
+
+
+def unblock(metadata: dict[str, Any], modules: list[str] | set[str]) -> tuple[dict[str, Any], list[str]]:
+    """Switch on every listed module the packages hide, so an explicit grant elsewhere is honoured.
+
+    Returns the new metadata and the modules switched on (empty: metadata unchanged).
+    """
+    switched: list[str] = []
+    for mod in sorted(set(modules)):
+        if mod in gateable_modules() and is_blocked(metadata, mod):
+            metadata, deps = set_module(metadata, mod, True)
+            switched.extend([mod, *deps])
+    return metadata, sorted(set(switched))
 
 
 def is_blocked(metadata: dict[str, Any] | None, module: str) -> bool:

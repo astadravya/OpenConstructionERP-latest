@@ -33,6 +33,7 @@ from app.dependencies import CurrentUserId, RequirePermission, SessionDep
 from app.modules.finance.invoice_capture_logic import BookingProposal, Finding, findings_to_dicts
 from app.modules.finance.invoice_capture_models import CapturedInvoice
 from app.modules.finance.invoice_capture_schemas import (
+    ApproveInput,
     ArchiveVerifyResponse,
     AuditEntryResponse,
     AuditListResponse,
@@ -42,11 +43,23 @@ from app.modules.finance.invoice_capture_schemas import (
     CaptureManualCreate,
     CaptureResponse,
     CaptureUpdate,
+    EmailIntakeResponse,
+    IntakeInfoResponse,
+    PurchaseOrderLink,
     QueryInput,
     RejectInput,
 )
-from app.modules.finance.invoice_capture_service import InvoiceCaptureService
+from app.modules.finance.invoice_capture_service import MAX_UPLOAD_BYTES, InvoiceCaptureService
+from app.modules.finance.invoice_mailbox_schemas import (
+    MailboxResponse,
+    MailboxTest,
+    MailboxTestResult,
+    MailboxUpdate,
+)
+from app.modules.finance.invoice_mailbox_service import InvoiceMailboxService
 from app.modules.finance.router import _require_project_access
+
+MAX_EMAIL_BYTES = MAX_UPLOAD_BYTES * 2
 
 capture_router = APIRouter(prefix="/inbox", tags=["finance-inbox"])
 
@@ -72,6 +85,9 @@ def _to_response(
 ) -> CaptureResponse:
     resp = CaptureResponse.model_validate(row)
     resp.has_document = bool(row.storage_key)
+    meta = row.metadata_ or {}
+    resp.source = str(meta.get("source") or "upload")
+    resp.source_sender = meta.get("sender") or None
     if validation is not None:
         resp.validation = [_finding_to_schema(f) for f in validation]
     if proposal is not None:
@@ -109,13 +125,126 @@ async def upload_capture(
     user_id: CurrentUserId,
     project_id: uuid.UUID = Query(...),
     doc_kind: str = Query(default="invoice"),
+    source: str = Query(default="upload", pattern="^(upload|camera)$"),
     file: UploadFile = File(...),
     _perm: None = Depends(RequirePermission("finance.capture.create")),
     service: InvoiceCaptureService = Depends(_get_capture_service),
 ) -> CaptureResponse:
     await _require_project_access(session, project_id, user_id)
-    row = await service.capture_from_upload(project_id=project_id, file=file, user_id=user_id, doc_kind=doc_kind)
+    row = await service.capture_from_upload(
+        project_id=project_id, file=file, user_id=user_id, doc_kind=doc_kind, source=source
+    )
     return await _detailed_response(service, row)
+
+
+@capture_router.get(
+    "/intake/info",
+    response_model=IntakeInfoResponse,
+    summary="Scan-to-email address",
+    description="The address a scanner sends invoices to, when the install has one configured.",
+)
+async def intake_info(
+    session: SessionDep,
+    user_id: CurrentUserId,
+    project_id: uuid.UUID | None = Query(default=None),
+    _perm: None = Depends(RequirePermission("finance.capture.read")),
+) -> IntakeInfoResponse:
+    from app.config import get_settings
+
+    address = ""
+    if project_id is not None:
+        await _require_project_access(session, project_id, user_id)
+        box = await InvoiceMailboxService(session).get(project_id)
+        address = (box.intake_address if box else "") or ""
+    return IntakeInfoResponse(address=address or get_settings().invoice_intake_address or None)
+
+
+def _mailbox_response(project_id: uuid.UUID, row) -> MailboxResponse:
+    if row is None:
+        return MailboxResponse(project_id=project_id)
+    resp = MailboxResponse.model_validate(row)
+    resp.has_password = bool(row.password_encrypted)
+    return resp
+
+
+@capture_router.get(
+    "/mailbox",
+    response_model=MailboxResponse,
+    summary="Invoice mailbox settings",
+    description="The IMAP mailbox polled for scan-to-email invoices. The password is never returned.",
+)
+async def get_mailbox(
+    session: SessionDep,
+    user_id: CurrentUserId,
+    project_id: uuid.UUID = Query(...),
+    _perm: None = Depends(RequirePermission("finance.capture.configure")),
+) -> MailboxResponse:
+    await _require_project_access(session, project_id, user_id)
+    return _mailbox_response(project_id, await InvoiceMailboxService(session).get(project_id))
+
+
+@capture_router.put(
+    "/mailbox",
+    response_model=MailboxResponse,
+    summary="Save invoice mailbox settings",
+    description="Validate and store the mailbox settings; the password is stored encrypted.",
+)
+async def put_mailbox(
+    data: MailboxUpdate,
+    session: SessionDep,
+    user_id: CurrentUserId,
+    project_id: uuid.UUID = Query(...),
+    _perm: None = Depends(RequirePermission("finance.capture.configure")),
+) -> MailboxResponse:
+    await _require_project_access(session, project_id, user_id)
+    return _mailbox_response(project_id, await InvoiceMailboxService(session).upsert(project_id, data))
+
+
+@capture_router.post(
+    "/mailbox/test",
+    response_model=MailboxTestResult,
+    summary="Test the mailbox connection",
+    description="Log in and open the folder read-only; nothing is changed or fetched.",
+)
+async def test_mailbox(
+    data: MailboxTest,
+    session: SessionDep,
+    user_id: CurrentUserId,
+    project_id: uuid.UUID = Query(...),
+    _perm: None = Depends(RequirePermission("finance.capture.configure")),
+) -> MailboxTestResult:
+    await _require_project_access(session, project_id, user_id)
+    return MailboxTestResult(**await InvoiceMailboxService(session).test(project_id, data))
+
+
+@capture_router.post(
+    "/intake/email",
+    response_model=EmailIntakeResponse,
+    status_code=201,
+    summary="Capture invoices from a scan-to-email message",
+    description="Import a raw RFC-822 message (.eml) forwarded by the mail gateway. Every PDF or "
+    "image attachment becomes one capture with source=email and the sender recorded; files "
+    "already captured in the project (same SHA-256) are skipped.",
+)
+async def intake_email(
+    session: SessionDep,
+    user_id: CurrentUserId,
+    project_id: uuid.UUID = Query(...),
+    file: UploadFile = File(...),
+    _perm: None = Depends(RequirePermission("finance.capture.create")),
+    service: InvoiceCaptureService = Depends(_get_capture_service),
+) -> EmailIntakeResponse:
+    await _require_project_access(session, project_id, user_id)
+    raw = await file.read(MAX_EMAIL_BYTES + 1)
+    if not raw or len(raw) > MAX_EMAIL_BYTES:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "The message is empty or too large.")
+    result = await service.capture_from_email(project_id=project_id, raw=raw, user_id=user_id)
+    return EmailIntakeResponse(
+        sender=result["sender"],
+        created=[_to_response(r) for r in result["created"]],
+        duplicates=[_to_response(r) for r in result["duplicates"]],
+        rejected=result["rejected"],
+    )
 
 
 @capture_router.post(
@@ -268,6 +397,7 @@ async def approve_capture(
     capture_id: uuid.UUID,
     session: SessionDep,
     user_id: CurrentUserId,
+    data: ApproveInput | None = None,
     _perm: None = Depends(RequirePermission("finance.approve")),
     service: InvoiceCaptureService = Depends(_get_capture_service),
 ) -> CaptureResponse:
@@ -275,7 +405,27 @@ async def approve_capture(
     if not allowed:
         raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Rate limit exceeded. Try again later.")
     await _require_capture_access(session, capture_id, user_id)
-    row = await service.approve(capture_id, user_id)
+    row = await service.approve(capture_id, user_id, acknowledge_match=bool(data and data.acknowledge_match))
+    return await _detailed_response(service, row)
+
+
+@capture_router.put(
+    "/{capture_id}/purchase-order",
+    response_model=CaptureResponse,
+    summary="Link a captured invoice to its purchase order",
+    description="Match the invoice against an order and its goods receipts (the procurement matcher, "
+    "with the order's own tolerances). Send null to clear the link.",
+)
+async def link_purchase_order(
+    capture_id: uuid.UUID,
+    data: PurchaseOrderLink,
+    session: SessionDep,
+    user_id: CurrentUserId,
+    _perm: None = Depends(RequirePermission("finance.capture.create")),
+    service: InvoiceCaptureService = Depends(_get_capture_service),
+) -> CaptureResponse:
+    await _require_capture_access(session, capture_id, user_id)
+    row = await service.link_purchase_order(capture_id, data.purchase_order_id, user_id)
     return await _detailed_response(service, row)
 
 

@@ -24,6 +24,8 @@ import {
   RefreshCw,
   Trash2,
   Layers,
+  Upload,
+  ArrowUpRight,
 } from 'lucide-react';
 import {
   Button,
@@ -84,7 +86,20 @@ import {
   type WidgetEvaluateResult,
   type WidgetRenderResult,
   type WidgetType,
+  listWidgetTypes,
+  snapshotDashboardNow,
+  scheduleDashboardSnapshot,
 } from './api';
+import { DashboardTemplatesStrip } from './DashboardTemplatesStrip';
+import {
+  breakdownBars,
+  drillHref,
+  getWidget,
+  isInternalLink,
+  listAddableWidgets,
+  registerWidget,
+  type WidgetRenderProps,
+} from './widgetRegistry';
 import { CustomKpiModal } from './CustomKpiModal';
 import { drillFieldText } from './breakdownLabel';
 import { biDashboardsGuide } from './biDashboardsGuide';
@@ -94,7 +109,7 @@ import { fmtPercent, fmtFixed } from '@/shared/lib/formatters';
 type Tab = 'dashboards' | 'kpis' | 'reports' | 'schedules' | 'alerts';
 
 const inputCls =
-  'h-9 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue';
+  'w-full';
 // Legacy `labelCls` removed when CreateModal moved to <WideModalField>.
 
 const SEVERITY_VARIANT: Record<AlertSeverity, 'neutral' | 'blue' | 'success' | 'warning' | 'error'> = {
@@ -491,13 +506,18 @@ export function BIDashboardsPage() {
           />
         </Card>
       ) : tab === 'dashboards' ? (
-        <DashboardsGrid
-          rows={dashboardsQ.data ?? []}
-          onOpen={(id) => setActiveDashboardId(id)}
-          onCreate={() => setCreateOpen(true)}
-          onInstallStarter={() => installStarterM.mutate()}
-          installingStarter={installStarterM.isPending}
-        />
+        <div className="space-y-4">
+          {projectId && (
+            <DashboardTemplatesStrip projectId={projectId} onOpen={(id) => setActiveDashboardId(id)} />
+          )}
+          <DashboardsGrid
+            rows={dashboardsQ.data ?? []}
+            onOpen={(id) => setActiveDashboardId(id)}
+            onCreate={() => setCreateOpen(true)}
+            onInstallStarter={() => installStarterM.mutate()}
+            installingStarter={installStarterM.isPending}
+          />
+        </div>
       ) : tab === 'kpis' ? (
         <KpiLibrary rows={kpisQ.data ?? []} onCreate={() => setKpiCreateOpen(true)} />
       ) : tab === 'reports' ? (
@@ -562,10 +582,10 @@ function DashboardsGrid({
     return (
       <Card padding="md">
         <div className="flex flex-col items-center text-center py-8 px-4 max-w-lg mx-auto">
-          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-sky-50 text-sky-600 dark:bg-sky-900/30 dark:text-sky-300">
+          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-semantic-info-bg text-semantic-info">
             <Sparkles size={22} />
           </div>
-          <h3 className="mt-3 text-base font-semibold text-content-primary">
+          <h3 className="oe-section-title mt-3">
             {t('bi.starter_title', {
               defaultValue: 'Install the starter pack to see your data live',
             })}
@@ -808,7 +828,7 @@ function KpiLibraryCard({ kpi }: { kpi: KpiDefinition }) {
       {/* CONN-79: source-module chips — show which modules feed the number. */}
       {sourceModules.length > 0 && (
         <div className="mt-2.5 flex flex-wrap items-center gap-1">
-          <span className="text-[10px] uppercase tracking-wide text-content-tertiary">
+          <span className="text-2xs uppercase tracking-wide text-content-tertiary">
             {t('bi.kpi_sources', { defaultValue: 'Sources' })}
           </span>
           {sourceModules.map((m) => (
@@ -822,7 +842,7 @@ function KpiLibraryCard({ kpi }: { kpi: KpiDefinition }) {
         </div>
       )}
       <div className="mt-2 flex items-center justify-between gap-2">
-        <p className="text-[10px] uppercase tracking-wide text-content-tertiary">
+        <p className="text-2xs uppercase tracking-wide text-content-tertiary">
           {t('bi.last_n_periods', { defaultValue: 'Last {{n}} periods', n: values.length })}
         </p>
         <div className="flex items-center gap-1">
@@ -971,7 +991,7 @@ function KpiSourceRecordsDrawer({
       ) : (
         <div className="flex flex-col gap-2 p-3">
           {truncated && (
-            <p className="rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-2xs text-amber-700 dark:border-amber-900/40 dark:bg-amber-900/20 dark:text-amber-300">
+            <p className="rounded-md border border-semantic-warning/30 bg-semantic-warning-bg px-2.5 py-1.5 text-2xs text-semantic-warning">
               {t('bi.source_records_truncated', {
                 defaultValue:
                   'Only the first {{n}} records are shown for performance. Narrow the scope or export the KPI to see the full set.',
@@ -982,7 +1002,7 @@ function KpiSourceRecordsDrawer({
           {records.map((rec, idx) => (
             <div
               key={(rec['id'] as string) ?? idx}
-              className="rounded-md border border-border-subtle bg-surface-secondary p-2.5"
+              className="rounded-md border border-border-subtle bg-surface-secondary p-3"
             >
               <dl className="grid grid-cols-[max-content_1fr] gap-x-3 gap-y-0.5 text-2xs text-content-tertiary">
                 {Object.entries(rec)
@@ -1147,24 +1167,24 @@ function ReportList({
   return (
     <Card padding="none">
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead className="bg-surface-secondary text-content-tertiary text-xs uppercase tracking-wide">
+        <table className="oe-table w-full">
+          <thead>
             <tr>
-              <th className="px-4 py-2.5 text-left">{t('bi.code', { defaultValue: 'Code' })}</th>
-              <th className="px-4 py-2.5 text-left">{t('bi.name', { defaultValue: 'Name' })}</th>
-              <th className="px-4 py-2.5 text-left">{t('bi.scope', { defaultValue: 'Visibility scope' })}</th>
-              <th className="px-4 py-2.5 text-left">{t('common.format')}</th>
-              <th className="px-4 py-2.5 text-right">{t('common.actions')}</th>
+              <th>{t('bi.code', { defaultValue: 'Code' })}</th>
+              <th>{t('bi.name', { defaultValue: 'Name' })}</th>
+              <th>{t('bi.scope', { defaultValue: 'Visibility scope' })}</th>
+              <th>{t('common.format')}</th>
+              <th className="text-right">{t('common.actions')}</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((r) => (
-              <tr key={r.id} className="border-t border-border-light">
-                <td className="px-4 py-2 font-mono text-xs text-content-secondary">{r.code}</td>
-                <td className="px-4 py-2 font-medium">{r.name}</td>
-                <td className="px-4 py-2"><Badge variant="neutral">{r.scope}</Badge></td>
-                <td className="px-4 py-2 text-xs text-content-secondary uppercase">{r.output_format}</td>
-                <td className="px-4 py-2">
+              <tr key={r.id}>
+                <td className="font-mono text-content-secondary">{r.code}</td>
+                <td className="font-medium">{r.name}</td>
+                <td><Badge variant="neutral">{r.scope}</Badge></td>
+                <td className="text-content-secondary">{r.output_format}</td>
+                <td>
                   <div className="flex items-center justify-end gap-2">
                     {lastRun[r.id] && (
                       <Button
@@ -1326,31 +1346,31 @@ function SchedulesList({
       </div>
       <Card padding="none" className="mt-3">
         <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-surface-secondary text-content-tertiary text-xs uppercase tracking-wide">
+            <table className="oe-table w-full">
+              <thead>
                 <tr>
-                  <th className="px-4 py-2.5 text-left">{t('bi.report', { defaultValue: 'Report' })}</th>
-                  <th className="px-4 py-2.5 text-left">{t('bi.frequency', { defaultValue: 'Frequency' })}</th>
-                  <th className="px-4 py-2.5 text-left">{t('bi.next_run', { defaultValue: 'Next run' })}</th>
-                  <th className="px-4 py-2.5 text-left">{t('bi.recipients', { defaultValue: 'Recipients' })}</th>
-                  <th className="px-4 py-2.5 text-left">{t('bi.enabled', { defaultValue: 'Enabled' })}</th>
-                  <th className="px-4 py-2.5 text-right">{t('common.actions')}</th>
+                  <th>{t('bi.report', { defaultValue: 'Report' })}</th>
+                  <th>{t('bi.frequency', { defaultValue: 'Frequency' })}</th>
+                  <th>{t('bi.next_run', { defaultValue: 'Next run' })}</th>
+                  <th>{t('bi.recipients', { defaultValue: 'Recipients' })}</th>
+                  <th>{t('bi.enabled', { defaultValue: 'Enabled' })}</th>
+                  <th className="text-right">{t('common.actions')}</th>
                 </tr>
               </thead>
               <tbody>
                 {schedules.map((s) => (
-                  <tr key={s.id} className="border-t border-border-light">
-                    <td className="px-4 py-2 font-medium">
+                  <tr key={s.id}>
+                    <td className="font-medium">
                       {reportName(s.report_definition_id)}
                     </td>
-                    <td className="px-4 py-2 text-xs text-content-secondary">
+                    <td className="text-content-secondary">
                       {freqLabel(s.frequency)}{' '}
                       <span className="text-content-tertiary">· {s.time_of_day} {s.timezone}</span>
                     </td>
-                    <td className="px-4 py-2 text-xs text-content-secondary">
+                    <td className="text-content-secondary">
                       {s.next_run_at ? <DateDisplay value={s.next_run_at} format="datetime" /> : '—'}
                     </td>
-                    <td className="px-4 py-2 text-xs text-content-secondary">
+                    <td className="text-content-secondary">
                       {recipientCount(s) > 0
                         ? t('bi.recipients_count', {
                             defaultValue: '{{count}} recipients',
@@ -1358,7 +1378,7 @@ function SchedulesList({
                           })
                         : '—'}
                     </td>
-                    <td className="px-4 py-2">
+                    <td>
                       <label className="inline-flex items-center gap-2 cursor-pointer">
                         <input
                           type="checkbox"
@@ -1380,7 +1400,7 @@ function SchedulesList({
                         </span>
                       </label>
                     </td>
-                    <td className="px-4 py-2 text-right">
+                    <td className="text-right">
                       <Button
                         variant="secondary"
                         icon={<Play size={12} />}
@@ -1493,7 +1513,7 @@ function NewScheduleModal({
           <select
             value={form.report_definition_id}
             onChange={(e) => setForm({ ...form, report_definition_id: e.target.value })}
-            className={inputCls}
+            className={`oe-select ${inputCls}`}
           >
             {reports.map((r) => (
               <option key={r.id} value={r.id}>
@@ -1508,7 +1528,7 @@ function NewScheduleModal({
             onChange={(e) =>
               setForm({ ...form, frequency: e.target.value as ReportFrequency })
             }
-            className={inputCls}
+            className={`oe-select ${inputCls}`}
           >
             <option value="daily">{t('bi.freq_daily', { defaultValue: 'Daily' })}</option>
             <option value="weekly">{t('bi.freq_weekly', { defaultValue: 'Weekly' })}</option>
@@ -1526,14 +1546,14 @@ function NewScheduleModal({
             type="time"
             value={form.time_of_day}
             onChange={(e) => setForm({ ...form, time_of_day: e.target.value })}
-            className={inputCls}
+            className={`oe-input ${inputCls}`}
           />
         </WideModalField>
         <WideModalField label={t('bi.timezone', { defaultValue: 'Timezone' })} span={2}>
           <input
             value={form.timezone}
             onChange={(e) => setForm({ ...form, timezone: e.target.value })}
-            className={inputCls}
+            className={`oe-input ${inputCls}`}
             placeholder="UTC"
           />
         </WideModalField>
@@ -1631,34 +1651,34 @@ function AlertsList({
     </div>
     <Card padding="none" className="mt-3">
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead className="bg-surface-secondary text-content-tertiary text-xs uppercase tracking-wide">
+        <table className="oe-table w-full">
+          <thead>
             <tr>
-              <th className="px-4 py-2.5 text-left">{t('bi.name', { defaultValue: 'Name' })}</th>
-              <th className="px-4 py-2.5 text-left">{t('bi.kpi', { defaultValue: 'KPI' })}</th>
-              <th className="px-4 py-2.5 text-left">{t('bi.condition', { defaultValue: 'Condition' })}</th>
-              <th className="px-4 py-2.5 text-left">{t('bi.severity', { defaultValue: 'Severity' })}</th>
-              <th className="px-4 py-2.5 text-left">{t('bi.last_triggered', { defaultValue: 'Last fired' })}</th>
-              <th className="px-4 py-2.5 text-right">{t('bi.enabled', { defaultValue: 'Enabled' })}</th>
+              <th>{t('bi.name', { defaultValue: 'Name' })}</th>
+              <th>{t('bi.kpi', { defaultValue: 'KPI' })}</th>
+              <th>{t('bi.condition', { defaultValue: 'Condition' })}</th>
+              <th>{t('bi.severity', { defaultValue: 'Severity' })}</th>
+              <th>{t('bi.last_triggered', { defaultValue: 'Last fired' })}</th>
+              <th className="text-right">{t('bi.enabled', { defaultValue: 'Enabled' })}</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((a) => (
-              <tr key={a.id} className="border-t border-border-light">
-                <td className="px-4 py-2 font-medium">{a.name}</td>
-                <td className="px-4 py-2 font-mono text-xs text-content-secondary">{a.kpi_code}</td>
-                <td className="px-4 py-2 text-xs text-content-secondary">
+              <tr key={a.id}>
+                <td className="font-medium">{a.name}</td>
+                <td className="font-mono text-content-secondary">{a.kpi_code}</td>
+                <td className="text-content-secondary">
                   {a.condition} {String(a.threshold_value)}
                 </td>
-                <td className="px-4 py-2">
+                <td>
                   <Badge variant={SEVERITY_VARIANT[a.severity]} dot>
                     {a.severity}
                   </Badge>
                 </td>
-                <td className="px-4 py-2 text-xs text-content-secondary">
+                <td className="text-content-secondary">
                   {a.last_triggered_at ? <DateDisplay value={a.last_triggered_at} /> : '—'}
                 </td>
-                <td className="px-4 py-2 text-right">
+                <td className="text-right">
                   <label
                     className="inline-flex items-center gap-2 cursor-pointer"
                     title={
@@ -1794,6 +1814,33 @@ function DashboardRenderPanel({
     },
     onError: (err) => addToast({ type: 'error', title: getErrorMessage(err) }),
   });
+  // Snapshots are filed in a project's CDE, so only a project dashboard offers them.
+  const snapshotProjectId = data?.dashboard.project_id ?? null;
+  const snapshotM = useMutation({
+    mutationFn: () => snapshotDashboardNow(dashboardId, snapshotProjectId ?? ''),
+    onSuccess: () =>
+      addToast({
+        type: 'success',
+        title: t('bi.snapshot_stored', { defaultValue: 'Snapshot filed in the project CDE' }),
+      }),
+    onError: (err) => addToast({ type: 'error', title: getErrorMessage(err) }),
+  });
+  const scheduleSnapshotM = useMutation({
+    mutationFn: () =>
+      scheduleDashboardSnapshot(dashboardId, {
+        project_id: snapshotProjectId ?? '',
+        frequency: 'weekly',
+        include_in_digest: true,
+      }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['bi', 'schedules'] });
+      addToast({
+        type: 'success',
+        title: t('bi.snapshot_scheduled', { defaultValue: 'Weekly snapshot scheduled' }),
+      });
+    },
+    onError: (err) => addToast({ type: 'error', title: getErrorMessage(err) }),
+  });
   const [exportingId, setExportingId] = useState<string | null>(null);
   const exportWidget = async (widgetId: string, format: 'csv' | 'svg') => {
     setExportingId(widgetId);
@@ -1807,44 +1854,56 @@ function DashboardRenderPanel({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end" onClick={onClose}>
-      <div className="absolute inset-0 bg-black/30" />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="bi-dashboard-drawer-title"
-        className="relative h-full w-full max-w-3xl overflow-y-auto bg-surface-elevated shadow-xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-border-light bg-surface-elevated px-5 py-3">
-          <div>
-            <h2 id="bi-dashboard-drawer-title" className="text-base font-semibold">
-              {data?.dashboard.name ?? t('bi.dashboard', { defaultValue: 'Dashboard' })}
-            </h2>
-            {data?.rendered_at && (
-              <p className="text-xs text-content-tertiary">
-                <DateDisplay value={data.rendered_at} format="datetime" />
-              </p>
+    <>
+      <SideDrawer
+        open
+        onClose={onClose}
+        widthClass="max-w-3xl"
+        title={data?.dashboard.name ?? t('bi.dashboard', { defaultValue: 'Dashboard' })}
+        subtitle={
+          data?.rendered_at ? <DateDisplay value={data.rendered_at} format="datetime" /> : undefined
+        }
+        headerActions={
+          <div className="flex flex-wrap items-center gap-2">
+            {snapshotProjectId && (
+              <>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon={snapshotM.isPending ? <Loader2 size={14} className="animate-spin" /> : <FileText size={14} />}
+                  onClick={() => snapshotM.mutate()}
+                  disabled={snapshotM.isPending}
+                  title={t('bi.snapshot_now_hint', {
+                    defaultValue: 'Render this dashboard to PDF and file it in the project CDE',
+                  })}
+                >
+                  {t('bi.snapshot_now', { defaultValue: 'PDF to CDE' })}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon={<CalendarClock size={14} />}
+                  onClick={() => scheduleSnapshotM.mutate()}
+                  disabled={scheduleSnapshotM.isPending}
+                  title={t('bi.snapshot_schedule_hint', {
+                    defaultValue: 'File a PDF snapshot every Monday and include it in your digest',
+                  })}
+                >
+                  {t('bi.snapshot_schedule', { defaultValue: 'Weekly PDF' })}
+                </Button>
+              </>
             )}
-          </div>
-          <div className="flex items-center gap-2">
             <Button
               variant="secondary"
+              size="sm"
               icon={<Plus size={14} />}
               onClick={() => setAddWidgetOpen(true)}
             >
               {t('bi.add_widget', { defaultValue: 'Add widget' })}
             </Button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded p-1 hover:bg-surface-secondary"
-              aria-label={t('common.close', { defaultValue: 'Close' })}
-            >
-              <X size={16} />
-            </button>
           </div>
-        </div>
+        }
+      >
         <div className="space-y-3 p-5">
           {data?.dashboard.cross_filter_enabled && Object.keys(filtersForQuery).length > 0 && (
             <CrossFilterChips
@@ -1855,16 +1914,16 @@ function DashboardRenderPanel({
           )}
           {renderQ.isLoading && <SkeletonTable rows={4} columns={3} />}
           {renderQ.isError && (
-            <p className="text-sm text-rose-600">{getErrorMessage(renderQ.error)}</p>
+            <p className="text-sm text-semantic-error">{getErrorMessage(renderQ.error)}</p>
           )}
           {/* When the dashboard renders but evaluating the (filtered) widgets
               fails, surface it as a distinct alert below the still-visible
               cross-filter chips so the user understands the active filters are
               what failed and remain applied (clear them to recover). */}
           {evaluateQ.isError && !renderQ.isError && (
-            <div className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 dark:border-rose-900/40 dark:bg-rose-900/20">
-              <AlertOctagon size={16} className="mt-0.5 shrink-0 text-rose-600" />
-              <div className="text-sm text-rose-700 dark:text-rose-300">
+            <div className="flex items-start gap-2 rounded-lg border border-semantic-error/30 bg-semantic-error-bg px-3 py-2">
+              <AlertOctagon size={16} className="mt-0.5 shrink-0 text-semantic-error" />
+              <div className="text-sm text-semantic-error">
                 <p className="font-medium">
                   {Object.keys(filtersForQuery).length > 0
                     ? t('bi.evaluate_error_filtered', {
@@ -1926,7 +1985,7 @@ function DashboardRenderPanel({
                       <WidgetTile
                         key={w.id}
                         widgetId={w.id}
-                        spanFull={widgetMeta.widget_type === 'table'}
+                        spanFull={getWidget(widgetMeta.widget_type)?.spanFull}
                         exporting={exportingId === w.id}
                         onExport={(fmt) => exportWidget(w.id, fmt)}
                         onDelete={() => deleteWidgetMut.mutate(w.id)}
@@ -1945,7 +2004,7 @@ function DashboardRenderPanel({
                     <WidgetTile
                       key={w.widget.id}
                       widgetId={w.widget.id}
-                      spanFull={w.widget.widget_type === 'table'}
+                      spanFull={getWidget(w.widget.widget_type)?.spanFull}
                       exporting={exportingId === w.widget.id}
                       onExport={(fmt) => exportWidget(w.widget.id, fmt)}
                       onDelete={() => deleteWidgetMut.mutate(w.widget.id)}
@@ -1957,7 +2016,7 @@ function DashboardRenderPanel({
             </div>
           )}
         </div>
-      </div>
+      </SideDrawer>
       {addWidgetOpen && (
         <AddWidgetModal
           dashboardId={dashboardId}
@@ -1965,7 +2024,7 @@ function DashboardRenderPanel({
           onCreated={refreshBoard}
         />
       )}
-    </div>
+    </>
   );
 }
 
@@ -2006,7 +2065,7 @@ function WidgetTile({
           title={t('bi.export_csv', { defaultValue: 'Export data as CSV' })}
           data-widget-id={widgetId}
         >
-          {exporting ? <Loader2 size={11} className="animate-spin" /> : <Download size={11} />}
+          {exporting ? <Loader2 size={12} className="animate-spin" /> : <Upload size={12} />}
           CSV
         </button>
         <button
@@ -2016,17 +2075,17 @@ function WidgetTile({
           className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-2xs text-content-tertiary hover:bg-surface-secondary hover:text-content-primary disabled:opacity-50"
           title={t('bi.export_svg', { defaultValue: 'Export chart as SVG' })}
         >
-          <Download size={11} />
+          <Upload size={12} />
           SVG
         </button>
         <button
           type="button"
           onClick={onDelete}
           disabled={deleting}
-          className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-2xs text-rose-600 hover:bg-rose-50 disabled:opacity-50 dark:hover:bg-rose-900/20"
+          className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-2xs text-semantic-error hover:bg-semantic-error-bg disabled:opacity-50"
           title={t('bi.remove_widget', { defaultValue: 'Remove widget' })}
         >
-          {deleting ? <Loader2 size={11} className="animate-spin" /> : <Trash2 size={11} />}
+          {deleting ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />}
           {t('bi.remove', { defaultValue: 'Remove' })}
         </button>
       </div>
@@ -2035,14 +2094,6 @@ function WidgetTile({
 }
 
 /* ─── Add widget modal ─── */
-
-const ADD_WIDGET_TYPES: WidgetType[] = [
-  'kpi_card',
-  'line_chart',
-  'bar_chart',
-  'gauge',
-  'table',
-];
 
 function AddWidgetModal({
   dashboardId,
@@ -2067,6 +2118,11 @@ function AddWidgetModal({
     queryFn: () => listKpis({ project_id: projectId }),
   });
   const kpis = kpisQ.data ?? [];
+  const widgetTypesQ = useQuery({
+    queryKey: ['bi', 'widget-types'],
+    queryFn: listWidgetTypes,
+    staleTime: 5 * 60_000,
+  });
   const [form, setForm] = useState({
     widget_type: 'kpi_card' as WidgetType,
     kpi_code: '',
@@ -2140,7 +2196,7 @@ function AddWidgetModal({
             <select
               value={form.kpi_code}
               onChange={(e) => setForm({ ...form, kpi_code: e.target.value })}
-              className={inputCls}
+              className={`oe-select ${inputCls}`}
             >
               {kpis.map((k) => (
                 <option key={k.id} value={k.code}>
@@ -2166,13 +2222,11 @@ function AddWidgetModal({
             onChange={(e) =>
               setForm({ ...form, widget_type: e.target.value as WidgetType })
             }
-            className={inputCls}
+            className={`oe-select ${inputCls}`}
           >
-            {ADD_WIDGET_TYPES.map((wt) => (
-              <option key={wt} value={wt}>
-                {t(`bi.widget_type_${wt}`, {
-                  defaultValue: WIDGET_TYPE_LABELS[wt],
-                })}
+            {listAddableWidgets(widgetTypesQ.data?.map((w) => w.code)).map((def) => (
+              <option key={def.code} value={def.code}>
+                {t(def.labelKey, { defaultValue: def.defaultLabel })}
               </option>
             ))}
           </select>
@@ -2182,13 +2236,6 @@ function AddWidgetModal({
   );
 }
 
-const WIDGET_TYPE_LABELS: Record<string, string> = {
-  kpi_card: 'KPI card',
-  line_chart: 'Line chart',
-  bar_chart: 'Bar chart',
-  gauge: 'Gauge',
-  table: 'Table',
-};
 
 /**
  * Pull the per-click value off either the row (table/chart row click) or a
@@ -2228,7 +2275,7 @@ function CrossFilterChips({
   if (entries.length === 0) return null;
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border-light bg-surface-secondary/40 px-3 py-2">
-      <span className="text-xs font-medium uppercase tracking-wide text-content-tertiary">
+      <span className="oe-overline">
         {t('bi.active_filters', { defaultValue: 'Active filters' })}
       </span>
       {entries.map(([key, value]) => (
@@ -2255,6 +2302,285 @@ function CrossFilterChips({
   );
 }
 
+function cardInteraction(p: WidgetRenderProps) {
+  return {
+    hoverable: p.onCardClick ? true : undefined,
+    onClick: p.onCardClick,
+    className: p.onCardClick ? 'cursor-pointer' : undefined,
+  };
+}
+
+/** The title a widget carries in its config, else its KPI code. */
+function widgetTitle(widget: WidgetRenderResult): string | null {
+  const title = widget.widget.config_json?.['title'];
+  return typeof title === 'string' && title ? title : widget.widget.kpi_code;
+}
+
+/** Link from a widget to the register that explains its number. */
+function DrillLink({ widget }: { widget: WidgetRenderResult }) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const link = widget.widget.config_json?.['drill_link'];
+  if (!isInternalLink(link)) return null;
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        navigate(link);
+      }}
+      className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-oe-blue hover:underline"
+    >
+      {t('bi.open_register', { defaultValue: 'Open register' })}
+      <ArrowUpRight size={12} />
+    </button>
+  );
+}
+
+function KpiCardWidget(p: WidgetRenderProps) {
+  const { t } = useTranslation();
+  const { trendValues, value } = p;
+  const prev = trendValues.length > 1 ? trendValues[trendValues.length - 2] : null;
+  const delta = prev != null && prev !== 0 ? ((value - prev) / Math.abs(prev)) * 100 : null;
+  return (
+    <Card padding="md" {...cardInteraction(p)}>
+      <p className="text-xs uppercase tracking-wide text-content-tertiary">
+        {widgetTitle(p.widget) || t('bi.kpi', { defaultValue: 'KPI' })}
+      </p>
+      <div className="mt-2 flex items-end justify-between">
+        <p className="text-3xl font-semibold">
+          {formatValue(value, p.widget.unit ?? null, p.currency)}
+        </p>
+        {delta != null && <DeltaChip delta={delta} />}
+      </div>
+      <p className="mt-1 text-xs text-content-tertiary">{p.widget.unit ?? ''}</p>
+      <MultiCurrencyHint breakdown={p.widget.breakdown} unit={p.widget.unit} />
+      <DrillLink widget={p.widget} />
+    </Card>
+  );
+}
+
+function ChartWidget(p: WidgetRenderProps) {
+  const { t } = useTranslation();
+  const values = p.trendValues.length ? p.trendValues : [p.value];
+  return (
+    <Card padding="md" {...cardInteraction(p)}>
+      <p className="text-xs uppercase tracking-wide text-content-tertiary">
+        {widgetTitle(p.widget) || t('bi.chart', { defaultValue: 'Chart' })}
+      </p>
+      <div className="mt-2">
+        {p.widget.widget.widget_type === 'line_chart' ? (
+          <Sparkline values={values} />
+        ) : (
+          <MiniBarChart values={values} />
+        )}
+      </div>
+    </Card>
+  );
+}
+
+function GaugeWidget(p: WidgetRenderProps) {
+  const { t } = useTranslation();
+  const threshold = toNumber(p.widget.breakdown?.['threshold'] as number | string);
+  return (
+    <Card padding="md" {...cardInteraction(p)}>
+      <p className="text-xs uppercase tracking-wide text-content-tertiary">
+        {widgetTitle(p.widget) || t('bi.gauge', { defaultValue: 'Gauge' })}
+      </p>
+      <HalfGauge value={p.value} threshold={threshold || Math.max(1, p.value * 1.5)} />
+      <p className="mt-1 text-center text-sm font-semibold">
+        {formatValue(p.value, p.widget.unit ?? null, p.currency)}
+      </p>
+      <MultiCurrencyHint breakdown={p.widget.breakdown} unit={p.widget.unit} />
+    </Card>
+  );
+}
+
+function TableWidget(p: WidgetRenderProps) {
+  const { t } = useTranslation();
+  const tableRows = (p.widget.breakdown?.['rows'] as unknown[]) || [];
+  const rows = Array.isArray(tableRows) ? (tableRows as Array<Record<string, unknown>>) : [];
+  const cols = rows.length > 0 ? Object.keys(rows[0] ?? {}) : [];
+  const rowClickable = p.drillable && Boolean(p.onCellClick);
+  return (
+    <Card padding="md" className="md:col-span-2">
+      <p className="text-xs uppercase tracking-wide text-content-tertiary mb-2">
+        {widgetTitle(p.widget) || t('bi.table', { defaultValue: 'Table' })}
+      </p>
+      {rows.length === 0 ? (
+        <p className="text-xs text-content-tertiary">
+          {t('bi.no_rows', { defaultValue: 'No rows' })}
+        </p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="oe-table-compact w-full">
+            <thead>
+              <tr>
+                {cols.map((c) => (
+                  <th key={c}>{c}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.slice(0, 10).map((row, i) => {
+                const rowId = row['id'] ?? row['code'] ?? row['key'];
+                const rowKey =
+                  rowId !== undefined && rowId !== null ? String(rowId) : `${i}:${JSON.stringify(row)}`;
+                return (
+                  <tr
+                    key={rowKey}
+                    onClick={rowClickable ? () => p.onCellClick?.(row) : undefined}
+                    className={clsx('', rowClickable && 'cursor-pointer')}
+                  >
+                    {cols.map((c) => (
+                      <td key={c}>{String(row[c] ?? '')}</td>
+                    ))}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+/** Group keys the backend reserves for "no group", with their i18n keys. */
+const RESERVED_GROUPS: Record<string, { key: string; label: string }> = {
+  unspecified: { key: 'bi.group_unspecified', label: 'Not specified' },
+  unassigned: { key: 'bi.group_unassigned', label: 'Unassigned' },
+  __null__: { key: 'bi.group_unspecified', label: 'Not specified' },
+};
+
+/** One bar per breakdown group; a click opens the register filtered to that group. */
+function BreakdownBarWidget(p: WidgetRenderProps) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const cfg = p.widget.widget.config_json ?? {};
+  const bars = breakdownBars(
+    p.widget.breakdown,
+    typeof cfg['group_key'] === 'string' ? cfg['group_key'] : null,
+    typeof cfg['value_key'] === 'string' ? cfg['value_key'] : null,
+    typeof cfg['max_bars'] === 'number' ? cfg['max_bars'] : 12,
+  );
+  const link = cfg['drill_link'];
+  const param = typeof cfg['drill_param'] === 'string' ? cfg['drill_param'] : null;
+  const max = Math.max(...bars.map((b) => Math.abs(b.value)), 1);
+  const isPercent = cfg['value_key'] === 'pct';
+  return (
+    <Card padding="md" className="md:col-span-2">
+      <div className="flex items-baseline justify-between gap-2">
+        <p className="text-xs uppercase tracking-wide text-content-tertiary">
+          {widgetTitle(p.widget) || t('bi.breakdown', { defaultValue: 'Breakdown' })}
+        </p>
+        <p className="text-sm font-semibold">
+          {formatValue(p.value, p.widget.unit ?? null, p.currency)}
+        </p>
+      </div>
+      {bars.length === 0 ? (
+        <p className="mt-2 text-xs text-content-tertiary">
+          {t('bi.no_rows', { defaultValue: 'No rows' })}
+        </p>
+      ) : (
+        <ul className="mt-2 space-y-1.5">
+          {bars.map((bar) => {
+            const reserved = RESERVED_GROUPS[bar.key];
+            const label = reserved ? t(reserved.key, { defaultValue: reserved.label }) : bar.key;
+            const clickable = isInternalLink(link);
+            return (
+              <li key={bar.key}>
+                <button
+                  type="button"
+                  disabled={!clickable}
+                  onClick={() => {
+                    if (isInternalLink(link)) navigate(drillHref(link, param, reserved ? null : bar.key));
+                  }}
+                  className="grid w-full grid-cols-[minmax(0,8rem)_1fr_auto] items-center gap-2 rounded px-1 py-0.5 text-left text-xs hover:bg-surface-secondary disabled:cursor-default disabled:hover:bg-transparent"
+                >
+                  <span className="truncate text-content-secondary" title={label}>
+                    {label}
+                  </span>
+                  <span className="h-2 rounded bg-surface-secondary">
+                    <span
+                      className="block h-2 rounded bg-oe-blue/70"
+                      style={{ width: `${Math.max(2, (Math.abs(bar.value) / max) * 100)}%` }}
+                    />
+                  </span>
+                  <span className="tabular-nums text-content-primary">
+                    {isPercent ? fmtPercent(bar.value) : fmtFixed(bar.value, 2)}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <DrillLink widget={p.widget} />
+    </Card>
+  );
+}
+
+function FallbackWidget(p: WidgetRenderProps) {
+  return (
+    <Card padding="md" {...cardInteraction(p)}>
+      <p className="text-xs uppercase tracking-wide text-content-tertiary">
+        {widgetTitle(p.widget) || p.widget.widget.widget_type}
+      </p>
+      <p className="mt-2 text-lg font-semibold">
+        {formatValue(p.value, p.widget.unit ?? null, p.currency)}
+      </p>
+      <MultiCurrencyHint breakdown={p.widget.breakdown} unit={p.widget.unit} />
+      <DrillLink widget={p.widget} />
+    </Card>
+  );
+}
+
+registerWidget({
+  code: 'kpi_card',
+  labelKey: 'bi.widget_type_kpi_card',
+  defaultLabel: 'KPI card',
+  addable: true,
+  component: KpiCardWidget,
+});
+registerWidget({
+  code: 'line_chart',
+  labelKey: 'bi.widget_type_line_chart',
+  defaultLabel: 'Line chart',
+  addable: true,
+  component: ChartWidget,
+});
+registerWidget({
+  code: 'bar_chart',
+  labelKey: 'bi.widget_type_bar_chart',
+  defaultLabel: 'Bar chart',
+  addable: true,
+  component: ChartWidget,
+});
+registerWidget({
+  code: 'gauge',
+  labelKey: 'bi.widget_type_gauge',
+  defaultLabel: 'Gauge',
+  addable: true,
+  component: GaugeWidget,
+});
+registerWidget({
+  code: 'table',
+  labelKey: 'bi.widget_type_table',
+  defaultLabel: 'Table',
+  addable: true,
+  spanFull: true,
+  component: TableWidget,
+});
+registerWidget({
+  code: 'breakdown_bar',
+  labelKey: 'bi.widget_type_breakdown_bar',
+  defaultLabel: 'Breakdown bars',
+  addable: true,
+  spanFull: true,
+  component: BreakdownBarWidget,
+});
+
 function WidgetCard({
   widget,
   crossFilterEnabled = false,
@@ -2266,156 +2592,24 @@ function WidgetCard({
   drillPath?: DrillPath | null;
   onCellClick?: (row?: Record<string, unknown>) => void;
 }) {
-  const { t } = useTranslation();
-  const type = widget.widget.widget_type;
-  const value = toNumber(widget.value);
-  const currency = widgetCurrency(widget.breakdown);
   const trend = (widget.breakdown?.['trend'] as unknown[]) || [];
-  const trendValues = Array.isArray(trend)
-    ? trend.map((p) => toNumber((p as { value?: number | string }).value ?? 0))
-    : [];
-  const tableRows = (widget.breakdown?.['rows'] as unknown[]) || [];
-
   // A widget is "drillable" only when the dashboard is opted in and the
-  // widget defines a drill_path. Otherwise we render the static card so
-  // we don't bait the user with a clickable cursor for nothing.
+  // widget defines a drill_path, so a card never looks clickable for nothing.
   const drillable = crossFilterEnabled && !!drillPath;
-  const cardClickable = drillable && Boolean(onCellClick);
-  const cardOnClick = cardClickable ? () => onCellClick?.() : undefined;
-
-  if (type === 'kpi_card') {
-    const prev =
-      trendValues.length > 1 ? trendValues[trendValues.length - 2] : null;
-    const delta =
-      prev != null && prev !== 0 ? ((value - prev) / Math.abs(prev)) * 100 : null;
-    return (
-      <Card
-        padding="md"
-        hoverable={cardClickable || undefined}
-        onClick={cardOnClick}
-        className={cardClickable ? 'cursor-pointer' : undefined}
-      >
-        <p className="text-xs uppercase tracking-wide text-content-tertiary">
-          {widget.widget.kpi_code || t('bi.kpi', { defaultValue: 'KPI' })}
-        </p>
-        <div className="mt-2 flex items-end justify-between">
-          <p className="text-3xl font-semibold">
-            {formatValue(value, widget.unit ?? null, currency)}
-          </p>
-          {delta != null && <DeltaChip delta={delta} />}
-        </div>
-        <p className="mt-1 text-xs text-content-tertiary">{widget.unit ?? ''}</p>
-        <MultiCurrencyHint breakdown={widget.breakdown} unit={widget.unit} />
-      </Card>
-    );
-  }
-
-  if (type === 'line_chart' || type === 'bar_chart') {
-    return (
-      <Card
-        padding="md"
-        hoverable={cardClickable || undefined}
-        onClick={cardOnClick}
-        className={cardClickable ? 'cursor-pointer' : undefined}
-      >
-        <p className="text-xs uppercase tracking-wide text-content-tertiary">
-          {widget.widget.kpi_code || t('bi.chart', { defaultValue: 'Chart' })}
-        </p>
-        <div className="mt-2">
-          {type === 'line_chart' ? (
-            <Sparkline values={trendValues.length ? trendValues : [value]} />
-          ) : (
-            <MiniBarChart values={trendValues.length ? trendValues : [value]} />
-          )}
-        </div>
-      </Card>
-    );
-  }
-
-  if (type === 'gauge') {
-    const threshold = toNumber(widget.breakdown?.['threshold'] as number | string);
-    return (
-      <Card
-        padding="md"
-        hoverable={cardClickable || undefined}
-        onClick={cardOnClick}
-        className={cardClickable ? 'cursor-pointer' : undefined}
-      >
-        <p className="text-xs uppercase tracking-wide text-content-tertiary">
-          {widget.widget.kpi_code || t('bi.gauge', { defaultValue: 'Gauge' })}
-        </p>
-        <HalfGauge value={value} threshold={threshold || Math.max(1, value * 1.5)} />
-        <p className="mt-1 text-center text-sm font-semibold">
-          {formatValue(value, widget.unit ?? null, currency)}
-        </p>
-        <MultiCurrencyHint breakdown={widget.breakdown} unit={widget.unit} />
-      </Card>
-    );
-  }
-
-  if (type === 'table') {
-    const rows = Array.isArray(tableRows) ? (tableRows as Array<Record<string, unknown>>) : [];
-    const cols = rows.length > 0 ? Object.keys(rows[0] ?? {}) : [];
-    const rowClickable = drillable && Boolean(onCellClick);
-    return (
-      <Card padding="md" className="md:col-span-2">
-        <p className="text-xs uppercase tracking-wide text-content-tertiary mb-2">
-          {widget.widget.kpi_code || t('bi.table', { defaultValue: 'Table' })}
-        </p>
-        {rows.length === 0 ? (
-          <p className="text-xs text-content-tertiary">
-            {t('bi.no_rows', { defaultValue: 'No rows' })}
-          </p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs">
-              <thead className="text-content-tertiary">
-                <tr>
-                  {cols.map((c) => (
-                    <th key={c} className="px-2 py-1 text-left font-medium">{c}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {rows.slice(0, 10).map((row, i) => {
-                  const rowId = row['id'] ?? row['code'] ?? row['key'];
-                  const rowKey =
-                    rowId !== undefined && rowId !== null ? String(rowId) : `${i}:${JSON.stringify(row)}`;
-                  return (
-                  <tr
-                    key={rowKey}
-                    onClick={rowClickable ? () => onCellClick?.(row) : undefined}
-                    className={clsx(
-                      'border-t border-border-light',
-                      rowClickable && 'cursor-pointer hover:bg-surface-secondary/60',
-                    )}
-                  >
-                    {cols.map((c) => (
-                      <td key={c} className="px-2 py-1">{String(row[c] ?? '')}</td>
-                    ))}
-                  </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Card>
-    );
-  }
-
-  return (
-    <Card
-      padding="md"
-      hoverable={cardClickable || undefined}
-      onClick={cardOnClick}
-      className={cardClickable ? 'cursor-pointer' : undefined}
-    >
-      <p className="text-xs uppercase tracking-wide text-content-tertiary">{type}</p>
-      <p className="mt-2 text-lg font-semibold">{formatValue(value, widget.unit ?? null, currency)}</p>
-      <MultiCurrencyHint breakdown={widget.breakdown} unit={widget.unit} />
-    </Card>
-  );
+  const props: WidgetRenderProps = {
+    widget,
+    value: toNumber(widget.value),
+    currency: widgetCurrency(widget.breakdown),
+    trendValues: Array.isArray(trend)
+      ? trend.map((p) => toNumber((p as { value?: number | string }).value ?? 0))
+      : [],
+    drillable,
+    drillPath,
+    onCardClick: drillable && onCellClick ? () => onCellClick() : undefined,
+    onCellClick,
+  };
+  const Renderer = getWidget(widget.widget.widget_type)?.component ?? FallbackWidget;
+  return <Renderer {...props} />;
 }
 
 function MiniBarChart({ values }: { values: number[] }) {
@@ -2473,7 +2667,7 @@ function HalfGauge({ value, threshold }: { value: number; threshold: number }) {
         fill="none"
         stroke="currentColor"
         strokeWidth={6}
-        className={pct > 0.85 ? 'text-rose-500' : pct > 0.6 ? 'text-amber-500' : 'text-oe-blue'}
+        className={pct > 0.85 ? 'text-semantic-error' : pct > 0.6 ? 'text-semantic-warning' : 'text-oe-blue'}
       />
       <line x1={cx} y1={cy} x2={nx} y2={ny} strokeWidth={2} className="stroke-content-primary" />
       <circle cx={cx} cy={cy} r={3} className="fill-content-primary" />
@@ -2636,7 +2830,7 @@ function CreateModal({
             <input
               value={dashForm.name}
               onChange={(e) => setDashForm({ ...dashForm, name: e.target.value })}
-              className={inputCls}
+              className={`oe-input ${inputCls}`}
               placeholder={t('bi.dashboard_name_placeholder', {
                 defaultValue: 'PM weekly overview',
               })}
@@ -2653,7 +2847,7 @@ function CreateModal({
               value={dashForm.description}
               onChange={(e) => setDashForm({ ...dashForm, description: e.target.value })}
               rows={3}
-              className={clsx(inputCls, 'h-auto py-2 resize-y')}
+              className={clsx('oe-textarea', inputCls, 'h-auto resize-y')}
             />
           </WideModalField>
           <WideModalField
@@ -2667,7 +2861,7 @@ function CreateModal({
             <select
               value={dashForm.scope}
               onChange={(e) => setDashForm({ ...dashForm, scope: e.target.value as DashboardScope })}
-              className={inputCls}
+              className={`oe-select ${inputCls}`}
             >
               <option value="personal">{t('bi.scope_personal', { defaultValue: 'Personal - only me' })}</option>
               <option value="role">{t('bi.scope_role', { defaultValue: 'Role - my team' })}</option>
@@ -2712,7 +2906,7 @@ function CreateModal({
             <input
               value={reportForm.code}
               onChange={(e) => setReportForm({ ...reportForm, code: e.target.value })}
-              className={inputCls}
+              className={`oe-input ${inputCls}`}
               placeholder="weekly_cost_summary"
             />
           </WideModalField>
@@ -2723,7 +2917,7 @@ function CreateModal({
             <input
               value={reportForm.name}
               onChange={(e) => setReportForm({ ...reportForm, name: e.target.value })}
-              className={inputCls}
+              className={`oe-input ${inputCls}`}
               placeholder={t('bi.report_name_placeholder', {
                 defaultValue: 'Weekly cost summary',
               })}
@@ -2737,7 +2931,7 @@ function CreateModal({
               value={reportForm.description}
               onChange={(e) => setReportForm({ ...reportForm, description: e.target.value })}
               rows={3}
-              className={clsx(inputCls, 'h-auto py-2 resize-y')}
+              className={clsx('oe-textarea', inputCls, 'h-auto resize-y')}
             />
           </WideModalField>
           <WideModalField
@@ -2755,7 +2949,7 @@ function CreateModal({
                   output_format: e.target.value as 'pdf' | 'xlsx' | 'csv' | 'json',
                 })
               }
-              className={inputCls}
+              className={`oe-select ${inputCls}`}
             >
               <option value="pdf">PDF</option>
               <option value="xlsx">Excel (XLSX)</option>
@@ -2776,7 +2970,7 @@ function CreateModal({
             <input
               value={alertForm.name}
               onChange={(e) => setAlertForm({ ...alertForm, name: e.target.value })}
-              className={inputCls}
+              className={`oe-input ${inputCls}`}
               placeholder={t('bi.alert_name_placeholder', {
                 defaultValue: 'CPI dropped below 0.9',
               })}
@@ -2791,7 +2985,7 @@ function CreateModal({
               <select
                 value={alertForm.kpi_code}
                 onChange={(e) => setAlertForm({ ...alertForm, kpi_code: e.target.value })}
-                className={inputCls}
+                className={`oe-select ${inputCls}`}
               >
                 {kpis.map((k) => (
                   <option key={k.id} value={k.code}>
@@ -2803,7 +2997,7 @@ function CreateModal({
               <input
                 value={alertForm.kpi_code}
                 onChange={(e) => setAlertForm({ ...alertForm, kpi_code: e.target.value })}
-                className={inputCls}
+                className={`oe-input ${inputCls}`}
                 placeholder="cost_variance_pct"
               />
             )}
@@ -2814,7 +3008,7 @@ function CreateModal({
               onChange={(e) =>
                 setAlertForm({ ...alertForm, condition: e.target.value as AlertCondition })
               }
-              className={inputCls}
+              className={`oe-select ${inputCls}`}
             >
               <option value="above">{t('bi.cond_above', { defaultValue: 'Above threshold' })}</option>
               <option value="below">{t('bi.cond_below', { defaultValue: 'Below threshold' })}</option>
@@ -2830,7 +3024,7 @@ function CreateModal({
               onChange={(e) =>
                 setAlertForm({ ...alertForm, threshold_value: e.target.value })
               }
-              className={inputCls}
+              className={`oe-input ${inputCls}`}
             />
           </WideModalField>
           <WideModalField
@@ -2846,7 +3040,7 @@ function CreateModal({
               onChange={(e) =>
                 setAlertForm({ ...alertForm, severity: e.target.value as AlertSeverity })
               }
-              className={inputCls}
+              className={`oe-select ${inputCls}`}
             >
               <option value="info">{t('bi.sev_info_v2', { defaultValue: 'Info - informational' })}</option>
               <option value="warning">{t('bi.sev_warning_v2', { defaultValue: 'Warning - needs attention' })}</option>

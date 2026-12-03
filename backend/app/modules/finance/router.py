@@ -34,6 +34,7 @@ import io
 import logging
 import uuid
 from collections.abc import Iterable
+from datetime import date
 from decimal import Decimal
 from typing import Any
 
@@ -42,6 +43,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.active_markets import ActiveMarkets
 from app.core.content_disposition import attachment_disposition
 from app.core.file_signature import (
     SIGNATURE_BYTES_REQUIRED,
@@ -50,19 +52,17 @@ from app.core.file_signature import (
 from app.core.file_signature import (
     require as require_signature,
 )
-from app.core.party_names import resolve_party_details, resolve_party_names
 from app.core.pdf_appearance import resolve_sections
 from app.core.rate_limiter import approval_limiter
 from app.core.register_context import (
     AcceptLanguageHeader,
     LocaleQuery,
-    generated_now,
-    load_project_header,
     record_download,
 )
 from app.core.upload_guards import reject_if_xlsx_bomb
 from app.dependencies import (
     CurrentUserId,
+    CurrentUserPayload,
     RequirePermission,
     SessionDep,
     accessible_project_ids,
@@ -70,6 +70,7 @@ from app.dependencies import (
 )
 from app.modules.contacts.models import Contact
 from app.modules.finance.ageing import BUCKETS as AGEING_BUCKETS
+from app.modules.finance.commitment_rules import check_release_overdue
 from app.modules.finance.connector_schemas import (
     ConnectorConfigCreate,
     ConnectorConfigListResponse,
@@ -103,12 +104,16 @@ from app.modules.finance.schemas import (
     BudgetUpdate,
     CashFlowResponse,
     ClaimInvoiceRequest,
+    CommitmentListResponse,
+    CommitmentResponse,
     EVMListResponse,
     EVMSnapshotCreate,
     EVMSnapshotResponse,
     IncomeStatementResponse,
     InvoiceCreate,
     InvoiceListResponse,
+    InvoicePostingCheckRequest,
+    InvoicePostingCheckResponse,
     InvoiceResponse,
     InvoiceUpdate,
     JournalEntryCreate,
@@ -198,10 +203,37 @@ async def _fetch_counterparty_names(session: AsyncSession, contact_ids: Iterable
     return {str(c.id): _contact_display_name(c) for c in rows}
 
 
+async def _add_people_names(session: AsyncSession, names: dict[str, str], invoices: Iterable[Invoice]) -> None:
+    """Add who submitted and who approved each invoice to ``names``, keyed ``user:<id>``."""
+    from app.modules.users.models import User
+
+    ids = {uid for inv in invoices for uid in (inv.submitted_by, inv.approved_by) if uid}
+    if not ids:
+        return
+    rows = (await session.execute(select(User.id, User.full_name, User.email).where(User.id.in_(ids)))).all()
+    names.update({f"user:{uid}": full_name or email for uid, full_name, email in rows})
+
+
 def _invoice_to_response(invoice: Invoice, names: dict[str, str]) -> InvoiceResponse:
     resp = InvoiceResponse.model_validate(invoice)
     if invoice.contact_id:
         resp.counterparty_name = names.get(invoice.contact_id)
+    if invoice.submitted_by:
+        resp.submitted_by_name = names.get(f"user:{invoice.submitted_by}")
+    if invoice.approved_by:
+        resp.approved_by_name = names.get(f"user:{invoice.approved_by}")
+    resp.release_overdue = bool(
+        check_release_overdue(
+            {
+                "invoice_number": invoice.invoice_number,
+                "invoice_direction": invoice.invoice_direction,
+                "status": invoice.status,
+                "scheduled_payment_date": invoice.scheduled_payment_date,
+                "released_at": invoice.released_at,
+                "today": date.today().isoformat(),
+            }
+        )
+    )
     return resp
 
 
@@ -431,12 +463,71 @@ async def list_invoices(
         limit=limit,
     )
     names = await _fetch_counterparty_names(session, (i.contact_id for i in items))
+    await _add_people_names(session, names, items)
     return InvoiceListResponse(
         items=[_invoice_to_response(i, names) for i in items],
         total=total,
         offset=offset,
         limit=limit,
     )
+
+
+@router.get(
+    "/commitments/",
+    response_model=CommitmentListResponse,
+    summary="Purchase orders and subcontract agreements an invoice may bill",
+)
+async def list_invoice_commitments(
+    project_id: uuid.UUID,
+    user_id: CurrentUserId,
+    session: SessionDep,
+    contact_id: str | None = Query(default=None, max_length=36),
+    _perm: None = Depends(RequirePermission("finance.read")),
+    service: FinanceService = Depends(_get_service),
+) -> CommitmentListResponse:
+    """The project's orders and agreements with this supplier, with what is still open on each, net of VAT.
+
+    Agreements are listed only where the subcontractors module is installed.
+    """
+    await _require_project_access(session, project_id, user_id)
+    found = await service.commitments_for(project_id, contact_id)
+    items = [CommitmentResponse.model_validate(c.as_dict()) for c in found]
+    return CommitmentListResponse(items=items, total=len(items), offset=0, limit=len(items))
+
+
+@router.post(
+    "/invoices/posting-check/",
+    response_model=InvoicePostingCheckResponse,
+    summary="Check an invoice against its commitment before approval (read-only)",
+)
+async def check_invoice_posting(
+    data: InvoicePostingCheckRequest,
+    user_id: CurrentUserId,
+    session: SessionDep,
+    _perm: None = Depends(RequirePermission("finance.read")),
+    service: FinanceService = Depends(_get_service),
+) -> InvoicePostingCheckResponse:
+    """Run the ``invoice_posting`` rules for an invoice as typed; nothing is saved.
+
+    Says what is still open on the linked order or subcontract and whether
+    approving would be refused, and why, in the caller's language.
+    """
+    await _require_project_access(session, data.project_id, user_id)
+    exclude = None
+    metadata: dict[str, Any] = {}
+    if data.invoice_id is not None:
+        await _require_invoice_access(session, data.invoice_id, user_id)
+        saved = await service.get_invoice(data.invoice_id)
+        if saved.project_id != data.project_id:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "The invoice is not on this project.")
+        exclude = saved.id
+        metadata = dict(saved.metadata_ or {})
+    state = {**data.model_dump(exclude={"invoice_id"}), "metadata": metadata}
+    if not data.lines and data.invoice_id is not None:
+        # A list row asks without its lines; weigh the saved ones, as approval will.
+        state["line_items"] = [{"po_line_id": li.po_line_id, "amount": li.amount} for li in saved.line_items or []]
+    result = await service.posting_check(state, exclude_invoice_id=exclude)
+    return InvoicePostingCheckResponse.model_validate(result)
 
 
 @router.post(
@@ -458,6 +549,7 @@ async def create_invoice(
     await _require_project_access(session, data.project_id, user_id)
     invoice = await service.create_invoice(data, user_id=user_id)
     names = await _fetch_counterparty_names(session, [invoice.contact_id])
+    await _add_people_names(session, names, [invoice])
     return _invoice_to_response(invoice, names)
 
 
@@ -510,6 +602,7 @@ async def list_invoices_alias(
         limit=limit,
     )
     names = await _fetch_counterparty_names(session, (i.contact_id for i in items))
+    await _add_people_names(session, names, items)
     return InvoiceListResponse(
         items=[_invoice_to_response(i, names) for i in items],
         total=total,
@@ -750,37 +843,38 @@ async def export_invoice_br_pdf(
 async def export_invoice_pdf(
     invoice_id: uuid.UUID,
     session: SessionDep,
+    payload: CurrentUserPayload,
     user_id: CurrentUserId = None,  # type: ignore[assignment]
     locale: LocaleQuery = None,
     accept_language: AcceptLanguageHeader = None,
+    variant: str | None = Query(None, max_length=40, description="Named layout variant; the default one when absent"),
+    layout_version: uuid.UUID | None = Query(None, description="Print with this published layout version (reprint)"),
     _perm: None = Depends(RequirePermission("finance.read")),
-    service: FinanceService = Depends(_get_service),
 ) -> StreamingResponse:
     """Download one invoice as a printable PDF form with its lines, totals and payments."""
-    from app.modules.finance.pdf_export import invoice_record
-    from app.modules.finance.pdf_translations import invoice_pdf_filename, resolve_pdf_locale, tr
+    from app.modules.doc_templates.layout_service import issue_for_user
+    from app.modules.finance.layouts import INVOICE, invoice_layout_context, invoice_standard, load_invoice
+    from app.modules.finance.pdf_translations import invoice_pdf_filename, resolve_pdf_locale
 
     await _require_invoice_access(session, invoice_id, user_id)
-    invoice = await service.get_invoice(invoice_id)
+    invoice = await load_invoice(session, invoice_id)
     doc_locale = resolve_pdf_locale(locale, accept_language)
-    project = await load_project_header(session, invoice.project_id)
-    po_number = None
-    if invoice.purchase_order_id is not None:
-        from app.modules.procurement.models import PurchaseOrder
-
-        po_number = (
-            await session.execute(select(PurchaseOrder.po_number).where(PurchaseOrder.id == invoice.purchase_order_id))
-        ).scalar_one_or_none()
-    document = invoice_record(
-        invoice,
-        project=project,
-        people=await resolve_party_names(session, [invoice.contact_id, invoice.created_by]),
-        parties=await resolve_party_details(session, [invoice.contact_id]),
-        purchase_order_number=po_number,
-        sections=resolve_sections("invoice"),
-        locale=doc_locale,
-        generated=generated_now(tr(doc_locale, "datetime_format"), project),
+    ctx = await invoice_layout_context(session, invoice, doc_locale)
+    document = await issue_for_user(
+        session,
+        INVOICE,
+        ctx,
+        standard=invoice_standard(resolve_sections("invoice")),
+        record_id=str(invoice.id),
+        project_id=invoice.project_id,
+        user_id=str(user_id),
+        payload=payload,
+        variant=variant,
+        version_id=layout_version,
+        # A supplier's invoice is received, not issued: the packs' rules for invoices the firm sends do not apply.
+        legal=invoice.invoice_direction != "payable",
     )
+    await session.commit()
     return await record_download(document, invoice_pdf_filename(invoice.invoice_number), doc_locale)
 
 
@@ -788,31 +882,38 @@ async def export_invoice_pdf(
 async def export_payment_pdf(
     payment_id: uuid.UUID,
     session: SessionDep,
+    payload: CurrentUserPayload,
     user_id: CurrentUserId = None,  # type: ignore[assignment]
     locale: LocaleQuery = None,
     accept_language: AcceptLanguageHeader = None,
+    variant: str | None = Query(None, max_length=40, description="Named layout variant; the default one when absent"),
+    layout_version: uuid.UUID | None = Query(None, description="Print with this published layout version (reprint)"),
     _perm: None = Depends(RequirePermission("finance.read")),
 ) -> StreamingResponse:
     """Download the record of one payment, with the invoice it settles, as a PDF form."""
-    from app.modules.finance.pdf_export import payment_record
-    from app.modules.finance.pdf_translations import payment_pdf_filename, resolve_pdf_locale, tr
+    from app.modules.doc_templates.layout_service import issue_for_user
+    from app.modules.finance.layouts import PAYMENT, payment_layout_context, payment_standard
+    from app.modules.finance.pdf_translations import payment_pdf_filename, resolve_pdf_locale
 
     payment = await session.get(Payment, payment_id)
     if payment is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Payment {payment_id} not found")
     invoice = await _require_invoice_access(session, payment.invoice_id, user_id)
     doc_locale = resolve_pdf_locale(locale, accept_language)
-    project = await load_project_header(session, invoice.project_id)
-    document = payment_record(
-        payment,
-        invoice=invoice,
-        project=project,
-        people=await resolve_party_names(session, [invoice.contact_id]),
-        parties=await resolve_party_details(session, [invoice.contact_id]),
-        sections=resolve_sections("payment"),
-        locale=doc_locale,
-        generated=generated_now(tr(doc_locale, "datetime_format"), project),
+    ctx = await payment_layout_context(session, payment, invoice, doc_locale)
+    document = await issue_for_user(
+        session,
+        PAYMENT,
+        ctx,
+        standard=payment_standard(resolve_sections("payment")),
+        record_id=str(payment.id),
+        project_id=invoice.project_id,
+        user_id=str(user_id),
+        payload=payload,
+        variant=variant,
+        version_id=layout_version,
     )
+    await session.commit()
     filename = payment_pdf_filename(invoice.invoice_number, payment.payment_date)
     return await record_download(document, filename, doc_locale)
 
@@ -854,6 +955,10 @@ async def list_einvoice_profiles(
     }
 
 
+#: ``default``, or one legal entity's own seller details.
+_EINVOICE_SCOPE_PATTERN = r"^(default|entity:[0-9a-fA-F-]{36})$"
+
+
 @router.get(
     "/einvoice-settings",
     response_model=EInvoiceSettingsRead,
@@ -868,11 +973,15 @@ async def list_einvoice_profiles(
 async def read_einvoice_settings(
     session: SessionDep,
     _perm: None = Depends(RequirePermission("finance.read")),
+    scope: str = Query("default", pattern=_EINVOICE_SCOPE_PATTERN),
 ) -> EInvoiceSettingsRead:
-    """Return the configuration, and which of its required fields are still blank."""
+    """Return the configuration, and which of its required fields are still blank.
+
+    ``scope`` is ``default`` or ``entity:<id>``, one legal entity's own seller details.
+    """
     from app.modules.finance.einvoice_settings_service import get_settings
 
-    return EInvoiceSettingsRead.from_row(await get_settings(session))
+    return EInvoiceSettingsRead.from_row(await get_settings(session, scope))
 
 
 @router.put(
@@ -892,11 +1001,12 @@ async def write_einvoice_settings(
     session: SessionDep,
     user_id: CurrentUserId,
     _perm: None = Depends(RequirePermission("finance.einvoice_settings")),
+    scope: str = Query("default", pattern=_EINVOICE_SCOPE_PATTERN),
 ) -> EInvoiceSettingsRead:
     """Store the seller identity and payment details for every future e-invoice."""
     from app.modules.finance.einvoice_settings_service import update_settings
 
-    row = await update_settings(session, payload, user_id=user_id)
+    row = await update_settings(session, payload, user_id=user_id, scope=scope)
     await session.commit()
     return EInvoiceSettingsRead.from_row(row)
 
@@ -1146,8 +1256,44 @@ async def export_invoice_einvoice(
     defaults = await einvoice_defaults_for_invoice(
         session,
         contact_id=fresh.contact_id,
+        project_id=fresh.project_id,
         invoice_direction=fresh.invoice_direction,
     )
+
+    if profile == "ubl_pe":
+        # SUNAT UBL 2.1 for Peru: the platform's invoice model, written in the SUNAT layout.
+        from app.modules.einvoice import pe_violations_for, render_pe_einvoice
+
+        if embed:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="ubl_pe is an XML document for an OSE to sign; it has no hybrid PDF (embed=true)",
+            )
+        if dry_run:
+            found = pe_violations_for(invoice=invoice_dict, line_items=line_items, defaults=defaults)
+            problems = [v.message for v in found if v.severity == FATAL]
+            return {
+                "format": profile,
+                "valid": not problems,
+                "problems": problems,
+                "violations": [
+                    {"rule_id": v.rule_id, "severity": v.severity, "message": v.message, "term": v.term} for v in found
+                ],
+            }
+        try:
+            filename, media_type, body = await asyncio.to_thread(
+                render_pe_einvoice, invoice=invoice_dict, line_items=line_items, defaults=defaults
+            )
+        except EInvoiceError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"invoice is not complete for {profile}: {exc}. Call with ?dry_run=true for the full list.",
+            ) from exc
+        return StreamingResponse(
+            io.BytesIO(body),
+            media_type=media_type,
+            headers={"Content-Disposition": attachment_disposition(filename)},
+        )
 
     if not is_en16931_profile(profile):
         # UBL-TR: its own model, its own rules, and taxes read from the shared
@@ -1365,6 +1511,7 @@ async def create_invoice_from_claim(
     await _require_project_access(session, invoice.project_id, user_id)
     response.status_code = status.HTTP_200_OK if pre_existing is not None else status.HTTP_201_CREATED
     names = await _fetch_counterparty_names(session, [invoice.contact_id])
+    await _add_people_names(session, names, [invoice])
     return _invoice_to_response(invoice, names)
 
 
@@ -1391,6 +1538,7 @@ async def get_receivable_for_claim(
         )
     await _require_project_access(session, invoice.project_id, user_id)
     names = await _fetch_counterparty_names(session, [invoice.contact_id])
+    await _add_people_names(session, names, [invoice])
     return _invoice_to_response(invoice, names)
 
 
@@ -2566,10 +2714,11 @@ def _get_connector_service(session: SessionDep) -> ConnectorService:
     description="Catalogue of registered ERP / accounting connector types and their config fields.",
 )
 async def list_connector_types(
+    markets: ActiveMarkets,
     _perm: None = Depends(RequirePermission("finance.connector.read")),
 ) -> list[ConnectorTypeInfo]:
-    """Return the connector-type catalogue for the UI form builder."""
-    return [ConnectorTypeInfo(**entry) for entry in connector_registry.list_types()]
+    """Return the connector-type catalogue for the UI form builder (pack types only where active)."""
+    return [ConnectorTypeInfo(**entry) for entry in connector_registry.list_types(markets)]
 
 
 @router.get(
@@ -2798,7 +2947,12 @@ async def get_invoice(
     await _require_invoice_access(session, invoice_id, user_id)
     invoice = await service.get_invoice(invoice_id)
     names = await _fetch_counterparty_names(session, [invoice.contact_id])
+    await _add_people_names(session, names, [invoice])
     return _invoice_to_response(invoice, names)
+
+
+#: Statuses a PATCH may only set with the permission of the matching route.
+_INVOICE_STATUS_PERMISSIONS = {"approved": "finance.approve", "paid": "finance.pay"}
 
 
 @router.patch(
@@ -2811,14 +2965,23 @@ async def update_invoice(
     invoice_id: uuid.UUID,
     data: InvoiceUpdate,
     user_id: CurrentUserId,
+    payload: CurrentUserPayload,
     session: SessionDep,
     _perm: None = Depends(RequirePermission("finance.update")),
     service: FinanceService = Depends(_get_service),
 ) -> InvoiceResponse:
-    """Update an invoice."""
+    """Update an invoice.
+
+    A patch that moves the invoice to ``approved`` or ``paid`` needs the same
+    permission as the dedicated approve and pay routes.
+    """
     await _require_invoice_access(session, invoice_id, user_id)
-    invoice = await service.update_invoice(invoice_id, data)
+    target_perm = _INVOICE_STATUS_PERMISSIONS.get(data.status or "")
+    if target_perm is not None and (await service.get_invoice(invoice_id)).status != data.status:
+        await RequirePermission(target_perm)(payload)
+    invoice = await service.update_invoice(invoice_id, data, actor_id=str(user_id) if user_id else None)
     names = await _fetch_counterparty_names(session, [invoice.contact_id])
+    await _add_people_names(session, names, [invoice])
     return _invoice_to_response(invoice, names)
 
 
@@ -2852,6 +3015,7 @@ async def approve_invoice(
         actor_id=str(user_id) if user_id else None,
     )
     names = await _fetch_counterparty_names(session, [invoice.contact_id])
+    await _add_people_names(session, names, [invoice])
     return _invoice_to_response(invoice, names)
 
 
@@ -2888,6 +3052,7 @@ async def pay_invoice(
         actor_id=str(user_id) if user_id else None,
     )
     names = await _fetch_counterparty_names(session, [invoice.contact_id])
+    await _add_people_names(session, names, [invoice])
     return _invoice_to_response(invoice, names)
 
 
@@ -3273,3 +3438,7 @@ router.include_router(capture_router)
 from app.modules.finance.payment_run_router import payment_run_router  # noqa: E402
 
 router.include_router(payment_run_router)
+
+from app.modules.finance.booking_router import booking_router  # noqa: E402
+
+router.include_router(booking_router)

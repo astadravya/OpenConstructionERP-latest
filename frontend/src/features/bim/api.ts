@@ -15,6 +15,7 @@ import {
   apiPost,
   apiPatch,
   apiDelete,
+  ApiError,
   extractErrorMessageFromBody,
   triggerDownload,
   getAuthToken,
@@ -29,6 +30,7 @@ import type { BIMElementData, BIMModelData } from '@/shared/ui/BIMViewer';
 import { postWithUploadProgress } from '@/shared/lib/uploadWithProgress';
 import type { SandboxMatchRow, SandboxRule, SandboxRunResult, SandboxSkipRow } from './ruleSandbox';
 import type { PropertyFilterValue } from './ruleOperators';
+import type { BimLinkQuantityRecord } from '@/features/boq/grid/bimLinkProvenance';
 
 /* ── Format helpers ────────────────────────────────────────────────────── */
 
@@ -792,6 +794,52 @@ export async function fetchBIMModelBOQLinks(
   );
 }
 
+export interface BIMLinkCheckFinding {
+  rule_id: string;
+  severity: 'error' | 'warning' | 'info';
+  message: string;
+  params: Record<string, string>;
+  element_ref: string;
+  suggestion: string | null;
+}
+
+export interface BIMLinkCheckResponse {
+  model_id: string;
+  element_total: number;
+  unlinked_total: number;
+  unlinked_by_type: { element_type: string; count: number }[];
+  positions: { id: string; ordinal: string | null; unit: string | null; linked: number; status: string; manual_kept: boolean }[];
+  findings: BIMLinkCheckFinding[];
+}
+
+/** Unlinked elements, positions without elements and unit gaps of one model
+ *  (rule set ``bim_link``; messages arrive in the caller's language). */
+export async function fetchBIMLinkCheck(modelId: string): Promise<BIMLinkCheckResponse> {
+  return apiGet<BIMLinkCheckResponse>(`/v1/bim_hub/models/${encodeURIComponent(modelId)}/link-check/`);
+}
+
+/** Ids of the model's elements linked to no BOQ position ("show in 3D" of the link check). */
+export async function fetchBIMUnlinkedElementIds(modelId: string): Promise<string[]> {
+  const res = await apiGet<{ model_id: string; element_ids: string[] }>(
+    `/v1/bim_hub/models/${encodeURIComponent(modelId)}/unlinked-elements/`,
+  );
+  return res.element_ids;
+}
+
+export interface RestoredModelQuantity {
+  position_id: string;
+  quantity: string | null;
+  unit: string | null;
+  provenance: BimLinkQuantityRecord | null;
+}
+
+/** Replace a kept manual quantity with the linked elements' figure; returns the provenance written. */
+export async function restoreModelQuantity(positionId: string): Promise<RestoredModelQuantity> {
+  return apiPost<RestoredModelQuantity>(
+    `/v1/bim_hub/links/restore-model-quantity/?boq_position_id=${encodeURIComponent(positionId)}`,
+  );
+}
+
 /** Fetch the geometry file as a blob and return an object URL.
  *
  * Uses the Authorization header instead of a query-param token to avoid
@@ -1110,23 +1158,38 @@ export async function uploadBIMData(
   } catch (networkErr) {
     // Re-throw AbortError as-is so callers can distinguish cancellation
     if (networkErr instanceof DOMException && networkErr.name === 'AbortError') throw networkErr;
-    throw new Error(
-      'Cannot connect to server. Please check that the backend is running and try again.',
-    );
+    throw modelUploadNetworkError();
   }
 
-  if (!response.ok) {
-    let detail = `Upload failed (HTTP ${response.status})`;
-    try {
-      const body = await response.json();
-      detail = extractErrorMessageFromBody(body) ?? detail;
-    } catch {
-      // ignore parse errors
-    }
-    throw new Error(detail);
-  }
+  if (!response.ok) throw await modelUploadFailure(response);
 
   return response.json();
+}
+
+/** The error a model upload throws when the server could not be reached. */
+export function modelUploadNetworkError(): Error {
+  return new Error(
+    i18next.t('bim.upload_network_error', {
+      defaultValue: 'Cannot connect to server. Please check that the backend is running and try again.',
+    }),
+  );
+}
+
+/**
+ * The error a refused model upload throws, in the reader's language.
+ *
+ * Coded refusals are translated by `ApiError`. The body-size and rate guards
+ * answer with fixed English sentences, so for those the status speaks instead.
+ */
+export async function modelUploadFailure(response: Response): Promise<ApiError> {
+  let body: unknown = null;
+  try {
+    body = await response.json();
+  } catch {
+    // not JSON: the status-based message is used
+  }
+  if (response.status === 413 || response.status === 429) body = null;
+  return new ApiError(response.status, response.statusText, body);
 }
 
 /** Delete a BIM model and all its elements. */
@@ -1822,21 +1885,10 @@ export async function uploadCADFile(
   } catch (networkErr) {
     // Re-throw AbortError as-is so callers can distinguish cancellation
     if (networkErr instanceof DOMException && networkErr.name === 'AbortError') throw networkErr;
-    throw new Error(
-      'Cannot connect to server. Please check that the backend is running and try again.',
-    );
+    throw modelUploadNetworkError();
   }
 
-  if (!response.ok) {
-    let detail = `Upload failed (HTTP ${response.status})`;
-    try {
-      const body = await response.json();
-      detail = extractErrorMessageFromBody(body) ?? detail;
-    } catch {
-      // ignore parse errors
-    }
-    throw new Error(detail);
-  }
+  if (!response.ok) throw await modelUploadFailure(response);
 
   return response.json();
 }
@@ -2384,5 +2436,39 @@ export async function exportBoqXlsx(modelId: string, body: BoqExportRequestBody)
   }
   const blob = await resp.blob();
   const filename = parseAttachmentFilename(resp.headers.get('Content-Disposition'), 'BOQ.xlsx');
+  triggerDownload(blob, filename);
+}
+
+export type ElementsExportFormat = 'csv' | 'json' | 'xlsx';
+
+/** Query string of the model-data export: only the filters that are set, or empty. */
+export function elementsExportQuery(
+  filters: { storey?: string; element_type?: string; discipline?: string } = {},
+): string {
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(filters)) if (v) qs.set(k, v);
+  const q = qs.toString();
+  return q ? `?${q}` : '';
+}
+
+/** Download the model's elements (category, level, properties, quantities) as CSV, JSON or XLSX. */
+export async function exportElementsData(
+  modelId: string,
+  format: ElementsExportFormat,
+  filters: { storey?: string; element_type?: string; discipline?: string } = {},
+): Promise<void> {
+  const token = getAuthToken();
+  const headers: Record<string, string> = { Accept: '*/*' };
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+  // No trailing slash: a redirect drops the auth header.
+  const resp = await fetch(
+    `${API_BASE}/v1/bim_hub/models/${encodeURIComponent(modelId)}/export/elements.${format}${elementsExportQuery(filters)}`,
+    { headers },
+  );
+  if (!resp.ok) {
+    throw new Error(`Export failed (HTTP ${resp.status})`);
+  }
+  const blob = await resp.blob();
+  const filename = parseAttachmentFilename(resp.headers.get('Content-Disposition'), `elements.${format}`);
   triggerDownload(blob, filename);
 }

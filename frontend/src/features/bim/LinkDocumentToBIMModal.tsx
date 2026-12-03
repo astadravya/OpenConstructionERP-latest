@@ -19,6 +19,7 @@ import { TruncationNotice } from '@/shared/ui/TruncationNotice';
 import { createDocumentBIMLink } from './api';
 import type { BIMElementData } from '@/shared/ui/BIMViewer';
 import { useToastStore } from '@/stores/useToastStore';
+import { useDismiss } from '@/shared/hooks/useDismiss';
 
 interface DocumentItem {
   id: string;
@@ -127,25 +128,26 @@ export default function LinkDocumentToBIMModal({
     },
   });
 
+  const dismiss = useDismiss({ onClose });
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-lg p-4"
+    <div {...dismiss}
+      className="fixed inset-0 z-modal flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
       role="dialog"
       aria-modal="true"
       onClick={onClose}
     >
       <div
-        className="bg-surface-primary rounded-xl shadow-2xl w-full max-w-2xl max-h-[85vh] flex flex-col border border-border-light"
+        className="bg-surface-primary rounded-2xl shadow-xl w-full max-w-2xl max-h-[85vh] flex flex-col border border-border-light"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-border-light shrink-0">
           <div className="flex items-center gap-2">
             <FileText size={16} className="text-violet-600" />
-            <h2 className="text-sm font-semibold text-content-primary">
+            <h2 className="oe-card-title">
               {t('bim.link_doc_title', { defaultValue: 'Link a document' })}
             </h2>
-            <span className="text-[11px] text-content-tertiary">
+            <span className="text-2xs text-content-tertiary">
               {elements.length === 1
                 ? '→ ' + (elements[0]!.name || elements[0]!.element_type)
                 : t('bim.link_doc_bulk', {
@@ -167,7 +169,7 @@ export default function LinkDocumentToBIMModal({
         <div className="px-5 py-3 border-b border-border-light shrink-0">
           <div className="relative">
             <Search
-              size={13}
+              size={14}
               className="absolute start-2.5 top-1/2 -translate-y-1/2 text-content-quaternary pointer-events-none"
             />
             <input
@@ -178,7 +180,7 @@ export default function LinkDocumentToBIMModal({
                 defaultValue: 'Search by name, category, drawing number, discipline…',
               })}
               autoFocus
-              className="w-full ps-8 pe-3 py-1.5 text-sm rounded border border-border-light bg-surface-primary focus:outline-none focus:ring-1 focus:ring-oe-blue"
+              className="oe-input w-full ps-8 pe-3"
             />
           </div>
         </div>
@@ -191,7 +193,7 @@ export default function LinkDocumentToBIMModal({
               {t('common.loading', { defaultValue: 'Loading…' })}
             </div>
           ) : filtered.length === 0 ? (
-            <div className="text-center py-8 text-[11px] text-content-tertiary italic">
+            <div className="text-center py-8 text-2xs text-content-tertiary italic">
               {docs.length === 0
                 ? t('bim.no_docs', {
                     defaultValue: 'No documents in this project yet - upload one first',
@@ -214,12 +216,12 @@ export default function LinkDocumentToBIMModal({
                           {d.name}
                         </span>
                         {d.drawing_number && (
-                          <span className="text-[10px] font-mono text-content-tertiary">
+                          <span className="text-2xs font-mono text-content-tertiary">
                             {d.drawing_number}
                           </span>
                         )}
                       </div>
-                      <div className="flex items-center gap-2 text-[10px] text-content-tertiary">
+                      <div className="flex items-center gap-2 text-2xs text-content-tertiary">
                         {d.category && (
                           <span className="uppercase tracking-wider">{d.category}</span>
                         )}

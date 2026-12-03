@@ -22,11 +22,13 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    computed_field,
     field_serializer,
     field_validator,
     model_validator,
 )
 
+from app.core.decimal_types import FiniteDecimal
 from app.modules.boq.base_date import ACCEPTED_SHAPES, price_base_day
 
 #: What a price stands on, as a closed vocabulary - issue #453.
@@ -284,7 +286,7 @@ class BOQCreate(BaseModel):
     #: it. The bounds are gone with the example: a rate is refused whatever
     #: its value, and a ``ge``/``le`` pair in the published schema would go on
     #: saying that some values are acceptable.
-    tax_rate: Decimal | None = Field(
+    tax_rate: FiniteDecimal | None = Field(
         default=None,
         description=(
             "Not stored on the bill. A bill's consumption tax is a markup row of category "
@@ -329,6 +331,11 @@ class BOQUpdate(BaseModel):
         examples=["final"],
     )
     metadata: dict[str, Any] | None = None
+    #: Stored in ``metadata["tax_included_in_prices"]``; ``null`` leaves it alone.
+    tax_included_in_prices: bool | None = Field(
+        default=None,
+        description="The unit prices already contain the consumption tax; the printed bill says so instead of a 0% tax line.",
+    )
     estimate_type: str | None = Field(default=None, max_length=50)
     base_date: str | None = Field(default=None, max_length=20)
     #: An explicit ``null`` (or blank) clears it, which makes the bill follow
@@ -344,7 +351,7 @@ class BOQUpdate(BaseModel):
     #: published request schema alone; it only keeps a key the table cannot
     #: take out of the dump. Nothing else can ride it out: the validator above
     #: means ``None`` is the only value that gets this far.
-    tax_rate: Decimal | None = Field(
+    tax_rate: FiniteDecimal | None = Field(
         default=None,
         exclude=True,
         description=(
@@ -387,6 +394,12 @@ class BOQResponse(BaseModel):
     metadata: dict[str, Any] = Field(default_factory=dict, validation_alias="metadata_")
     created_at: datetime
     updated_at: datetime
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def tax_included_in_prices(self) -> bool:
+        """True when the bill's unit prices already contain the consumption tax."""
+        return self.metadata.get("tax_included_in_prices") is True
 
     # Phase 12.2 lock & revision fields
     base_date: str | None = None
@@ -508,15 +521,15 @@ class PositionCreate(BaseModel):
     quantity: float = Field(..., ge=0.0, description="Measured quantity", examples=[125.5])
     # v3 §10 - money is Decimal-in / Decimal-as-string out. Pydantic v2
     # coerces int/float/str inputs to Decimal so legacy clients still work.
-    unit_rate: Decimal = Field(
+    unit_rate: FiniteDecimal = Field(
         default=Decimal("0"),
         ge=0,
         description="Price per unit",
         examples=["285.00"],
     )
-    net_cost_rate: Decimal | None = Field(default=None, ge=0, description="Net cost rate (contractor's cost)")
-    target_rate: Decimal | None = Field(default=None, ge=0, description="Target rate (budget benchmark)")
-    sale_rate: Decimal | None = Field(default=None, ge=0, description="Sale rate (client price)")
+    net_cost_rate: FiniteDecimal | None = Field(default=None, ge=0, description="Net cost rate (contractor's cost)")
+    target_rate: FiniteDecimal | None = Field(default=None, ge=0, description="Target rate (budget benchmark)")
+    sale_rate: FiniteDecimal | None = Field(default=None, ge=0, description="Sale rate (client price)")
     classification: dict[str, Any] = Field(
         default_factory=dict,
         description="Classification codes (e.g. din276, nrm, masterformat)",
@@ -681,10 +694,10 @@ class PositionUpdate(BaseModel):
     unit: str | None = Field(default=None, min_length=1, max_length=20)
     quantity: float | None = Field(default=None, ge=0.0)
     # v3 §10 - money is Decimal-in / Decimal-as-string out.
-    unit_rate: Decimal | None = Field(default=None, ge=0)
-    net_cost_rate: Decimal | None = Field(default=None, ge=0)
-    target_rate: Decimal | None = Field(default=None, ge=0)
-    sale_rate: Decimal | None = Field(default=None, ge=0)
+    unit_rate: FiniteDecimal | None = Field(default=None, ge=0)
+    net_cost_rate: FiniteDecimal | None = Field(default=None, ge=0)
+    target_rate: FiniteDecimal | None = Field(default=None, ge=0)
+    sale_rate: FiniteDecimal | None = Field(default=None, ge=0)
     classification: dict[str, Any] | None = None
     source: str | None = Field(
         default=None,
@@ -699,6 +712,11 @@ class PositionUpdate(BaseModel):
         pattern=r"^(pending|passed|warnings|errors)$",
     )
     metadata: dict[str, Any] | None = None
+    long_text: str | None = Field(
+        default=None,
+        max_length=20000,
+        description="Langtext of a position or section; an empty string removes it.",
+    )
     sort_order: int | None = None
     wbs_id: str | None = None
     cost_code_id: str | None = None
@@ -891,6 +909,8 @@ class BulkPositionUpdate(BaseModel):
     * ``quantity_factor`` - same as ``rate_factor`` but for ``quantity``.
     * ``find_replace`` - find-and-replace text within the ``description``
       field. Rows with no match are skipped (not failed).
+    * ``set_rate`` - write one unit rate to every row (a recurring line
+      priced once, the unit-price schedule view of the bill).
 
     Exactly one of ``updates`` / ``rate_factor`` / ``quantity_factor`` /
     ``find_replace`` must be supplied. Mixing styles is rejected with 422
@@ -929,6 +949,16 @@ class BulkPositionUpdate(BaseModel):
         default=None,
         description="Find-and-replace specification for description text.",
     )
+    set_rate: FiniteDecimal | None = Field(
+        default=None,
+        ge=0,
+        le=Decimal("1e12"),
+        description=(
+            "One unit rate written to every selected row (a recurring line priced once). "
+            "Sections, rows priced from their resources and link-group instances whose "
+            "master is in the same request are left alone."
+        ),
+    )
 
     @model_validator(mode="after")
     def _exactly_one_mutation(self) -> "BulkPositionUpdate":
@@ -937,10 +967,12 @@ class BulkPositionUpdate(BaseModel):
             self.rate_factor is not None,
             self.quantity_factor is not None,
             self.find_replace is not None,
+            self.set_rate is not None,
         ]
         if sum(1 for s in styles if s) != 1:
             raise ValueError(
-                "Exactly one of 'updates', 'rate_factor', 'quantity_factor', 'find_replace' must be supplied.",
+                "Exactly one of 'updates', 'rate_factor', 'quantity_factor', 'find_replace', "
+                "'set_rate' must be supplied.",
             )
         if isinstance(self.updates, dict):
             # Tight allowlist - bulk operations must not silently rewrite
@@ -979,6 +1011,28 @@ class BulkUpdateResult(BaseModel):
         default=None,
         description="Activity-log entry id for the umbrella bulk action.",
     )
+
+
+class RestructureRow(BaseModel):
+    """One row of the bill with the level it should take."""
+
+    position_id: UUID
+    level: int = Field(..., ge=0, le=32, description="0 = position, n = section of level n.")
+
+
+class RestructureRequest(BaseModel):
+    """Every row of the bill, in document order, with its level."""
+
+    rows: list[RestructureRow] = Field(..., min_length=1, max_length=50_000)
+
+
+class RestructureResult(BaseModel):
+    """What restructuring changed."""
+
+    sections: int = 0
+    positions: int = 0
+    converted_to_section: int = 0
+    converted_to_position: int = 0
 
 
 class SheetCellEdit(BaseModel):
@@ -1025,9 +1079,9 @@ class SheetEditedRow(BaseModel):
 
     id: UUID
     version: int
-    quantity: Decimal
-    unit_rate: Decimal
-    total: Decimal
+    quantity: FiniteDecimal
+    unit_rate: FiniteDecimal
+    total: FiniteDecimal
 
     @field_serializer("quantity", "unit_rate", "total", when_used="json")
     def _money_str(self, v: Decimal) -> str:
@@ -1147,7 +1201,8 @@ class PositionResponse(BaseModel):
     link_role: str | None = None
     link_group_id: UUID | None = None
     # Only populated for masters: how many OTHER positions reuse this code
-    # (linked instances) project-wide. None for instances / standalone.
+    # (linked instances) project-wide; for a peer (#593), how many other
+    # occurrences it is linked to. None for instances / standalone.
     linked_instance_count: int | None = None
 
     # ── Issue #457: the production norm this line was priced from ────────
@@ -1192,6 +1247,22 @@ class PositionResponse(BaseModel):
 
 
 # ── Markup schemas ────────────────────────────────────────────────────────────
+
+
+#: The one markup category that may be negative: the bidder's percentage above
+#: (positive) or below (negative) a schedule of rates, on the bill or a section.
+TENDER_ADJUSTMENT_CATEGORY = "tender_adjustment"
+
+
+def check_markup_sign(category: str | None, percentage: float | None) -> None:
+    """Refuse a negative percentage on any category but ``tender_adjustment``.
+
+    Raises:
+        ValueError: When the percentage is negative on another category.
+    """
+    if percentage is not None and percentage < 0 and category != TENDER_ADJUSTMENT_CATEGORY:
+        msg = "A negative percentage is allowed only on a tender_adjustment line (below the schedule of rates)."
+        raise ValueError(msg)
 
 
 class _MarkupBase(BaseModel):
@@ -1250,16 +1321,23 @@ class MarkupCreate(_MarkupBase):
     markup_type: str = Field(default="percentage", pattern=r"^(percentage|fixed|banded|escalation)$")
     category: str = Field(
         default="overhead",
-        pattern=r"^(overhead|profit|tax|contingency|insurance|bond|other)$",
+        pattern=r"^(overhead|profit|tax|contingency|insurance|bond|tender_adjustment|other)$",
     )
-    percentage: float = Field(default=0.0, ge=0.0, le=100.0)
-    fixed_amount: Decimal = Field(default=Decimal("0"), ge=0)
+    # Negative only for ``tender_adjustment``: a bid quoted as a percentage
+    # below a schedule of rates. Every other category stays 0..100.
+    percentage: float = Field(default=0.0, ge=-100.0, le=100.0)
+    fixed_amount: FiniteDecimal = Field(default=Decimal("0"), ge=0)
     apply_to: str = Field(default="direct_cost", pattern=r"^(direct_cost|subtotal|cumulative)$")
     sort_order: int = Field(default=0, ge=0)
     is_active: bool = True
     scope_position_id: UUID | None = None
     overrides_id: UUID | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _negative_only_for_tender_adjustment(self) -> "MarkupCreate":
+        check_markup_sign(self.category, self.percentage)
+        return self
 
 
 class MarkupUpdate(_MarkupBase):
@@ -1271,10 +1349,10 @@ class MarkupUpdate(_MarkupBase):
     markup_type: str | None = Field(default=None, pattern=r"^(percentage|fixed|banded|escalation)$")
     category: str | None = Field(
         default=None,
-        pattern=r"^(overhead|profit|tax|contingency|insurance|bond|other)$",
+        pattern=r"^(overhead|profit|tax|contingency|insurance|bond|tender_adjustment|other)$",
     )
-    percentage: float | None = Field(default=None, ge=0.0, le=100.0)
-    fixed_amount: Decimal | None = Field(default=None, ge=0)
+    percentage: float | None = Field(default=None, ge=-100.0, le=100.0)
+    fixed_amount: FiniteDecimal | None = Field(default=None, ge=0)
     apply_to: str | None = Field(default=None, pattern=r"^(direct_cost|subtotal|cumulative)$")
     sort_order: int | None = Field(default=None, ge=0)
     is_active: bool | None = None
@@ -1493,6 +1571,13 @@ class TemplateInfo(BaseModel):
     icon: str
     section_count: int
     position_count: int
+    avg_cost_per_m2: float = Field(
+        default=0.0, description="Benchmark cost per m2 of gross floor area: sum of rate x qty_factor"
+    )
+    currency: str = Field(default="EUR", description="ISO 4217 currency of the template rates")
+    builtin: bool = Field(default=True, description="False for a template the user owns and can edit")
+    classification_standard: str = ""
+    origin: str = "builtin"
 
 
 class BOQFromTemplateRequest(BaseModel):
@@ -1501,8 +1586,12 @@ class BOQFromTemplateRequest(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     project_id: UUID
-    template_id: str = Field(..., min_length=1, max_length=50)
-    area_m2: float = Field(..., gt=0.0, description="Gross floor area in m2")
+    template_id: str = Field(..., min_length=1, max_length=50)  # built-in slug or own-template UUID
+    area_m2: float | None = Field(
+        default=None,
+        gt=0.0,
+        description="Gross floor area in m2. Required for built-in templates; optional for your own.",
+    )
     boq_name: str | None = Field(
         default=None,
         min_length=1,
@@ -1521,8 +1610,8 @@ class LinkedPositionInfo(BaseModel):
     boq_id: UUID
     ordinal: str
     description: str
-    quantity: Decimal
-    total: Decimal
+    quantity: FiniteDecimal
+    total: FiniteDecimal
     link_role: str | None = None
     is_master: bool = False
 
@@ -1554,7 +1643,28 @@ class PositionLinksResponse(BaseModel):
     master_id: UUID | None = None
     total_count: int = 0
     instance_count: int = 0
+    # Issue #593: lines linked as occurrences of the same work (no master).
+    peer_count: int = 0
     members: list[LinkedPositionInfo] = Field(default_factory=list)
+
+
+class PeerLinkRequest(BaseModel):
+    """Body of ``POST /boqs/{boq_id}/positions/link-peers/`` (issue #593).
+
+    ``ids`` take the definition of ``source_id`` and keep their own quantity.
+    When the source is already linked, the lines join its group.
+    """
+
+    ids: list[UUID] = Field(..., min_length=1, max_length=500)
+    source_id: UUID
+
+
+class PeerLinkResponse(BaseModel):
+    """Outcome of linking occurrences: the group, how many joined, its size."""
+
+    link_group_id: UUID | None = None
+    linked: int = 0
+    member_count: int = 0
 
 
 # ── Activity log schemas ─────────────────────────────────────────────────────
@@ -1600,8 +1710,8 @@ class AIChatItem(BaseModel):
     description: str
     unit: str
     quantity: float
-    unit_rate: Decimal = Decimal("0")
-    total: Decimal = Decimal("0")
+    unit_rate: FiniteDecimal = Decimal("0")
+    total: FiniteDecimal = Decimal("0")
 
     @field_serializer("unit_rate", "total", when_used="json")
     def _ser_money(self, v: Decimal) -> str | None:
@@ -1635,6 +1745,9 @@ class ActivityLogResponse(BaseModel):
     project_id: UUID | None
     boq_id: UUID | None
     user_id: UUID | None = None
+    #: Display name of ``user_id`` from the user directory; None when the entry
+    #: has no actor or the user no longer exists (never guessed).
+    user_name: str | None = None
     action: str
     target_type: str
     target_id: UUID | None
@@ -1642,6 +1755,39 @@ class ActivityLogResponse(BaseModel):
     changes: dict[str, Any] = Field(default_factory=dict)
     metadata: dict[str, Any] = Field(default_factory=dict, validation_alias="metadata_")
     created_at: datetime
+
+
+class BOQRevisionEntry(BaseModel):
+    """One formal revision (R0, R1, ...) in a bill's revision lineage."""
+
+    boq_id: UUID
+    number: int
+    label: str
+    #: True for a revision made before numbering existed: its number is its
+    #: place in time, shown but never written back to the bill.
+    number_is_derived: bool = False
+    name: str
+    status: str
+    is_locked: bool = False
+    parent_id: UUID | None = None
+    created_at: datetime
+    created_by: UUID | None = None
+    created_by_name: str | None = None
+    grand_total: FiniteDecimal
+    #: Grand total minus the grand total of the revision this one was raised from.
+    delta_vs_parent: FiniteDecimal | None = None
+    is_current: bool = False
+
+
+class BOQRevisionLineage(BaseModel):
+    """The whole formal revision lineage of a bill, oldest first."""
+
+    boq_id: UUID
+    root_id: UUID
+    current_in_lineage: bool = True
+    previous_id: UUID | None = None
+    next_id: UUID | None = None
+    revisions: list[BOQRevisionEntry] = Field(default_factory=list)
 
 
 class ActivityLogList(BaseModel):
@@ -1737,7 +1883,7 @@ class CostBreakdownCategory(BaseModel):
     """
 
     type: str
-    amount: Decimal = Decimal("0")
+    amount: FiniteDecimal = Decimal("0")
     percentage: float
     item_count: int
 
@@ -1754,7 +1900,7 @@ class CostBreakdownMarkup(BaseModel):
 
     name: str
     percentage: float
-    amount: Decimal = Decimal("0")
+    amount: FiniteDecimal = Decimal("0")
 
     @field_serializer("amount", when_used="json")
     def _ser_amount(self, v: Decimal) -> str | None:
@@ -1769,7 +1915,7 @@ class CostBreakdownResource(BaseModel):
 
     name: str
     type: str
-    total_cost: Decimal = Decimal("0")
+    total_cost: FiniteDecimal = Decimal("0")
     positions_count: int
 
     @field_serializer("total_cost", when_used="json")
@@ -1824,8 +1970,8 @@ class ResourceSummaryItem(BaseModel):
     unit: str
     total_quantity: float  # measurement, not money
     # v3 §10 - avg_unit_rate / total_cost are money: Decimal-as-string.
-    avg_unit_rate: Decimal = Decimal("0")
-    total_cost: Decimal = Decimal("0")
+    avg_unit_rate: FiniteDecimal = Decimal("0")
+    total_cost: FiniteDecimal = Decimal("0")
     positions_used: int
 
     # Variant surface - null when the resource has no abstract-resource
@@ -1915,7 +2061,7 @@ class ResourceCodeMatch(BaseModel):
     name: str = ""
     type: str = ""
     unit: str = ""
-    unit_rate: Decimal = Decimal("0")
+    unit_rate: FiniteDecimal = Decimal("0")
     currency: str = ""
     # Provenance - surfaced verbatim to the user in the collision prompt.
     position_id: str = ""
@@ -1993,7 +2139,7 @@ class CO2EnrichResponse(BaseModel):
 class CO2AssignRequest(BaseModel):
     """Request to manually assign an EPD material to a position."""
 
-    epd_id: str = Field(..., min_length=1, max_length=100)
+    epd_id: str = Field(..., min_length=1, max_length=130)
 
 
 # ── AACE Estimate Classification schemas ────────────────────────────────────
@@ -2273,7 +2419,7 @@ class RateMatch(BaseModel):
 
     code: str
     description: str
-    rate: Decimal = Decimal("0")
+    rate: FiniteDecimal = Decimal("0")
     region: str
     score: float
 
@@ -2406,7 +2552,7 @@ class PrerequisiteItem(BaseModel):
 
     description: str
     unit: str
-    typical_rate_eur: Decimal = Decimal("0")
+    typical_rate_eur: FiniteDecimal = Decimal("0")
     relationship: str = "companion"  # prerequisite | companion | successor
     reason: str = ""
 
@@ -2448,7 +2594,7 @@ class ScopeMissingItem(BaseModel):
     category: str = ""
     priority: str = "medium"  # high | medium | low
     reason: str = ""
-    estimated_rate: Decimal = Decimal("0")
+    estimated_rate: FiniteDecimal = Decimal("0")
     unit: str = "lsum"
 
     @field_serializer("estimated_rate", when_used="json")
@@ -2535,7 +2681,7 @@ class EscalationFactors(BaseModel):
     """
 
     material_inflation: float = 0.0
-    labor_cost_change: Decimal = Decimal("0")
+    labor_cost_change: FiniteDecimal = Decimal("0")
     regional_adjustment: float = 0.0
 
     @field_serializer("labor_cost_change", when_used="json")
@@ -2633,8 +2779,15 @@ class QuantityLinkCreate(BaseModel):
 
     model_config = ConfigDict(str_strip_whitespace=True)
 
-    model_id: UUID
-    element_stable_ids: list[str] = Field(..., min_length=1)
+    # Issue #592: an 'inherit' link names no model or elements of its own; it
+    # reads those of the nearest BIM-linked ancestor section at compute time.
+    model_id: UUID | None = None
+    element_stable_ids: list[str] = Field(default_factory=list)
+    element_source: Literal["own", "inherit"] = "own"
+    variable_overrides: dict[str, str] = Field(default_factory=dict)
+    # Inherit only: drop the line's own element links and quantity links in
+    # the same transaction instead of answering 409.
+    replace_own: bool = False
     # Issue #347: quantity_field is required in 'field' mode and ignored in
     # 'formula' mode, so it is optional here and cross-checked below.
     quantity_field: str | None = Field(default=None, max_length=64)
@@ -2656,9 +2809,13 @@ class QuantityLinkCreate(BaseModel):
             if s and s not in seen:
                 seen.add(s)
                 out.append(s)
-        if not out:
-            raise ValueError("element_stable_ids must contain at least one id")
         return out
+
+    @field_validator("variable_overrides", mode="before")
+    @classmethod
+    def _check_overrides(cls, v: object) -> dict[str, str]:
+        """Imposed values: formula identifiers mapped to exact decimal strings."""
+        return normalize_variable_overrides(v)
 
     @model_validator(mode="after")
     def _check_projection(self) -> "QuantityLinkCreate":
@@ -2671,6 +2828,14 @@ class QuantityLinkCreate(BaseModel):
         """
         from app.modules.boq.quantity_formula import FormulaError, validate_formula
 
+        if self.element_source == "own":
+            if self.model_id is None:
+                raise ValueError("model_id is required when element_source is 'own'")
+            if not self.element_stable_ids:
+                raise ValueError("element_stable_ids must contain at least one id")
+        else:
+            # The elements come from the ancestor section; any sent are ignored.
+            self.element_stable_ids = []
         if self.projection_mode == "formula":
             if not (self.formula or "").strip():
                 raise ValueError("formula is required when projection_mode is 'formula'")
@@ -2686,6 +2851,87 @@ class QuantityLinkCreate(BaseModel):
             # A field-mode link never carries a formula.
             self.formula = None
         return self
+
+
+def normalize_variable_overrides(v: object) -> dict[str, str]:
+    """Validate imposed formula variables: identifier keys, finite decimal values.
+
+    Values are kept as decimal strings so an imposed ``0.1`` stays exact.
+    Raises ``ValueError`` (a 422 through pydantic) on a bad name or value.
+    """
+    from decimal import Decimal, InvalidOperation
+
+    from app.modules.boq.quantity_formula import normalize_var_name
+
+    if v is None:
+        return {}
+    if not isinstance(v, dict):
+        raise ValueError("variable_overrides must be an object")
+    if len(v) > 50:
+        raise ValueError("at most 50 imposed variables")
+    out: dict[str, str] = {}
+    for raw_key, raw_value in v.items():
+        key = str(raw_key).strip()
+        if not key or normalize_var_name(key) != key:
+            raise ValueError(f"invalid variable name: {raw_key!r}")
+        if isinstance(raw_value, bool) or raw_value is None:
+            raise ValueError(f"invalid value for {key}")
+        try:
+            number = Decimal(str(raw_value).strip())
+        except (InvalidOperation, ValueError) as exc:
+            raise ValueError(f"invalid value for {key}") from exc
+        if not number.is_finite():
+            raise ValueError(f"invalid value for {key}")
+        out[key] = str(number)
+    return out
+
+
+class QuantityLinkUpdate(BaseModel):
+    """Replace the imposed variables of a link (Issue #592), optionally its formula."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    variable_overrides: dict[str, str] = Field(default_factory=dict)
+    formula: str | None = Field(default=None, max_length=512)
+    aggregation: QuantityAggregation | None = None
+
+    @field_validator("variable_overrides", mode="before")
+    @classmethod
+    def _check_overrides(cls, v: object) -> dict[str, str]:
+        return normalize_variable_overrides(v)
+
+    @field_validator("formula")
+    @classmethod
+    def _check_formula(cls, v: str | None) -> str | None:
+        from app.modules.boq.quantity_formula import FormulaError, validate_formula
+
+        if v is None:
+            return None
+        if not v.strip():
+            raise ValueError("formula must not be empty")
+        try:
+            validate_formula(v)
+        except FormulaError as exc:
+            raise ValueError(f"invalid formula: {exc}") from exc
+        return v
+
+
+class QuantityLinkHealth(BaseModel):
+    """What the last compute of a link found (Issue #592).
+
+    ``kept`` elements fed the quantity, ``left_out`` did not (vanished from the
+    model, or lacking a variable the formula needs, listed in
+    ``missing_variables``). For an inherit link ``ancestor_position_id`` is the
+    section it read from; ``ancestor_has_elements`` is False when no ancestor
+    is linked to the model any more.
+    """
+
+    kept: int = 0
+    left_out: int = 0
+    missing_variables: list[str] = Field(default_factory=list)
+    ancestor_position_id: UUID | None = None
+    ancestor_has_elements: bool = True
+    checked_at: str | None = None
 
 
 class QuantityLinkResponse(BaseModel):
@@ -2705,6 +2951,11 @@ class QuantityLinkResponse(BaseModel):
     # 'field' for legacy rows (server_default); ``formula`` is None in that mode.
     projection_mode: str = "field"
     formula: str | None = None
+    # Issue #592: own elements or the ancestor section's; imposed variables;
+    # the health of the last compute (from ``metadata["health"]``).
+    element_source: str = "own"
+    variable_overrides: dict[str, str] = Field(default_factory=dict)
+    health: QuantityLinkHealth | None = None
     status: str
     source_model_version: str | None = None
     last_applied_quantity: str | None = None
@@ -2718,6 +2969,28 @@ class QuantityLinkResponse(BaseModel):
     def _default_projection_mode(cls, v: object) -> str:
         """Coerce a NULL projection_mode (legacy rows) to 'field'."""
         return str(v) if v else "field"
+
+    @field_validator("element_source", mode="before")
+    @classmethod
+    def _default_element_source(cls, v: object) -> str:
+        return str(v) if v else "own"
+
+    @field_validator("variable_overrides", mode="before")
+    @classmethod
+    def _default_overrides(cls, v: object) -> dict[str, str]:
+        return {str(k): str(val) for k, val in v.items()} if isinstance(v, dict) else {}
+
+    @model_validator(mode="before")
+    @classmethod
+    def _health_from_metadata(cls, data: object) -> object:
+        """Lift ``metadata_["health"]`` off an ORM row into ``health``."""
+        if isinstance(data, dict):
+            return data
+        meta = getattr(data, "metadata_", None)
+        health = meta.get("health") if isinstance(meta, dict) else None
+        fields = {name: getattr(data, name, None) for name in cls.model_fields if name != "health"}
+        fields["health"] = health if isinstance(health, dict) else None
+        return fields
 
 
 class QuantityLinkRefreshRow(BaseModel):
@@ -2745,6 +3018,10 @@ class QuantityLinkRefreshRow(BaseModel):
     contributing_elements: list[str]
     missing_element_ids: list[str]
     message: str = ""
+    # Issue #592
+    element_source: str = "own"
+    inherited_from_position_id: UUID | None = None
+    missing_variables: list[str] = Field(default_factory=list)
 
 
 class QuantityLinkRefreshResponse(BaseModel):
@@ -2862,8 +3139,8 @@ class ImportPreviewPosition(BaseModel):
     description: str = ""
     unit: str = "pcs"
     quantity: float = 0.0
-    unit_rate: Decimal = Decimal("0")
-    total: Decimal = Decimal("0")
+    unit_rate: FiniteDecimal = Decimal("0")
+    total: FiniteDecimal = Decimal("0")
     is_section: bool = False
     classification: dict[str, Any] = Field(default_factory=dict)
     metadata: dict[str, Any] = Field(default_factory=dict)
@@ -2893,3 +3170,200 @@ class ImportPreviewResponse(BaseModel):
     errors: list[dict[str, Any]] = Field(default_factory=list)
     metadata: dict[str, Any] = Field(default_factory=dict)
     truncated: bool = False
+
+
+# ── Monte Carlo contingency applied to the estimate ─────────────────────────
+
+
+class RiskContingencySuggestion(BaseModel):
+    """What applying a contingency at one percentile would write (AI-free, but still a suggestion)."""
+
+    percentile: int
+    amount: FiniteDecimal
+    pct_of_base: float
+    base_total: FiniteDecimal
+    budget: FiniteDecimal
+    below_base: bool = False
+    iterations: int
+    seed: int
+    optimistic_pct: float
+    pessimistic_pct: float
+    correlation: float
+    convergence_status: str
+    convergence_margin_pct: float
+    prob_within_base: float
+    confidence: float = Field(..., ge=0.0, le=1.0)
+    fingerprint: str
+    source: Literal["positions", "register"] = "positions"
+    mode: Literal["fixed", "percentage"] = "fixed"
+    #: Direct cost a percentage line refers to.
+    direct_cost: FiniteDecimal | None = None
+    #: Percentage the line would carry in ``percentage`` mode (4 dp, Decimal-as-string).
+    percentage: FiniteDecimal | None = None
+    #: Register source: number of risks used.
+    items_used: int | None = None
+    register_fingerprint: str | None = None
+
+    @field_serializer("amount", "base_total", "budget", "direct_cost", when_used="json")
+    def _ser_money(self, v: Decimal | None) -> str | None:
+        return None if v is None else _serialise_money(v)
+
+    @field_serializer("percentage", when_used="json")
+    def _ser_percentage(self, v: Decimal | None) -> str | None:
+        return None if v is None else str(v)
+
+
+class AppliedRiskContingency(BaseModel):
+    """The contingency line written from a risk run, with the run behind it."""
+
+    markup_id: UUID
+    name: str
+    is_active: bool
+    line_amount: str
+    percentile: int
+    amount: str
+    pct_of_base: float | None = None
+    base_total: str | None = None
+    seed: int | None = None
+    iterations: int | None = None
+    optimistic_pct: float | None = None
+    pessimistic_pct: float | None = None
+    correlation: float | None = None
+    convergence_status: str | None = None
+    fingerprint: str | None = None
+    applied_at: str | None = None
+    applied_by: str | None = None
+    applied_by_email: str | None = None
+    can_undo_to_previous: bool = False
+    source: Literal["positions", "register"] = "positions"
+    mode: Literal["fixed", "percentage"] = "fixed"
+    #: Percentage the line carries (percentage mode).
+    percentage: str | None = None
+    #: Register source: the risks behind the run, as they stood when it was applied.
+    items_used: int | None = None
+    risk_items: list[dict[str, Any]] | None = None
+    register_fingerprint: str | None = None
+
+
+class RiskContingencyStatus(BaseModel):
+    """Suggestion, what is applied, and how far the risk picture moved since."""
+
+    suggestion: RiskContingencySuggestion | None = None
+    applied: AppliedRiskContingency | None = None
+    #: Risk inputs (line totals and bands) changed since the contingency was applied.
+    stale: bool = False
+    #: Like-for-like re-run (same percentile, seed, iterations, band) minus the applied amount.
+    drift_amount: str | None = None
+    drift_pct: float | None = None
+    current_fingerprint: str | None = None
+    #: Why no suggestion could be made for the requested source and mode.
+    suggestion_error: str | None = None
+
+
+class ApplyRiskContingencyRequest(BaseModel):
+    """The estimator confirms one percentile; the server recomputes the amount.
+
+    ``expected_amount`` is the figure the estimator saw. When the bill moved
+    between preview and confirm the server refuses (409) rather than write a
+    number nobody looked at.
+    """
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    percentile: int = Field(..., ge=50, le=99)
+    iterations: int = Field(default=5000, ge=100, le=20000)
+    optimistic_pct: float = Field(default=15.0, ge=0.0, le=50.0)
+    pessimistic_pct: float = Field(default=25.0, ge=0.0, le=100.0)
+    correlation: float = Field(default=0.2, ge=0.0, le=0.95)
+    expected_amount: FiniteDecimal | None = Field(default=None, ge=0)
+    name: str | None = Field(default=None, max_length=255)
+    #: ``positions`` samples the bill's ranges, ``register`` the project risk register.
+    source: Literal["positions", "register"] = "positions"
+    #: ``fixed`` writes the amount, ``percentage`` a share of the direct cost that follows quantity edits.
+    mode: Literal["fixed", "percentage"] = "fixed"
+
+
+# ── Resource price alignment with a region's price sheet ────────────────────
+
+
+class PriceAlignmentRow(BaseModel):
+    """One resource whose price in the bill differs from the sheet."""
+
+    resource_key: str
+    name: str
+    code: str
+    unit: str
+    currency: str
+    old_prices: list[str]
+    new_price: str
+    delta: str
+    positions: int
+    rows: int
+    amount_delta: str
+    position_ids: list[str]
+
+    @field_validator("old_prices", mode="before")
+    @classmethod
+    def _old_as_str(cls, v: Any) -> list[str]:
+        return [str(x) for x in v or []]
+
+    @field_validator("new_price", "delta", "amount_delta", mode="before")
+    @classmethod
+    def _money_as_str(cls, v: Any) -> str:
+        return str(v)
+
+
+class CompositionComponent(BaseModel):
+    """One resource row of a position and what is wrong with it."""
+
+    index: int
+    name: str
+    unit: str = ""
+    quantity: str
+    unit_rate: str
+    issues: list[str] = Field(default_factory=list)
+
+
+class PositionComposition(BaseModel):
+    """Stored unit rate of a position against the rate its resource rows derive."""
+
+    stored_unit_rate: str
+    derived_unit_rate: str
+    delta: str
+    coherent: bool
+    fx_missing: list[str] = Field(default_factory=list)
+    components: list[CompositionComponent] = Field(default_factory=list)
+
+
+class PriceAlignmentPreview(BaseModel):
+    """Dry run of aligning a bill with a region's resource price sheet."""
+
+    boq_id: UUID
+    region: str
+    sheet_resources: int
+    rows: list[PriceAlignmentRow]
+    rows_skipped_currency: int
+    amount_delta_total: str
+
+    @field_validator("amount_delta_total", mode="before")
+    @classmethod
+    def _total_as_str(cls, v: Any) -> str:
+        return str(v)
+
+
+class PriceAlignmentApplyRequest(BaseModel):
+    """The resources the estimator selected from the preview."""
+
+    region: str = Field(..., min_length=1, max_length=50)
+    resource_keys: list[str] = Field(..., min_length=1, max_length=5000)
+
+
+class PriceAlignmentApplyResult(BaseModel):
+    """What the alignment wrote."""
+
+    boq_id: UUID
+    region: str
+    positions_changed: int
+    rows_changed: int
+    rates_kept: int
+    audit_id: UUID

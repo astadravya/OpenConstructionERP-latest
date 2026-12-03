@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate, useLocation, useMatch } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { openAiPanel } from '@/shared/lib/actions/askAi';
-import { Search, ChevronDown, ChevronRight, LogOut, User, Settings, Menu, MessageSquarePlus, FolderOpen, CheckCircle2, XCircle, Bug, BookOpen, Loader2, Upload, HelpCircle, GraduationCap, Mail, ExternalLink, Github, Sun, Moon, Monitor, Globe, Sparkles } from 'lucide-react';
+import { Search, ChevronDown, ChevronRight, LogOut, User, Settings, Menu, MessageSquarePlus, FolderOpen, CheckCircle2, XCircle, Bug, BookOpen, Loader2, Upload, HelpCircle, GraduationCap, Mail, ExternalLink, Github, Sun, Moon, Monitor, Globe, Sparkles, Clock } from 'lucide-react';
 import clsx from 'clsx';
 import { SUPPORTED_LANGUAGES, getLanguageByCode, changeLanguage } from '../i18n';
 import { sortLanguagesByName } from '@/shared/lib/languageOrder';
@@ -14,16 +14,21 @@ import { useAuthStore } from '@/stores/useAuthStore';
 import { useUploadQueueStore } from '@/stores/useUploadQueueStore';
 import { useProjectContextStore } from '@/stores/useProjectContextStore';
 import { useThemeStore } from '@/stores/useThemeStore';
-import { ActivePackChip, CountryFlag, ModuleInfoButton, PartnerLogoBadge } from '@/shared/ui';
+import { AcademyMark, ActivePackChip, CountryFlag, ModuleInfoButton, PartnerLogoBadge } from '@/shared/ui';
 import { usePartnerPack } from '@/shared/hooks/usePartnerPack';
 import { NotificationBell } from '@/shared/ui/NotificationBell';
+import { UserAvatar } from '@/shared/ui/UserAvatar';
 import { LearnTopBarButton } from './LearnTopBarButton';
 import { ProcessesButton } from '@/features/processes/ProcessesButton';
 import { HeaderNewsButton } from '@/shared/ui/HeaderNewsButton';
 import { ModuleBuilderButton } from '@/features/module-builder';
 import { fetchProjectList } from '@/shared/lib/projectList';
+import { EMPTY_FACETS, applyProjectFacets, isFacetFilterActive, type ProjectFacetFilters } from '@/shared/lib/projectFacets';
+import { ProjectFacetSelects } from '@/shared/ui/ProjectFacetSelects';
+import { projectColor } from '@/shared/lib/projectColor';
+import { useActiveProjectColor } from '@/shared/hooks/useActiveProjectColor';
 import { copyToClipboard } from '@/shared/lib/browser';
-import { triggerDownload } from '@/shared/lib/api';
+import { apiGet, triggerDownload } from '@/shared/lib/api';
 import {
   exportErrorReport,
   getErrorCount,
@@ -37,11 +42,16 @@ import { isTauri, openAppInBrowser, openLink } from '@/shared/lib/desktop';
 import { SupportUsButton } from './SupportUsButton';
 import { SubscribeButton } from './SubscribeButton';
 import { ProjectJourneyButton } from './ProjectJourney';
+import { useTopBarPrefs } from '@/shared/lib/topBarPrefs';
+import { usePageHeaderSlot } from '@/shared/ui/pageHeaderSlot';
 import { PresenceAvatarStack } from '@/features/global_presence';
 import { getRouteIcon } from './routeIcons';
 import { useIconOverridesVersion } from './menuIcons';
 import { resolveStaleProject } from './staleProject';
 import { isModuleI18nKey } from '@/modules/_i18n';
+import { EstimateCrumb } from '@/shared/ui/EstimateCrumb';
+
+type HeaderProjectRow = { id: string; name: string; color?: string | null; phase?: string | null; project_type?: string | null };
 
 /**
  * Map the English page titles passed from App.tsx routes to i18n keys.
@@ -68,6 +78,7 @@ export const TITLE_I18N_MAP: Record<string, string> = {
   'Dashboard': 'nav.dashboard',
   'Projects': 'nav.projects',
   'Quality concept': 'qualityConcept.title',
+  'Customer offer': 'offers.page_title',
   'New Project': 'projects.new_project',
   'Project': 'nav.projects',
   'Project Settings': 'nav.settings',
@@ -82,6 +93,7 @@ export const TITLE_I18N_MAP: Record<string, string> = {
   'Bill of Quantities': 'boq.title',
   'BOQ Editor': 'boq.editor',
   'BOQ Templates': 'nav.templates',
+  'BOQ Template': 'nav.templates',
   // Catalogues
   'Cost Database': 'costs.title',
   'Cost Explorer': 'nav.cost_explorer',
@@ -90,6 +102,7 @@ export const TITLE_I18N_MAP: Record<string, string> = {
   // only catch a module that still ships the English literal.
   'GAEB Exchange': 'nav.gaeb_exchange',
   'Resource Catalog': 'catalog.title',
+  'Project Catalogue': 'project_catalogue.title',
   'Assemblies': 'nav.assemblies',
   'New Assembly': 'assemblies.new_assembly',
   // No locale names the single-assembly editor, so it takes the module's own
@@ -107,6 +120,8 @@ export const TITLE_I18N_MAP: Record<string, string> = {
   'CAD-BIM BI Explorer': 'nav.cad_bim_explorer',
   'BIM Viewer': 'nav.bim_viewer',
   'BIM Federations': 'nav.bim_federations',
+  'Federation workspace': 'nav.bim_federations',
+  'Site walk': 'photoArchive.walks.page_title',
   'BIM Rules': 'nav.bim_rules',
   'Quantity Rules': 'nav.quantity_rules',
   'Clash Detection': 'nav.clash_detection',
@@ -115,15 +130,25 @@ export const TITLE_I18N_MAP: Record<string, string> = {
   'Geo Hub': 'sidebar.geo_hub',
   // AI
   'AI Agents': 'nav.ai_agents',
+  'Project Agents': 'nav.project_agents',
+  'Document Assistant': 'nav.doc_assistant',
+  'Project Skills': 'nav.project_skills',
   'AI Cost Advisor': 'nav.ai_advisor',
   'AI Chat': 'nav.erp_chat',
   // Commercial
   'CRM': 'nav.crm',
+  'Bid outcomes': 'winloss.title',
+  'Codes & Norms': 'nav.norms_registry',
   'Contracts': 'nav.contracts',
+  'Framework Agreements': 'framework.title',
+  'Central Purchasing': 'central_purchasing.title',
   'Subcontractors': 'nav.subcontractors',
   'Bid Management': 'nav.bid_management',
   'Tendering': 'nav.tendering',
+  'Tenders': 'tenders.title',
   'Variations': 'nav.variations',
+  'Sealed estimates': 'nav.estimate_archive',
+  'Sealed estimate': 'estimate_archive.term.neutral',
   'Supplier Catalogs': 'nav.supplier_catalogs',
   'Change Orders': 'nav.change_orders',
   // Property development
@@ -158,6 +183,7 @@ export const TITLE_I18N_MAP: Record<string, string> = {
   'Inspections': 'inspections.title',
   'NCR': 'ncr.title',
   'Punch List': 'nav.punchlist',
+  'Site Notices': 'site_notices.title',
   'Quality Management': 'nav.qms',
   'Safety': 'safety.title',
   'HSE Management': 'nav.hse_advanced',
@@ -184,6 +210,7 @@ export const TITLE_I18N_MAP: Record<string, string> = {
   'Reporting Dashboards': 'nav.reporting_dashboards',
   'Analytics': 'nav.analytics',
   'Architecture Map': 'nav.architecture_map',
+  'Data paths': 'data_paths.button',
   'Sustainability': 'nav.sustainability',
   // Admin
   'User Management': 'sidebar.admin_grid.users',
@@ -259,21 +286,29 @@ export const TITLE_I18N_MAP: Record<string, string> = {
   'Capacity Planning': 'nav.capacity_planning',
   'Resource Leveling': 'nav.resource_leveling',
   'Progress': 'nav.progress',
+  'Progress by zone': 'nav.progress_zones',
   'Construction Control': 'construction_control.title',
   // Field & site
   'Field Time': 'nav.field_time',
   'Site Sensors': 'nav.site_sensors',
   'Labor Rates': 'nav.labor_rates',
   'Payroll': 'nav.payroll',
-  'Cost benchmarks': 'nav.cost_benchmarks',
+  'Past project benchmarks': 'nav.cost_benchmarks',
   'Condition & Maintenance Plan': 'condition.title',
   'Leasing': 'leasing.title',
+  'Measurement book': 'measurement_book.title',
+  'Dispatch board': 'dispatch.title',
+  'Haul tickets': 'haul.title',
   'Service charges': 'service_charges.title',
   'Cutting Optimisation': 'cutting.title',
   'Guarantees': 'guarantees.title',
   'Guarantee': 'guarantees.title',
   'Guarantee exposure': 'guarantees.exposure_title',
   'Quote capture': 'quote_capture.title',
+  'Bid day': 'bid_day.title',
+  'Bid / no-bid': 'bid_no_bid.title',
+  'Before and after': 'photoArchive.compare.title',
+  'Owner bid schedule': 'owner_schedule.title',
   'WIP report': 'wip_report.title',
   'Certified Payroll': 'nav.certified_payroll',
   'Site Supervision': 'site_supervision.title',
@@ -305,14 +340,17 @@ export const TITLE_I18N_MAP: Record<string, string> = {
   'E-Signatures': 'signing.title',
   // Finance & analytics
   'Payment Clock': 'nav.payment_clock',
+  'China VAT': 'nav.china_tax',
   'Cost-Value Reconciliation': 'nav.cvr',
   'Earned Value': 'nav.full_evm',
   'EAC Block Editor': 'eac.editor.title',
   'Value Realized': 'nav.value',
   'Portfolio': 'portfolio.title',
+  'Capital plan': 'capital_plan.title',
   'Route Classifier': 'project_route.title',
   'Post-calculation': 'postcalc.title',
   'Public Funding': 'funding.title',
+  'Accounting sync': 'accountingSync.title',
   'Commitments and releases': 'commitment.page.title',
   'Delivery model': 'delivery_model.ui.title',
   'Economics': 'economics.ui.title',
@@ -324,6 +362,7 @@ export const TITLE_I18N_MAP: Record<string, string> = {
   // Learning & admin
   'Cases': 'nav.cases',
   'Videos': 'nav.videos',
+  'Courses and guides': 'nav.courses',
   'How it works': 'howto.page_title',
   'Inside track': 'inside.page_title',
   'Module Builder': 'nav.module_builder',
@@ -363,7 +402,10 @@ interface HeaderProps {
 }
 
 export function Header({ title, onMenuClick }: HeaderProps) {
+  const projectStripe = useActiveProjectColor();
   const { t, i18n } = useTranslation();
+  const bar = useTopBarPrefs();
+  const setTopBarSlot = usePageHeaderSlot((s) => s.setTopBarEl);
   // Header mounts at app boot, before lazy-loaded locale chunks arrive.
   // ``useTranslation`` doesn't always pick up bundle-added events under
   // React StrictMode (subscription gets churned by double-mount), so we
@@ -406,8 +448,8 @@ export function Header({ title, onMenuClick }: HeaderProps) {
   return (
     <header
       className={clsx(
-        'sticky z-30',
-        'flex h-header items-center justify-between gap-3 px-4 sm:px-6 lg:px-8',
+        'sticky z-header',
+        'oe-app-header flex h-header items-center justify-between gap-3 px-4 sm:px-6 lg:px-8',
         'bg-surface-primary/80 backdrop-blur-xl',
       )}
       // In the desktop shell the browser-style toolbar (h-9 = 36px) sits above
@@ -418,6 +460,15 @@ export function Header({ title, onMenuClick }: HeaderProps) {
       {/* Soft hairline at the bottom — replaces a hard 1px border for
           a calmer modern-SaaS-style separation from the page below. */}
       <div className="absolute bottom-0 start-0 end-0 h-px bg-gradient-to-r from-transparent via-border to-transparent" />
+      {/* Project colour: a thin stripe tells at a glance which project this screen belongs to. */}
+      {projectStripe && (
+        <div
+          aria-hidden
+          data-testid="project-color-stripe"
+          className="absolute top-0 start-0 end-0 h-[3px]"
+          style={{ background: projectStripe }}
+        />
+      )}
 
       {/* ── Zone 1 (Workspace): mobile menu + project breadcrumb + title ── */}
       <div className="flex items-center gap-3 min-w-0 shrink">
@@ -425,7 +476,7 @@ export function Header({ title, onMenuClick }: HeaderProps) {
           <button
             onClick={onMenuClick}
             aria-label={t('common.open_menu', { defaultValue: 'Open menu' })}
-            className="flex h-9 w-9 items-center justify-center rounded-lg text-content-secondary hover:bg-surface-secondary lg:hidden"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-content-secondary hover:bg-surface-secondary lg:hidden"
           >
             <Menu size={20} />
           </button>
@@ -434,6 +485,7 @@ export function Header({ title, onMenuClick }: HeaderProps) {
         {/* Active project switcher (rendered first so the breadcrumb
             reads left-to-right as ProjectName › PageTitle). */}
         <ProjectSwitcher />
+        <EstimateCrumb />
 
         {translatedTitle && (
           <>
@@ -449,17 +501,18 @@ export function Header({ title, onMenuClick }: HeaderProps) {
             {/* text-base until xl: at lg widths the right cluster + project
                 pill left too little room and module names truncated to
                 "Estima..." (uniformity sweep S5 follow-up). */}
-            <h1 className="hidden lg:flex items-center gap-2 min-w-0 text-base font-semibold text-content-primary xl:text-lg">
+            <h1 className="hidden lg:flex items-center gap-2 min-w-[7rem] text-base font-semibold text-content-primary xl:text-lg">
               {/* Module icon — mirrors the active route's sidebar icon so the
                   top title is visually tied to the module. Decorative
                   (aria-hidden); absent (no layout shift) when the route has
                   no sidebar entry. */}
               {RouteIcon && (
                 <RouteIcon
-                  size={18}
+                  size={20}
                   strokeWidth={1.75}
                   className="shrink-0 text-content-secondary"
                   aria-hidden
+                  data-decorative-icon
                 />
               )}
               <span className="truncate" title={translatedTitle}>{translatedTitle}</span>
@@ -502,8 +555,8 @@ export function Header({ title, onMenuClick }: HeaderProps) {
             project picker instead of truncating its name. The column keeps
             room for the globe, so the readout shrinks to its icon and tooltip
             rather than vanishing, which is the one thing it must not do. */}
-        <ActivePackChip className="min-w-0" />
-        {showCoBrand && <PartnerLogoBadge variant="nav" />}
+        {!bar.pack && <ActivePackChip className="min-w-0" />}
+        {!bar.pack && showCoBrand && <PartnerLogoBadge variant="nav" />}
       </div>
 
       {/* Right side — three zones separated by hairline dividers.
@@ -516,16 +569,20 @@ export function Header({ title, onMenuClick }: HeaderProps) {
           centred across the header but that created awkward visual
           tension with the project switcher on the left; planted next
           to Support/Help, the two CTAs read as a coherent cluster. */}
-      <div className="flex items-center gap-2 shrink-0">
+      <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+        {/* Mount point for "Learn this step" on screens without a PageHeader row. */}
+        <span ref={setTopBarSlot} className="contents" />
         {/* ── Journey (orientation) ─────────────────────────────────
             Names the lifecycle phase the current screen belongs to and
             opens the whole-platform journey map. First in the cluster so it
             reads as "where am I" ahead of the action buttons. */}
-        <ProjectJourneyButton />
+        {!bar.journey && <ProjectJourneyButton />}
         <PresenceAvatarStack />
         <div className="hidden sm:block h-4 w-px bg-border-light/70" aria-hidden />
 
         {/* ── Zone 2 (Search) ──────────────────────────────────────── */}
+        {!bar.search && (
+        <>
         <button
           onClick={openCommandPalette}
           className={clsx(
@@ -539,14 +596,14 @@ export function Header({ title, onMenuClick }: HeaderProps) {
             'text-sm text-content-tertiary shadow-sm',
             'transition-colors duration-fast ease-oe',
             'hover:border-content-quaternary/40 hover:bg-white dark:hover:bg-surface-primary hover:text-content-secondary',
-            // w-56 only at xl: at lg the wide search box squeezed the left
+            // w-56 only at 2xl: below that the wide search box squeezed the left
             // workspace zone and truncated the module title.
-            'w-40 md:w-44 xl:w-56',
+            'w-40 md:w-44 2xl:w-56',
           )}
         >
           <Search size={14} strokeWidth={1.75} className="shrink-0" />
-          <span className="truncate">{t('common.search')}</span>
-          <kbd className="ml-auto inline-flex items-center gap-0.5 rounded border border-border-light bg-surface-primary px-1 py-px text-[9px] font-medium text-content-quaternary">
+          <span className="truncate">{t('header.search_palette', { defaultValue: 'Find a module or command…' })}</span>
+          <kbd className="ml-auto inline-flex items-center gap-0.5 rounded border border-border-light bg-surface-primary px-1 py-px text-2xs font-medium text-content-quaternary">
             ⌘K
           </kbd>
         </button>
@@ -554,7 +611,7 @@ export function Header({ title, onMenuClick }: HeaderProps) {
         {/* Mobile search icon — collapses the search bar on tiny screens. */}
         <button
           onClick={openCommandPalette}
-          aria-label={t('common.search', { defaultValue: 'Search' })}
+          aria-label={t('header.search_palette', { defaultValue: 'Find a module or command…' })}
           className={clsx(
             'flex sm:hidden',
             'h-8 w-8 items-center justify-center rounded-lg text-content-secondary hover:bg-surface-secondary transition-colors',
@@ -562,8 +619,11 @@ export function Header({ title, onMenuClick }: HeaderProps) {
         >
           <Search size={16} />
         </button>
+        </>
+        )}
 
         {/* The AI assistant dock, also reachable from the palette ("Ask AI"). */}
+        {!bar.askAi && (
         <button
           type="button"
           onClick={() => openAiPanel({ pathname: location.pathname, navigate })}
@@ -576,8 +636,9 @@ export function Header({ title, onMenuClick }: HeaderProps) {
           )}
         >
           <Sparkles size={16} strokeWidth={1.75} />
-          <span className="hidden xl:inline text-sm">{t('header.ask_ai', { defaultValue: 'Ask AI' })}</span>
+          <span className="hidden 2xl:inline text-sm">{t('header.ask_ai', { defaultValue: 'Ask AI' })}</span>
         </button>
+        )}
 
         {/* Hairline divider between Zone 2 and Zone 3. */}
         <div className="hidden sm:block h-4 w-px bg-border-light/70" aria-hidden />
@@ -594,7 +655,7 @@ export function Header({ title, onMenuClick }: HeaderProps) {
             width, because it is the way back to a feature that stopped. */}
         <ProcessesButton />
         <NotificationBell />
-        {BRAND.showUpstreamCommunity && <HeaderNewsButton />}
+        {BRAND.showUpstreamCommunity && !bar.news && <HeaderNewsButton />}
         {/* Building a module is something you do from wherever you noticed the
             platform was missing one, so it lives here rather than in the
             sidebar. Renders nothing for anyone who may not install one.
@@ -602,14 +663,14 @@ export function Header({ title, onMenuClick }: HeaderProps) {
         {/* Shown from 2xl only: at 125% and 150% text size a 1280-1440px bar
             had no room for these three next to the project picker, and the
             right cluster ran off screen. */}
-        <div className="hidden 2xl:block"><ModuleBuilderButton /></div>
+        {!bar.moduleBuilder && <div className="hidden 2xl:block"><ModuleBuilderButton /></div>}
         {BRAND.showUpstreamCommunity && (
           <>
-            <div className="hidden 2xl:block"><SupportUsButton /></div>
-            <div className="hidden 2xl:block"><SubscribeButton /></div>
+            {!bar.supportUs && <div className="hidden 2xl:block"><SupportUsButton /></div>}
+            {!bar.subscribe && <div className="hidden 2xl:block"><SubscribeButton /></div>}
           </>
         )}
-        <BugReportMenu />
+        {!bar.bugReport && <BugReportMenu />}
         <HelpMenu />
 
         {/* Hairline divider between Zone 3 and Zone 4. */}
@@ -617,14 +678,14 @@ export function Header({ title, onMenuClick }: HeaderProps) {
 
         {/* ── Zone 4 (Account) ─────────────────────────────────────── */}
         <UploadQueueIndicator />
-        <LanguageSwitcher
+        {!bar.language && <LanguageSwitcher
           currentLang={currentLang}
           // Load the target locale's lazy chunk BEFORE switching so every
           // string flips to the new language immediately, with no English
           // flash and no reload. See ``changeLanguage`` in app/i18n.
           onSelect={(code) => void changeLanguage(code)}
-        />
-        <ThemeToggle />
+        />}
+        {!bar.theme && <ThemeToggle />}
         <UserMenu />
       </div>
     </header>
@@ -649,13 +710,15 @@ function ThemeToggle() {
     else setTheme('light');
   };
 
-  const Icon = theme === 'light' ? Sun : theme === 'dark' ? Moon : Monitor;
+  const Icon = theme === 'light' ? Sun : theme === 'dark' ? Moon : theme === 'schedule' ? Clock : Monitor;
   const label =
     theme === 'light'
       ? t('settings.theme_light', { defaultValue: 'Light theme' })
       : theme === 'dark'
         ? t('settings.theme_dark', { defaultValue: 'Dark theme' })
-        : t('settings.theme_system', { defaultValue: 'System theme' });
+        : theme === 'schedule'
+          ? t('settings.theme_schedule', { defaultValue: 'By time of day' })
+          : t('settings.theme_system', { defaultValue: 'System theme' });
 
   return (
     <button
@@ -867,7 +930,7 @@ export function BugReportMenu() {
     },
     {
       icon: MessageSquarePlus,
-      iconColor: 'text-emerald-500',
+      iconColor: 'text-semantic-success',
       title: t('bug.channel_form', { defaultValue: 'Web feedback form' }),
       desc: t('bug.channel_form_desc', { defaultValue: 'Richer fields and screenshots on openconstructionerp.com.' }),
       onClick: handleFeedbackForm,
@@ -909,7 +972,7 @@ export function BugReportMenu() {
         <Bug size={16} strokeWidth={1.75} />
         {errorCount > 0 && (
           <span
-            className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-red-500 ring-2 ring-surface-primary"
+            className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-semantic-error ring-2 ring-surface-primary"
             aria-label={t('bug.errors_captured', {
               defaultValue: '{{count}} errors captured this session',
               count: errorCount,
@@ -925,7 +988,7 @@ export function BugReportMenu() {
         <div
           role="dialog"
           aria-label={t('bug.menu_heading', { defaultValue: 'Report a bug' })}
-          className="absolute right-0 top-full mt-1.5 w-80 rounded-xl border border-border-light bg-surface-elevated shadow-lg animate-scale-in py-2 z-40"
+          className="absolute right-0 top-full mt-1.5 w-80 rounded-xl border border-border-light bg-surface-elevated shadow-lg animate-scale-in py-2 z-dropdown"
         >
           <div className="px-3 pb-2 border-b border-border-light">
             <div className="flex items-center gap-2">
@@ -934,8 +997,8 @@ export function BugReportMenu() {
                 {t('bug.menu_heading', { defaultValue: 'Report a bug' })}
               </span>
               {errorCount > 0 && (
-                <span className="ml-auto inline-flex items-center gap-1 rounded-full bg-red-500/10 px-2 py-0.5 text-2xs font-semibold text-red-500">
-                  <span className="h-1 w-1 rounded-full bg-red-500" />
+                <span className="ml-auto inline-flex items-center gap-1 rounded-full bg-semantic-error/10 px-2 py-0.5 text-2xs font-semibold text-semantic-error">
+                  <span className="h-1 w-1 rounded-full bg-semantic-error" />
                   {t('bug.errors_chip', {
                     defaultValue: '{{count}} captured',
                     count: errorCount,
@@ -958,7 +1021,7 @@ export function BugReportMenu() {
           <div className="px-3 pt-2.5">
             <label
               htmlFor={descriptionId}
-              className="block text-2xs font-medium text-content-secondary"
+              className="oe-label"
             >
               {t('bug.description_label', { defaultValue: 'What happened?' })}
               <span className="text-semantic-error ml-0.5" aria-hidden="true">*</span>
@@ -982,26 +1045,21 @@ export function BugReportMenu() {
               required
               aria-required="true"
               aria-describedby={descriptionHintId}
-              className={clsx(
-                'mt-1.5 w-full rounded-lg border border-border-light bg-surface-primary px-2.5 py-1.5',
-                'text-xs text-content-primary placeholder:text-content-quaternary',
-                'focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue',
-                'transition-colors resize-none',
-              )}
+              className={clsx('oe-textarea', 'mt-1.5', 'resize-none')}
             />
           </div>
 
           {networkOnly && (
             <div
               role="alert"
-              className="mx-3 my-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2"
+              className="mx-3 my-2 rounded-lg border border-semantic-warning/30 bg-semantic-warning/10 px-3 py-2"
             >
-              <p className="text-2xs font-semibold text-amber-600 dark:text-amber-400">
+              <p className="text-2xs font-semibold text-semantic-warning">
                 {t('bug.network_only_title', {
                   defaultValue: 'Looks like a network issue, not a bug',
                 })}
               </p>
-              <p className="mt-1 text-2xs text-amber-700/90 dark:text-amber-300/90 leading-snug">
+              <p className="mt-1 text-2xs text-semantic-warning/90 leading-snug">
                 {t('bug.network_only_desc', {
                   defaultValue:
                     'Recent errors look like the backend was unreachable (offline, restarting, or VPN dropped). Check your connection and reload - if the problem persists, you can still file a report.',
@@ -1010,7 +1068,7 @@ export function BugReportMenu() {
               <button
                 type="button"
                 onClick={() => setOverrodeNetworkWarning(true)}
-                className="mt-1.5 text-2xs font-medium text-amber-700 dark:text-amber-300 underline-offset-2 hover:underline"
+                className="mt-1.5 text-2xs font-medium text-semantic-warning underline-offset-2 hover:underline"
               >
                 {t('bug.network_only_override', {
                   defaultValue: 'Report anyway →',
@@ -1046,13 +1104,13 @@ export function BugReportMenu() {
                     <Icon size={14} className={ch.iconColor} />
                   </span>
                   <span className="flex-1 min-w-0">
-                    <span className="block text-[13px] font-medium text-content-primary">
+                    <span className="block text-sm font-medium text-content-primary">
                       {ch.title}
                     </span>
                     <span
                       className={clsx(
                         'block text-2xs leading-snug mt-0.5',
-                        blocked ? 'text-amber-600 dark:text-amber-400' : 'text-content-tertiary',
+                        blocked ? 'text-semantic-warning' : 'text-content-tertiary',
                       )}
                     >
                       {blocked
@@ -1142,7 +1200,7 @@ function HelpMenu() {
       {open && (
         <div
           role="menu"
-          className="absolute right-0 top-full mt-1.5 w-60 rounded-xl border border-border-light bg-surface-elevated shadow-lg animate-scale-in py-1 z-40"
+          className="absolute right-0 top-full mt-1.5 w-60 rounded-xl border border-border-light bg-surface-elevated shadow-lg animate-scale-in py-1 z-dropdown"
         >
           {/* In-app guided explanation of every module - the "How it works"
               hub. Lives first so it is the most discoverable help action. */}
@@ -1153,10 +1211,22 @@ function HelpMenu() {
               setOpen(false);
               navigate('/how-it-works');
             }}
-            className="flex w-full items-center gap-2.5 px-3 py-2 text-sm text-content-primary hover:bg-surface-secondary transition-colors"
+            className="flex w-full items-center gap-2 px-3 py-2 text-sm text-content-primary hover:bg-surface-secondary transition-colors"
           >
             <GraduationCap size={14} className="text-oe-blue shrink-0" />
             <span className="flex-1 text-left">{t('howto.menu_item', { defaultValue: 'How it works' })}</span>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setOpen(false);
+              navigate('/courses');
+            }}
+            className="flex w-full items-center gap-2 px-3 py-2 text-sm text-content-primary hover:bg-surface-secondary transition-colors"
+          >
+            <GraduationCap size={14} className="text-oe-blue shrink-0" />
+            <span className="flex-1 text-left">{t('nav.courses', { defaultValue: 'Courses and guides' })}</span>
           </button>
           <div className="my-1 border-t border-border-light" role="separator" />
 
@@ -1169,10 +1239,25 @@ function HelpMenu() {
             target="_blank"
             rel="noopener noreferrer"
             onClick={() => setOpen(false)}
-            className="flex w-full items-center gap-2.5 px-3 py-2 text-sm text-content-primary hover:bg-surface-secondary transition-colors"
+            className="flex w-full items-center gap-2 px-3 py-2 text-sm text-content-primary hover:bg-surface-secondary transition-colors"
           >
             <BookOpen size={14} className="text-content-tertiary shrink-0" />
             <span className="flex-1">{t('nav.docs', { defaultValue: 'Documentation' })}</span>
+            <ExternalLink size={12} className="text-content-quaternary shrink-0" />
+          </a>
+          )}
+          {BRAND.showUpstreamCommunity && (
+          <a
+            role="menuitem"
+            href="https://openconstructionacademy.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => setOpen(false)}
+            data-testid="help-menu-academy"
+            className="flex w-full items-center gap-2.5 px-3 py-2 text-sm text-content-primary hover:bg-surface-secondary transition-colors"
+          >
+            <AcademyMark className="h-3.5 w-3.5" />
+            <span className="flex-1">{t('nav.academy', { defaultValue: 'Academy' })}</span>
             <ExternalLink size={11} className="text-content-quaternary shrink-0" />
           </a>
           )}
@@ -1182,11 +1267,11 @@ function HelpMenu() {
             target="_blank"
             rel="noopener noreferrer"
             onClick={() => setOpen(false)}
-            className="flex w-full items-center gap-2.5 px-3 py-2 text-sm text-content-primary hover:bg-surface-secondary transition-colors"
+            className="flex w-full items-center gap-2 px-3 py-2 text-sm text-content-primary hover:bg-surface-secondary transition-colors"
           >
             <Github size={14} className="text-content-tertiary shrink-0" />
             <span className="flex-1">{t('brand.source_code', { defaultValue: 'Source code' })}</span>
-            <ExternalLink size={11} className="text-content-quaternary shrink-0" />
+            <ExternalLink size={12} className="text-content-quaternary shrink-0" />
           </a>
 
           {/* Desktop only: open the same app in the user's normal web browser.
@@ -1210,13 +1295,13 @@ function HelpMenu() {
                   }
                 });
               }}
-              className="flex w-full items-center gap-2.5 px-3 py-2 text-sm text-content-primary hover:bg-surface-secondary transition-colors"
+              className="flex w-full items-center gap-2 px-3 py-2 text-sm text-content-primary hover:bg-surface-secondary transition-colors"
             >
               <Globe size={14} className="text-content-tertiary shrink-0" />
               <span className="flex-1 text-left">
                 {t('desktop.open_in_browser', { defaultValue: 'Open in your browser' })}
               </span>
-              <ExternalLink size={11} className="text-content-quaternary shrink-0" />
+              <ExternalLink size={12} className="text-content-quaternary shrink-0" />
             </button>
           )}
 
@@ -1228,7 +1313,7 @@ function HelpMenu() {
             type="button"
             role="menuitem"
             onClick={handleFeedback}
-            className="flex w-full items-center gap-2.5 px-3 py-2 text-sm text-content-primary hover:bg-surface-secondary transition-colors"
+            className="flex w-full items-center gap-2 px-3 py-2 text-sm text-content-primary hover:bg-surface-secondary transition-colors"
           >
             <MessageSquarePlus size={14} className="text-content-tertiary shrink-0" />
             <span>{t('feedback.title', { defaultValue: 'Send feedback' })}</span>
@@ -1244,7 +1329,7 @@ function HelpMenu() {
             role="menuitem"
             href={brandMailto(`${BRAND.shortName} Issue Report`)}
             onClick={() => setOpen(false)}
-            className="flex w-full items-center gap-2.5 px-3 py-2 text-sm text-content-primary hover:bg-surface-secondary transition-colors"
+            className="flex w-full items-center gap-2 px-3 py-2 text-sm text-content-primary hover:bg-surface-secondary transition-colors"
           >
             <Mail size={14} className="text-content-tertiary shrink-0" />
             <span>{t('header.email_issues', { defaultValue: 'Email the team' })}</span>
@@ -1307,7 +1392,7 @@ function LanguageSwitcher({
         )}
       >
         <CountryFlag code={currentLang.country} size={16} />
-        <ChevronDown size={11} className={clsx('transition-transform duration-fast', open && 'rotate-180')} aria-hidden="true" />
+        <ChevronDown size={12} className={clsx('transition-transform duration-fast', open && 'rotate-180')} aria-hidden="true" />
       </button>
 
       {open && (
@@ -1318,7 +1403,7 @@ function LanguageSwitcher({
               role="menuitem"
               onClick={() => { onSelect(lang.code); setOpen(false); }}
               className={clsx(
-                'flex w-full items-center gap-2.5 px-3 py-1.5 text-sm transition-colors',
+                'flex w-full items-center gap-2 px-3 py-1.5 text-sm transition-colors',
                 lang.code === currentLang.code
                   ? 'bg-oe-blue-subtle text-oe-blue-text font-medium'
                   : 'text-content-primary hover:bg-surface-secondary',
@@ -1356,6 +1441,7 @@ const ROUTE_COMPONENT_MAP: ReadonlyArray<readonly [string, string]> = [
   ['/bim/rules', 'BIM Rules'],
   ['/bim', 'BIM Viewer'],
   ['/clash', 'Clash Detection'],
+  ['/openings', 'Openings'],
   ['/coordination', 'Model Coordination'],
   ['/assets', 'Asset Register'],
   ['/data-explorer', 'CAD-BIM BI Explorer'],
@@ -1364,6 +1450,7 @@ const ROUTE_COMPONENT_MAP: ReadonlyArray<readonly [string, string]> = [
   ['/templates', 'BOQ Templates'],
   ['/costs', 'Cost Database'],
   ['/catalog', 'Resource Catalog'],
+  ['/project-catalogue', 'Project Catalogue'],
   ['/assemblies', 'Assemblies'],
   ['/validation', 'Validation'],
   // `/compliance` itself mounts nothing; it is the prefix the Rule Builder
@@ -1371,6 +1458,7 @@ const ROUTE_COMPONENT_MAP: ReadonlyArray<readonly [string, string]> = [
   // says which screen it came from rather than the bare prefix.
   ['/compliance/builder', 'Compliance Rule Builder'],
   ['/compliance', 'Compliance'],
+  ['/norms-registry', 'Codes & Norms'],
   ['/quantities', 'Quantity Takeoff'],
   ['/takeoff', 'PDF Takeoff'],
   ['/dwg-takeoff', 'DWG Takeoff'],
@@ -1381,6 +1469,7 @@ const ROUTE_COMPONENT_MAP: ReadonlyArray<readonly [string, string]> = [
   ['/dashboards', 'Dashboards'],
   ['/reporting', 'Reporting'],
   ['/reports', 'Reports'],
+  ['/tenders', 'Tenders'],
   ['/tendering', 'Tendering'],
   ['/changeorders', 'Change Orders'],
   ['/photos', 'Project Photos'],
@@ -1402,6 +1491,7 @@ const ROUTE_COMPONENT_MAP: ReadonlyArray<readonly [string, string]> = [
   ['/meetings', 'Meetings'],
   ['/inspections', 'Inspections'],
   ['/ncr', 'NCR'],
+  ['/site-notices', 'Site Notices'],
   ['/users', 'User Management'],
   ['/admin', 'Admin'],
   ['/approval-routes', 'Approval Routes'],
@@ -1418,15 +1508,21 @@ const ROUTE_COMPONENT_MAP: ReadonlyArray<readonly [string, string]> = [
   ['/portal', 'Client & Partner Portal'],
   ['/resources', 'Resources & Crew'],
   ['/contracts', 'Contracts'],
+  ['/framework-agreements', 'Framework Agreements'],
+  ['/central-purchasing', 'Central Purchasing'],
   ['/payment-clock', 'Payment Clock'],
   ['/tax-withholding', 'Withholding Tax'],
+  ['/china-tax', 'China VAT'],
   ['/einvoice-clearance', 'E-invoice Clearance'],
   ['/inbound-email', 'Email Delay Scan'],
   ['/cost-match', 'Cost Match'],
   ['/full-evm', 'Earned Value'],
   ['/fx', 'Currencies'],
   ['/ai-estimate', 'AI Quick Estimate'],
+  ['/ai-agents/catalogue', 'Project Agents'],
   ['/ai-agents', 'AI Agents'],
+  ['/document-assistant', 'Document Assistant'],
+  ['/project-skills', 'Project Skills'],
   ['/advisor', 'AI Cost Advisor'],
   ['/chat', 'AI Chat'],
   ['/projects', 'Projects'],
@@ -1581,6 +1677,14 @@ function UserMenu() {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const userInitial = userEmail ? userEmail.charAt(0).toUpperCase() : 'U';
+  // Same ['me'] cache the Profile card reads, so a new photo shows here at once.
+  const { data: me } = useQuery({
+    queryKey: ['me'],
+    queryFn: () => apiGet<{ avatar_url?: string | null }>('/v1/users/me/'),
+    enabled: !!userEmail,
+    retry: false,
+    staleTime: 5 * 60_000,
+  });
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
@@ -1615,7 +1719,13 @@ function UserMenu() {
         title={userEmail ?? undefined}
         aria-label={t('auth.account', { defaultValue: 'Account menu' })}
       >
-        {userInitial}
+        {me?.avatar_url ? (
+          <span className="absolute inset-0 flex items-center justify-center overflow-hidden rounded-full">
+            <UserAvatar src={me.avatar_url} initials={userInitial} />
+          </span>
+        ) : (
+          userInitial
+        )}
         {/* Online status dot — bottom-right of the avatar. Matches the
             UserBadge in the sidebar so the two surfaces feel coherent.
             `overflow-hidden` clips the `animate-ping` ring to this badge's
@@ -1629,8 +1739,8 @@ function UserMenu() {
           aria-hidden
           className="absolute -bottom-0.5 right-0 flex h-2.5 w-2.5 items-center justify-center overflow-hidden"
         >
-          <span className="absolute inline-flex h-2.5 w-2.5 rounded-full bg-emerald-400/70 animate-ping" />
-          <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500 ring-2 ring-surface-primary" />
+          <span className="absolute inline-flex h-2.5 w-2.5 rounded-full bg-semantic-success/70 animate-ping" />
+          <span className="relative inline-flex h-2 w-2 rounded-full bg-semantic-success ring-2 ring-surface-primary" />
         </span>
       </button>
 
@@ -1647,7 +1757,7 @@ function UserMenu() {
           <button
             role="menuitem"
             onClick={() => { setOpen(false); navigate('/settings'); }}
-            className="flex w-full items-center gap-2.5 px-3 py-2 text-sm text-content-primary hover:bg-surface-secondary transition-colors"
+            className="flex w-full items-center gap-2 px-3 py-2 text-sm text-content-primary hover:bg-surface-secondary transition-colors"
           >
             <User size={14} className="text-content-tertiary" />
             {t('auth.profile', 'Profile')}
@@ -1655,7 +1765,7 @@ function UserMenu() {
           <button
             role="menuitem"
             onClick={() => { setOpen(false); navigate('/settings'); }}
-            className="flex w-full items-center gap-2.5 px-3 py-2 text-sm text-content-primary hover:bg-surface-secondary transition-colors"
+            className="flex w-full items-center gap-2 px-3 py-2 text-sm text-content-primary hover:bg-surface-secondary transition-colors"
           >
             <Settings size={14} className="text-content-tertiary" />
             {t('nav.settings', 'Settings')}
@@ -1664,7 +1774,7 @@ function UserMenu() {
           <button
             role="menuitem"
             onClick={() => { logout(); navigate('/login'); setOpen(false); }}
-            className="flex w-full items-center gap-2.5 px-3 py-2 text-sm text-semantic-error hover:bg-semantic-error-bg transition-colors"
+            className="flex w-full items-center gap-2 px-3 py-2 text-sm text-semantic-error hover:bg-semantic-error-bg transition-colors"
           >
             <LogOut size={14} />
             {t('auth.logout', 'Sign out')}
@@ -1744,6 +1854,8 @@ function ProjectSwitcher() {
   const clearProject = useProjectContextStore((s) => s.clearProject);
   const [open, setOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  // Narrows the list only; the active project stays whatever it was.
+  const [facets, setFacets] = useState<ProjectFacetFilters>(EMPTY_FACETS);
   // "Show all" toggle — collapsed by default to keep the dropdown tidy
   // when the user has dozens of projects; explicit opt-in to expand.
   const [expanded, setExpanded] = useState(false);
@@ -1758,7 +1870,7 @@ function ProjectSwitcher() {
   // ['projects'] may cache a partial list or an empty one on error.
   const { data: projects, isLoading, isError, isFetching, refetch } = useQuery({
     queryKey: ['projects'],
-    queryFn: () => fetchProjectList<Array<{ id: string; name: string }>>(),
+    queryFn: () => fetchProjectList<HeaderProjectRow[]>(),
     staleTime: 60_000,
     // Enabled as soon as the component mounts — the Header is always on
     // screen after login, so the list is warm by the time the user clicks.
@@ -1775,13 +1887,13 @@ function ProjectSwitcher() {
   // is a list we can't show, not a reason to stop rendering. Same reasoning for
   // the name — `.toLowerCase()` on a missing field is the identical throw.
   const projectList = Array.isArray(projects) ? projects : [];
-  const filteredProjects = projectList.filter((p) =>
+  const filteredProjects = applyProjectFacets(projectList, facets).filter((p) =>
     String(p?.name ?? '').toLowerCase().includes(searchQuery.toLowerCase()),
   );
   // When the user is actively searching, show every hit — typing is an
   // implicit "show all that match". The collapse/expand affordance only
   // applies to the default, unfiltered listing.
-  const showEverything = expanded || searchQuery.trim().length > 0;
+  const showEverything = expanded || searchQuery.trim().length > 0 || isFacetFilterActive(facets);
   const visibleProjects = showEverything
     ? filteredProjects
     : filteredProjects.slice(0, MAX_VISIBLE);
@@ -1790,6 +1902,7 @@ function ProjectSwitcher() {
   useEffect(() => {
     if (!open) {
       setSearchQuery('');
+      setFacets(EMPTY_FACETS);
       setExpanded(false);
       return;
     }
@@ -1876,7 +1989,7 @@ function ProjectSwitcher() {
           // at 1280-1440px; the pill gets its full 260px back on xl+.
           // OC-12: widened lg to 220px so names like "Landshut" stay readable
           // at 125% zoom (180px rendered as ~144px, cutting anything > 10 chars).
-          'flex items-stretch rounded-lg border transition-all max-w-[220px] xl:max-w-[280px] overflow-hidden',
+          'flex items-stretch rounded-lg border transition-all max-w-[200px] 2xl:max-w-[280px] overflow-hidden',
           activeProjectId
             ? 'bg-oe-blue-subtle border-oe-blue/30 hover:bg-oe-blue/10 hover:border-oe-blue/50 shadow-[0_1px_2px_rgba(0,122,255,0.05)]'
             : 'border-dashed border-oe-blue/40 bg-oe-blue/[0.04] hover:bg-oe-blue/[0.08] hover:border-oe-blue/60',
@@ -1894,7 +2007,7 @@ function ProjectSwitcher() {
           className={clsx(
             // WCAG AA fix 2026-05-27: text-oe-blue-text (#0071e3) on bg-oe-blue-subtle
             // failed 4.35:1; text-oe-blue-text passes at 8.05:1.
-            'flex items-center gap-2 pl-1.5 pr-2 h-9 text-[13px] min-w-0',
+            'flex items-center gap-2 pl-1.5 pr-2 h-9 text-sm min-w-0',
             activeProjectId ? 'text-oe-blue-text' : 'text-oe-blue-text/85 hover:text-oe-blue-text',
           )}
           title={activeProjectId
@@ -1904,8 +2017,16 @@ function ProjectSwitcher() {
           {/* Leading icon square — colored tile in active mode; pulsing
               dot in CTA mode so the eye is drawn to "act here". */}
           {activeProjectId ? (
-            <span className="flex h-6 w-6 items-center justify-center rounded-md bg-oe-blue/15 shrink-0">
-              <FolderOpen size={13} strokeWidth={2} />
+            <span className="relative flex h-6 w-6 items-center justify-center rounded-md bg-oe-blue/15 shrink-0">
+              <FolderOpen size={14} strokeWidth={2} />
+              <span
+                aria-hidden
+                className="absolute -bottom-0.5 -end-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-surface-elevated"
+                style={{
+                  background:
+                    projectColor(projects?.find((p) => p.id === activeProjectId) ?? { id: activeProjectId }) ?? undefined,
+                }}
+              />
             </span>
           ) : (
             <span aria-hidden className="flex h-6 w-6 items-center justify-center shrink-0">
@@ -1940,7 +2061,7 @@ function ProjectSwitcher() {
           title={t('schedule.switch_project', { defaultValue: 'Switch Project' })}
           aria-label={t('schedule.switch_project', { defaultValue: 'Switch Project' })}
         >
-          <ChevronDown size={13} strokeWidth={2.25} className={clsx(
+          <ChevronDown size={14} strokeWidth={2.25} className={clsx(
             'shrink-0 transition-transform duration-fast',
             open && 'rotate-180',
           )} />
@@ -1948,7 +2069,7 @@ function ProjectSwitcher() {
       </div>
 
       {open && (
-        <div className="absolute top-full left-0 mt-1.5 z-50 w-72 rounded-xl border border-border bg-surface-elevated shadow-xl overflow-hidden animate-fade-in">
+        <div className="absolute top-full left-0 mt-1.5 z-dropdown w-72 rounded-xl border border-border bg-surface-elevated shadow-xl overflow-hidden animate-fade-in">
           <div className="px-4 py-2.5 border-b border-border-light bg-surface-secondary/50">
             <p className="text-xs font-semibold text-content-secondary">
               {t('schedule.switch_project', { defaultValue: 'Switch Project' })}
@@ -1962,8 +2083,16 @@ function ProjectSwitcher() {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={t('common.search', { defaultValue: 'Search...' })}
-                className="w-full rounded-lg border border-border-light bg-surface-secondary ps-8 pe-3 py-1.5 text-sm text-content-primary placeholder:text-content-quaternary focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue"
+                placeholder={t('header.search_projects', { defaultValue: 'Search projects…' })}
+                className="oe-input ps-8"
+              />
+            </div>
+            <div className="mt-2 flex gap-2 empty:hidden">
+              <ProjectFacetSelects
+                projects={projectList}
+                value={facets}
+                onChange={setFacets}
+                selectClassName="oe-select min-w-0 flex-1 text-xs"
               />
             </div>
           </div>
@@ -1989,7 +2118,7 @@ function ProjectSwitcher() {
             )}
             {!isLoading && !isError && visibleProjects.length === 0 && (
               <p className="px-4 py-4 text-sm text-content-tertiary text-center">
-                {searchQuery
+                {searchQuery || isFacetFilterActive(facets)
                   ? t('common.no_results', { defaultValue: 'No projects found' })
                   : t('projects.none', { defaultValue: 'No projects yet' })}
               </p>
@@ -2004,7 +2133,7 @@ function ProjectSwitcher() {
                   setOpen(false);
                 }}
                 className={clsx(
-                  'flex w-full items-center gap-2.5 px-4 py-2 text-sm transition-colors',
+                  'flex w-full items-center gap-2 px-4 py-2 text-sm transition-colors',
                   p.id === activeProjectId
                     ? 'bg-oe-blue-subtle text-oe-blue-text font-medium'
                     : 'text-content-primary hover:bg-surface-secondary',
@@ -2018,6 +2147,11 @@ function ProjectSwitcher() {
                 )}>
                   <FolderOpen size={14} className="shrink-0" />
                 </div>
+                <span
+                  aria-hidden
+                  className="h-2.5 w-2.5 shrink-0 rounded-full"
+                  style={{ background: projectColor(p) ?? undefined }}
+                />
                 <span className="truncate">{p.name}</span>
                 {p.id === activeProjectId && (
                   <span className="ml-auto text-2xs text-oe-blue font-normal shrink-0">
@@ -2110,7 +2244,7 @@ function UploadQueueIndicator() {
           <Upload size={16} aria-hidden="true" />
         )}
         {(totalActive > 0 || errorTasks.length > 0) && (
-          <span className={`absolute -top-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full text-[9px] font-bold text-white ${
+          <span className={`absolute -top-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full text-2xs font-semibold text-white ${
             errorTasks.length > 0 ? 'bg-semantic-error' : 'bg-oe-blue'
           }`}>
             {totalActive || errorTasks.length}
@@ -2119,7 +2253,7 @@ function UploadQueueIndicator() {
       </button>
 
       {open && (
-        <div className="absolute right-0 top-full mt-2 w-80 rounded-xl border border-border-light bg-surface-elevated shadow-xl z-50 overflow-hidden">
+        <div className="absolute right-0 top-full mt-2 w-80 rounded-xl border border-border-light bg-surface-elevated shadow-xl z-dropdown overflow-hidden">
           <div className="flex items-center justify-between px-4 py-3 border-b border-border-light">
             <h3 className="text-xs font-semibold text-content-primary">
               {t('queue.title', { defaultValue: 'Processing Queue' })}

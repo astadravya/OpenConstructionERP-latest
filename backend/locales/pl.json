@@ -1,4 +1,11 @@
 {
+  "document_tables.rules.empty_ok": "Tabela {table} zawiera wiersze.",
+  "document_tables.rules.empty_fail": "Tabela {table} jest pusta.",
+  "document_tables.rules.no_tables": "Nie znaleziono żadnych tabel.",
+  "document_tables.rules.numeric_ok": "Każda kolumna liczbowa tabeli {table} zawiera liczby.",
+  "document_tables.rules.numeric_fail": "Tabela {table}, kolumna {column}: „{value}” nie jest liczbą.",
+  "document_tables.rules.header_ok": "Tabela {table} ma wiersz nagłówka.",
+  "document_tables.rules.header_fail": "Tabela {table} nie ma wiersza nagłówka; jej kolumny są ponumerowane.",
   "costs.catalog_name_unavailable": "Tej nazwy nie można użyć dla nowego katalogu. Wybierz inną nazwę.",
   "app": {
     "name": "OpenConstructionERP",
@@ -1388,6 +1395,49 @@
     },
     "boq_pdf": {
       "strings": {
+        "offer_item": "Poz.",
+        "offer_description": "Opis",
+        "offer_qty": "Ilość",
+        "offer_unit": "Jedn.",
+        "offer_unit_price": "Cena jedn.",
+        "offer_total": "Razem",
+        "offer_optional": "Opcjonalnie",
+        "offer_alternative": "Alternatywa dla {ref}",
+        "offer_provisional": "Kwota prowizoryczna",
+        "offer_lump_sum": "Ryczałt",
+        "offer_daywork": "Stawka dzienna",
+        "offer_by_others": "wykonywane przez innych",
+        "offer_not_included": "Nie wliczono do sumy",
+        "offer_schedule": "Harmonogram płatności",
+        "offer_instalment": "Rata",
+        "offer_percent": "%",
+        "offer_amount": "Netto",
+        "offer_gross": "Brutto",
+        "offer_due": "Termin",
+        "offer_acceptance": "Akceptacja",
+        "offer_accepted_on": "Data",
+        "offer_signature": "Podpis i imię i nazwisko",
+        "offer_number": "Nr oferty",
+        "offer_date": "Data",
+        "offer_valid_until": "Ważna do",
+        "offer_reference": "Państwa znak",
+        "offer_project": "Projekt",
+        "offer_site": "Budowa",
+        "offer_contact": "Kontakt",
+        "offer_licence": "Nr licencji",
+        "offer_subtotal": "Suma częściowa {name}",
+        "offer_net_total": "Razem netto",
+        "offer_tax_on": "{label} {rate}% od {base}",
+        "offer_exclusions": "Wyłączenia",
+        "offer_assumptions": "Założenia",
+        "offer_preliminaries": "Prace przygotowawcze",
+        "offer_draft": "SZKIC",
+        "offer_attn": "Do wiad.",
+        "offer_reverse_charge": "Odwrotne obciążenie: podatek rozlicza nabywca",
+        "offer_tax_exempt": "Zwolnione z podatku",
+        "offer_signing": "Przy podpisaniu",
+        "offer_completion": "Po zakończeniu",
+        "offer_days_after": "{days} dni po {event}",
         "ai_generated": "Wygenerowano przez AI",
         "drawing": "Rysunek",
         "cost_estimate": "KOSZTORYS",
@@ -1426,7 +1476,12 @@
         "status_final": "Ostateczny",
         "status_archived": "Zarchiwizowany",
         "subject": "Przedmiar robót",
-        "tax_vat": "VAT"
+        "tax_vat": "VAT",
+        "tax_included_in_prices": "{tax} wliczony w ceny",
+        "client": "Klient",
+        "client_address": "Adres klienta",
+        "project_number": "Numer projektu",
+        "payment_terms": "Warunki płatności"
       }
     },
     "einvoice_pdf": {
@@ -1597,7 +1652,8 @@
         "no_rejections": "Nic nie zostało odrzucone.",
         "sig_delivered_by": "Dostarczył",
         "counterparty_tax_id": "NIP",
-        "counterparty_address": "Adres"
+        "counterparty_address": "Adres",
+        "delivery_address": "Adres dostawy"
       },
       "labels": {
         "po_status": {
@@ -1670,7 +1726,8 @@
         "gross_settled": "Rozliczona kwota brutto",
         "no_withholding": "Z tej płatności nic nie zostało zatrzymane.",
         "counterparty_tax_id": "NIP",
-        "counterparty_address": "Adres"
+        "counterparty_address": "Adres",
+        "supply_date": "Data dostawy"
       },
       "labels": {
         "invoice_status": {
@@ -1689,6 +1746,221 @@
         "payment_status": {
           "completed": "Zrealizowana",
           "refunded": "Zwrócona"
+        }
+      }
+    },
+    "site_sensors_pour_record": {
+      "strings": {
+        "title": "Protokół betonowania",
+        "element": "Element",
+        "sensor": "Czujnik",
+        "pour": "Działka",
+        "mix": "Receptura",
+        "cast_at": "Zabetonowano",
+        "struck_at": "Rozdeskowano",
+        "target": "Wytrzymałość docelowa (MPa)",
+        "strength": "Wytrzymałość przy rozdeskowaniu (MPa)",
+        "maturity": "Dojrzałość przy rozdeskowaniu",
+        "struck_by": "Rozdeskował",
+        "reason": "Powód rozdeskowania poniżej wytrzymałości docelowej",
+        "no_reason": "Rozdeskowano przy wytrzymałości docelowej lub wyższej.",
+        "curve": "Temperatura i dojrzałość",
+        "time": "Czas",
+        "temp": "Temperatura (°C)",
+        "index_c_h": "Dojrzałość (°C·h)",
+        "index_h": "Wiek równoważny (h)",
+        "status": "ROZDESKOWANO",
+        "page": "Strona {page} z {total}",
+        "generated": "Utworzono {timestamp}"
+      }
+    },
+    "site_sensors_evidence": {
+      "strings": {
+        "register_title": "Dowód z czujnika",
+        "register_filename": "dowody-czujnikow",
+        "empty_register": "Brak odczytów w tym okresie.",
+        "device": "Urządzenie",
+        "sensor_kind": "Rodzaj",
+        "limit": "Limit",
+        "period_from": "Od (UTC)",
+        "period_to": "Do (UTC)",
+        "reading_count": "Odczyty",
+        "peak": "Najwyższa wartość",
+        "lowest": "Najniższa wartość",
+        "mean": "Średnia",
+        "over_limit": "Zgłoszone przekroczenia",
+        "csv_digest": "Kod integralności pliku CSV (SHA-256)",
+        "summarised": "Podsumowania godzinowe z {total} odczytów. Plik CSV zawiera każdy odczyt.",
+        "col_time": "Czas (UTC)",
+        "col_value": "Wartość",
+        "col_min": "Min.",
+        "col_max": "Maks.",
+        "col_count": "Odczyty"
+      }
+    },
+    "gantt_pdf": {
+      "strings": {
+        "title": "Harmonogram (wykres Gantta)",
+        "project": "Projekt",
+        "schedule": "Harmonogram",
+        "baseline": "Plan bazowy",
+        "no_baseline": "brak",
+        "exported": "Wyeksportowano",
+        "data_date": "Data stanu",
+        "col_wbs": "WBS",
+        "col_activity": "Zadanie",
+        "col_start": "Początek",
+        "col_finish": "Koniec",
+        "col_duration": "Dni",
+        "legend_current": "Plan bieżący",
+        "legend_progress": "Postęp",
+        "legend_critical": "Ścieżka krytyczna",
+        "legend_baseline": "Plan bazowy",
+        "legend_actual": "Rzeczywiste",
+        "legend_milestone": "Kamień milowy",
+        "legend_summary": "Zadanie sumaryczne",
+        "week_short": "T{n}",
+        "quarter_short": "K{n}",
+        "sheet_of": "Arkusz {page} z {total}",
+        "no_activities": "Ten harmonogram nie ma jeszcze zadań."
+      }
+    },
+    "contracts": {
+      "strings": {
+        "doc_title": "Umowa",
+        "col_code": "Kod",
+        "col_title": "Tytuł",
+        "col_type": "Rodzaj umowy",
+        "col_role": "Strona umowy",
+        "col_counterparty": "Kontrahent",
+        "col_original_value": "Wartość pierwotna",
+        "col_total_value": "Wartość umowy",
+        "col_retention": "Kaucja gwarancyjna",
+        "col_start": "Data rozpoczęcia",
+        "col_end": "Data zakończenia",
+        "col_signed": "Data podpisania",
+        "line_code": "Kod",
+        "line_description": "Opis",
+        "line_unit": "Jednostka",
+        "line_quantity": "Ilość",
+        "line_unit_rate": "Cena jednostkowa",
+        "lines": "Zestawienie wartości robót",
+        "signer_company": "Za spółkę"
+      },
+      "labels": {
+        "status": {
+          "draft": "Projekt",
+          "active": "Obowiązująca",
+          "suspended": "Zawieszona",
+          "completed": "Zakończona",
+          "terminated": "Rozwiązana"
+        },
+        "type": {
+          "lump_sum": "Ryczałt",
+          "gmp": "GMP",
+          "cost_plus": "Koszt plus",
+          "tm": "Czas i materiały",
+          "unit_price": "Ceny jednostkowe",
+          "design_build": "Projektuj i buduj",
+          "combination": "Mieszana",
+          "remeasurement": "Obmiar powykonawczy",
+          "framework": "Umowa ramowa",
+          "call_off": "Zamówienie wykonawcze"
+        },
+        "party": {
+          "client": "Umowa z zamawiającym",
+          "subcontractor": "Umowa podwykonawcza"
+        }
+      }
+    },
+    "opening_register": {
+      "strings": {
+        "register_title": "Rejestr otworów",
+        "col_number": "Nr",
+        "col_level": "Kondygnacja",
+        "col_host": "Element nośny",
+        "col_title": "Opis",
+        "col_system": "Instalacja",
+        "col_size": "Wymiar (mm)",
+        "col_fire": "Odporność ogniowa",
+        "col_seal": "System uszczelnienia",
+        "col_decided": "Decyzja",
+        "col_requesting": "Branża wnioskująca",
+        "col_host_stable_id": "ID elementu",
+        "col_coordinates": "Współrzędne (m)",
+        "register_filename": "rejestr-otworow"
+      },
+      "labels": {
+        "status": {
+          "draft": "Szkic",
+          "submitted": "Wysłany",
+          "under_review": "W ocenie",
+          "approved": "Zatwierdzony",
+          "approved_with_changes": "Zatwierdzony ze zmianami",
+          "rejected": "Odrzucony",
+          "built": "Wykonany",
+          "verified": "Odebrany",
+          "withdrawn": "Wycofany",
+          "resolved": "Rozwiązany"
+        },
+        "system": {
+          "duct": "Kanał wentylacyjny",
+          "pipe": "Rura",
+          "cable_tray": "Korytko kablowe",
+          "conduit": "Rura osłonowa",
+          "busbar": "Szynoprzewód",
+          "sprinkler": "Tryskacz",
+          "drainage": "Kanalizacja",
+          "gas": "Gaz",
+          "other": "Inne"
+        }
+      }
+    },
+    "issues_register": {
+      "strings": {
+        "register_title": "Rejestr zgłoszeń",
+        "col_reference": "Ref.",
+        "col_source": "Źródło",
+        "col_title": "Zgłoszenie",
+        "col_status": "Stan",
+        "col_priority": "Priorytet",
+        "col_assignee": "Osoba odpowiedzialna",
+        "col_company": "Firma",
+        "col_due": "Termin",
+        "col_location": "Lokalizacja",
+        "col_revision": "Zgłoszono w rew.",
+        "empty_register": "Żadne zgłoszenie nie pasuje do tego rejestru.",
+        "register_filename": "rejestr-zgloszen"
+      },
+      "labels": {
+        "source": {
+          "punch": "Usterka do usunięcia",
+          "ncr": "NCR",
+          "rfi": "RFI",
+          "clash": "Kolizja",
+          "bcf": "Temat BCF",
+          "inspection": "Inspekcja",
+          "supervision": "Uwaga nadzoru",
+          "task": "Zadanie",
+          "defect": "Wada",
+          "commissioning": "Rozruch",
+          "neighbour": "Skarga sąsiadów",
+          "markup": "Adnotacja",
+          "opening": "Wniosek o przejście",
+          "site_notice": "Zawiadomienie z budowy"
+        },
+        "status": {
+          "open": "Otwarte",
+          "in_progress": "W toku",
+          "resolved": "Rozwiązane",
+          "closed": "Zamknięte"
+        },
+        "priority": {
+          "critical": "Krytyczny",
+          "high": "Wysoki",
+          "medium": "Średni",
+          "low": "Niski",
+          "none": "Brak"
         }
       }
     }
@@ -1978,7 +2250,25 @@
       "notifications.portal.user_invited.title": "Zaproszono użytkownika portalu",
       "notifications.portal.user_invited.body": "Zaproszono {portal_user_email}, rola: {portal_role}.",
       "notifications.portal.message_received.title": "Nowa wiadomość w portalu",
-      "notifications.portal.message_received.body": "Nadawca wiadomości: {buyer_name}."
+      "notifications.portal.message_received.body": "Nadawca wiadomości: {buyer_name}.",
+      "dispatch.notify.plan_title": "Your daily plan is ready",
+      "dispatch.notify.plan_body": "Plan for {day}: {lines} lines.",
+      "notifications.monitoring.alert.title": "Ostrzeżenie monitoringu",
+      "notifications.monitoring.action.title": "Poziom działania monitoringu",
+      "notifications.monitoring.alarm.title": "Alarm monitoringu",
+      "notifications.monitoring.crossed.body": "Punkt {point}: {displacement} mm, {rate} mm/day.",
+      "notifications.bi.dashboard_snapshot.title": "Migawka pulpitu zapisana",
+      "notifications.bi.dashboard_snapshot.body": "Migawka PDF pulpitu {dashboard} jest w CDE projektu.",
+      "notification.opening_submitted_title": "Wniosek o otwór do rozpatrzenia",
+      "notification.opening_submitted_body": "{number} - {title}, termin {due_date}",
+      "notification.opening_approved_title": "Wniosek o otwór zatwierdzony",
+      "notification.opening_approved_with_changes_title": "Otwór zatwierdzony ze zmianami",
+      "notification.opening_rejected_title": "Wniosek o otwór odrzucony",
+      "notification.opening_decided_body": "{number} - {title}",
+      "notifications.issues.assigned.title": "Przypisano Ci problem",
+      "notifications.issues.assigned.body": "{source}: {title}",
+      "notifications.issues.guest_response.title": "Zewnętrzna odpowiedź w zgłoszeniu",
+      "notifications.issues.guest_response.body": "{guest} ({company}) odpowiedział(a) w „{title}”."
     },
     "schedule_headers": {
       "headers": {
@@ -2511,5 +2801,122 @@
         "cumulative": "Saldo narastająco"
       }
     }
+  },
+  "photos": {
+    "errors": {
+      "not_found": "Nie znaleziono zdjęcia",
+      "no_files": "Wybierz co najmniej jedno zdjęcie do przesłania",
+      "too_many_files": "Przesyłaj najwyżej {max} zdjęć naraz",
+      "target_not_found": "Nie znaleziono w tym projekcie rekordu do powiązania",
+      "link_not_found": "To zdjęcie nie jest powiązane z tym rekordem",
+      "album_not_found": "Nie znaleziono albumu",
+      "album_name_required": "Nadaj albumowi nazwę",
+      "album_exists": "W tym projekcie istnieje już album o nazwie '{name}'",
+      "plan_room_unavailable": "Pinezki na rysunkach wymagają modułu Plan Room",
+      "document_not_found": "Nie znaleziono rysunku w tym projekcie",
+      "compare_same_photo": "Wybierz dwa różne zdjęcia do porównania",
+      "compare_not_found": "Nie znaleziono porównania",
+      "suggestion_not_found": "Nie znaleziono sugestii",
+      "suggestion_reviewed": "Ta sugestia została już sprawdzona",
+      "suggestion_invalid": "Edytowana sugestia jest nieprawidłowa",
+      "bad_source": "Nieznane źródło zdjęcia",
+      "bad_device": "Nie udało się odczytać danych z urządzenia",
+      "target_incomplete": "Podaj zarówno typ rekordu, jak i jego identyfikator",
+      "rate_limited": "Zbyt wiele żądań, spróbuj ponownie za minutę",
+      "export_not_found": "Nie znaleziono eksportu",
+      "export_not_ready": "Eksport nie jest jeszcze gotowy",
+      "gps_pair": "Podaj szerokość i długość geograficzną razem",
+      "bad_ai_kinds": "Wybierz opis, tagi, postęp lub zagrożenie",
+      "file_missing": "Pliku zdjęcia nie ma w magazynie",
+      "walk_not_found": "Nie znaleziono obchodu",
+      "walk_point_not_found": "Nie znaleziono punktu zdjęciowego w tym obchodzie",
+      "walk_route_not_found": "W projekcie nie ma obchodu z tą trasą",
+      "walk_too_many_points": "Obchód może mieć najwyżej {max} punktów",
+      "walk_station_taken": "Stanowisko {station} jest już użyte w tym obchodzie",
+      "walk_reorder_mismatch": "Nowa kolejność musi zawierać każdy punkt obchodu dokładnie raz",
+      "issue_module_unavailable": "Moduł dla tego typu zgłoszenia nie jest zainstalowany",
+      "walk_without_sheet": "Ten obchód nie jest umieszczony na arkuszu rysunku"
+    },
+    "validation": {
+      "taken_at_missing": "Zdjęcie '{name}' nie ma czasu wykonania",
+      "taken_at_missing_fix": "Wpisz datę wykonania zdjęcia albo zrób je ponownie w aplikacji",
+      "taken_at_future": "Zdjęcie '{name}' ma datę {taken_at}, czyli z przyszłości",
+      "taken_at_before_project": "Zdjęcie '{name}' ma datę {taken_at}, ponad rok przed początkiem projektu",
+      "taken_at_fix": "Popraw datę wykonania lub sprawdź zegar aparatu",
+      "gps_inaccurate": "Lokalizacja '{name}' jest dokładna tylko do {accuracy} m",
+      "gps_off_site": "Zdjęcie '{name}' wykonano {distance_km} km od budowy",
+      "gps_fix": "Sprawdź lokalizację albo zrób zdjęcie ponownie na budowie z włączoną lokalizacją",
+      "link_missing": "Zdjęcie '{name}' jest powiązane z pozycją ({kind}), której nie ma już w tym projekcie",
+      "link_missing_fix": "Usuń powiązanie albo powiąż zdjęcie z właściwym rekordem",
+      "duplicate": "Zdjęcie '{name}' jest zarchiwizowane jeszcze {count} razy",
+      "duplicate_fix": "Zostaw jedną kopię i powiąż ją tam, gdzie jest potrzebna",
+      "evidence_weak": "Zdjęcie '{name}' ma stopień dowodowy '{grade}'",
+      "evidence_weak_fix": "Zrób zdjęcie w aplikacji z włączoną lokalizacją",
+      "ai_unreviewed": "Sugestia AI ({kind}) czeka na sprawdzenie dłużej niż {days} dni",
+      "ai_unreviewed_fix": "Zaakceptuj lub odrzuć sugestię",
+      "hazard_open": "Zaakceptowane zagrożenie '{hazard}' nie ma obserwacji BHP",
+      "hazard_open_fix": "Zapisz obserwację BHP i powiąż z nią zdjęcie",
+      "file_missing": "Pliku zdjęcia '{name}' brakuje w magazynie",
+      "file_missing_fix": "Prześlij zdjęcie ponownie lub przywróć je z kopii zapasowej"
+    },
+    "walk_validation": {
+      "point_off_sheet": "Punkt {station} leży poza arkuszem",
+      "point_off_sheet_fix": "Przesuń punkt na rysunek",
+      "heading_missing": "Punkt {station} nie ma kierunku",
+      "heading_missing_fix": "Ustaw, w którą stronę patrzy środek panoramy",
+      "point_not_captured": "Punkt {station} nie ma jeszcze zdjęcia",
+      "point_not_captured_fix": "Wykonaj panoramę w tym punkcie",
+      "not_panorama": "Zdjęcie w punkcie {station} nie jest panoramą 360°",
+      "not_panorama_fix": "Wykonaj zdjęcie 360° lub oznacz zdjęcie jako panoramę",
+      "panorama_small": "Panorama w punkcie {station} ma {width} px szerokości, mniej niż {min} px",
+      "panorama_small_fix": "Użyj wyższej rozdzielczości zdjęć"
+    }
+  },
+  "capital_plan": {
+    "export": {
+      "sheet": "Plan inwestycyjny",
+      "col": {
+        "title": "Projekt",
+        "priority": "Priorytet",
+        "status": "Status",
+        "total": "Koszt całkowity"
+      },
+      "row": {
+        "envelope": "Ramy budżetowe",
+        "demand": "Zapotrzebowanie",
+        "gap": "Luka"
+      }
+    }
+  },
+  "monitoring.crossed.fail": "Punkt {id}: przemieszczenie {d} mm lub prędkość {r} mm/dzień przekroczyło poziom {level}",
+  "monitoring.crossed.suggestion": "Sprawdź punkt i konstrukcję, a następnie potwierdź alert notatką.",
+  "monitoring.level.ok": "OK",
+  "monitoring.level.alert": "Ostrzeżenie",
+  "monitoring.level.action": "Interwencja",
+  "monitoring.level.alarm": "Alarm",
+  "monitoring.risk.title": "Punkt monitoringu {id} na poziomie {level}",
+  "monitoring.risk.description": "Przemieszczenie {d} mm, prędkość {r} mm/dzień względem {profile}. Szkic otworzył monitoring: sprawdź go i wskaż osobę odpowiedzialną.",
+  "monitoring.report.title": "Raport alarmowy monitoringu",
+  "monitoring.report.project": "Projekt",
+  "monitoring.report.crs": "Układ współrzędnych",
+  "monitoring.report.profile": "Profil progów",
+  "monitoring.report.generated": "Wygenerowano",
+  "monitoring.report.point": "Punkt",
+  "monitoring.report.baseline": "Wartość bazowa (m)",
+  "monitoring.report.latest": "Ostatnia wartość (m)",
+  "monitoring.report.displacement": "Przemieszczenie (mm)",
+  "monitoring.report.rate": "Prędkość (mm/dzień)",
+  "monitoring.report.level": "Poziom",
+  "monitoring.report.acknowledged": "Potwierdzono",
+  "monitoring.report.counts": "Alarm: {alarm} · Interwencja: {action} · Ostrzeżenie: {alert} · OK: {ok}",
+  "monitoring.report.findings": "Ustalenia",
+  "monitoring.report.no_profile": "Brak profilu, ustaw go",
+  "monitoring.report.ack_yes": "Tak",
+  "monitoring.report.ack_no": "Nie",
+  "issues_register": {
+    "overdue": "Zgłoszenie '{title}' jest otwarte, a termin upłynął {due}",
+    "unassigned": "Zgłoszenie '{title}' jest otwarte i nikomu nieprzypisane",
+    "stale": "Zgłoszenie '{title}' utworzono {raised}; bieżąca rewizja to {current}",
+    "urgent_no_due": "Pilne zgłoszenie '{title}' nie ma terminu"
   }
 }

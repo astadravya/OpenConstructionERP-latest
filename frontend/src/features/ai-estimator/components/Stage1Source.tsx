@@ -146,7 +146,7 @@ export function Stage1Intake(props: Stage1IntakeProps) {
       )}
 
       {/* Source-kind tab grid */}
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {SOURCE_TABS.map((tab) => {
           const active = tab.id === sourceKind;
           return (
@@ -188,7 +188,7 @@ export function Stage1Intake(props: Stage1IntakeProps) {
               defaultValue:
                 'Describe the scope, e.g. "Two-storey office, 1200 m2 GFA, reinforced concrete frame, brick facade, suspended ceilings, full MEP fit-out."',
             })}
-            className="w-full rounded-lg border border-border-light bg-surface-elevated px-3 py-2.5 text-sm focus:border-oe-blue focus:outline-none focus:ring-1 focus:ring-oe-blue"
+            className="oe-textarea-lg w-full"
           />
         )}
 
@@ -243,7 +243,7 @@ export function Stage1Intake(props: Stage1IntakeProps) {
                     <button
                       type="button"
                       onClick={() => onFiles(files.filter((_, idx) => idx !== i))}
-                      className="ml-2 shrink-0 text-content-tertiary hover:text-rose-500"
+                      className="ml-2 shrink-0 text-content-tertiary hover:text-semantic-error"
                       aria-label={t('common.remove', { defaultValue: 'Remove' })}
                     >
                       <X className="h-3.5 w-3.5" />
@@ -285,7 +285,7 @@ export function Stage1Intake(props: Stage1IntakeProps) {
                   const checked = selectedDocIds.includes(d.id);
                   return (
                     <li key={d.id}>
-                      <label className="flex cursor-pointer items-center gap-2.5 px-3 py-2 text-sm hover:bg-surface-secondary">
+                      <label className="flex cursor-pointer items-center gap-2 px-3 py-2 text-sm hover:bg-surface-secondary">
                         <input
                           type="checkbox"
                           checked={checked}
@@ -400,9 +400,9 @@ export function Stage1Confirm(props: Stage1ConfirmProps) {
   return (
     <div className="space-y-5">
       {/* Detected source card */}
-      <Card padding="md" className="border-emerald-200/60 bg-emerald-50/40 dark:border-emerald-900/40 dark:bg-emerald-900/10">
+      <Card padding="md" className="border-semantic-success/30 bg-semantic-success/10">
         <div className="flex items-start gap-3">
-          <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-500" />
+          <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-semantic-success" />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-sm font-semibold text-content-primary">
@@ -411,7 +411,7 @@ export function Stage1Confirm(props: Stage1ConfirmProps) {
               </span>
               <span
                 className={clsx(
-                  'rounded px-1.5 py-0.5 text-[10px] font-bold',
+                  'rounded px-1.5 py-0.5 text-2xs font-semibold',
                   scoreColor(detected.confidence, thresholds),
                 )}
               >
@@ -430,13 +430,13 @@ export function Stage1Confirm(props: Stage1ConfirmProps) {
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
-          <label className="mb-1.5 block text-sm font-medium text-content-primary">
+          <label className="oe-label">
             {t('aiest.confirm1.catalogue', { defaultValue: 'Cost catalogue' })}
           </label>
           <select
             value={effCatalogue}
             onChange={(e) => onChange({ catalogue_id: e.target.value || null })}
-            className="w-full rounded-lg border border-border-light bg-surface-elevated px-3 py-2 text-sm"
+            className="oe-select w-full"
           >
             <option value="">
               {t('aiest.confirm1.catalogue_auto', {
@@ -451,7 +451,7 @@ export function Stage1Confirm(props: Stage1ConfirmProps) {
             ))}
           </select>
           {catalogues.length === 0 && (
-            <p className="mt-1 text-xs text-amber-600">
+            <p className="mt-1 text-xs text-semantic-warning">
               {t('aiest.confirm1.no_catalogue', {
                 defaultValue:
                   'No catalogues loaded. Install one from CAD-BIM Match → Cost to ground rates.',
@@ -461,13 +461,13 @@ export function Stage1Confirm(props: Stage1ConfirmProps) {
         </div>
 
         <div>
-          <label className="mb-1.5 block text-sm font-medium text-content-primary">
+          <label className="oe-label">
             {t('aiest.confirm1.currency', { defaultValue: 'Currency' })}
           </label>
           <select
             value={effCurrency}
             onChange={(e) => onChange({ currency: e.target.value || null })}
-            className="w-full rounded-lg border border-border-light bg-surface-elevated px-3 py-2 text-sm"
+            className="oe-select w-full"
           >
             <option value="">{t('common.auto', { defaultValue: 'Auto' })}</option>
             {currencyMenu.map((c) => (
@@ -485,7 +485,7 @@ export function Stage1Confirm(props: Stage1ConfirmProps) {
         </div>
 
         <div>
-          <label className="mb-1.5 block text-sm font-medium text-content-primary">
+          <label className="oe-label">
             {t('aiest.confirm1.region', { defaultValue: 'Region' })}
           </label>
           <input
@@ -493,14 +493,14 @@ export function Stage1Confirm(props: Stage1ConfirmProps) {
             value={effRegion}
             onChange={(e) => onChange({ region: e.target.value || null })}
             placeholder={t('aiest.confirm1.region_placeholder', { defaultValue: 'e.g. de, us' })}
-            className="w-full rounded-lg border border-border-light bg-surface-elevated px-3 py-2 text-sm"
+            className="oe-input w-full"
           />
         </div>
 
         <div>
           <label
             htmlFor="aiest-construction-stage"
-            className="mb-1.5 block text-sm font-medium text-content-primary"
+            className="oe-label"
           >
             {t('aiest.confirm1.stage', { defaultValue: 'Construction stage' })}
           </label>
@@ -508,7 +508,7 @@ export function Stage1Confirm(props: Stage1ConfirmProps) {
             id="aiest-construction-stage"
             value={effStage}
             onChange={(e) => onChange({ construction_stage: e.target.value || null })}
-            className="w-full rounded-lg border border-border-light bg-surface-elevated px-3 py-2 text-sm"
+            className="oe-select w-full"
           >
             <option value="">{t('aiest.stage_all', { defaultValue: 'All stages' })}</option>
             {stageOptions.map((s) => (

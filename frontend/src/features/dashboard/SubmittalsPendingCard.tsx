@@ -117,7 +117,7 @@ export function SubmittalsPendingCard() {
             className="inline-flex items-center gap-1.5 text-xs text-oe-blue hover:underline"
           >
             {t('dashboard.submittals_open', { defaultValue: 'Open submittals' })}
-            <ArrowRight size={11} />
+            <ArrowRight size={12} />
           </button>
         }
       />
@@ -131,12 +131,12 @@ export function SubmittalsPendingCard() {
             {
               label: t('dashboard.submittals_approved', { defaultValue: 'Approved' }),
               value: nf.format(buckets.approved),
-              tone: 'text-emerald-600',
+              tone: 'text-semantic-success',
             },
             {
               label: t('dashboard.submittals_overdue', { defaultValue: 'Overdue' }),
               value: nf.format(buckets.overdue),
-              tone: buckets.overdue > 0 ? 'text-rose-600' : 'text-content-secondary',
+              tone: buckets.overdue > 0 ? 'text-semantic-error' : 'text-content-secondary',
             },
           ]}
         />

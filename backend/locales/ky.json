@@ -1,4 +1,27 @@
 {
+  "document_tables.rules.empty_ok": "{table} таблицасында саптар бар.",
+  "document_tables.rules.empty_fail": "{table} таблицасы бош.",
+  "document_tables.rules.no_tables": "Таблицалар табылган жок.",
+  "document_tables.rules.numeric_ok": "{table} таблицасынын ар бир сан мамычасында сандар бар.",
+  "document_tables.rules.numeric_fail": "{table} таблицасы, {column} мамычасы: \"{value}\" сан эмес.",
+  "document_tables.rules.header_ok": "{table} таблицасында баш сап бар.",
+  "document_tables.rules.header_fail": "{table} таблицасында баш сап жок; мамычалары номерленген.",
+  "capital_plan": {
+    "export": {
+      "sheet": "Капитал планы",
+      "col": {
+        "title": "Долбоор",
+        "priority": "Артыкчылык",
+        "status": "Абалы",
+        "total": "Жалпы баасы"
+      },
+      "row": {
+        "envelope": "Бюджет чеги",
+        "demand": "Муктаждык",
+        "gap": "Тартыш"
+      }
+    }
+  },
   "costs.catalog_name_unavailable": "Бул атты жаңы каталог үчүн колдонууга болбойт. Башка ат тандаңыз.",
   "app": {
     "name": "OpenConstructionERP",
@@ -1388,6 +1411,49 @@
     },
     "boq_pdf": {
       "strings": {
+        "offer_item": "Поз.",
+        "offer_description": "Сүрөттөмө",
+        "offer_qty": "Саны",
+        "offer_unit": "Өлч.",
+        "offer_unit_price": "Бирдик баасы",
+        "offer_total": "Бардыгы",
+        "offer_optional": "Кошумча",
+        "offer_alternative": "{ref} альтернативасы",
+        "offer_provisional": "Алдын ала сумма",
+        "offer_lump_sum": "Бир жолку сумма",
+        "offer_daywork": "Күндүк ставка",
+        "offer_by_others": "башкалар аткарат",
+        "offer_not_included": "Жалпы сумманын ичине кирген эмес",
+        "offer_schedule": "Төлөм графиги",
+        "offer_instalment": "Бөлүк",
+        "offer_percent": "%",
+        "offer_amount": "Нетто",
+        "offer_gross": "Брутто",
+        "offer_due": "Төлөө мөөнөтү",
+        "offer_acceptance": "Кабыл алуу",
+        "offer_accepted_on": "Датасы",
+        "offer_signature": "Кол тамга жана аты-жөнү",
+        "offer_number": "Сунуш №",
+        "offer_date": "Датасы",
+        "offer_valid_until": "Жарактуулук мөөнөтү",
+        "offer_reference": "Сиздин шилтемеңиз",
+        "offer_project": "Долбоор",
+        "offer_site": "Объект",
+        "offer_contact": "Байланыш",
+        "offer_licence": "Лицензия №",
+        "offer_subtotal": "Аралык сумма {name}",
+        "offer_net_total": "Нетто жыйынтыгы",
+        "offer_tax_on": "{base} боюнча {label} {rate}%",
+        "offer_exclusions": "Чыгарылып салынгандар",
+        "offer_assumptions": "Божомолдор",
+        "offer_preliminaries": "Даярдык иштери",
+        "offer_draft": "ДОЛБООР",
+        "offer_attn": "Көңүлүнө",
+        "offer_reverse_charge": "Тескери эсептөө: салыкты алуучу төлөйт",
+        "offer_tax_exempt": "Салыктан бошотулган",
+        "offer_signing": "Кол койгондо",
+        "offer_completion": "Бүткөндө",
+        "offer_days_after": "{event} кийин {days} күн",
         "ai_generated": "ЖИ менен түзүлгөн",
         "drawing": "Чийме",
         "cost_estimate": "ЧЫГЫМДАРДЫН СМЕТАСЫ",
@@ -1426,7 +1492,12 @@
         "status_final": "Акыркы",
         "status_archived": "Архивделген",
         "subject": "Ишке керектүү материалдар ведомосту",
-        "tax_vat": "VAT"
+        "tax_vat": "VAT",
+        "tax_included_in_prices": "{tax} баага кирет",
+        "client": "Буйрутмачы",
+        "client_address": "Буйрутмачынын дареги",
+        "project_number": "Долбоордун номери",
+        "payment_terms": "Төлөм шарттары"
       }
     },
     "einvoice_pdf": {
@@ -1597,7 +1668,8 @@
         "no_rejections": "Эч нерсе четке кагылган жок.",
         "sig_delivered_by": "Жеткирген",
         "counterparty_tax_id": "Салык ID",
-        "counterparty_address": "Дареги"
+        "counterparty_address": "Дареги",
+        "delivery_address": "Жеткирүү дареги"
       },
       "labels": {
         "po_status": {
@@ -1670,7 +1742,8 @@
         "gross_settled": "Жалпы төлөнгөн сумма",
         "no_withholding": "Бул төлөмдөн эч нерсе кармалган жок.",
         "counterparty_tax_id": "Салык ID",
-        "counterparty_address": "Дареги"
+        "counterparty_address": "Дареги",
+        "supply_date": "Жеткирүү күнү"
       },
       "labels": {
         "invoice_status": {
@@ -1689,6 +1762,221 @@
         "payment_status": {
           "completed": "Аякталды",
           "refunded": "Кайтарылды"
+        }
+      }
+    },
+    "site_sensors_pour_record": {
+      "strings": {
+        "title": "Бетондоо протоколу",
+        "element": "Элемент",
+        "sensor": "Сенсор",
+        "pour": "Участок",
+        "mix": "Аралашманын курамы",
+        "cast_at": "Бетондолгон",
+        "struck_at": "Калып алынган",
+        "target": "Максаттуу бекемдик (МПа)",
+        "strength": "Калып алуудагы бекемдик (МПа)",
+        "maturity": "Калып алуудагы бышуу",
+        "struck_by": "Калыпты алган",
+        "reason": "Максаттуу бекемдиктен төмөн алуунун себеби",
+        "no_reason": "Максаттуу бекемдикте же андан жогору алынды.",
+        "curve": "Температура жана бышуу",
+        "time": "Убакыт",
+        "temp": "Температура (°C)",
+        "index_c_h": "Бышуу (°C·саат)",
+        "index_h": "Эквиваленттик курак (саат)",
+        "status": "КАЛЫП АЛЫНДЫ",
+        "page": "{total} ичинен {page}-бет",
+        "generated": "Түзүлгөн {timestamp}"
+      }
+    },
+    "site_sensors_evidence": {
+      "strings": {
+        "register_title": "Сенсор далили",
+        "register_filename": "sensor-evidence",
+        "empty_register": "Мезгилде көрсөткүч жок.",
+        "device": "Түзмөк",
+        "sensor_kind": "Түрү",
+        "limit": "Чек",
+        "period_from": "Баштап (UTC)",
+        "period_to": "Чейин (UTC)",
+        "reading_count": "Көрсөткүчтөр",
+        "peak": "Эң жогору",
+        "lowest": "Эң төмөн",
+        "mean": "Орточо",
+        "over_limit": "Чектен ашуулар",
+        "csv_digest": "CSV файлынын текшерүү коду (SHA-256)",
+        "summarised": "{total} көрсөткүчтүн сааттык жыйынтыгы. CSV файлында баары бар.",
+        "col_time": "Убакыт (UTC)",
+        "col_value": "Маани",
+        "col_min": "Эң аз",
+        "col_max": "Эң көп",
+        "col_count": "Көрсөткүчтөр"
+      }
+    },
+    "gantt_pdf": {
+      "strings": {
+        "title": "Иш графиги (Гант диаграммасы)",
+        "project": "Долбоор",
+        "schedule": "График",
+        "baseline": "Базалык план",
+        "no_baseline": "жок",
+        "exported": "Экспорттолду",
+        "data_date": "Отчёт күнү",
+        "col_wbs": "WBS",
+        "col_activity": "Иш",
+        "col_start": "Башталышы",
+        "col_finish": "Бүтүшү",
+        "col_duration": "Күн",
+        "legend_current": "Учурдагы план",
+        "legend_progress": "Аткарылышы",
+        "legend_critical": "Критикалык жол",
+        "legend_baseline": "Базалык план",
+        "legend_actual": "Факт",
+        "legend_milestone": "Этап",
+        "legend_summary": "Жыйынтык",
+        "week_short": "А{n}",
+        "quarter_short": "{n} чей.",
+        "sheet_of": "{total} барактын {page}-барагы",
+        "no_activities": "Бул графикте азырынча иштер жок."
+      }
+    },
+    "contracts": {
+      "strings": {
+        "doc_title": "Келишим",
+        "col_code": "Код",
+        "col_title": "Аталышы",
+        "col_type": "Келишим түрү",
+        "col_role": "Келишим тарабы",
+        "col_counterparty": "Контрагент",
+        "col_original_value": "Баштапкы наркы",
+        "col_total_value": "Келишимдин наркы",
+        "col_retention": "Кармалып калуучу сумма",
+        "col_start": "Башталган күнү",
+        "col_end": "Аяктаган күнү",
+        "col_signed": "Кол коюлган күнү",
+        "line_code": "Код",
+        "line_description": "Сүрөттөмө",
+        "line_unit": "Өлчөө бирдиги",
+        "line_quantity": "Саны",
+        "line_unit_rate": "Бирдик баасы",
+        "lines": "Иштердин наркынын бөлүштүрүлүшү",
+        "signer_company": "Компаниянын атынан"
+      },
+      "labels": {
+        "status": {
+          "draft": "Долбоор",
+          "active": "Күчүндө",
+          "suspended": "Токтотулган",
+          "completed": "Аткарылган",
+          "terminated": "Бузулган"
+        },
+        "type": {
+          "lump_sum": "Топтолгон сумма",
+          "gmp": "GMP",
+          "cost_plus": "Чыгымдар плюс",
+          "tm": "Убакыт жана материалдар",
+          "unit_price": "Бирдик баасы боюнча",
+          "design_build": "Долбоорлоо жана куруу",
+          "combination": "Айкалыштырылган",
+          "remeasurement": "Кайра ченөө",
+          "framework": "Алкактык келишим",
+          "call_off": "Алкактык келишим боюнча заказ"
+        },
+        "party": {
+          "client": "Буйрутмачынын келишими",
+          "subcontractor": "Субподряддык келишим"
+        }
+      }
+    },
+    "opening_register": {
+      "strings": {
+        "register_title": "Тешиктер реестри",
+        "col_number": "№",
+        "col_level": "Деңгээл",
+        "col_host": "Көтөрүүчү элемент",
+        "col_title": "Сүрөттөмө",
+        "col_system": "Система",
+        "col_size": "Өлчөмү (мм)",
+        "col_fire": "Отко туруктуулук",
+        "col_seal": "Бекитме системасы",
+        "col_decided": "Чечим",
+        "col_requesting": "Арыз берген бөлүм",
+        "col_host_stable_id": "Элемент ID",
+        "col_coordinates": "Координаттар (м)",
+        "register_filename": "teshikter-reestri"
+      },
+      "labels": {
+        "status": {
+          "draft": "Долбоор",
+          "submitted": "Жөнөтүлдү",
+          "under_review": "Каралууда",
+          "approved": "Макулдашылды",
+          "approved_with_changes": "Өзгөртүүлөр менен макулдашылды",
+          "rejected": "Четке кагылды",
+          "built": "Аткарылды",
+          "verified": "Кабыл алынды",
+          "withdrawn": "Кайтарылды",
+          "resolved": "Чечилди"
+        },
+        "system": {
+          "duct": "Аба өткөргүч",
+          "pipe": "Түтүк",
+          "cable_tray": "Кабель науасы",
+          "conduit": "Кабель түтүгү",
+          "busbar": "Шина өткөргүч",
+          "sprinkler": "Спринклер",
+          "drainage": "Канализация",
+          "gas": "Газ",
+          "other": "Башка"
+        }
+      }
+    },
+    "issues_register": {
+      "strings": {
+        "register_title": "Маселелер реестри",
+        "col_reference": "Шилт.",
+        "col_source": "Булак",
+        "col_title": "Маселе",
+        "col_status": "Абалы",
+        "col_priority": "Артыкчылык",
+        "col_assignee": "Жооптуу",
+        "col_company": "Компания",
+        "col_due": "Мөөнөтү",
+        "col_location": "Жайгашкан жери",
+        "col_revision": "Көтөрүлгөн редакция",
+        "empty_register": "Бул реестрге туура келген маселе жок.",
+        "register_filename": "maseleler-reestri"
+      },
+      "labels": {
+        "source": {
+          "punch": "Кемчиликти оңдоо пункту",
+          "ncr": "NCR",
+          "rfi": "RFI",
+          "clash": "Коллизия",
+          "bcf": "BCF темасы",
+          "inspection": "Текшерүү",
+          "supervision": "Көзөмөл эскертүүсү",
+          "task": "Тапшырма",
+          "defect": "Кемчилик",
+          "commissioning": "Ишке киргизүү-жөнгө салуу",
+          "neighbour": "Кошунанын даттануусу",
+          "markup": "Белгилөө",
+          "opening": "Тешик боюнча өтүнүч",
+          "site_notice": "Объект билдирүүсү"
+        },
+        "status": {
+          "open": "Ачык",
+          "in_progress": "Аткарылууда",
+          "resolved": "Чечилди",
+          "closed": "Жабык"
+        },
+        "priority": {
+          "critical": "Критикалык",
+          "high": "Жогору",
+          "medium": "Орто",
+          "low": "Төмөн",
+          "none": "Жок"
         }
       }
     }
@@ -1978,7 +2266,25 @@
       "notifications.portal.user_invited.title": "Порталга колдонуучу чакырылды",
       "notifications.portal.user_invited.body": "{portal_user_email} чакырылды, ролу: {portal_role}.",
       "notifications.portal.message_received.title": "Порталдан жаңы билдирүү",
-      "notifications.portal.message_received.body": "{buyer_name} билдирүү жөнөттү."
+      "notifications.portal.message_received.body": "{buyer_name} билдирүү жөнөттү.",
+      "dispatch.notify.plan_title": "Your daily plan is ready",
+      "dispatch.notify.plan_body": "Plan for {day}: {lines} lines.",
+      "notifications.monitoring.alert.title": "Байкоо эскертүүсү",
+      "notifications.monitoring.action.title": "Байкоонун аракет деңгээли",
+      "notifications.monitoring.alarm.title": "Байкоо дабышы",
+      "notifications.monitoring.crossed.body": "Чекит {point}: {displacement} mm, {rate} mm/day.",
+      "notifications.bi.dashboard_snapshot.title": "Башкаруу панелинин снимогу сакталды",
+      "notifications.bi.dashboard_snapshot.body": "{dashboard} панелинин PDF-снимогу долбоордун CDE'синде.",
+      "notification.opening_submitted_title": "Кароого тешик боюнча арыз",
+      "notification.opening_submitted_body": "{number} - {title}, мөөнөтү {due_date}",
+      "notification.opening_approved_title": "Тешик боюнча арыз макулдашылды",
+      "notification.opening_approved_with_changes_title": "Тешик өзгөртүүлөр менен макулдашылды",
+      "notification.opening_rejected_title": "Тешик боюнча арыз четке кагылды",
+      "notification.opening_decided_body": "{number} - {title}",
+      "notifications.issues.assigned.title": "Сизге маселе дайындалды",
+      "notifications.issues.assigned.body": "{source}: {title}",
+      "notifications.issues.guest_response.title": "Маселеге тышкы жооп",
+      "notifications.issues.guest_response.body": "{guest} ({company}) «{title}» маселесине жооп берди."
     },
     "schedule_headers": {
       "headers": {
@@ -2535,5 +2841,106 @@
         "cumulative": "Топтолгон абал"
       }
     }
+  },
+  "photos": {
+    "errors": {
+      "not_found": "Сүрөт табылган жок",
+      "no_files": "Жүктөө үчүн жок дегенде бир сүрөт тандаңыз",
+      "too_many_files": "Бир эле учурда эң көп {max} сүрөт жүктөңүз",
+      "target_not_found": "Байланыштыла турган жазуу бул долбоордо табылган жок",
+      "link_not_found": "Бул сүрөт ал жазуу менен байланышкан эмес",
+      "album_not_found": "Альбом табылган жок",
+      "album_name_required": "Альбомго ат бериңиз",
+      "album_exists": "Бул долбоордо '{name}' деген альбом бар",
+      "plan_room_unavailable": "Чиймеге түйүргүч коюу үчүн Plan Room модулу керек",
+      "document_not_found": "Чийме бул долбоордо табылган жок",
+      "compare_same_photo": "Салыштыруу үчүн эки башка сүрөт тандаңыз",
+      "compare_not_found": "Салыштыруу табылган жок",
+      "suggestion_not_found": "Сунуш табылган жок",
+      "suggestion_reviewed": "Бул сунуш мурун каралган",
+      "suggestion_invalid": "Түзөтүлгөн сунуш жараксыз",
+      "bad_source": "Сүрөттүн булагы белгисиз",
+      "bad_device": "Түзмөктүн тартуу маалыматын окуу мүмкүн болбоду",
+      "target_incomplete": "Жазуунун түрүн да, идентификаторун да көрсөтүңүз",
+      "rate_limited": "Өтүнүч өтө көп, бир мүнөттөн кийин кайталаңыз",
+      "export_not_found": "Экспорт табылган жок",
+      "export_not_ready": "Экспорт азырынча даяр эмес",
+      "gps_pair": "Кеңдикти жана узундукту чогуу көрсөтүңүз",
+      "bad_ai_kinds": "Жазууну, тегдерди, жүрүштү же коркунучту тандаңыз",
+      "file_missing": "Сүрөт файлы сактоочуда жок",
+      "walk_not_found": "Объектини кыдыруу табылган жок",
+      "walk_point_not_found": "Бул кыдырууда тартуу чекити табылган жок",
+      "walk_route_not_found": "Долбоордо бул маршруттагы кыдыруу жок",
+      "walk_too_many_points": "Кыдырууда эң көп {max} чекит болушу мүмкүн",
+      "walk_station_taken": "{station} станциясы бул кыдырууда мурунтан колдонулган",
+      "walk_reorder_mismatch": "Жаңы тартип кыдыруунун ар бир чекитин так бир жолу камтышы керек",
+      "issue_module_unavailable": "Бул көйгөй түрүнүн модулу орнотулган эмес",
+      "walk_without_sheet": "Бул кыдыруу чийме барагына жайгаштырылган эмес"
+    },
+    "validation": {
+      "taken_at_missing": "'{name}' сүрөтүндө тартылган убакыт жок",
+      "taken_at_missing_fix": "Сүрөт тартылган күндү киргизиңиз же тиркемеден кайра тартыңыз",
+      "taken_at_future": "'{name}' сүрөтүнүн күнү {taken_at}, башкача айтканда келечекте",
+      "taken_at_before_project": "'{name}' сүрөтүнүн күнү {taken_at}, долбоор башталганга чейин бир жылдан ашык мурун",
+      "taken_at_fix": "Тартылган күндү оңдоңуз же камеранын саатын текшериңиз",
+      "gps_inaccurate": "'{name}' жайгашкан жери {accuracy} м тактыкта гана белгилүү",
+      "gps_off_site": "'{name}' сүрөтү объектиден {distance_km} км аралыкта тартылган",
+      "gps_fix": "Жайгашкан жерди текшериңиз же объектте геолокацияны күйгүзүп кайра тартыңыз",
+      "link_missing": "'{name}' сүрөтү бул долбоордо мындан ары жок {kind} менен байланышкан",
+      "link_missing_fix": "Байланышты алып салыңыз же сүрөттү туура жазууга байланыштырыңыз",
+      "duplicate": "'{name}' сүрөтү дагы {count} жолу архивделген",
+      "duplicate_fix": "Бир нускасын калтырып, керектүү жерге байланыштырыңыз",
+      "evidence_weak": "'{name}' сүрөтүнүн далил деңгээли '{grade}'",
+      "evidence_weak_fix": "Сүрөттү тиркемеде геолокацияны күйгүзүп тартыңыз",
+      "ai_unreviewed": "AI'дин {kind} сунушу {days} күндөн ашык текшерүүнү күтүүдө",
+      "ai_unreviewed_fix": "Сунушту кабыл алыңыз же четке кагыңыз",
+      "hazard_open": "Кабыл алынган '{hazard}' коркунучунда коопсуздук байкоосу жок",
+      "hazard_open_fix": "Коопсуздук байкоосун жазып, сүрөттү ага байланыштырыңыз",
+      "file_missing": "'{name}' сүрөтүнүн файлы сактоочуда жок",
+      "file_missing_fix": "Сүрөттү кайра жүктөңүз же камдык нускадан калыбына келтириңиз"
+    },
+    "walk_validation": {
+      "point_off_sheet": "{station} чекити барактан тышкары",
+      "point_off_sheet_fix": "Чекитти чиймеге жылдырыңыз",
+      "heading_missing": "{station} чекитинин багыты жок",
+      "heading_missing_fix": "Панораманын борбору кайсы жакты караарын көрсөтүңүз",
+      "point_not_captured": "{station} чекитинде азырынча сүрөт жок",
+      "point_not_captured_fix": "Бул чекитте панорама тартыңыз",
+      "not_panorama": "{station} чекитиндеги сүрөт 360° панорама эмес",
+      "not_panorama_fix": "360° сүрөт тартыңыз же сүрөттү панорама деп белгилеңиз",
+      "panorama_small": "{station} чекитиндеги панораманын туурасы {width} px, {min} px'ден аз",
+      "panorama_small_fix": "Жогорураак тартуу чечилишин колдонуңуз"
+    }
+  },
+  "monitoring.crossed.fail": "Чекит {id}: жылышуу {d} мм же ылдамдык {r} мм/күн {level} деңгээлинен ашты",
+  "monitoring.crossed.suggestion": "Чекитти жана имаратты текшериңиз, андан кийин эскертүүнү эскертме менен ырастаңыз.",
+  "monitoring.level.ok": "OK",
+  "monitoring.level.alert": "Эскертүү",
+  "monitoring.level.action": "Аракет",
+  "monitoring.level.alarm": "Аларм",
+  "monitoring.risk.title": "Көзөмөл чекити {id}, деңгээл {level}",
+  "monitoring.risk.description": "Жылышуу {d} мм, ылдамдык {r} мм/күн, {profile} боюнча. Жобону көзөмөл ачты: карап чыгып, жоопкерди аныктаңыз.",
+  "monitoring.report.title": "Көзөмөлдүн аларм отчету",
+  "monitoring.report.project": "Долбоор",
+  "monitoring.report.crs": "Координаталар системасы",
+  "monitoring.report.profile": "Чектер профили",
+  "monitoring.report.generated": "Түзүлдү",
+  "monitoring.report.point": "Чекит",
+  "monitoring.report.baseline": "Баштапкы маани (м)",
+  "monitoring.report.latest": "Акыркы маани (м)",
+  "monitoring.report.displacement": "Жылышуу (мм)",
+  "monitoring.report.rate": "Ылдамдык (мм/күн)",
+  "monitoring.report.level": "Деңгээл",
+  "monitoring.report.acknowledged": "Ырасталды",
+  "monitoring.report.counts": "Аларм: {alarm} · Аракет: {action} · Эскертүү: {alert} · OK: {ok}",
+  "monitoring.report.findings": "Корутундулар",
+  "monitoring.report.no_profile": "Профиль жок, бирин коюңуз",
+  "monitoring.report.ack_yes": "Ооба",
+  "monitoring.report.ack_no": "Жок",
+  "issues_register": {
+    "overdue": "'{title}' маселеси ачык, анын мөөнөтү {due} болгон",
+    "unassigned": "'{title}' маселеси ачык, эч кимге дайындалган эмес",
+    "stale": "'{title}' маселеси {raised} күнү көтөрүлгөн; учурдагы редакция {current}",
+    "urgent_no_due": "'{title}' шашылыш маселесинин мөөнөтү жок"
   }
 }

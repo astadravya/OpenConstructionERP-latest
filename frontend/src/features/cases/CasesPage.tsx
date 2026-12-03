@@ -18,7 +18,6 @@
 // that shortlist - a lightweight, local (no backend) "playbook library for
 // this job".
 
-import { BRAND } from '@/config/brand';
 import {
   useCallback,
   useEffect,
@@ -79,7 +78,6 @@ import { caseIdFromPlaybookId } from "./api";
 import { useAuthoredCases } from "./useCustomCases";
 import { PlaybookRunner } from "./PlaybookRunner";
 import { MarketPackPanel } from "./MarketPackPanel";
-import { FeaturedArticle } from "./FeaturedArticle";
 import {
   CasePackStrip,
   useMarketPackOffers,
@@ -109,6 +107,7 @@ import { HEX_PORTRAIT_ASPECT, HEX_PORTRAIT_CLIP } from "@/shared/lib/honeycomb";
 import { CompanyArt } from "./CompanyArt";
 import { dealCaseFaces, type CaseFace } from "./caseFaces";
 import { CaseFacePhoto } from "./CaseFacePhoto";
+import { PageHeader } from '@/shared/ui/PageHeader';
 import {
   STAGE_META,
   STAGE_BY_ID,
@@ -864,88 +863,51 @@ function CasesList() {
   }, [visible, allPlaybooks, navigate]);
 
   return (
-    <div className="space-y-6 animate-fade-in">
+    <div className="space-y-5 animate-fade-in">
       {/* ── Header ──────────────────────────────────────────────────────── */}
-      <div className="relative overflow-hidden rounded-2xl border border-border-light bg-gradient-to-br from-oe-blue/[0.08] via-oe-blue/[0.03] to-transparent p-5">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -right-8 -top-10 h-40 w-40 rounded-full bg-oe-blue/10 blur-3xl"
-        />
-        {/* Wraps below `sm`: the action column is `w-full` there, and inside
-            a row that cannot wrap a full-width column leaves the title and the
-            subtitle a sliver, one word per line, with the buttons drawn past
-            the right edge of a phone. */}
-        <div className="relative flex flex-wrap items-start gap-3 sm:flex-nowrap">
-          <span className="mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-oe-blue/15 text-oe-blue ring-1 ring-inset ring-oe-blue/25">
-            <Route size={22} strokeWidth={1.9} />
-          </span>
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl font-semibold tracking-tight text-content-primary">
-                {t("cases.page_title", { defaultValue: "Use cases" })}
-              </h1>
-              {allPlaybooks.length > 0 && (
-                <span className="inline-flex items-center rounded-full bg-oe-blue/10 px-2 py-0.5 text-2xs font-semibold text-oe-blue ring-1 ring-inset ring-oe-blue/20">
-                  {t("cases.header.count", {
-                    defaultValue: "{{count}} guided cases",
-                    count: allPlaybooks.length,
-                  })}
-                </span>
-              )}
-            </div>
-            <p className="mt-1 max-w-2xl text-sm leading-relaxed text-content-secondary">
-              {t("cases.page_subtitle", {
-                defaultValue:
-                  "Guided, end-to-end playbooks that walk you through several modules in order. Pick a case, optionally choose a sample project to learn on, and follow each step.",
-              })}
-            </p>
-          </div>
-          {/* The catalogue is not only ours: a user writes their own case the
-              way their firm actually works, and it then lives in this same hub
-              beside the shipped ones. That route used to be a small button in
-              the corner, which reads as a footnote rather than as half of what
-              this page is for.
-
-              Three actions, because they are one decision asked three ways:
-              write one starting from ours, write one from nothing, or just
-              show me a case. The third exists because a hub of 144 equally
-              good things is easy to bounce off. */}
-          <div className="flex w-full shrink-0 flex-col gap-2 sm:w-auto">
+      <PageHeader
+        srTitle={t("cases.page_title", { defaultValue: "Use cases" })}
+        subtitle={t("cases.page_subtitle", {
+          defaultValue:
+            "Guided, end-to-end playbooks that walk you through several modules in order. Pick a case, optionally choose a sample project to learn on, and follow each step.",
+        })}
+        actions={
+          <>
+            {allPlaybooks.length > 0 && (
+              <span className="inline-flex items-center rounded-full bg-oe-blue/10 px-2 py-0.5 text-2xs font-semibold text-oe-blue ring-1 ring-inset ring-oe-blue/20">
+                {t("cases.header.count", {
+                  defaultValue: "{{count}} guided cases",
+                  count: allPlaybooks.length,
+                })}
+              </span>
+            )}
             <Button
               variant="primary"
-              size="lg"
-              icon={<PenLine size={16} />}
+              size="sm"
+              icon={<PenLine size={14} />}
               onClick={() => navigate("/cases/new")}
-              className="w-full justify-center sm:w-auto"
             >
               {t("cases.write_own", { defaultValue: "Write your own case" })}
             </Button>
-            <div className="flex gap-2">
-              <Button
-                variant="secondary"
-                size="sm"
-                icon={<FilePlus2 size={13} />}
-                onClick={() => navigate("/cases/new?blank=1")}
-                className="flex-1 justify-center"
-              >
-                {t("cases.write_blank", { defaultValue: "From blank" })}
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                icon={<Shuffle size={13} />}
-                onClick={openRandomCase}
-                className="flex-1 justify-center"
-              >
-                {t("cases.show_me_one", { defaultValue: "Show me one" })}
-              </Button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* The article on why the cases exist, moved here from the sidebar. */}
-      {BRAND.showUpstreamCommunity && <FeaturedArticle />}
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<FilePlus2 size={13} />}
+              onClick={() => navigate("/cases/new?blank=1")}
+            >
+              {t("cases.write_blank", { defaultValue: "From blank" })}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={<Shuffle size={13} />}
+              onClick={openRandomCase}
+            >
+              {t("cases.show_me_one", { defaultValue: "Show me one" })}
+            </Button>
+          </>
+        }
+      />
 
       {allPlaybooks.length > 0 && (
         <>
@@ -986,7 +948,7 @@ function CasesList() {
               stay on the first screen. ────────────────────────────────────── */}
           {trackSummaries.length > 0 && (
             <section
-              className="rounded-2xl border border-border-light bg-surface-primary p-3.5"
+              className="rounded-2xl border border-border-light bg-surface-primary p-3"
               data-testid="case-tracks"
             >
               <div className="mb-2.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
@@ -995,7 +957,7 @@ function CasesList() {
                   className="shrink-0 text-content-tertiary"
                   aria-hidden="true"
                 />
-                <h2 className="text-xs font-semibold uppercase tracking-wide text-content-secondary">
+                <h2 className="oe-overline">
                   {t("cases.tracks.heading", {
                     defaultValue: "Start here: what do you want to get done?",
                   })}
@@ -1026,7 +988,7 @@ function CasesList() {
                       onClick={() => pickTrack(track)}
                       aria-pressed={active}
                       className={clsx(
-                        "flex items-start gap-2.5 rounded-xl border p-2.5 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue/40 motion-reduce:transition-none",
+                        "flex items-start gap-2 rounded-xl border p-3 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue/40 motion-reduce:transition-none",
                         active
                           ? track.tint.chip
                           : "border-border-light bg-surface-primary text-content-primary hover:border-oe-blue/30",
@@ -1077,7 +1039,7 @@ function CasesList() {
           )}
 
           {regions.length > 0 && (
-            <section className="relative overflow-hidden rounded-2xl border border-border-light bg-surface-primary p-3.5">
+            <section className="relative overflow-hidden rounded-2xl border border-border-light bg-surface-primary p-3">
               {/* The founder's own visual language for "this surface is scoped
                   to a country", already carrying /costs and /catalog.
                   Composition contract: this block owns the `relative`, this is
@@ -1095,7 +1057,7 @@ function CasesList() {
                     className="shrink-0 text-content-tertiary"
                     aria-hidden="true"
                   />
-                  <h2 className="text-xs font-semibold uppercase tracking-wide text-content-secondary">
+                  <h2 className="oe-overline">
                     {t("cases.region_selector.heading", {
                       defaultValue: "Market",
                     })}
@@ -1160,7 +1122,7 @@ function CasesList() {
                         onClick={() => setRegion(active ? "all" : r)}
                         aria-pressed={active}
                         className={clsx(
-                          "flex items-center gap-2.5 rounded-xl border p-2.5 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue/40 motion-reduce:transition-none",
+                          "flex items-center gap-2 rounded-xl border p-3 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue/40 motion-reduce:transition-none",
                           active
                             ? "border-oe-blue bg-oe-blue/10 text-oe-blue shadow-sm"
                             : isHome
@@ -1285,7 +1247,7 @@ function CasesList() {
                 className="shrink-0 text-content-tertiary"
                 aria-hidden="true"
               />
-              <h2 className="text-xs font-semibold uppercase tracking-wide text-content-secondary">
+              <h2 className="oe-overline">
                 {t("cases.finder.heading", { defaultValue: "Find your case" })}
               </h2>
               <p className="min-w-0 flex-1 text-2xs leading-relaxed text-content-tertiary">
@@ -1337,7 +1299,7 @@ function CasesList() {
                       className="text-content-tertiary"
                       aria-hidden="true"
                     />
-                    <h3 className="text-2xs font-semibold uppercase tracking-wide text-content-secondary">
+                    <h3 className="oe-overline">
                       {t("cases.stage_selector.heading", {
                         defaultValue: "Project lifecycle",
                       })}
@@ -1395,7 +1357,7 @@ function CasesList() {
                         <Icon size={15} strokeWidth={1.8} aria-hidden="true" />
                         <span
                           className={clsx(
-                            "absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full text-[9px] font-bold tabular-nums shadow-sm",
+                            "absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full text-2xs font-semibold tabular-nums shadow-sm",
                             active
                               ? "bg-white text-current dark:bg-black/40"
                               : "bg-surface-primary text-content-secondary ring-1 ring-inset ring-border-light",
@@ -1651,7 +1613,7 @@ function CasesList() {
                 else clearActiveProject();
                 if (!nextId) setShowOnlyPinned(false);
               }}
-              className="h-8 rounded-lg border border-border-light bg-surface-primary px-2.5 text-xs text-content-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue/40"
+              className="oe-select"
             >
               <option value="">
                 {t("cases.project_pin.picker_none", {
@@ -1737,11 +1699,11 @@ function CasesList() {
                 aria-label={t("cases.search_placeholder", {
                   defaultValue: "Search cases...",
                 })}
-                className="w-full rounded-lg border border-border-light bg-surface-primary py-2 ps-9 pe-3 text-sm text-content-primary placeholder:text-content-tertiary focus:border-oe-blue/50 focus:outline-none focus:ring-2 focus:ring-oe-blue/20"
+                className="oe-input w-full ps-9 pe-3"
               />
             </div>
             <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
-              <span className="mr-0.5 inline-flex items-center gap-1.5 text-2xs font-semibold uppercase tracking-wide text-content-secondary">
+              <span className="oe-overline mr-0.5 inline-flex items-center gap-1.5">
                 <Layers
                   size={13}
                   className="text-content-tertiary"
@@ -1877,7 +1839,7 @@ function CasesList() {
               className="shrink-0 shadow-md ring-1 ring-inset ring-black/10"
             />
             <div className="min-w-0 flex-1">
-              <h2 className="text-lg font-semibold tracking-tight text-content-primary">
+              <h2 className="oe-section-title">
                 {regionDisplayName(activeRegion, i18n.language)}
               </h2>
               <p className="mt-1 max-w-2xl text-sm leading-relaxed text-content-secondary">
@@ -1932,10 +1894,10 @@ function CasesList() {
             <ActiveTrackIcon size={24} strokeWidth={1.9} aria-hidden="true" />
           </span>
           <div className="min-w-0 flex-1">
-            <span className="text-2xs font-semibold uppercase tracking-wide text-content-tertiary">
+            <span className="oe-overline">
               {t("cases.tracks.eyebrow", { defaultValue: "Path" })}
             </span>
-            <h2 className="text-lg font-semibold tracking-tight text-content-primary">
+            <h2 className="oe-section-title">
               {t(activeTrackSummary.track.titleKey, {
                 defaultValue: activeTrackSummary.track.titleDefault,
               })}
@@ -2009,7 +1971,7 @@ function CasesList() {
         <>
           <div
             className={clsx(
-              "grid grid-cols-2 gap-2.5 sm:grid-cols-3",
+              "grid grid-cols-2 gap-2 sm:grid-cols-3",
               // A market band above the grid is a promise that these cases are
               // worth a closer look, and eight columns underneath it reads as
               // the same dense list with a banner stuck on top. The largest
@@ -2355,7 +2317,7 @@ function CaseCard({
             {pathPosition != null && (
               <span
                 data-testid="case-path-position"
-                className="inline-flex h-6 min-w-[1.5rem] items-center justify-center rounded-md bg-oe-blue px-1.5 text-2xs font-bold tabular-nums text-white shadow-sm ring-1 ring-inset ring-white/20"
+                className="inline-flex h-6 min-w-[1.5rem] items-center justify-center rounded-md bg-oe-blue px-1.5 text-2xs font-semibold tabular-nums text-white shadow-sm ring-1 ring-inset ring-white/20"
                 title={t("cases.tracks.position", {
                   defaultValue: "Case {{n}} of the path",
                   n: pathPosition,
@@ -2366,7 +2328,7 @@ function CaseCard({
             )}
             {num != null && pathPosition == null && (
               <span
-                className="inline-flex h-6 min-w-[1.5rem] items-center justify-center rounded-md bg-slate-900/85 px-1.5 text-2xs font-bold tabular-nums text-white shadow-sm ring-1 ring-inset ring-white/15"
+                className="inline-flex h-6 min-w-[1.5rem] items-center justify-center rounded-md bg-slate-900/85 px-1.5 text-2xs font-semibold tabular-nums text-white shadow-sm ring-1 ring-inset ring-white/15"
                 title={t("cases.card.number", {
                   defaultValue: "Case {{num}} of {{total}}",
                   num,
@@ -2390,7 +2352,7 @@ function CaseCard({
                 the accessible name; the picture alone never carries it. */}
             {pb.region && (
               <span
-                className="inline-flex h-6 items-center gap-1 rounded-md bg-white/90 px-1.5 text-2xs font-semibold text-slate-900 shadow-sm ring-1 ring-inset ring-slate-900/10"
+                className="inline-flex h-6 items-center gap-1 rounded-md bg-white/90 px-1.5 text-2xs font-semibold text-content-primary shadow-sm ring-1 ring-inset ring-slate-900/10"
                 title={regionDisplayName(pb.region, i18n.language)}
                 aria-label={regionDisplayName(pb.region, i18n.language)}
               >
@@ -2511,8 +2473,8 @@ function CaseCard({
 
       {/* Resting content: illustration + a tight title keep the grid dense; the
           fuller story surfaces in the hover overlay below. */}
-      <div className="flex flex-1 flex-col gap-1.5 p-2.5">
-        <h3 className="line-clamp-2 text-xs font-semibold leading-snug text-content-primary">
+      <div className="flex flex-1 flex-col gap-1.5 p-2">
+        <h3 className="oe-card-title line-clamp-2">
           {t(pb.titleKey, { defaultValue: pb.titleDefault })}
         </h3>
 
@@ -2625,12 +2587,12 @@ function CaseCard({
         <div className="mt-auto flex flex-col gap-1.5">
           <div className="flex flex-wrap items-center gap-1.5">
             {stage && StageIcon && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-medium text-white ring-1 ring-inset ring-white/20">
+              <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2 py-0.5 text-2xs font-medium text-white ring-1 ring-inset ring-white/20">
                 <StageIcon size={10} strokeWidth={2} aria-hidden="true" />
                 {t(stage.shortKey, { defaultValue: stage.shortDefault })}
               </span>
             )}
-            <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-medium text-white ring-1 ring-inset ring-white/20">
+            <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2 py-0.5 text-2xs font-medium text-white ring-1 ring-inset ring-white/20">
               <Clock size={10} aria-hidden="true" />
               {t("cases.card.minutes_short", {
                 defaultValue: "{{count}} min",
@@ -2638,7 +2600,7 @@ function CaseCard({
               })}
             </span>
             {pb.region && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2 py-0.5 text-[10px] font-medium text-white ring-1 ring-inset ring-white/20">
+              <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2 py-0.5 text-2xs font-medium text-white ring-1 ring-inset ring-white/20">
                 <CountryFlag
                   code={pb.region.toLowerCase()}
                   size={15}
@@ -2680,14 +2642,14 @@ function CaseCard({
                     ) : null,
                   )}
                   {roles.length > 3 && (
-                    <span className="ml-2 text-[10px] font-medium text-white/70">
+                    <span className="ml-2 text-2xs font-medium text-white/70">
                       +{roles.length - 3}
                     </span>
                   )}
                 </div>
               )}
               {shownCompanies.length > 0 && (
-                <p className="flex min-w-0 items-center gap-1 text-[10px] font-medium text-white/70">
+                <p className="flex min-w-0 items-center gap-1 text-2xs font-medium text-white/70">
                   {/* Same split as the module line: the run is clipped to the
                       width the panel has, the whole list is read out.
 

@@ -102,7 +102,7 @@ function TilesetCard({
   return (
     <div
       className={[
-        'group relative w-full rounded-md border bg-surface-primary p-2.5',
+        'group relative w-full rounded-md border bg-surface-primary p-2',
         'transition-colors duration-fast ease-oe',
         focused
           ? 'border-oe-blue/60 ring-1 ring-oe-blue/30'
@@ -191,7 +191,7 @@ function TilesetCard({
             : t('geo_hub.sidebar.hide', { defaultValue: 'Hide from map' })
         }
       >
-        {hidden ? <EyeOff size={13} /> : <Eye size={13} />}
+        {hidden ? <EyeOff size={14} /> : <Eye size={14} />}
       </button>
       {onChangeOpacity && (
         <div
@@ -225,7 +225,7 @@ function TilesetCard({
               'focus:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue',
             ].join(' ')}
           >
-            {hidden ? <EyeOff size={13} aria-hidden /> : <Eye size={13} aria-hidden />}
+            {hidden ? <EyeOff size={14} aria-hidden /> : <Eye size={14} aria-hidden />}
           </button>
           <label className="flex flex-1 items-center gap-2 text-2xs text-content-tertiary">
             <span className="sr-only">
@@ -267,7 +267,7 @@ function TilesetCard({
 
 function SkeletonCard() {
   return (
-    <div className="rounded-md border border-border bg-surface-primary p-2.5">
+    <div className="rounded-md border border-border bg-surface-primary p-2">
       <div className="flex items-start gap-2">
         <div className="h-7 w-7 shrink-0 rounded-sm bg-surface-secondary animate-pulse" />
         <div className="min-w-0 flex-1 space-y-1.5">
@@ -310,18 +310,18 @@ export function TilesetSidebar({
         onClick={onToggleCollapsed}
         className={[
           'absolute top-3 left-3 z-20 inline-flex items-center gap-2',
-          'rounded-full border border-white/15 bg-slate-900/85 px-3 py-1.5',
-          'text-xs font-medium text-white shadow-lg shadow-black/20 backdrop-blur-md',
-          'ring-1 ring-white/5 transition hover:bg-slate-800/90',
+          'rounded-full border border-border bg-surface-elevated/90 px-3 py-1.5',
+          'text-xs font-medium text-content-primary shadow-lg shadow-black/20 backdrop-blur-md',
+          'ring-1 ring-border-light transition hover:bg-surface-secondary',
           'focus:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue',
         ].join(' ')}
         aria-expanded={false}
         aria-label={t('geo_hub.sidebar.expand', { defaultValue: 'Show tilesets' })}
         title={t('geo_hub.sidebar.expand', { defaultValue: 'Show tilesets' })}
       >
-        <Layers size={13} strokeWidth={2} className="text-emerald-300" />
+        <Layers size={14} strokeWidth={2} className="text-emerald-300" />
         <span className="tabular-nums">{isLoading ? '…' : totalCount}</span>
-        <ChevronRight size={13} strokeWidth={2.25} className="text-white/70" />
+        <ChevronRight size={14} strokeWidth={2.25} className="text-content-tertiary" />
       </button>
     );
   }
@@ -334,7 +334,7 @@ export function TilesetSidebar({
   const containerClasses = isOverlay
     ? [
         'absolute top-3 left-3 z-20 flex w-72 max-w-[calc(100vw-1.5rem)] flex-col',
-        'rounded-xl border border-white/15 bg-white/95 dark:bg-slate-900/90',
+        'rounded-xl border border-border bg-surface-elevated/95',
         'shadow-lg shadow-black/20 ring-1 ring-black/5 backdrop-blur-md',
         // Hide on phone-width — the collapsed pill takes its place when
         // the user opens the panel from the toggle button.
@@ -352,13 +352,13 @@ export function TilesetSidebar({
       <header
         className={
           isOverlay
-            ? 'border-b border-black/5 px-3 py-2.5 dark:border-white/10'
+            ? 'border-b border-black/5 px-3 py-2.5 dark:border-border'
             : 'border-b border-border px-3 py-2.5'
         }
       >
         <div className="flex items-center gap-1.5">
-          <Layers size={13} className="text-content-tertiary" />
-          <h2 className="text-2xs font-semibold uppercase tracking-[0.14em] text-content-secondary">
+          <Layers size={14} className="text-content-tertiary" />
+          <h2 className="oe-overline">
             {t('geo_hub.sidebar.title', { defaultValue: 'Tilesets' })}
           </h2>
           {tilesets && (
@@ -383,14 +383,14 @@ export function TilesetSidebar({
                 defaultValue: 'Hide tilesets',
               })}
             >
-              <ChevronLeft size={13} strokeWidth={2} />
+              <ChevronLeft size={14} strokeWidth={2} />
             </button>
           )}
         </div>
         {tilesets && tilesets.length > 0 && (
           <div className="mt-1.5 flex items-center gap-2 text-2xs text-content-tertiary">
             <span className="inline-flex items-center gap-1">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+              <span className="h-1.5 w-1.5 rounded-full bg-semantic-success" />
               {readyCount}
             </span>
             {procCount > 0 && (
@@ -401,7 +401,7 @@ export function TilesetSidebar({
             )}
             {failedCount > 0 && (
               <span className="inline-flex items-center gap-1">
-                <span className="h-1.5 w-1.5 rounded-full bg-red-500" />
+                <span className="h-1.5 w-1.5 rounded-full bg-semantic-error" />
                 {failedCount}
               </span>
             )}
@@ -426,7 +426,7 @@ export function TilesetSidebar({
         )}
         {!isLoading && (!tilesets || tilesets.length === 0) && (
           <div className="flex flex-col items-center gap-1.5 px-3 py-6 text-center">
-            <MapIcon size={18} className="text-content-quaternary" />
+            <MapIcon size={20} className="text-content-quaternary" />
             <p className="text-xs text-content-tertiary">
               {t('geo_hub.sidebar.empty', {
                 defaultValue: 'No tilesets in this project yet.',

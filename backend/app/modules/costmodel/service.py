@@ -13,16 +13,20 @@ Stateless service layer.  Handles:
 import logging
 import uuid
 from datetime import UTC, date, datetime, timedelta
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_HALF_EVEN, Decimal, InvalidOperation
 from types import SimpleNamespace
 from typing import Any
 
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import record_provenance as provenance
+from app.core.cost_types import BUDGET_CATEGORIES, CostTypeShare, normalize_cost_type, split_by_cost_type
+from app.core.cost_types import OTHER as OTHER_COST_TYPE
 from app.core.events import event_bus
 from app.core.json_merge import merge_metadata
 from app.modules.costmodel.contract_exposure import compute_contract_exposure
+from app.modules.costmodel.cost_type_rules import SPLIT_BASIS_NO_RESOURCES, SPLIT_BASIS_UNPRICED
 from app.modules.costmodel.models import (
     BudgetLine,
     CashFlow,
@@ -86,10 +90,99 @@ logger = logging.getLogger(__name__)
 # Allowed cost categories for an actual-cost posting (Gap B). Mirrors the
 # BudgetLine.category doc plus the what-if/dashboard category vocabulary. An
 # empty / None category is always allowed (the "uncategorised" sentinel).
-_ACTUAL_COST_CATEGORIES = frozenset({"material", "labor", "equipment", "subcontractor", "overhead", "contingency"})
+_ACTUAL_COST_CATEGORIES = BUDGET_CATEGORIES
 
 # metadata.kind marker for budget lines auto-maintained by actual-cost postings.
 _ACTUAL_POSTING_MARKER = "actual_posting_auto"
+
+
+#: Budget line metadata key recording how a bill position's total was split over cost types.
+COST_TYPE_SPLIT_KEY = "cost_type_split"
+SPLIT_BASIS_RESOURCES = "resources"
+
+
+def _budget_lines_by_cost_type(
+    project_id: uuid.UUID,
+    boq_id: uuid.UUID,
+    pos: Any,
+    total: Decimal,
+    currency: str,
+    shares: list[CostTypeShare],
+    *,
+    origin: Any,
+    unpriced: list[str] | None = None,
+    weight_total: Decimal | None = None,
+) -> list[BudgetLine]:
+    """One budget line per cost type of a bill position, each traceable to the resources it was cut by.
+
+    A position without usable resources becomes a single ``other`` line for its
+    whole total, marked so the ``cost_types`` rules can ask for a breakdown. Resource
+    rows that had no exchange rate to the project currency are named in
+    ``unpriced`` and recorded on every line, so the split is never silently short.
+    """
+    if weight_total is None:
+        weight_total = sum((s.weight for s in shares), Decimal("0"))
+    if shares:
+        parts = [
+            (
+                s.cost_type,
+                s.amount,
+                {
+                    "basis": SPLIT_BASIS_RESOURCES,
+                    "weight": str(s.weight),
+                    "weight_total": str(weight_total),
+                    "resource_count": s.resource_count,
+                },
+            )
+            for s in shares
+        ]
+    else:
+        basis = SPLIT_BASIS_UNPRICED if unpriced else SPLIT_BASIS_NO_RESOURCES
+        parts = [(OTHER_COST_TYPE, total, {"basis": basis})]
+    out: list[BudgetLine] = []
+    for cost_type, amount, split in parts:
+        out.append(
+            BudgetLine(
+                project_id=project_id,
+                boq_position_id=pos.id,
+                category=cost_type,
+                description=f"{pos.ordinal} - {pos.description[:200]}",
+                planned_amount=str(amount),
+                committed_amount="0",
+                actual_amount="0",
+                forecast_amount=str(amount),
+                currency=currency,
+                metadata_={
+                    provenance.KEY: provenance.make(
+                        "boq_position",
+                        "oe_boq",
+                        boq_position_id=str(pos.id),
+                        quantity=str(pos.quantity),
+                        rate={"unit_rate": str(pos.unit_rate), "ordinal": pos.ordinal, "boq_id": str(boq_id)},
+                        origin=origin,
+                    ),
+                    COST_TYPE_SPLIT_KEY: {
+                        **split,
+                        "position_total": str(total),
+                        **({"unpriced_resources": unpriced} if unpriced else {}),
+                    },
+                },
+            )
+        )
+    return out
+
+
+def _resource_label(row: Any) -> str:
+    """A resource row's name for a finding: its code and description, else its type."""
+    if not isinstance(row, dict):
+        return ""
+    parts = [str(row.get(k) or "").strip() for k in ("code", "name", "description")]
+    return " ".join(p for p in parts if p) or str(row.get("type") or "")
+
+
+def _canonical_category(raw: str) -> str:
+    """A budget category as stored: resource spellings fold into the cost type, anything else is kept as typed."""
+    return normalize_cost_type(raw) or raw
 
 
 def _str_to_float(value: str | None) -> float:
@@ -115,6 +208,13 @@ def _str_to_decimal(value: str | None) -> Decimal:
         return Decimal(str(value))
     except (ValueError, TypeError, ArithmeticError):
         return Decimal("0")
+
+
+def _index(numerator: Decimal, denominator: Decimal) -> float:
+    """Performance index (EV / PV or EV / AC) to 4 places, half-even; 0.0 on a zero denominator."""
+    if denominator == 0:
+        return 0.0
+    return float((numerator / denominator).quantize(Decimal("0.0001"), rounding=ROUND_HALF_EVEN))
 
 
 def _safe_divide(numerator: float, denominator: float) -> float:
@@ -221,6 +321,17 @@ def is_budget_line_overrun(planned: object, actual: object, threshold_pct: objec
     return actual_d >= limit
 
 
+def split_cents(amount: Decimal, parts: int) -> list[Decimal]:
+    """Split an amount into ``parts`` cent amounts that add back to it exactly (largest remainder).
+
+    ``100 / 3`` is ``33.34, 33.33, 33.33``: the leftover cents go to the earliest parts.
+    """
+    total_cents = int((amount * 100).quantize(Decimal("1")))
+    base, extra = divmod(abs(total_cents), parts)
+    sign = -1 if total_cents < 0 else 1
+    return [Decimal(sign * (base + (1 if i < extra else 0))) / 100 for i in range(parts)]
+
+
 class CostModelService:
     """Business logic for 5D Cost Model operations."""
 
@@ -287,19 +398,12 @@ class CostModelService:
         spi = data.spi
         cpi = data.cpi
 
-        # Auto-compute indices if not provided (left at default 0).
-        # v3 §10 - money fields are Decimal; cast to float at this
-        # boundary because SPI/CPI are unitless ratios stored as float.
-        if spi == 0.0 and float(data.planned_cost) > 0.0:
-            spi = round(
-                _safe_divide(float(data.earned_value), float(data.planned_cost)),
-                4,
-            )
-        if cpi == 0.0 and float(data.actual_cost) > 0.0:
-            cpi = round(
-                _safe_divide(float(data.earned_value), float(data.actual_cost)),
-                4,
-            )
+        # Auto-compute indices if not provided (left at default 0). The ratio
+        # is exact Decimal; float only at the boundary, the schema types it so.
+        if spi == 0.0 and data.planned_cost > 0:
+            spi = _index(data.earned_value, data.planned_cost)
+        if cpi == 0.0 and data.actual_cost > 0:
+            cpi = _index(data.earned_value, data.actual_cost)
 
         snapshot = CostSnapshot(
             project_id=data.project_id,
@@ -729,7 +833,7 @@ class CostModelService:
             project_id=data.project_id,
             boq_position_id=data.boq_position_id,
             activity_id=data.activity_id,
-            category=data.category,
+            category=_canonical_category(data.category),
             description=data.description,
             planned_amount=str(data.planned_amount),
             committed_amount=str(data.committed_amount),
@@ -801,6 +905,9 @@ class CostModelService:
                         ),
                     )
                 fields.pop("committed_amount")
+
+        if fields.get("category") is not None:
+            fields["category"] = _canonical_category(fields["category"])
 
         # Convert float values to strings for storage
         for key in ("planned_amount", "committed_amount", "actual_amount", "forecast_amount"):
@@ -993,7 +1100,7 @@ class CostModelService:
             total += amount * fraction
         return total
 
-    async def calculate_evm(self, project_id: uuid.UUID) -> EVMResponse:
+    async def calculate_evm(self, project_id: uuid.UUID, as_of: date | None = None) -> EVMResponse:
         """Calculate real Earned Value Management metrics from schedule progress and budget.
 
         Reads schedule activities for progress percentage and budget lines for planned
@@ -1029,6 +1136,9 @@ class CostModelService:
 
         Args:
             project_id: Target project.
+            as_of: The report/data date. Defaults to the primary schedule's
+                ``data_date`` and only then to the system date, so a report
+                for a past status date does not drift with the wall clock.
 
         Returns:
             EVMResponse with all computed EVM metrics.
@@ -1055,7 +1165,9 @@ class CostModelService:
         schedule_repo = ScheduleRepository(self.session)
         schedules, _ = await schedule_repo.list_for_project(project_id, limit=50)
 
-        today = date.today()
+        today = (
+            as_of or (_parse_iso_date(getattr(schedules[0], "data_date", None)) if schedules else None) or date.today()
+        )
         time_elapsed_pct = 0.0
         schedule_progress_pct = 0.0
         # Tracks whether we actually have a usable schedule signal. When False,
@@ -1475,6 +1587,27 @@ class CostModelService:
         earned = (total * pct / Decimal("100")).quantize(Decimal("0.01"))
 
         line_id = line.id
+        siblings = [
+            sib
+            for sib in await self.budget_repo.list_by_position(project_id, boq_position_id)
+            if isinstance(sib.metadata_, dict) and COST_TYPE_SPLIT_KEY in sib.metadata_
+        ]
+        if len(siblings) > 1:
+            # A position split over cost types earns on each of its lines in
+            # proportion to the line's planned share, the last taking the rest.
+            planned = [max(_str_to_decimal(sib.planned_amount), Decimal("0")) for sib in siblings]
+            planned_sum = sum(planned, Decimal("0"))
+            allotted = Decimal("0")
+            for idx, sib in enumerate(siblings):
+                if idx == len(siblings) - 1:
+                    part = earned - allotted
+                elif planned_sum > 0:
+                    part = (earned * planned[idx] / planned_sum).quantize(Decimal("0.01"))
+                    allotted += part
+                else:
+                    part = Decimal("0")
+                await self.budget_repo.update_fields(sib.id, earned_amount=part)
+            return await self.budget_repo.get_by_id(line_id)
         await self.budget_repo.update_fields(line_id, earned_amount=earned)
         logger.info(
             "Earned value updated: position=%s line=%s pct=%s earned=%s",
@@ -1488,7 +1621,10 @@ class CostModelService:
     async def generate_budget_from_boq(self, project_id: uuid.UUID, boq_id: uuid.UUID) -> list[BudgetLine]:
         """Auto-generate budget lines from BOQ positions.
 
-        Each BOQ position becomes a budget line with planned_amount = position total.
+        Each BOQ position becomes one budget line per cost type found in its
+        resources (labour, material, equipment, subcontract, other), the
+        position total cut by the resources' shares so the lines add up to it.
+        A position without resources becomes one ``other`` line for its total.
         Existing budget lines for the project are NOT deleted - new lines are appended.
 
         Idempotency (R5 audit, May 2026):
@@ -1534,26 +1670,46 @@ class CostModelService:
         currency = await self._project_currency(project_id)
         project_ccy_norm = (currency or "").strip().upper()
 
+        # Resource rows priced in another currency weigh in the project base
+        # when the position's total is split over cost types.
+        from app.modules.boq.service import resource_fx_factor
+
+        fx_base, fx_map = await self.budget_repo._project_fx_context(project_id)
+
+        def _fx(code: str) -> Decimal | None:
+            return resource_fx_factor(code, fx_base, fx_map)
+
         lines: list[BudgetLine] = []
         for pos in positions:
-            if pos.id in existing:
-                continue
             total = _str_to_decimal(pos.total)
             pos_meta = getattr(pos, "metadata_", None)
             pos_ccy = str(pos_meta.get("currency") or "").strip().upper() if isinstance(pos_meta, dict) else ""
             line_currency = pos_ccy if pos_ccy and pos_ccy != project_ccy_norm else currency
-            line = BudgetLine(
-                project_id=project_id,
-                boq_position_id=pos.id,
-                category="material",  # Default; user can reclassify later
-                description=f"{pos.ordinal} - {pos.description[:200]}",
-                planned_amount=str(total),
-                committed_amount="0",
-                actual_amount="0",
-                forecast_amount=str(total),
-                currency=line_currency,
+            resources = pos_meta.get("resources") if isinstance(pos_meta, dict) else None
+            skipped: list[Any] = []
+            shares = split_by_cost_type(
+                total, resources if isinstance(resources, list) else None, fx_factor=_fx, unpriced=skipped
             )
-            lines.append(line)
+            unpriced = [_resource_label(row) for row in skipped]
+            if pos.id in existing:
+                lines.extend(
+                    await self._resplit_legacy_line(
+                        project_id, boq_id, pos, total, line_currency, shares, unpriced=unpriced
+                    )
+                )
+                continue
+            lines.extend(
+                _budget_lines_by_cost_type(
+                    project_id,
+                    boq_id,
+                    pos,
+                    total,
+                    line_currency,
+                    shares,
+                    origin=provenance.read(pos_meta),
+                    unpriced=unpriced,
+                )
+            )
 
         if not lines:
             logger.info(
@@ -1582,6 +1738,69 @@ class CostModelService:
             project_id,
         )
         return created
+
+    async def _resplit_legacy_line(
+        self,
+        project_id: uuid.UUID,
+        boq_id: uuid.UUID,
+        pos: Any,
+        total: Decimal,
+        currency: str,
+        shares: list[CostTypeShare],
+        *,
+        unpriced: list[str],
+    ) -> list[BudgetLine]:
+        """Split a position's single pre-split budget line by cost type, keeping what was booked on it.
+
+        Only an untouched legacy line qualifies: the position's one line, with no recorded
+        split and a planned amount equal to the position total. The line stays as the anchor
+        (the share of its own category, else the first), so committed and actual amounts keep
+        their place, and the other shares are new lines. A split line is never touched again,
+        which makes the regeneration idempotent.
+        """
+        if len(shares) < 2:
+            return []
+        existing_lines = await self.budget_repo.list_by_position(project_id, pos.id)
+        if len(existing_lines) != 1:
+            return []
+        line = existing_lines[0]
+        meta = line.metadata_ if isinstance(line.metadata_, dict) else {}
+        if COST_TYPE_SPLIT_KEY in meta or _str_to_decimal(line.planned_amount) != total:
+            return []
+        weight_total = sum((sh.weight for sh in shares), Decimal("0"))
+        anchor = next((sh for sh in shares if sh.cost_type == (line.category or "")), shares[0])
+        new_lines = _budget_lines_by_cost_type(
+            project_id,
+            boq_id,
+            pos,
+            total,
+            currency,
+            [sh for sh in shares if sh is not anchor],
+            origin=provenance.read(getattr(pos, "metadata_", None)),
+            unpriced=unpriced,
+            weight_total=weight_total,
+        )
+        anchor_meta = {
+            **meta,
+            COST_TYPE_SPLIT_KEY: {
+                "basis": SPLIT_BASIS_RESOURCES,
+                "weight": str(anchor.weight),
+                "weight_total": str(weight_total),
+                "resource_count": anchor.resource_count,
+                "position_total": str(total),
+                **({"unpriced_resources": unpriced} if unpriced else {}),
+            },
+        }
+        await self.budget_repo.update_fields(
+            line.id,
+            category=anchor.cost_type,
+            planned_amount=str(anchor.amount),
+            forecast_amount=str(
+                anchor.amount if _str_to_decimal(line.forecast_amount) == total else line.forecast_amount
+            ),
+            metadata_=anchor_meta,
+        )
+        return new_lines
 
     async def generate_cash_flow_from_schedule(self, project_id: uuid.UUID) -> list[CashFlow]:
         """Generate cash flow entries by spreading budget line amounts across their schedule.
@@ -1619,6 +1838,29 @@ class CostModelService:
 
         period_outflows: dict[str, Decimal] = {}
 
+        # A line with no period of its own is spread over its linked activity,
+        # else over the primary schedule; only a line with neither is unscheduled.
+        # Without this every such line piled into one bucket and the S-curve was a dot.
+        activity_months: dict[str, tuple[str, str]] = {}
+        position_months: dict[str, tuple[str, str]] = {}
+        period_sources: dict[str, list[dict[str, str]]] = {}
+        project_months: tuple[str, str] | None = None
+        if any(not (bl.period_start and bl.period_end) for bl in budget_lines):
+            from app.modules.schedule.repository import ActivityRepository, ScheduleRepository
+
+            schedules, _ = await ScheduleRepository(self.session).list_for_project(project_id, limit=50)
+            for idx, schedule in enumerate(schedules):
+                if idx == 0 and schedule.start_date and schedule.end_date:
+                    project_months = (str(schedule.start_date)[:10], str(schedule.end_date)[:10])
+                activities, _ = await ActivityRepository(self.session).list_for_schedule(schedule.id, limit=10000)
+                for act in activities:
+                    if act.start_date and act.end_date:
+                        months_of = (str(act.start_date)[:10], str(act.end_date)[:10])
+                        activity_months[str(act.id)] = months_of
+                        # a line without its own activity follows the activity that builds its position
+                        for pid in act.boq_position_ids or []:
+                            position_months.setdefault(str(pid), months_of)
+
         for bl in budget_lines:
             line_ccy = (bl.currency or "").strip().upper()
             amount = _amount_in_base(bl.planned_amount, line_ccy, base_currency, fx_map)
@@ -1627,22 +1869,35 @@ class CostModelService:
 
             start = bl.period_start
             end = bl.period_end
+            if not (start and end):
+                own = activity_months.get(str(bl.activity_id)) if bl.activity_id is not None else None
+                if own is None and bl.boq_position_id is not None:
+                    own = position_months.get(str(bl.boq_position_id))
+                start, end = own or project_months or (start, end)
+
+            def _add(period: str, part: Decimal, bl=bl) -> None:
+                period_outflows[period] = period_outflows.get(period, Decimal("0")) + part
+                period_sources.setdefault(period, []).append(
+                    {
+                        "budget_line_id": str(bl.id),
+                        "boq_position_id": str(bl.boq_position_id) if bl.boq_position_id else "",
+                        "amount": str(part),
+                    }
+                )
 
             if start and end and len(start) >= 7 and len(end) >= 7:
                 # Spread evenly across months
                 months = _month_range(start[:7], end[:7])
                 if months:
-                    per_month = amount / len(months)
-                    for m in months:
-                        period_outflows[m] = period_outflows.get(m, Decimal("0")) + per_month
+                    for m, part in zip(months, split_cents(amount, len(months)), strict=True):
+                        _add(m, part)
                 else:
                     # Fallback: single period
-                    p = start[:7]
-                    period_outflows[p] = period_outflows.get(p, Decimal("0")) + amount
+                    _add(start[:7], split_cents(amount, 1)[0])
             else:
                 # No schedule - use a generic unscheduled bucket.
                 # Keep the sentinel <= 10 chars to fit the period column (varchar(10)).
-                period_outflows["unsched"] = period_outflows.get("unsched", Decimal("0")) + amount
+                _add("unsched", split_cents(amount, 1)[0])
 
         # Build cash flow entries with running cumulative
         entries: list[CashFlow] = []
@@ -1657,11 +1912,12 @@ class CostModelService:
                 period=period,
                 category="total",
                 planned_inflow="0",
-                planned_outflow=str(round(float(outflow), 2)),
+                planned_outflow=str(outflow),
                 actual_inflow="0",
                 actual_outflow="0",
-                cumulative_planned=str(round(float(cumulative), 2)),
+                cumulative_planned=str(cumulative),
                 cumulative_actual="0",
+                metadata_={"sources": period_sources.get(period, [])},
             )
             entries.append(entry)
 
@@ -3055,7 +3311,7 @@ class CostSpineService:
             control_account_id = cost_line.control_account_id
 
         # ── 3. Validate category ──────────────────────────────────────────
-        normalized_category = (cost_category or "").strip().lower()
+        normalized_category = normalize_cost_type(cost_category) or (cost_category or "").strip().lower()
         if normalized_category and normalized_category not in _ACTUAL_COST_CATEGORIES:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,

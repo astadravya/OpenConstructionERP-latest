@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { X, Plus, Save, Loader2 } from 'lucide-react';
 import clsx from 'clsx';
 import { Button } from '@/shared/ui';
+import { ProjectPeopleSelect } from '@/shared/ui/ProjectPeopleSelect';
 import { useToastStore } from '@/stores/useToastStore';
 import { getErrorMessage } from '@/shared/lib/api';
 import { parseDecimalInput } from '@/shared/lib/parseDecimal';
@@ -18,8 +19,8 @@ import {
 } from '../api';
 
 const inputCls =
-  'h-9 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue';
-const labelCls = 'block text-xs font-medium text-content-secondary mb-1';
+  'oe-input w-full';
+const labelCls = 'oe-label';
 
 interface WorkOrderFormModalProps {
   mode: 'create' | 'edit';
@@ -180,7 +181,7 @@ export function WorkOrderFormModal({
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center p-3"
+      className="fixed inset-0 z-popover flex items-center justify-center p-3"
       onClick={() => !busy && onClose()}
       role="dialog"
       aria-modal="true"
@@ -188,13 +189,13 @@ export function WorkOrderFormModal({
     >
       <div className="absolute inset-0 bg-black/40 backdrop-blur-[2px]" />
       <div
-        className="relative w-full max-w-xl max-h-[92vh] overflow-y-auto rounded-xl bg-surface-elevated p-5 shadow-2xl"
+        className="relative w-full max-w-xl max-h-[92vh] overflow-y-auto rounded-2xl border border-border-light bg-surface-elevated p-5 shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between mb-4">
           <h2
             id="workorder-form-title"
-            className="text-lg font-semibold text-content-primary"
+            className="oe-section-title"
           >
             {isEdit
               ? t('equipment.workorder.edit_title', {
@@ -217,7 +218,7 @@ export function WorkOrderFormModal({
 
         <div className="space-y-4">
           <section>
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-content-tertiary mb-2">
+            <h3 className="oe-overline mb-2">
               {t('equipment.workorder.section_schedule', {
                 defaultValue: 'Schedule',
               })}
@@ -262,7 +263,7 @@ export function WorkOrderFormModal({
                 <select
                   value={status}
                   onChange={(e) => setStatus(e.target.value as WorkOrderStatus)}
-                  className={inputCls}
+                  className={`${inputCls} oe-select`}
                 >
                   {(
                     ['scheduled', 'in_progress', 'completed', 'cancelled'] as WorkOrderStatus[]
@@ -277,7 +278,7 @@ export function WorkOrderFormModal({
           </section>
 
           <section>
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-content-tertiary mb-2">
+            <h3 className="oe-overline mb-2">
               {t('equipment.workorder.section_work', {
                 defaultValue: 'Work',
               })}
@@ -305,12 +306,13 @@ export function WorkOrderFormModal({
                     defaultValue: 'Assigned to (technician)',
                   })}
                 </label>
-                <input
+                {/* Equipment belongs to no project, so the whole workspace is offered. */}
+                <ProjectPeopleSelect
+                  projectId=""
                   value={technicianId}
-                  onChange={(e) => setTechnicianId(e.target.value)}
-                  className={inputCls}
-                  placeholder={t('equipment.workorder.assigned_to_ph', {
-                    defaultValue: 'Technician id or name',
+                  onChange={(userId) => setTechnicianId(userId)}
+                  placeholder={t('equipment.workorder.pick_technician', {
+                    defaultValue: 'Pick a technician',
                   })}
                 />
               </div>

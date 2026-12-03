@@ -284,3 +284,77 @@ def test_guard_cache_is_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
 
     asyncio.run(module_guard._load_metadata(str(uuid.uuid4())))
     assert len(module_guard._cache) == 3 and "u0" not in module_guard._cache
+
+
+def test_fresh_install_package_hides_ai_but_settings_stay_reachable() -> None:
+    # Fresh install: the first package hides every module it does not bring, AI included.
+    meta, _ = sp.install({}, ["estimate_quote"])
+    assert sp.is_blocked(meta, "ai")
+    # Saving the AI provider must still work, other modules read that key.
+    assert module_guard.module_from_path("/api/v1/ai/settings/") is None
+    assert module_guard.module_from_path("/api/v1/ai/settings/test/") is None
+    assert module_guard.module_from_path("/api/v1/ai/quick-estimate/") == "ai"
+
+
+def test_unblock_switches_on_granted_modules_only() -> None:
+    meta, _ = sp.install({}, ["estimate_quote"])
+    meta, switched = sp.unblock(meta, ["ai", "users", "not_a_module"])
+    assert "ai" in switched
+    assert not sp.is_blocked(meta, "ai")
+    assert meta["module_preferences"]["ai"] is True
+    # Without packages nothing is blocked, so nothing changes.
+    assert sp.unblock({}, ["ai"]) == ({}, [])
+
+
+@pytest.mark.asyncio
+async def test_full_access_grant_lifts_the_package_gate(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.modules.users import router as users_router
+
+    meta, _ = sp.install({}, ["estimate_quote"])
+    user = SimpleNamespace(id=uuid.UUID(USER_ID), role="estimator", metadata_=meta)
+    saved: dict[str, Any] = {}
+
+    class _Svc:
+        async def get_user(self, _uid: uuid.UUID) -> Any:
+            return user
+
+        async def update_profile(self, _uid: uuid.UUID, metadata_: dict[str, Any]) -> None:
+            saved.update(metadata_)
+
+    payload = users_router.UserModuleAccessPayload(
+        modules={"ai": users_router.ModuleAccessLevel(visible=True, access="full")}
+    )
+    await users_router.set_user_module_access(uuid.UUID(USER_ID), payload, {"role": "admin"}, _Svc())  # type: ignore[arg-type]
+    assert not sp.is_blocked(saved, "ai")
+
+
+def test_modules_page_reports_the_gate_state() -> None:
+    from app.core.module_router import apply_gate
+
+    meta, _ = sp.install({}, ["estimate_quote"])
+    rows = apply_gate([{"name": "oe_ai", "enabled": True}, {"name": "oe_users", "enabled": True}], meta)
+    assert rows[0]["enabled"] is False
+    assert rows[0]["blocked_by_package"] is True
+    assert rows[1]["enabled"] is True
+    assert apply_gate([{"name": "oe_ai", "enabled": True}], None)[0]["enabled"] is True
+
+
+@pytest.mark.asyncio
+async def test_modules_page_toggle_writes_the_package_state(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.core import module_router
+
+    store: dict[str, Any] = {"meta": sp.install({}, ["estimate_quote"])[0]}
+
+    async def _load(_tid: str | None) -> dict[str, Any]:
+        return store["meta"]
+
+    async def _save(_tid: str, metadata: dict[str, Any]) -> None:
+        store["meta"] = metadata
+
+    monkeypatch.setattr(module_router, "_load_tenant_metadata", _load)
+    monkeypatch.setattr(module_router, "_save_tenant_metadata", _save)
+    payload = {"sub": USER_ID}
+    await module_router._sync_package_state(payload, "oe_ai", True)
+    assert not sp.is_blocked(store["meta"], "ai")
+    await module_router._sync_package_state(payload, "oe_ai", False)
+    assert sp.is_blocked(store["meta"], "ai")

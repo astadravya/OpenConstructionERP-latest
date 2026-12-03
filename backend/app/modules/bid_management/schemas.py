@@ -11,9 +11,13 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.core.decimal_types import Decimal8_4, Decimal18_2, Decimal18_4, FiniteDecimal
+
 # ── BidPackage ────────────────────────────────────────────────────────────
 
 _PACKAGE_STATUS = r"^(draft|published|open|closed|cancelled|awarded)$"
+_PACKAGE_TYPE = r"^(subcontract|supply)$"
+_EVALUATION_METHOD = r"^(lowest_price|best_value)$"
 _CONFIDENTIALITY = r"^(public|limited|confidential)$"
 _INVITATION_STATUS = r"^(pending|sent|opened|submitted|declined|expired)$"
 _BIDDER_STATUS = r"^(active|disqualified|withdrawn)$"
@@ -40,10 +44,16 @@ class BidPackageCreate(BaseModel):
     submission_deadline: str | None = Field(default=None, max_length=40)
     decision_due_by: str | None = Field(default=None, max_length=40)
     currency: str = Field(..., min_length=1, max_length=10)
-    total_budget_estimate: Decimal = Decimal("0")
+    total_budget_estimate: Decimal18_2 = Decimal("0")
     status: str = Field(default="draft", pattern=_PACKAGE_STATUS)
     confidentiality_level: str = Field(default="limited", pattern=_CONFIDENTIALITY)
+    package_type: str = Field(default="subcontract", pattern=_PACKAGE_TYPE)
     metadata: dict[str, Any] = Field(default_factory=dict)
+    boq_id: UUID | None = None
+    legal_entity_id: UUID | None = None
+    cost_line_ids: list[str] | None = Field(default=None, max_length=500)
+    evaluation_method: str | None = Field(default=None, pattern=_EVALUATION_METHOD)
+    require_full_scope: bool | None = None
 
     _currency_required = field_validator("currency")(_required_package_currency)
 
@@ -60,10 +70,16 @@ class BidPackageUpdate(BaseModel):
     submission_deadline: str | None = Field(default=None, max_length=40)
     decision_due_by: str | None = Field(default=None, max_length=40)
     currency: str | None = Field(default=None, max_length=10)
-    total_budget_estimate: Decimal | None = None
+    total_budget_estimate: Decimal18_2 | None = None
     status: str | None = Field(default=None, pattern=_PACKAGE_STATUS)
     confidentiality_level: str | None = Field(default=None, pattern=_CONFIDENTIALITY)
+    package_type: str | None = Field(default=None, pattern=_PACKAGE_TYPE)
     metadata: dict[str, Any] | None = None
+    boq_id: UUID | None = None
+    legal_entity_id: UUID | None = None
+    cost_line_ids: list[str] | None = Field(default=None, max_length=500)
+    evaluation_method: str | None = Field(default=None, pattern=_EVALUATION_METHOD)
+    require_full_scope: bool | None = None
 
     _currency_required = field_validator("currency")(_required_package_currency)
 
@@ -86,11 +102,18 @@ class BidPackageResponse(BaseModel):
     total_budget_estimate: Decimal = Decimal("0")
     status: str = "draft"
     confidentiality_level: str = "limited"
+    package_type: str = "subcontract"
     published_at: str | None = None
     closed_at: str | None = None
     awarded_at: str | None = None
     created_by: str | None = None
     metadata: dict[str, Any] = Field(default_factory=dict, validation_alias="metadata_")
+    legacy_source: str | None = None
+    boq_id: UUID | None = None
+    legal_entity_id: UUID | None = None
+    cost_line_ids: list[Any] | None = None
+    evaluation_method: str | None = None
+    require_full_scope: bool | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -107,7 +130,7 @@ class BidPackageLineItemCreate(BaseModel):
     code: str = Field(default="", max_length=64)
     description: str = ""
     unit: str = Field(default="", max_length=20)
-    quantity: Decimal = Decimal("0")
+    quantity: Decimal18_4 = Decimal("0")
     alternative_allowed: bool = False
     order_index: int = 0
     parent_line_id: UUID | None = None
@@ -124,7 +147,7 @@ class BidPackageLineItemUpdate(BaseModel):
     code: str | None = Field(default=None, max_length=64)
     description: str | None = None
     unit: str | None = Field(default=None, max_length=20)
-    quantity: Decimal | None = None
+    quantity: Decimal18_4 | None = None
     alternative_allowed: bool | None = None
     order_index: int | None = None
     parent_line_id: UUID | None = None
@@ -210,6 +233,9 @@ class BidInvitationResponse(BaseModel):
     declined_at: str | None = None
     decline_reason: str | None = None
     status: str = "pending"
+    expires_at: str | None = None
+    revoked_at: str | None = None
+    draft_saved_at: str | None = None
     # token_hash is intentionally excluded - it is a server-side secret
     # used to authenticate magic-link bidder access and must never be
     # returned to API callers (including owner roles).
@@ -271,6 +297,8 @@ class BidderResponse(BaseModel):
     notes: str = ""
     subcontractor_id: UUID | None = None
     contact_id: UUID | None = None
+    withdrawn_at: str | None = None
+    withdrawn_reason: str | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -294,7 +322,7 @@ class BidSubmissionCreate(BaseModel):
     invitation_id: UUID
     bidder_id: UUID
     submitted_at: str | None = Field(default=None, max_length=40)
-    total_amount: Decimal = Decimal("0")
+    total_amount: Decimal18_2 = Decimal("0")
     currency: str = Field(default="", max_length=10)
     notes_to_owner: str = ""
     exclusions: list[str] = Field(default_factory=list)
@@ -308,7 +336,7 @@ class BidSubmissionUpdate(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     submitted_at: str | None = Field(default=None, max_length=40)
-    total_amount: Decimal | None = None
+    total_amount: Decimal18_2 | None = None
     currency: str | None = Field(default=None, max_length=10)
     notes_to_owner: str | None = None
     exclusions: list[str] | None = None
@@ -334,6 +362,14 @@ class BidSubmissionResponse(BaseModel):
     is_valid: bool = False
     open_after_deadline: bool = False
     envelope_payload: dict[str, Any] = Field(default_factory=dict)
+    validity_days: int | None = None
+    exchange_rate: Decimal | None = None
+    exchange_rate_date: str | None = None
+    exchange_rate_source: str | None = None
+    admitted_by: str | None = None
+    admitted_at: str | None = None
+    admission_reason: str | None = None
+    late_reason: str | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -351,8 +387,8 @@ class BidSubmissionLineCreate(BaseModel):
 
     submission_id: UUID
     line_item_id: UUID
-    unit_price: Decimal = Decimal("0")
-    quantity_priced: Decimal = Decimal("0")
+    unit_price: Decimal18_4 = Decimal("0")
+    quantity_priced: Decimal18_4 = Decimal("0")
     alternative_offered: bool = False
     alternative_description: str = ""
     comment: str = ""
@@ -365,8 +401,8 @@ class BidSubmissionLineUpdate(BaseModel):
 
     model_config = ConfigDict(str_strip_whitespace=True)
 
-    unit_price: Decimal | None = None
-    quantity_priced: Decimal | None = None
+    unit_price: Decimal18_4 | None = None
+    quantity_priced: Decimal18_4 | None = None
     alternative_offered: bool | None = None
     alternative_description: str | None = None
     comment: str | None = None
@@ -381,7 +417,11 @@ class BidSubmissionLineResponse(BaseModel):
 
     id: UUID
     submission_id: UUID
-    line_item_id: UUID
+    # None for a free line the bidder added outside the package scope.
+    line_item_id: UUID | None = None
+    description: str | None = None
+    unit: str | None = None
+    unit_conversion_factor: Decimal | None = None
     unit_price: Decimal = Decimal("0")
     quantity_priced: Decimal = Decimal("0")
     total_price: Decimal = Decimal("0")
@@ -538,8 +578,47 @@ class BidLevelingResponse(BaseModel):
     rank: int = 0
     manual_adjustment: Decimal = Decimal("0")
     manual_adjustment_reason: str = ""
+    # Totals with and without plugs: raw_total is what the bidder priced,
+    # plugged_total adds the plugs for the scope the bidder left out.
+    plug_total: Decimal = Decimal("0")
+    plugged_total: Decimal = Decimal("0")
+    gap_lines: int = 0
+    unpriced_gap_lines: int = 0
     created_at: datetime
     updated_at: datetime
+
+
+class BidLevelingPlugResponse(BaseModel):
+    """A plug on one gap, with where its value came from."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    comparison_id: UUID
+    bidder_id: UUID
+    line_item_id: UUID
+    amount: Decimal = Decimal("0")
+    source: str = "none"
+    reason: str = "missing"
+    note: str = ""
+
+
+class BidLevelingPlugListResponse(BaseModel):
+    items: list[BidLevelingPlugResponse]
+    total: int
+    offset: int = 0
+    limit: int = 1000
+
+
+class BidLevelingPlugSet(BaseModel):
+    """Set a manual plug, or clear it (``amount`` null) to return to the computed one."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    bidder_id: UUID
+    line_item_id: UUID
+    amount: Decimal | None = Field(default=None, ge=0, max_digits=18, decimal_places=2)
+    note: str = Field(default="", max_length=2000)
 
 
 class LevelingTableResponse(BaseModel):
@@ -563,7 +642,7 @@ class BidAwardCreate(BaseModel):
 
     package_id: UUID
     awarded_bidder_id: UUID
-    awarded_amount: Decimal = Decimal("0")
+    awarded_amount: Decimal18_2 = Decimal("0")
     currency: str = Field(default="", max_length=10)
     decision_summary: str = ""
     decision_signed_by: str | None = Field(default=None, max_length=36)
@@ -576,7 +655,7 @@ class BidAwardUpdate(BaseModel):
 
     model_config = ConfigDict(str_strip_whitespace=True)
 
-    awarded_amount: Decimal | None = None
+    awarded_amount: Decimal18_2 | None = None
     currency: str | None = Field(default=None, max_length=10)
     decision_summary: str | None = None
     decision_signed_by: str | None = Field(default=None, max_length=36)
@@ -600,6 +679,10 @@ class BidAwardResponse(BaseModel):
     decision_signed_at: str | None = None
     contract_template_ref: str = ""
     notified_others_at: str | None = None
+    method: str | None = None
+    is_override: bool | None = None
+    recommended_bidder_id: UUID | None = None
+    basis: dict[str, Any] | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -693,9 +776,9 @@ class LevelingMatrixCell(BaseModel):
 
     bidder_id: UUID
     company_name: str = ""
-    unit_price: Decimal = Decimal("0")
-    quantity_priced: Decimal = Decimal("0")
-    total_price: Decimal = Decimal("0")
+    unit_price: Decimal18_4 = Decimal("0")
+    quantity_priced: Decimal18_4 = Decimal("0")
+    total_price: Decimal18_2 = Decimal("0")
     inclusion_status: str = "included"
     alternative_offered: bool = False
     comment: str = ""
@@ -710,7 +793,7 @@ class LevelingMatrixRow(BaseModel):
     line_item_code: str = ""
     description: str = ""
     unit: str = ""
-    quantity: Decimal = Decimal("0")
+    quantity: Decimal18_4 = Decimal("0")
     is_mandatory: bool = True
     cells: list[LevelingMatrixCell] = Field(default_factory=list)
     excluded_count: int = 0
@@ -734,9 +817,9 @@ class BidParityLineCell(BaseModel):
 
     bidder_id: UUID
     company_name: str = ""
-    unit_price: Decimal = Decimal("0")
+    unit_price: Decimal18_4 = Decimal("0")
     # Absolute deviation of this unit price from the line median, in percent.
-    deviation_pct: Decimal = Decimal("0")
+    deviation_pct: FiniteDecimal = Decimal("0")
     # "above" / "below" / "at" the line median.
     direction: str = "at"
     is_outlier: bool = False
@@ -752,15 +835,15 @@ class BidParityLine(BaseModel):
     is_mandatory: bool = True
     # Number of competitive bids priced on this line (the median sample size).
     bid_count: int = 0
-    median_unit_price: Decimal | None = None
-    mean_unit_price: Decimal | None = None
-    min_unit_price: Decimal | None = None
-    max_unit_price: Decimal | None = None
-    spread: Decimal | None = None
-    spread_pct: Decimal | None = None
+    median_unit_price: FiniteDecimal | None = None
+    mean_unit_price: FiniteDecimal | None = None
+    min_unit_price: FiniteDecimal | None = None
+    max_unit_price: FiniteDecimal | None = None
+    spread: FiniteDecimal | None = None
+    spread_pct: FiniteDecimal | None = None
     # Coefficient of variation (std dev / mean) in percent.
-    cv_pct: Decimal | None = None
-    max_over_median: Decimal | None = None
+    cv_pct: FiniteDecimal | None = None
+    max_over_median: FiniteDecimal | None = None
     high_dispersion: bool = False
     outlier_count: int = 0
     cells: list[BidParityLineCell] = Field(default_factory=list)
@@ -772,8 +855,8 @@ class BidCostDriver(BaseModel):
     line_item_id: UUID
     line_item_code: str = ""
     description: str = ""
-    total_price: Decimal = Decimal("0")
-    contribution_pct: Decimal = Decimal("0")
+    total_price: Decimal18_2 = Decimal("0")
+    contribution_pct: FiniteDecimal = Decimal("0")
 
 
 class BidHealthCheck(BaseModel):
@@ -786,7 +869,7 @@ class BidHealthCheck(BaseModel):
     missing_mandatory_codes: list[str] = Field(default_factory=list)
     # "low" / "high" / "normal" against the sigma band of bid totals.
     abnormal_total: str = "normal"
-    consistency_score: Decimal = Decimal("0")
+    consistency_score: FiniteDecimal = Decimal("0")
     # "clean" / "review" / "attention".
     verdict: str = "clean"
     flags: list[str] = Field(default_factory=list)
@@ -797,7 +880,7 @@ class BidParityBid(BaseModel):
 
     bidder_id: UUID
     company_name: str = ""
-    bid_total: Decimal = Decimal("0")
+    bid_total: FiniteDecimal = Decimal("0")
     priced_line_count: int = 0
     cost_drivers: list[BidCostDriver] = Field(default_factory=list)
     health: BidHealthCheck
@@ -920,10 +1003,10 @@ class SubcontractorScorecardCreate(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     bidder_id: UUID
-    on_time_score: Decimal = Field(default=Decimal("0"), ge=Decimal("0"))
-    quality_score: Decimal = Field(default=Decimal("0"), ge=Decimal("0"))
-    safety_score: Decimal = Field(default=Decimal("0"), ge=Decimal("0"))
-    commercial_score: Decimal = Field(default=Decimal("0"), ge=Decimal("0"))
+    on_time_score: FiniteDecimal = Field(default=Decimal("0"), ge=Decimal("0"))
+    quality_score: FiniteDecimal = Field(default=Decimal("0"), ge=Decimal("0"))
+    safety_score: FiniteDecimal = Field(default=Decimal("0"), ge=Decimal("0"))
+    commercial_score: Decimal8_4 = Field(default=Decimal("0"), ge=Decimal("0"))
     notes: str = ""
 
 

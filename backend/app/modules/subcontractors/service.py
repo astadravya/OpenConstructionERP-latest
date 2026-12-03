@@ -40,11 +40,13 @@ from app.modules.subcontractors.models import (
     PrequalificationApplication,
     RetentionLedger,
     SubcontractAgreement,
+    SubcontractDocument,
     Subcontractor,
     SubcontractorContact,
     SubcontractorRating,
     WorkPackage,
 )
+from app.modules.subcontractors.progress_service import ProgressBillingMixin
 from app.modules.subcontractors.repository import (
     AgreementRepository,
     CertificateRepository,
@@ -55,6 +57,8 @@ from app.modules.subcontractors.repository import (
     PrimeContractReader,
     RatingRepository,
     RetentionLedgerRepository,
+    SubcontractDocumentPolicyRepository,
+    SubcontractDocumentRepository,
     SubcontractorContactRepository,
     SubcontractorRepository,
     WorkPackageRepository,
@@ -70,6 +74,7 @@ from app.modules.subcontractors.schemas import (
     CurrencyAmount,
     ExpiryAlert,
     PaymentApplicationCreate,
+    PaymentApplicationLineQuantities,
     PaymentApplicationLineUpdate,
     PaymentApplicationUpdate,
     PaymentBlockResult,
@@ -210,6 +215,22 @@ class ComplianceFinding:
     lapsed_on: date | None = None
 
 
+#: ``metadata_.source`` of a certificate a bidder sent through its tender link.
+BID_PORTAL_CERT_SOURCE = "bid_portal"
+
+
+def counts_for_compliance(cert: Certificate) -> bool:
+    """Whether a register row may answer a compliance gate.
+
+    A certificate an outside firm sent itself through its bid link is its own claim
+    until a person verified it, so it covers nothing before that.
+    """
+    meta = getattr(cert, "metadata_", None) or {}
+    if meta.get("source") != BID_PORTAL_CERT_SOURCE:
+        return True
+    return bool((meta.get("review") or {}).get("verified_at"))
+
+
 def _has_valid_certificate(
     certificates: Sequence[Certificate],
     cert_type: str,
@@ -266,7 +287,8 @@ def evaluate_required_certificates(
     """
     held_by_type: dict[str, list[Certificate]] = {}
     for cert in certificates:
-        held_by_type.setdefault(cert.cert_type, []).append(cert)
+        if counts_for_compliance(cert):
+            held_by_type.setdefault(cert.cert_type, []).append(cert)
 
     findings: list[ComplianceFinding] = []
     for cert_type in required_types:
@@ -426,7 +448,7 @@ def _apply_insurance_backstop(
     expiry_on_record = getattr(subcontractor, "insurance_expiry_date", None)
     if expiry_on_record is None or expiry_on_record >= as_at:
         return findings
-    if any(c.cert_type == "insurance" for c in certificates):
+    if any(c.cert_type == "insurance" and counts_for_compliance(c) for c in certificates):
         return findings
 
     on_record = ComplianceFinding(
@@ -462,6 +484,7 @@ def subcontractor_award_block(
     *,
     certificates: Sequence[Certificate],
     as_at: date,
+    required_types: tuple[str, ...] = REQUIRED_CERT_TYPES_FOR_PAYMENT,
 ) -> PaymentBlockResult:
     """Why, if at all, a subcontractor may not be awarded live work.
 
@@ -514,6 +537,9 @@ def subcontractor_award_block(
             that date. Required and explicit rather than an internal call to the
             clock, because a gate that reads the wall clock cannot be tested at
             its boundary and cannot be replayed.
+        required_types: The certificate types the award needs. A caller that
+            knows the project's national pack passes the pack's list; the
+            default is the module's built-in one.
 
     Returns:
         The verdict. ``reasons`` carries only what actually blocks, so
@@ -533,8 +559,9 @@ def subcontractor_award_block(
     # Award requires exactly what payment requires. One constant, deliberately:
     # a second one holding the same tuple would be a divergence waiting to
     # happen. If the two sets ever genuinely differ, split the constant then.
-    findings = evaluate_required_certificates(certificates, as_at=as_at)
-    findings = _apply_insurance_backstop(findings, subcontractor, certificates, as_at=as_at)
+    findings = evaluate_required_certificates(certificates, as_at=as_at, required_types=required_types)
+    if "insurance" in required_types:
+        findings = _apply_insurance_backstop(findings, subcontractor, certificates, as_at=as_at)
 
     for finding in findings:
         if finding.state == "revoked":
@@ -785,7 +812,7 @@ def _approved_payable(
 # ── Service ─────────────────────────────────────────────────────────────
 
 
-class SubcontractorService:
+class SubcontractorService(ProgressBillingMixin):
     """Orchestrates the subcontractor lifecycle."""
 
     def __init__(self, session: AsyncSession) -> None:
@@ -801,6 +828,8 @@ class SubcontractorService:
         self.retention = RetentionLedgerRepository(session)
         self.ratings = RatingRepository(session)
         self.lien_waivers = LienWaiverRepository(session)
+        self.agreement_documents = SubcontractDocumentRepository(session)
+        self.document_policy_repo = SubcontractDocumentPolicyRepository(session)
 
     # ── Subcontractor CRUD ─────────────────────────────────────────────
 
@@ -1230,8 +1259,95 @@ class SubcontractorService:
             new_valid = fields.get("valid_until", entity.valid_until)
             new_revoked = fields.get("revoked", entity.revoked)
             fields["status"] = derive_cert_status(new_valid, new_revoked, today=today)
+            # A verification vouches for one document and one expiry; changing either needs a new review.
+            changed = any(
+                k in fields and fields[k] != getattr(entity, k) for k in ("document_url", "valid_until", "cert_type")
+            )
+            if changed and (entity.metadata_ or {}).get("review"):
+                fields["metadata_"] = {k: v for k, v in entity.metadata_.items() if k != "review"}
             await self.certs.update_fields(certificate_id, **fields)
             await self.session.refresh(entity)
+        return entity
+
+    async def verify_certificate(
+        self, certificate_id: uuid.UUID, user_id: str, *, today: date | None = None
+    ) -> Certificate:
+        """Mark a certificate as checked by a person; refuses a lapsed or revoked one."""
+        entity = await self.certs.get_by_id(certificate_id)
+        if entity is None:
+            raise HTTPException(status_code=404, detail="Certificate not found")
+        if derive_cert_status(entity.valid_until, entity.revoked, today=today) != "valid":
+            raise HTTPException(status_code=409, detail="An expired or revoked certificate cannot be verified")
+        meta = dict(entity.metadata_ or {})
+        meta["review"] = {"verified_at": datetime.now(UTC).isoformat(), "verified_by": user_id}
+        entity.metadata_ = meta
+        await self.session.flush()
+        return entity
+
+    async def unverify_certificate(self, certificate_id: uuid.UUID) -> Certificate:
+        entity = await self.certs.get_by_id(certificate_id)
+        if entity is None:
+            raise HTTPException(status_code=404, detail="Certificate not found")
+        entity.metadata_ = {k: v for k, v in (entity.metadata_ or {}).items() if k != "review"}
+        await self.session.flush()
+        return entity
+
+    async def record_certificate_from_bid_file(
+        self, subcontractor_id: uuid.UUID, package: Any, bid_file: Any, valid_until: date | None
+    ) -> Certificate:
+        """Register an insurance certificate a bidder sent through its link, awaiting review.
+
+        One row per firm and package: a re-upload replaces the file and expiry of that row,
+        and a changed file or expiry drops an earlier verification.
+        """
+        meta = {
+            "source": BID_PORTAL_CERT_SOURCE,
+            "package_id": str(package.id),
+            "recipient_id": str(bid_file.recipient_id),
+            "bid_file_id": str(bid_file.id),
+            "sha256": bid_file.sha256,
+        }
+        for entity in await self.certs.list_by_subcontractor(subcontractor_id):
+            old = entity.metadata_ or {}
+            if old.get("source") != BID_PORTAL_CERT_SOURCE or old.get("package_id") != meta["package_id"]:
+                continue
+            if old.get("recipient_id") != meta["recipient_id"] or entity.cert_type != "insurance":
+                continue
+            same = old.get("sha256") == bid_file.sha256 and entity.valid_until == valid_until
+            review = old.get("review") if same else None
+            entity.metadata_ = {**meta, "review": review} if review else meta
+            entity.valid_until = valid_until
+            entity.status = derive_cert_status(valid_until, entity.revoked)
+            await self.session.flush()
+            return entity
+        entity = Certificate(
+            subcontractor_id=subcontractor_id,
+            cert_type="insurance",
+            valid_until=valid_until,
+            status=derive_cert_status(valid_until, revoked=False),
+            revoked=False,
+            notes=f"{bid_file.company_name}: {package.name}"[:2000],
+            metadata_=meta,
+        )
+        await self.certs.create(entity)
+        return entity
+
+    async def record_certificate_from_document(
+        self, agreement: SubcontractAgreement, document: SubcontractDocument
+    ) -> Certificate:
+        """Register an uploaded insurance document on the subcontractor, awaiting review."""
+        entity = Certificate(
+            subcontractor_id=agreement.subcontractor_id,
+            cert_type="insurance",
+            issue_date=document.signed_date,
+            valid_until=document.valid_until,
+            document_url=document.document_url,
+            status=derive_cert_status(document.valid_until, revoked=False),
+            revoked=False,
+            notes=document.notes,
+            metadata_={"agreement_id": str(agreement.id), "source_document_id": str(document.id)},
+        )
+        await self.certs.create(entity)
         return entity
 
     async def delete_certificate(self, certificate_id: uuid.UUID) -> None:
@@ -1265,6 +1381,8 @@ class SubcontractorService:
             await self._assert_prime_contract(data.prime_contract_id, data.project_id)
         if data.contract_id is not None:
             await self._assert_subcontract_contract(data.contract_id, data.project_id)
+        if data.budget_line_id is not None:
+            await self._assert_budget_line(data.budget_line_id, data.project_id)
         retention_percent, release_event, defaults_stamp = await self._agreement_retention_terms(data)
         entity = SubcontractAgreement(
             subcontractor_id=data.subcontractor_id,
@@ -1279,6 +1397,7 @@ class SubcontractorService:
             requires_lien_waiver=data.requires_lien_waiver,
             prime_contract_id=data.prime_contract_id,
             contract_id=data.contract_id,
+            budget_line_id=data.budget_line_id,
             notes=data.notes,
             metadata_={"country_defaults": defaults_stamp} if defaults_stamp else {},
             # Born unsigned. Set explicitly rather than leaning on the column
@@ -1377,12 +1496,15 @@ class SubcontractorService:
             # or rejected/suspended vendor.
             if fields["status"] == "active" and entity.status != "active":
                 await self._assert_subcontractor_awardable(entity.subcontractor_id)
+                await self.enforce_required_documents(entity, operation="activate")
                 activating = True
         if fields.get("prime_contract_id") is not None:
             await self._assert_prime_contract(fields["prime_contract_id"], entity.project_id)
         linking = fields.get("contract_id") is not None and fields["contract_id"] != entity.contract_id
         if linking:
             await self._assert_subcontract_contract(fields["contract_id"], entity.project_id)
+        if fields.get("budget_line_id") is not None:
+            await self._assert_budget_line(fields["budget_line_id"], entity.project_id)
         if fields:
             await self.agreements.update_fields(agreement_id, **fields)
             await self.session.refresh(entity)
@@ -1443,8 +1565,10 @@ class SubcontractorService:
             "insurance_expiry_date": _iso(insurance_expiry),
             "as_of": datetime.now(UTC).date().isoformat(),
             "contract_id": str(agreement.contract_id) if agreement.contract_id else None,
+            **await self._budget_line_payload(agreement),
             "twin_candidates": await self._twin_candidates_for(agreement),
             "unlinked_contacts": await self._unlinked_contact_names(agreement.subcontractor_id),
+            **await self._documents_payload(agreement),
             "work_packages": [
                 {
                     "name": package.name,
@@ -1574,6 +1698,27 @@ class SubcontractorService:
 
         agreements, contracts = await self._twin_records(project_id)
         return match_unlinked_twins(agreements, contracts)
+
+    async def _budget_line_payload(self, agreement: SubcontractAgreement) -> dict[str, Any]:
+        """The budget line the agreement is booked to and its cost type, for the validation payload.
+
+        ``budget_line_category`` is present only when the line could be read;
+        a stub session in a unit test or a missing cost-control module leaves it
+        out, so the type rule stays silent rather than guessing.
+        """
+        budget_line_id = getattr(agreement, "budget_line_id", None)
+        out: dict[str, Any] = {"budget_line_id": str(budget_line_id) if budget_line_id else None}
+        if not budget_line_id:
+            return out
+        try:
+            from app.modules.costmodel.models import BudgetLine  # noqa: PLC0415
+
+            line = await self.session.get(BudgetLine, budget_line_id)
+        except Exception as exc:  # pragma: no cover - defensive
+            logger.debug("Budget line lookup skipped for %s: %s", agreement.id, exc)
+            return out
+        out["budget_line_category"] = line.category if line is not None else None
+        return out
 
     async def _twin_candidates_for(self, agreement: SubcontractAgreement) -> list[dict[str, Any]]:
         """The likely twins of one agreement, for its validation payload.
@@ -1930,6 +2075,14 @@ class SubcontractorService:
                 },
             )
 
+        # Progress billing: a period percentage becomes an amount of the
+        # line's scheduled value, and a claim the schedule of values cannot
+        # carry (cumulative below zero, total above the agreement value plus
+        # approved variations) is refused before anything is written. A line
+        # over 100 percent is only a warning; the reason is recorded below.
+        resolved_lines = await self.assert_submission_within_limits(
+            agreement, list(data.lines), gross=gross, reason=data.overage_reason, today=today
+        )
         retention_pct = Decimal(str(agreement.retention_percent))
         retention_amount = (gross * retention_pct / Decimal("100")).quantize(
             Decimal("0.01"),
@@ -1951,16 +2104,17 @@ class SubcontractorService:
             status="submitted",
             submitted_at=datetime.now(UTC),
             created_by=user_id,
+            metadata_={"override_reason": data.overage_reason.strip()} if (data.overage_reason or "").strip() else {},
         )
         await self.payments.create(entity)
 
         # Persist lines (if any).
-        for line in data.lines:
+        for line, resolved in zip(data.lines, resolved_lines, strict=True):
             await self.payment_lines.create(
                 PaymentApplicationLine(
                     payment_application_id=entity.id,
                     work_package_id=line.work_package_id,
-                    claimed_amount=line.claimed_amount,
+                    claimed_amount=resolved["claimed_amount"],
                     certified_amount=line.certified_amount,
                     approved_amount=line.approved_amount,
                     contract_line_id=line.contract_line_id,
@@ -2030,6 +2184,7 @@ class SubcontractorService:
                 raise HTTPException(
                     status_code=404, detail=translate("errors.agreement_not_found", locale=get_locale())
                 )
+            await self.assert_gross_edit_within_limits(agreement, entity, gross=gross)
             retention_amount = (gross * Decimal(str(agreement.retention_percent)) / Decimal("100")).quantize(
                 Decimal("0.01"), rounding=ROUND_HALF_UP
             )
@@ -2048,11 +2203,21 @@ class SubcontractorService:
             await self.session.refresh(entity)
         return entity
 
+    async def _enforce_documents_for_payment(self, payment_id: uuid.UUID) -> None:
+        """Approval waits for the agreement's required documents when the policy blocks."""
+        entity = await self.payments.get_by_id(payment_id)
+        if entity is None:
+            return
+        agreement = await self.agreements.get_by_id(entity.agreement_id)
+        if agreement is not None:
+            await self.enforce_required_documents(agreement, operation="approve_payment")
+
     async def approve_payment_application_foreman(
         self,
         payment_id: uuid.UUID,
         user_id: str,
     ) -> PaymentApplication:
+        await self._enforce_documents_for_payment(payment_id)
         return await self._transition_payment(
             payment_id,
             "foreman_approved",
@@ -2089,6 +2254,7 @@ class SubcontractorService:
         """
         await self._assert_insurance_ok(payment_id)
         await self._assert_lien_waiver_ok(payment_id)
+        await self._enforce_documents_for_payment(payment_id)
         entity = await self.payments.get_by_id(payment_id)
         if entity is None:
             raise HTTPException(status_code=404, detail="Payment application not found")
@@ -2501,6 +2667,17 @@ class SubcontractorService:
                 "The prime contract must be the contract with the client, not another subcontract.",
             )
 
+    async def _assert_budget_line(self, budget_line_id: uuid.UUID, project_id: uuid.UUID) -> None:
+        """422 unless ``budget_line_id`` is a cost-control budget line on the agreement's project."""
+        from app.modules.costmodel.budget_line_lookup import budget_line_on_project  # noqa: PLC0415
+
+        if not await budget_line_on_project(self.session, budget_line_id, project_id):
+            raise self._refuse(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                "budget_line_not_on_project",
+                "The budget line must be a budget line on the same project as the agreement.",
+            )
+
     async def _assert_subcontract_contract(self, contract_id: uuid.UUID, project_id: uuid.UUID) -> None:
         """422 unless ``contract_id`` is a subcontract on the agreement's project.
 
@@ -2900,6 +3077,52 @@ class SubcontractorService:
         if fields:
             await self.payment_lines.update_fields(line_id, **fields)
         return line
+
+    #: A pay application past these statuses has had its quantities acted on.
+    _QTY_EDITABLE_STATUSES = frozenset({"submitted", "foreman_approved"})
+
+    async def update_payment_application_line_quantities(
+        self,
+        line_id: uuid.UUID,
+        data: PaymentApplicationLineQuantities,
+        *,
+        actor_id: str | None = None,
+    ) -> PaymentApplicationLine:
+        """Record the claimed, assessed and certified quantity of one line.
+
+        Open while the pay application is submitted or foreman-approved. Once
+        finance has approved it, it is paid or rejected, the quantities are what
+        the money was decided on and stay as they are. The change is audited.
+        """
+        line = await self.payment_lines.get_by_id(line_id)
+        if line is None:
+            raise HTTPException(status_code=404, detail="Payment application line not found")
+        pay_app = await self.payments.get_by_id(line.payment_application_id)
+        if pay_app is not None and pay_app.status not in self._QTY_EDITABLE_STATUSES:
+            raise self._refuse(
+                status.HTTP_409_CONFLICT,
+                "quantities_locked",
+                f"The pay application is {pay_app.status!r}; its quantities can no longer change.",
+                pay_app_status=pay_app.status,
+            )
+        fields = {k: v for k, v in data.model_dump(exclude_unset=True).items() if v is not None}
+        if not fields:
+            return line
+        before = {k: str(getattr(line, k)) for k in fields}
+        await self.payment_lines.update_fields(line_id, **fields)
+        from app.core.audit_log import log_activity  # noqa: PLC0415
+
+        await log_activity(
+            self.session,
+            actor_id=actor_id,
+            entity_type="subcontract_payment_line",
+            entity_id=str(line_id),
+            action="quantities_updated",
+            module="subcontractors",
+            metadata={k: {"from": before[k], "to": str(v)} for k, v in fields.items()},
+        )
+        refreshed = await self.payment_lines.get_by_id(line_id)
+        return refreshed if refreshed is not None else line
 
     async def suggested_claim_lines(self, claim_id: uuid.UUID) -> dict[str, Any]:
         """Claim lines derived from the subs' approved amounts, for the preview.

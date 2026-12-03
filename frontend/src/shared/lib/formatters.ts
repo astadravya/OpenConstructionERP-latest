@@ -27,7 +27,13 @@
  * `getFileExtension`) — they used to live inside AI feature files but
  * were lifted out so any feature can reuse them.
  */
-import { getNumberLocale, usePreferencesStore, type DateFormat } from '@/stores/usePreferencesStore';
+import {
+  getNumberLocale,
+  getSecondaryCalendar,
+  usePreferencesStore,
+  type DateFormat,
+} from '@/stores/usePreferencesStore';
+import { formatSecondaryDate } from './secondaryCalendar';
 import { getIntlLocale } from './intlLocale';
 import { dateOnlyFormatOptions } from './dates';
 
@@ -44,6 +50,22 @@ export function fmtNumber(value: number | string | null | undefined, decimals = 
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   }).format(safe);
+}
+
+/**
+ * A measured quantity off the wire ("42.0000", "231.000"), written the way the
+ * reader writes numbers, without the trailing zeros a NUMERIC column pads with.
+ * Up to `maxDecimals` places are kept, so 18.35 stays 18.35 and 42.0000 reads 42.
+ * An unreadable value is returned as it came, never invented into a zero.
+ */
+export function fmtQuantity(value: number | string | null | undefined, maxDecimals = 3): string {
+  if (value == null || value === '') return '';
+  const n = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(n)) return String(value);
+  return new Intl.NumberFormat(getNumberLocale(), {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: maxDecimals,
+  }).format(n);
 }
 
 /**
@@ -388,10 +410,24 @@ export function fmtDate(dateStr: string, options?: Intl.DateTimeFormatOptions): 
   // is preserved; full timestamps keep their local-zone rendering.
   const finalOpts = dateOnlyFormatOptions(dateStr, opts);
   const pref = getDateFormatPreference();
-  if (pref === 'auto') {
-    return new Date(dateStr).toLocaleDateString(getIntlLocale(), finalOpts);
-  }
-  return formatDateWithPreference(new Date(dateStr), getIntlLocale(), finalOpts, pref);
+  const date = new Date(dateStr);
+  const main =
+    pref === 'auto'
+      ? date.toLocaleDateString(getIntlLocale(), finalOpts)
+      : formatDateWithPreference(date, getIntlLocale(), finalOpts, pref);
+  return withSecondaryDate(main, date, getIntlLocale(), finalOpts);
+}
+
+/** Append the secondary-calendar date in brackets when one is set and the options ask for a full date. */
+export function withSecondaryDate(
+  main: string,
+  date: Date,
+  locale: string | undefined,
+  options: Intl.DateTimeFormatOptions,
+): string {
+  if (!options.day || !options.month || !options.year) return main;
+  const second = formatSecondaryDate(date, locale, getSecondaryCalendar(), options.timeZone);
+  return second ? `${main} (${second})` : main;
 }
 
 /**

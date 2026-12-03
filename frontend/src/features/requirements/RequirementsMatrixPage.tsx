@@ -46,6 +46,7 @@ import { Card } from '@/shared/ui/Card';
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { WideModal, WideModalField, WideModalSection } from '@/shared/ui/WideModal';
+import { NormReferencesPanel } from '@/features/norms-registry';
 import { SkeletonTable } from '@/shared/ui/SkeletonLoader';
 import { useProjectContextStore } from '@/stores/useProjectContextStore';
 import { useToastStore } from '@/stores/useToastStore';
@@ -150,15 +151,15 @@ function deliverableRoute(deliverableType: string, projectId: string): string {
 // accent border + text. Keeps the matrix scannable at a glance.
 const CELL_STYLE: Record<DeliverableStatus, string> = {
   accepted:
-    'bg-green-50 border-green-300 text-green-900 hover:bg-green-100 dark:bg-green-900/30 dark:border-green-700 dark:text-green-100 dark:hover:bg-green-900/50',
+    'bg-semantic-success-bg border-semantic-success/30 text-semantic-success hover:bg-semantic-success-bg',
   submitted:
-    'bg-amber-50 border-amber-300 text-amber-900 hover:bg-amber-100 dark:bg-amber-900/30 dark:border-amber-700 dark:text-amber-100 dark:hover:bg-amber-900/50',
+    'bg-semantic-warning-bg border-semantic-warning/30 text-semantic-warning hover:bg-semantic-warning-bg',
   missing:
-    'bg-red-50 border-red-200 text-red-700 hover:bg-red-100 dark:bg-red-900/20 dark:border-red-800/60 dark:text-red-300 dark:hover:bg-red-900/40',
+    'bg-semantic-error-bg border-semantic-error/30 text-semantic-error hover:bg-semantic-error-bg',
 };
 
 const INPUT_CLASS =
-  'h-9 w-full rounded-md border border-border bg-surface-primary px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue';
+  'h-9 w-full rounded-lg border border-border bg-surface-primary px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue';
 
 // ── Coverage chip ───────────────────────────────────────────────────────
 
@@ -169,10 +170,10 @@ interface CoverageChipProps {
 function CoverageChip({ pct }: CoverageChipProps) {
   const tone =
     pct >= 80
-      ? 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-200'
+      ? 'bg-semantic-success-bg text-semantic-success'
       : pct >= 50
-        ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-200'
-        : 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-200';
+        ? 'bg-semantic-warning-bg text-semantic-warning'
+        : 'bg-semantic-error-bg text-semantic-error';
   return (
     <span
       className={clsx(
@@ -394,10 +395,15 @@ function RequirementEditor({ state, setId, onClose, onSaved }: ReqEditorProps) {
             onChange={(e) => setNotes(e.target.value)}
             rows={2}
             placeholder={t('requirements.notes_placeholder', { defaultValue: 'Additional notes or context...' })}
-            className="w-full rounded-md border border-border bg-surface-primary px-2 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue"
+            className="w-full rounded-lg border border-border bg-surface-primary px-2 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue"
           />
         </WideModalField>
       </WideModalSection>
+      {state.row?.requirement_id && (
+        <WideModalSection title={t('norms_registry.refs.title', { defaultValue: 'Norm references' })} columns={1}>
+          <NormReferencesPanel targetKind="requirement" targetId={state.row.requirement_id} />
+        </WideModalSection>
+      )}
     </WideModal>
   );
 }
@@ -506,7 +512,7 @@ function SetEditor({ state, projectId, onClose, onSaved }: SetEditorProps) {
             placeholder={t('requirements.matrix.set_description_placeholder', {
               defaultValue: 'Optional, e.g. structural information requirements for stage 4',
             })}
-            className="w-full rounded-md border border-border bg-surface-primary px-2 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue"
+            className="w-full rounded-lg border border-border bg-surface-primary px-2 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue"
           />
         </WideModalField>
       </WideModalSection>
@@ -980,7 +986,7 @@ export function RequirementsMatrixPage() {
               {sets.length > 1 && (
                 <label className="flex items-center gap-1.5 text-sm">
                   <span className="text-content-secondary">{t('requirements.matrix.set_label', { defaultValue: 'Requirement set' })}</span>
-                  <select value={setFilter} onChange={(e) => setSetFilter(e.target.value)} className="h-8 rounded-md border border-border bg-surface-primary px-2 text-sm">
+                  <select value={setFilter} onChange={(e) => setSetFilter(e.target.value)} className="h-8 rounded-lg border border-border bg-surface-primary px-2 text-sm">
                     <option value="">{t('requirements.matrix.set_all', { defaultValue: 'All sets' })}</option>
                     {sets.map((s) => (
                       <option key={s.id} value={s.id}>
@@ -992,7 +998,7 @@ export function RequirementsMatrixPage() {
               )}
               <label className="flex items-center gap-1.5 text-sm">
                 <span className="text-content-secondary">{t('requirements.matrix.col_deliverable', { defaultValue: 'Deliverable' })}</span>
-                <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} className="h-8 rounded-md border border-border bg-surface-primary px-2 text-sm">
+                <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} className="h-8 rounded-lg border border-border bg-surface-primary px-2 text-sm">
                   <option value="">{t('common.all', { defaultValue: 'All' })}</option>
                   {cols.map((tcol) => (
                     <option key={tcol} value={tcol}>
@@ -1006,7 +1012,7 @@ export function RequirementsMatrixPage() {
                 <select
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value as DeliverableStatus | '')}
-                  className="h-8 rounded-md border border-border bg-surface-primary px-2 text-sm"
+                  className="h-8 rounded-lg border border-border bg-surface-primary px-2 text-sm"
                 >
                   <option value="">{t('common.all', { defaultValue: 'All' })}</option>
                   <option value="accepted">{t('requirements.matrix.status_accepted', { defaultValue: 'Accepted' })}</option>
@@ -1030,10 +1036,10 @@ export function RequirementsMatrixPage() {
               {/* Set management for the active set */}
               {targetSet && (
                 <div className="ml-auto flex items-center gap-1">
-                  <Button variant="ghost" size="sm" icon={<Pencil size={13} />} onClick={() => setSetEditor({ open: true, set: targetSet })}>
+                  <Button variant="ghost" size="sm" icon={<Pencil size={14} />} onClick={() => setSetEditor({ open: true, set: targetSet })}>
                     {t('requirements.matrix.rename_set', { defaultValue: 'Rename set' })}
                   </Button>
-                  <Button variant="ghost" size="sm" icon={<Trash2 size={13} />} onClick={() => setSetToDelete(targetSet)}>
+                  <Button variant="ghost" size="sm" icon={<Trash2 size={14} />} onClick={() => setSetToDelete(targetSet)}>
                     {t('requirements.matrix.delete_set', { defaultValue: 'Delete set' })}
                   </Button>
                 </div>
@@ -1049,7 +1055,7 @@ export function RequirementsMatrixPage() {
         {loading ? (
           <SkeletonTable rows={6} columns={5} className="border-0 rounded-none" />
         ) : matrixQuery.isError ? (
-          <div className="p-6 text-sm text-red-600">
+          <div className="p-6 text-sm text-semantic-error">
             {t('requirements.matrix.load_failed', { defaultValue: 'Failed to load the requirements matrix:' })}{' '}
             {(matrixQuery.error as Error).message}
           </div>
@@ -1097,35 +1103,35 @@ export function RequirementsMatrixPage() {
           />
         ) : (
           <div className="overflow-x-auto">
-            <table className="min-w-full border-collapse">
-              <thead className="bg-surface-secondary/60 text-xs uppercase tracking-wider text-content-secondary">
+            <table className="oe-table min-w-full">
+              <thead>
                 <tr>
-                  <th className="sticky left-0 z-10 min-w-[220px] bg-surface-secondary/60 px-3 py-2 text-left font-medium">
+                  <th className="sticky left-0 z-10 min-w-[220px]">
                     {t('requirements.matrix.col_requirement', { defaultValue: 'Requirement' })}
                   </th>
                   {sets.length > 1 && !setFilter && (
-                    <th className="px-3 py-2 text-left font-medium">{t('requirements.matrix.col_set', { defaultValue: 'Set' })}</th>
+                    <th>{t('requirements.matrix.col_set', { defaultValue: 'Set' })}</th>
                   )}
-                  <th className="px-3 py-2 text-left font-medium">{t('requirements.matrix.col_coverage', { defaultValue: 'Coverage' })}</th>
+                  <th>{t('requirements.matrix.col_coverage', { defaultValue: 'Coverage' })}</th>
                   {cols.map((col) => (
-                    <th key={col} className="min-w-[120px] px-3 py-2 text-left font-medium">
+                    <th key={col} className="min-w-[120px]">
                       {TYPE_LABEL[col] ?? col}
                     </th>
                   ))}
-                  <th className="px-3 py-2 text-right font-medium">{t('requirements.matrix.col_actions', { defaultValue: 'Actions' })}</th>
+                  <th className="text-right">{t('requirements.matrix.col_actions', { defaultValue: 'Actions' })}</th>
                 </tr>
               </thead>
               <tbody>
                 {visibleRows.map((row) => (
-                  <tr key={row.requirement_id} className="group/row border-t border-border-light/60 hover:bg-surface-secondary/30">
-                    <td className="sticky left-0 z-10 max-w-[280px] bg-surface-elevated px-3 py-2 align-top group-hover/row:bg-surface-secondary/30">
+                  <tr key={row.requirement_id} className="group/row">
+                    <td className="sticky left-0 z-10 max-w-[280px] align-top group-hover/row:bg-surface-secondary/30">
                       <div className="truncate font-medium text-content-primary" title={`${row.entity}.${row.attribute}`}>
                         {row.entity}
                       </div>
                       <div className="text-xs text-content-secondary">
                         {row.attribute}
                         {row.priority && (
-                          <span className="ml-1 rounded bg-surface-secondary px-1 py-0.5 text-[10px] uppercase">
+                          <span className="ml-1 rounded bg-surface-secondary px-1 py-0.5 text-2xs uppercase">
                             {t(`requirements.matrix.priority_${row.priority}`, { defaultValue: row.priority })}
                           </span>
                         )}
@@ -1139,26 +1145,26 @@ export function RequirementsMatrixPage() {
                           title={t('requirements.matrix.open_boq_position', {
                             defaultValue: 'Open the linked BOQ position',
                           })}
-                          className="mt-1 inline-flex items-center gap-1 rounded-full border border-oe-blue/30 bg-oe-blue/10 px-2 py-0.5 text-[11px] font-medium text-oe-blue transition hover:bg-oe-blue/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue"
+                          className="mt-1 inline-flex items-center gap-1 rounded-full border border-oe-blue/30 bg-oe-blue/10 px-2 py-0.5 text-2xs font-medium text-oe-blue transition hover:bg-oe-blue/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue"
                         >
-                          <Link2 size={11} />
+                          <Link2 size={12} />
                           {t('requirements.matrix.linked_boq', { defaultValue: 'BOQ' })}
                         </button>
                       )}
                     </td>
                     {sets.length > 1 && !setFilter && (
-                      <td className="px-3 py-2 align-middle text-xs text-content-secondary">
+                      <td className="text-content-secondary">
                         {setNameById.get(row.requirement_set_id) ?? '—'}
                       </td>
                     )}
-                    <td className="px-3 py-2 align-middle">
+                    <td>
                       <CoverageChip pct={row.coverage_pct} />
                     </td>
                     {cols.map((col) => {
                       const cell = row.cells[col];
                       const status: DeliverableStatus = (cell?.status as DeliverableStatus) ?? 'missing';
                       return (
-                        <td key={col} className="px-2 py-2 align-middle">
+                        <td key={col}>
                           <button
                             type="button"
                             onClick={() => setCellEditor({ open: true, row, deliverableType: col, cell: cell ?? null })}
@@ -1171,13 +1177,13 @@ export function RequirementsMatrixPage() {
                             <span className="font-semibold uppercase tracking-wide">
                               {t(`requirements.matrix.status_${status}`, { defaultValue: STATUS_LABEL[status] })}
                             </span>
-                            <span className="text-[11px] opacity-80">
+                            <span className="text-2xs opacity-80">
                               {cell?.lod ? `LOD ${cell.lod}` : 'LOD -'}
                               {' · '}
                               {cell?.loi ? `LOI ${cell.loi}` : 'LOI -'}
                             </span>
                             {!cell?.deliverable_id && (
-                              <span className="inline-flex items-center gap-0.5 text-[11px] opacity-70 group-hover:opacity-100">
+                              <span className="inline-flex items-center gap-0.5 text-2xs opacity-70 group-hover:opacity-100">
                                 <Plus size={10} /> {t('common.add', { defaultValue: 'Add' })}
                               </span>
                             )}
@@ -1185,14 +1191,14 @@ export function RequirementsMatrixPage() {
                         </td>
                       );
                     })}
-                    <td className="px-3 py-2 align-middle text-right">
+                    <td className="text-right">
                       <div className="inline-flex items-center gap-1 opacity-60 transition group-hover/row:opacity-100">
                         <button
                           type="button"
                           onClick={() => setReqEditor({ open: true, row })}
                           aria-label={t('requirements.matrix.row_edit', { defaultValue: 'Edit requirement' })}
                           title={t('requirements.matrix.row_edit', { defaultValue: 'Edit requirement' })}
-                          className="inline-flex h-7 w-7 items-center justify-center rounded-md text-content-secondary hover:bg-surface-secondary hover:text-content-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue"
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-content-secondary hover:bg-surface-secondary hover:text-content-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue"
                         >
                           <Pencil size={14} />
                         </button>
@@ -1201,7 +1207,7 @@ export function RequirementsMatrixPage() {
                           onClick={() => setReqToDelete(row)}
                           aria-label={t('requirements.matrix.row_delete', { defaultValue: 'Delete requirement' })}
                           title={t('requirements.matrix.row_delete', { defaultValue: 'Delete requirement' })}
-                          className="inline-flex h-7 w-7 items-center justify-center rounded-md text-content-secondary hover:bg-red-50 hover:text-red-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue dark:hover:bg-red-900/30"
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-content-secondary hover:bg-semantic-error-bg hover:text-semantic-error focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue"
                         >
                           <Trash2 size={14} />
                         </button>

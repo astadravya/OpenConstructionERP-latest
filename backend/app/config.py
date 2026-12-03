@@ -510,6 +510,17 @@ class Settings(BaseSettings):
     oidc_role_claims: str = "groups,roles"
     # Role for a new SSO user that matches no mapped group. Least privilege by default.
     oidc_default_role: Literal["admin", "manager", "editor", "viewer"] = "viewer"
+    # SCIM 2.0 provisioning (module oe_scim). A group may map to the admin role only when
+    # this is true; the IdP can never send a role itself, an admin sets it on the group.
+    scim_allow_admin_groups: bool = False
+    # Comma separated email domains that must sign in through SSO: password login, register
+    # and password reset answer 403 auth.sso_required. An admin with metadata.break_glass
+    # set to true is exempt, so a broken IdP cannot lock everybody out.
+    sso_enforced_domains: str = ""
+    # SAML 2.0 (module oe_saml, optional extra ``[saml]``). IdPs are configured in the admin UI;
+    # these bound the clock drift tolerated on NotBefore / NotOnOrAfter and request lifetimes.
+    saml_clock_skew_seconds: int = Field(default=120, ge=0, le=600)
+    saml_request_ttl_seconds: int = Field(default=600, ge=60, le=3600)
     # Default role handed to users who self-register after the very first
     # (bootstrap) user. ``viewer`` is the safe default - read-only across
     # the app. Can be raised to ``editor`` or ``manager`` for trusted
@@ -599,7 +610,7 @@ class Settings(BaseSettings):
     # yet; it will be removed entirely in a future release.
     vector_backend: str = "qdrant"  # "qdrant" (default) or "lancedb" (legacy fallback)
     qdrant_url: str | None = "http://localhost:6333"
-    vector_data_dir: str = ""  # LanceDB storage path, default: ~/.openestimator/data/vectors
+    vector_data_dir: str = ""  # LanceDB path, default: $OE_DATA_DIR/data/vectors, else ~/.openestimator/data/vectors
     # Embedding model used by the multi-collection semantic memory layer.
     # Default is multilingual so the CWICR cost database (24 languages) and
     # cross-module collections (BOQ, documents, tasks, risks, BIM elements,
@@ -634,7 +645,7 @@ class Settings(BaseSettings):
     # (`QdrantClient(path=...)`); when empty, it falls back to
     # ``cwicr_qdrant_url``. Embedded keeps the dependency footprint inside
     # the app's data dir; URL is for shared/Dockerised deployments.
-    cwicr_qdrant_path: str = ""  # default resolved to ~/.openestimator/qdrant_cwicr
+    cwicr_qdrant_path: str = ""  # default: $OE_DATA_DIR/qdrant_cwicr, else ~/.openestimator/qdrant_cwicr
     cwicr_qdrant_url: str | None = None
     # Root directory that holds the per-region parquet files
     # ``<XX>___DDC_CWICR/<region>_workitems_costs_resources_DDC_CWICR.parquet``.
@@ -717,6 +728,19 @@ class Settings(BaseSettings):
     smtp_password: str = ""
     smtp_from: str = "info@datadrivenconstruction.io"
     smtp_tls: bool = True
+    # Daily ceiling on automatic notification mail (reminders, digests,
+    # escalations), per recipient address and per instance, UTC day. Mail over
+    # a cap is logged and dropped; the in-app notification stays. Verification,
+    # password-reset and other mail a person asks for is never counted. 0 = no cap.
+    notification_email_daily_cap_per_recipient: int = Field(default=20, ge=0)
+    notification_email_daily_cap_per_instance: int = Field(default=300, ge=0)
+    # Address scanners and offices e-mail supplier invoices to; shown in the
+    # capture help. Empty hides the hint.
+    invoice_intake_address: str = ""
+    # Let invoice mailboxes use an IMAP server on a private or loopback address
+    # (on-prem installs with an internal mail server). Off by default; link-local
+    # and cloud-metadata addresses stay refused. Binds OE_INVOICE_MAILBOX_ALLOW_INTERNAL.
+    invoice_mailbox_allow_internal: bool = False
     # Public URL used to build password-reset and notification links.
     # Falls back to the first CORS origin so dev installs work without
     # an explicit setting.
@@ -727,6 +751,12 @@ class Settings(BaseSettings):
     # (invoked as a subprocess), not via a separate HTTP microservice, so no
     # converter/pipeline service URL is needed here.
     openweathermap_api_key: str = ""
+
+    # Live QBO accounting sync. The vendor's hosts and OAuth scope name its product, so the
+    # deployment supplies them; the provider refuses to connect while any of the three is empty.
+    qbo_api_host: str = ""
+    qbo_sandbox_api_host: str = ""
+    qbo_oauth_scope: str = ""
 
     # ── Rate Limiting ────────────────────────────────────────────────────
     api_rate_limit: int = Field(
@@ -1303,3 +1333,30 @@ def desktop_mode() -> bool:
     if getattr(sys, "frozen", False):
         return True
     return os.environ.get("OE_DESKTOP", "").strip().lower() in {"1", "true"}
+
+
+def effective_registration_mode(settings: Settings) -> str:
+    """Return the self-registration mode that actually applies.
+
+    Two gated modes cannot work on an install that has no way to deliver the
+    gate, which left a self-registered user with a dormant account and no way
+    in:
+
+    * ``email-verify`` needs a mail transport; without SMTP no message is ever
+      sent, so it degrades to ``open``. With SMTP configured it is unchanged.
+    * On the desktop (single-user local workspace) the shipped ``admin-approve``
+      default has no reachable approver, so it degrades to ``open`` unless the
+      operator set ``OE_REGISTRATION_MODE`` explicitly.
+
+    Args:
+        settings: The loaded application settings.
+
+    Returns:
+        One of ``open``, ``email-verify``, ``admin-approve``, ``closed``.
+    """
+    mode = settings.registration_mode or "open"
+    if mode == "email-verify" and not (settings.email_backend == "smtp" and settings.smtp_host):
+        return "open"
+    if mode == "admin-approve" and desktop_mode() and "registration_mode" not in settings.model_fields_set:
+        return "open"
+    return mode

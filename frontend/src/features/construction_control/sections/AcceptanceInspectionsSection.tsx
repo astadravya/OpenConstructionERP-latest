@@ -15,6 +15,7 @@
 
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useRoleGate } from '@/shared/lib/useRoleGate';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Plus,
@@ -47,6 +48,7 @@ import {
   textareaCls,
 } from './shared';
 import { useSingleFlight } from '@/shared/hooks/useSingleFlight';
+import { useDismiss } from '@/shared/hooks/useDismiss';
 
 const INSPECTION_TYPES: InspectionType[] = ['mir', 'wir', 'ir', 'hidden_works', 'acceptance'];
 const PARTY_ROLES: PartyRole[] = ['qc', 'qa', 'tpi', 'ahj'];
@@ -75,6 +77,7 @@ interface SectionProps {
 
 export function AcceptanceInspectionsSection({ projectId }: SectionProps) {
   const { t } = useTranslation();
+  const write = useRoleGate('editor');
   const qc = useQueryClient();
   const addToast = useToastStore((s) => s.addToast);
   const [showCreate, setShowCreate] = useState(false);
@@ -174,6 +177,7 @@ export function AcceptanceInspectionsSection({ projectId }: SectionProps) {
             variant="primary"
             size="sm"
             icon={<Plus className="h-4 w-4" />}
+            disabledReason={write.reason}
             onClick={() => setShowCreate(true)}
           >
             {t('construction_control.inspection.new', { defaultValue: 'New inspection' })}
@@ -208,25 +212,25 @@ export function AcceptanceInspectionsSection({ projectId }: SectionProps) {
         ) : (
           <Card>
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="oe-table w-full">
                 <thead>
-                  <tr className="border-b border-border-light text-left text-xs text-content-tertiary">
-                    <th className="px-4 py-2.5 font-medium">
+                  <tr className="text-left">
+                    <th>
                       {t('construction_control.col.number', { defaultValue: 'Number' })}
                     </th>
-                    <th className="px-4 py-2.5 font-medium">
+                    <th>
                       {t('construction_control.col.title', { defaultValue: 'Title' })}
                     </th>
-                    <th className="px-4 py-2.5 font-medium">
+                    <th>
                       {t('construction_control.col.type', { defaultValue: 'Type' })}
                     </th>
-                    <th className="px-4 py-2.5 font-medium">
+                    <th>
                       {t('construction_control.col.status', { defaultValue: 'Status' })}
                     </th>
-                    <th className="px-4 py-2.5 font-medium">
+                    <th>
                       {t('construction_control.col.criterion', { defaultValue: 'Criterion' })}
                     </th>
-                    <th className="px-4 py-2.5 text-right font-medium">
+                    <th className="text-right">
                       {t('construction_control.col.actions', { defaultValue: 'Actions' })}
                     </th>
                   </tr>
@@ -243,10 +247,10 @@ export function AcceptanceInspectionsSection({ projectId }: SectionProps) {
                         className="border-b border-border-light/60 last:border-b-0 align-top"
                         data-testid={`cc-inspection-row-${insp.id}`}
                       >
-                        <td className="px-4 py-3 font-mono text-xs text-content-secondary whitespace-nowrap">
+                        <td className="font-mono text-content-secondary whitespace-nowrap">
                           {insp.inspection_number}
                         </td>
-                        <td className="px-4 py-3">
+                        <td>
                           <div className="font-medium text-content-primary">{insp.title}</div>
                           {insp.location_description && (
                             <div className="text-xs text-content-tertiary">
@@ -257,7 +261,7 @@ export function AcceptanceInspectionsSection({ projectId }: SectionProps) {
                             <ElementLinks elements={insp.elements} />
                           </div>
                         </td>
-                        <td className="px-4 py-3 whitespace-nowrap text-content-secondary">
+                        <td className="whitespace-nowrap text-content-secondary">
                           {t(`construction_control.inspection_type.${insp.inspection_type}`, {
                             defaultValue: INSPECTION_TYPE_LABEL[insp.inspection_type],
                           })}
@@ -265,7 +269,7 @@ export function AcceptanceInspectionsSection({ projectId }: SectionProps) {
                             {insp.party_role}
                           </span>
                         </td>
-                        <td className="px-4 py-3">
+                        <td>
                           <StatusPill status={insp.status} />
                           {insp.result && (
                             <div className="mt-1 text-2xs text-content-tertiary">
@@ -275,7 +279,7 @@ export function AcceptanceInspectionsSection({ projectId }: SectionProps) {
                             </div>
                           )}
                         </td>
-                        <td className="px-4 py-3 text-content-secondary">
+                        <td className="text-content-secondary">
                           {criterion ? (
                             <span title={criterion.title}>
                               {criterion.code}
@@ -286,7 +290,7 @@ export function AcceptanceInspectionsSection({ projectId }: SectionProps) {
                             </span>
                           )}
                         </td>
-                        <td className="px-4 py-3">
+                        <td>
                           <div className="flex items-center justify-end gap-2">
                             {insp.raised_ncr_id && (
                               <span className="inline-flex items-center gap-1 rounded-md bg-semantic-error-bg px-2 py-0.5 text-2xs font-medium text-semantic-error">
@@ -298,6 +302,7 @@ export function AcceptanceInspectionsSection({ projectId }: SectionProps) {
                               <Button
                                 variant="secondary"
                                 size="sm"
+                                disabledReason={write.reason}
                                 onClick={() => setResultTarget(insp)}
                               >
                                 {t('construction_control.inspection.record', {
@@ -341,19 +346,19 @@ export function AcceptanceInspectionsSection({ projectId }: SectionProps) {
         ) : (
           <Card>
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="oe-table w-full">
                 <thead>
-                  <tr className="border-b border-border-light text-left text-xs text-content-tertiary">
-                    <th className="px-4 py-2.5 font-medium">
+                  <tr className="text-left">
+                    <th>
                       {t('construction_control.col.code', { defaultValue: 'Code' })}
                     </th>
-                    <th className="px-4 py-2.5 font-medium">
+                    <th>
                       {t('construction_control.col.title', { defaultValue: 'Title' })}
                     </th>
-                    <th className="px-4 py-2.5 font-medium">
+                    <th>
                       {t('construction_control.col.rule', { defaultValue: 'Rule' })}
                     </th>
-                    <th className="px-4 py-2.5 font-medium">
+                    <th>
                       {t('construction_control.col.tolerance', { defaultValue: 'Tolerance' })}
                     </th>
                   </tr>
@@ -365,17 +370,17 @@ export function AcceptanceInspectionsSection({ projectId }: SectionProps) {
                       className="border-b border-border-light/60 last:border-b-0"
                       data-testid={`cc-criterion-row-${c.id}`}
                     >
-                      <td className="px-4 py-3 font-mono text-xs text-content-secondary whitespace-nowrap">
+                      <td className="font-mono text-content-secondary whitespace-nowrap">
                         {c.code}
                       </td>
-                      <td className="px-4 py-3">
+                      <td>
                         <div className="font-medium text-content-primary">{c.title}</div>
                         {c.standard_ref && (
                           <div className="text-xs text-content-tertiary">{c.standard_ref}</div>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-content-secondary">{c.acceptance_rule}</td>
-                      <td className="px-4 py-3 text-content-secondary">
+                      <td className="text-content-secondary">{c.acceptance_rule}</td>
+                      <td className="text-content-secondary">
                         {formatTolerance(c)}
                       </td>
                     </tr>
@@ -665,7 +670,7 @@ const RESULT_OPTIONS: { value: ResultDecision; icon: typeof CheckCircle2; tone: 
   {
     value: 'conditional',
     icon: AlertCircle,
-    tone: 'text-[#b45309] border-amber-400/50',
+    tone: 'text-[#b45309] border-semantic-warning/50',
   },
 ];
 
@@ -779,16 +784,17 @@ export function ModalShell({
   children: React.ReactNode;
 }) {
   const { t } = useTranslation();
+  const dismiss = useDismiss({ onClose });
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+    <div {...dismiss} className="fixed inset-0 z-modal flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-border bg-surface-elevated shadow-xl"
+        className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-border bg-surface-elevated shadow-xl"
       >
         <div className="flex items-center justify-between border-b border-border-light px-6 py-4">
-          <h3 className="text-lg font-semibold text-content-primary">{title}</h3>
+          <h3 className="oe-section-title">{title}</h3>
           <button
             type="button"
             onClick={onClose}

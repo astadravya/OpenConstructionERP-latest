@@ -322,7 +322,7 @@ export function DistributionListModal({
                 value={newRole}
                 onChange={(e) => setNewRole(e.target.value)}
                 data-testid="distribution-new-member-role"
-                className="h-8 rounded-md border border-border bg-surface-primary px-2 text-sm"
+                className="oe-select"
               >
                 {ROLE_OPTIONS.map((r) => (
                   <option key={r} value={r}>
@@ -365,7 +365,7 @@ export function DistributionListModal({
                   )}
                 </div>
                 {m.role && (
-                  <span className="rounded-full bg-surface-secondary px-2 py-0.5 text-[10px] uppercase tracking-wide text-content-tertiary">
+                  <span className="rounded-full bg-surface-secondary px-2 py-0.5 text-2xs uppercase tracking-wide text-content-tertiary">
                     {m.role}
                   </span>
                 )}

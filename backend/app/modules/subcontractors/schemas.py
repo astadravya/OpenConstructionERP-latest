@@ -10,7 +10,9 @@ from decimal import Decimal
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
+
+from app.core.decimal_types import Decimal5_2, Decimal8_4, Decimal18_2, Decimal18_4, FiniteDecimal
 
 # Upper bound for money fields - mirrors changeorders/full_evm/risk/punchlist.
 # A finite-but-absurd magnitude (e.g. 1e400) otherwise sums into gross and
@@ -411,7 +413,7 @@ class CertificateCreate(BaseModel):
     notes: str | None = None
     is_mandatory: bool = False
     policy_number: str | None = Field(default=None, max_length=120)
-    coverage_amount: Decimal | None = Field(default=None, ge=0)
+    coverage_amount: Decimal18_2 | None = Field(default=None, ge=0)
     coverage_currency: str | None = Field(default=None, min_length=3, max_length=3)
 
     @field_validator("document_url")
@@ -453,7 +455,7 @@ class CertificateUpdate(BaseModel):
     notes: str | None = None
     is_mandatory: bool | None = None
     policy_number: str | None = Field(default=None, max_length=120)
-    coverage_amount: Decimal | None = Field(default=None, ge=0)
+    coverage_amount: Decimal18_2 | None = Field(default=None, ge=0)
     coverage_currency: str | None = Field(default=None, min_length=3, max_length=3)
 
     @field_validator("document_url")
@@ -492,6 +494,24 @@ class CertificateResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
 
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def review_status(self) -> str:
+        """``revoked`` / ``expired`` / ``verified`` / ``awaiting_review``; an upload alone is awaiting review."""
+        if self.status in ("revoked", "expired"):
+            return self.status
+        return "verified" if (self.metadata.get("review") or {}).get("verified_at") else "awaiting_review"
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def verified_at(self) -> str | None:
+        return (self.metadata.get("review") or {}).get("verified_at")
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def verified_by(self) -> str | None:
+        return (self.metadata.get("review") or {}).get("verified_by")
+
 
 # ── SubcontractAgreement ─────────────────────────────────────────────────
 
@@ -504,17 +524,19 @@ class AgreementCreate(BaseModel):
     subcontractor_id: UUID
     project_id: UUID
     title: str = Field(..., min_length=1, max_length=500)
-    total_value: Decimal = Field(default=Decimal("0"), ge=0)
+    total_value: Decimal18_2 = Field(default=Decimal("0"), ge=0)
     currency: str = Field(default="", max_length=3)
     start_date: date | None = None
     end_date: date | None = None
     # Left out, it starts from the usual retention of the project's country,
     # the same figure a contract there starts from (contracts.country_defaults).
-    retention_percent: Decimal | None = Field(default=None, ge=0, le=100)
+    retention_percent: Decimal5_2 | None = Field(default=None, ge=0, le=100)
     retention_release_event: str | None = Field(default=None, max_length=120)
     requires_lien_waiver: bool = False
     prime_contract_id: UUID | None = None
     contract_id: UUID | None = None
+    # Cost-control budget line (cost code x cost type) the subcontract commits against.
+    budget_line_id: UUID | None = None
     notes: str | None = None
 
     @field_validator("currency")
@@ -565,15 +587,16 @@ class AgreementUpdate(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     title: str | None = Field(default=None, min_length=1, max_length=500)
-    total_value: Decimal | None = Field(default=None, ge=0)
+    total_value: Decimal18_2 | None = Field(default=None, ge=0)
     currency: str | None = Field(default=None, max_length=3)
     start_date: date | None = None
     end_date: date | None = None
-    retention_percent: Decimal | None = Field(default=None, ge=0, le=100)
+    retention_percent: Decimal5_2 | None = Field(default=None, ge=0, le=100)
     retention_release_event: str | None = Field(default=None, max_length=120)
     requires_lien_waiver: bool | None = None
     prime_contract_id: UUID | None = None
     contract_id: UUID | None = None
+    budget_line_id: UUID | None = None
     status: str | None = Field(
         default=None,
         pattern=r"^(draft|active|completed|terminated)$",
@@ -604,6 +627,7 @@ class AgreementResponse(BaseModel):
     requires_lien_waiver: bool = False
     prime_contract_id: UUID | None = None
     contract_id: UUID | None = None
+    budget_line_id: UUID | None = None
     status: str = "draft"
     notes: str | None = None
     created_by: str | None = None
@@ -629,8 +653,8 @@ class WorkPackageCreate(BaseModel):
     agreement_id: UUID
     name: str = Field(..., min_length=1, max_length=500)
     scope: str | None = None
-    planned_value: Decimal = Field(default=Decimal("0"), ge=0)
-    completion_percent: Decimal = Field(default=Decimal("0"), ge=0, le=100)
+    planned_value: Decimal18_2 = Field(default=Decimal("0"), ge=0)
+    completion_percent: Decimal5_2 = Field(default=Decimal("0"), ge=0, le=100)
     status: str = Field(
         default="planned",
         pattern=r"^(planned|in_progress|completed)$",
@@ -645,8 +669,8 @@ class WorkPackageUpdate(BaseModel):
 
     name: str | None = Field(default=None, min_length=1, max_length=500)
     scope: str | None = None
-    planned_value: Decimal | None = Field(default=None, ge=0)
-    completion_percent: Decimal | None = Field(default=None, ge=0, le=100)
+    planned_value: Decimal18_2 | None = Field(default=None, ge=0)
+    completion_percent: Decimal5_2 | None = Field(default=None, ge=0, le=100)
     status: str | None = Field(
         default=None,
         pattern=r"^(planned|in_progress|completed)$",
@@ -682,14 +706,17 @@ class PaymentApplicationLineCreate(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     work_package_id: UUID
-    claimed_amount: Decimal = Field(default=Decimal("0"), ge=0, le=_MONEY_MAX)
-    certified_amount: Decimal = Field(default=Decimal("0"), ge=0, le=_MONEY_MAX)
-    approved_amount: Decimal = Field(default=Decimal("0"), ge=0, le=_MONEY_MAX)
-    claimed_qty: Decimal = Field(default=Decimal("0"))
-    assessed_qty: Decimal = Field(default=Decimal("0"))
-    certified_qty: Decimal = Field(default=Decimal("0"))
+    claimed_amount: Decimal18_2 = Field(default=Decimal("0"), ge=0, le=_MONEY_MAX)
+    certified_amount: Decimal18_2 = Field(default=Decimal("0"), ge=0, le=_MONEY_MAX)
+    approved_amount: Decimal18_2 = Field(default=Decimal("0"), ge=0, le=_MONEY_MAX)
+    claimed_qty: Decimal18_4 = Field(default=Decimal("0"))
+    assessed_qty: Decimal18_4 = Field(default=Decimal("0"))
+    certified_qty: Decimal18_4 = Field(default=Decimal("0"))
     # Optional override of the work package's GC schedule-of-values line.
     contract_line_id: UUID | None = None
+    # This period as a percentage of the line's scheduled value. When given
+    # it replaces ``claimed_amount`` (amount = scheduled value x percent).
+    this_period_percent: Decimal8_4 | None = Field(default=None, ge=0, le=1000)
 
 
 class PaymentApplicationLineUpdate(BaseModel):
@@ -703,11 +730,23 @@ class PaymentApplicationLineUpdate(BaseModel):
     contract_line_id: UUID | None = None
 
 
+class PaymentApplicationLineQuantities(BaseModel):
+    """The three quantities of one valuation line: claimed, assessed, certified.
+
+    The subcontractor claims, the quantity surveyor assesses (measures) and the
+    certifier certifies. Each is optional; a field left out keeps its value.
+    """
+
+    claimed_qty: Decimal18_4 | None = Field(default=None, ge=0)
+    assessed_qty: Decimal18_4 | None = Field(default=None, ge=0)
+    certified_qty: Decimal18_4 | None = Field(default=None, ge=0)
+
+
 class ApprovedLineAmount(BaseModel):
     """What finance approves on one line of the pay application it approves."""
 
     line_id: UUID
-    approved_amount: Decimal = Field(ge=0, le=_MONEY_MAX)
+    approved_amount: Decimal18_2 = Field(ge=0, le=_MONEY_MAX)
 
 
 class PaymentApplicationFinanceApproval(BaseModel):
@@ -738,6 +777,8 @@ class PaymentApplicationLineResponse(BaseModel):
     assessed_qty: Decimal = Decimal("0")
     certified_qty: Decimal = Decimal("0")
     contract_line_id: UUID | None = None
+    # ``valuation.*`` findings for this line (assessed above claimed, and so on).
+    findings: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class PaymentApplicationLineListResponse(BaseModel):
@@ -768,9 +809,12 @@ class PaymentApplicationCreate(BaseModel):
     application_number: str | None = Field(default=None, max_length=40)
     period_start: date | None = None
     period_end: date | None = None
-    gross_amount: Decimal = Field(default=Decimal("0"), ge=0, le=_MONEY_MAX)
+    gross_amount: Decimal18_2 = Field(default=Decimal("0"), ge=0, le=_MONEY_MAX)
     currency: str = Field(default="", max_length=3)
     lines: list[PaymentApplicationLineCreate] = Field(default_factory=list)
+    # Why a line is billed above its scheduled value; recorded on the pay
+    # application and what lets the over-100-percent warning pass.
+    overage_reason: str | None = Field(default=None, max_length=1000)
 
     @field_validator("currency")
     @classmethod
@@ -785,7 +829,7 @@ class PaymentApplicationUpdate(BaseModel):
 
     period_start: date | None = None
     period_end: date | None = None
-    gross_amount: Decimal | None = Field(default=None, ge=0)
+    gross_amount: Decimal18_2 | None = Field(default=None, ge=0)
     currency: str | None = Field(default=None, max_length=3)
     rejection_reason: str | None = None
 
@@ -865,7 +909,7 @@ class RetentionReleasePayload(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     agreement_id: UUID
-    amount: Decimal = Field(..., gt=0)
+    amount: Decimal18_2 = Field(..., gt=0)
     reason: str = Field(..., min_length=1, max_length=255)
 
     @field_validator("reason")
@@ -887,10 +931,10 @@ class RatingCreate(BaseModel):
 
     subcontractor_id: UUID
     period: str = Field(..., pattern=r"^\d{4}-\d{2}$")
-    quality_score: Decimal = Field(default=Decimal("0"), ge=0, le=100)
-    hse_score: Decimal = Field(default=Decimal("0"), ge=0, le=100)
-    schedule_score: Decimal = Field(default=Decimal("0"), ge=0, le=100)
-    cost_score: Decimal = Field(default=Decimal("0"), ge=0, le=100)
+    quality_score: Decimal5_2 = Field(default=Decimal("0"), ge=0, le=100)
+    hse_score: Decimal5_2 = Field(default=Decimal("0"), ge=0, le=100)
+    schedule_score: Decimal5_2 = Field(default=Decimal("0"), ge=0, le=100)
+    cost_score: Decimal5_2 = Field(default=Decimal("0"), ge=0, le=100)
     basis: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -984,7 +1028,7 @@ class PaymentBlockResult(BaseModel):
     details: list[ComplianceDetail] = Field(default_factory=list)
     insurance_status: str | None = Field(
         default=None,
-        description="compliant / expiring / non_compliant from the insurance register; shown to bid evaluators",
+        description="compliant / expiring / awaiting_review / non_compliant from the insurance register; shown to bid evaluators",
     )
 
 
@@ -1048,7 +1092,7 @@ class CurrencyAmount(BaseModel):
     """
 
     currency: str = ""
-    amount: Decimal = Decimal("0")
+    amount: Decimal18_2 = Decimal("0")
 
 
 class SubcontractorDashboard(BaseModel):
@@ -1057,7 +1101,7 @@ class SubcontractorDashboard(BaseModel):
     subcontractor_id: UUID
     legal_name: str
     prequalification_status: str
-    rating_score: Decimal = Decimal("0")
+    rating_score: Decimal5_2 = Decimal("0")
     active_agreements: int = 0
     open_payment_applications: int = 0
     # ── Money-correctness (additive, non-breaking) ──────────────────────
@@ -1069,7 +1113,7 @@ class SubcontractorDashboard(BaseModel):
     # should read ``pending_retention_by_currency`` (one bucket per
     # currency) and treat ``pending_retention`` as a blended figure only
     # when ``mixed_currency`` is False.
-    pending_retention: Decimal = Decimal("0")
+    pending_retention: FiniteDecimal = Decimal("0")
     pending_retention_by_currency: list[CurrencyAmount] = Field(default_factory=list)
     mixed_currency: bool = False
     expired_certificates: int = 0
@@ -1086,14 +1130,14 @@ class SOVRow(BaseModel):
 
     work_package_id: UUID
     name: str
-    planned_value: Decimal = Decimal("0")
-    completion_percent: Decimal = Decimal("0")
+    planned_value: Decimal18_2 = Decimal("0")
+    completion_percent: Decimal5_2 = Decimal("0")
     # All claim/cert/approved totals are rolled up across every payment app
     # tied to this work package - current period + all prior periods.
-    claimed_to_date: Decimal = Decimal("0")
-    certified_to_date: Decimal = Decimal("0")
-    approved_to_date: Decimal = Decimal("0")
-    remaining: Decimal = Decimal("0")
+    claimed_to_date: FiniteDecimal = Decimal("0")
+    certified_to_date: FiniteDecimal = Decimal("0")
+    approved_to_date: FiniteDecimal = Decimal("0")
+    remaining: FiniteDecimal = Decimal("0")
     status: str = "planned"
 
 
@@ -1199,7 +1243,7 @@ class LienWaiverFormFields(BaseModel):
     payment_application_id: UUID | None = None
     signed_date: date | None = None
     through_date: date | None = None
-    amount: Decimal = Decimal("0")
+    amount: Decimal18_2 = Decimal("0")
     currency: str = ""
     notes: str | None = None
 
@@ -1250,7 +1294,7 @@ class SubWaiverState(BaseModel):
     """
 
     state: str = "none"
-    amount_covered: Decimal = Decimal("0")
+    amount_covered: FiniteDecimal = Decimal("0")
     covers_net: bool = False
     through_date: date | None = None
     through_date_basis: str | None = None
@@ -1263,7 +1307,7 @@ class SubWithholdingTerms(BaseModel):
     rate_pct: str
     vat_included: bool = True
     # Small-amount limit per payee and calendar year, when the scheme has one.
-    annual_limit: Decimal | None = None
+    annual_limit: FiniteDecimal | None = None
     currency: str = ""
     reference: str | None = None
 
@@ -1301,11 +1345,11 @@ class SubRollupPayApp(BaseModel):
     period_start: date | None = None
     period_end: date | None = None
     currency: str = ""
-    gross_amount: Decimal = Decimal("0")
-    net_amount: Decimal = Decimal("0")
-    claimed_amount: Decimal = Decimal("0")
-    certified_amount: Decimal = Decimal("0")
-    approved_amount: Decimal = Decimal("0")
+    gross_amount: Decimal18_2 = Decimal("0")
+    net_amount: Decimal18_2 = Decimal("0")
+    claimed_amount: Decimal18_2 = Decimal("0")
+    certified_amount: Decimal18_2 = Decimal("0")
+    approved_amount: Decimal18_2 = Decimal("0")
     # Lines the pay application carries. With none it bills nothing on the
     # claim, even though approving it approves its gross for payment.
     line_count: int = 0
@@ -1335,9 +1379,9 @@ class SubRollupRow(BaseModel):
     subcontractor_id: UUID
     subcontractor_name: str = ""
     status: str
-    claimed_amount: Decimal = Decimal("0")
-    certified_amount: Decimal = Decimal("0")
-    approved_amount: Decimal = Decimal("0")
+    claimed_amount: Decimal18_2 = Decimal("0")
+    certified_amount: Decimal18_2 = Decimal("0")
+    approved_amount: Decimal18_2 = Decimal("0")
     waiver_state: str = "none"
     waiver_covers_net: bool = False
     certificates_ok: bool | None = None
@@ -1351,13 +1395,13 @@ class SubRollupLine(BaseModel):
     contract_line_id: UUID
     code: str = ""
     description: str = ""
-    scheduled_value: Decimal = Decimal("0")
-    gc_period_value: Decimal = Decimal("0")
-    sub_period_approved: Decimal = Decimal("0")
-    sub_approved_to_date: Decimal = Decimal("0")
+    scheduled_value: FiniteDecimal = Decimal("0")
+    gc_period_value: FiniteDecimal = Decimal("0")
+    sub_period_approved: FiniteDecimal = Decimal("0")
+    sub_approved_to_date: FiniteDecimal = Decimal("0")
     # GC figure minus the subs' approved figure for this period. Positive means
     # the GC bills more on the line than its subs were approved for.
-    variance: Decimal = Decimal("0")
+    variance: FiniteDecimal = Decimal("0")
     exceeds_scheduled_value: bool = False
     subs: list[SubRollupRow] = Field(default_factory=list)
 
@@ -1370,8 +1414,8 @@ class SubRollupUnmappedLine(BaseModel):
     line_id: UUID
     work_package_id: UUID
     work_package_name: str = ""
-    approved_amount: Decimal = Decimal("0")
-    claimed_amount: Decimal = Decimal("0")
+    approved_amount: Decimal18_2 = Decimal("0")
+    claimed_amount: Decimal18_2 = Decimal("0")
     # ``none`` (nothing mapped), ``foreign_line`` (mapped to a line that is not
     # on this contract's schedule of values) or ``parent_line`` (mapped to a
     # roll-up line, which is never billed directly).
@@ -1453,18 +1497,18 @@ class SuggestedClaimLineItem(BaseModel):
     contract_line_description: str = ""
     boq_position_id: UUID | None = None
     unit: str | None = None
-    contract_quantity: Decimal = Decimal("0")
-    contract_line_value: Decimal = Decimal("0")
-    observed_pct: Decimal = Decimal("0")
+    contract_quantity: FiniteDecimal = Decimal("0")
+    contract_line_value: FiniteDecimal = Decimal("0")
+    observed_pct: FiniteDecimal = Decimal("0")
     period_label: str | None = None
     recorded_at: datetime | None = None
-    period_completed_qty: Decimal = Decimal("0")
-    period_completed_value: Decimal = Decimal("0")
-    cumulative_completed_value: Decimal = Decimal("0")
+    period_completed_qty: FiniteDecimal = Decimal("0")
+    period_completed_value: FiniteDecimal = Decimal("0")
+    cumulative_completed_value: FiniteDecimal = Decimal("0")
     origin: str = "subcontract"
     # What the claim carries on this line today, so a reviewer can see what a
     # suggestion would replace. ``None`` when the claim has no line there yet.
-    current_period_value: Decimal | None = None
+    current_period_value: FiniteDecimal | None = None
 
 
 class SuggestedClaimLinesResponse(BaseModel):
@@ -1536,7 +1580,7 @@ class SubcontractorInsuranceStatus(BaseModel):
 
     subcontractor_id: UUID
     as_of: date
-    status: str = Field(description="compliant / expiring / non_compliant")
+    status: str = Field(description="compliant / expiring / awaiting_review / non_compliant")
     payment_blocked: bool
     reasons: list[str] = Field(default_factory=list)
     certificates: list[InsuranceCertificateView] = Field(default_factory=list)
@@ -1598,3 +1642,144 @@ class ProjectInsuranceDashboard(BaseModel):
     certificate_buckets: dict[str, int]
     subcontractors: list[ProjectInsuranceSubRow] = Field(default_factory=list)
     gated_payments: list[ProjectInsurancePaymentRow] = Field(default_factory=list)
+
+
+# ── Progress billing statement and agreement documents ───────────────────
+
+
+class StatementLine(BaseModel):
+    """One line of the schedule of values on a pay application."""
+
+    work_package_id: UUID
+    name: str
+    scheduled_value: FiniteDecimal
+    previous: FiniteDecimal
+    this_period: FiniteDecimal
+    this_period_percent: FiniteDecimal | None = None
+    total_completed: FiniteDecimal
+    percent_complete: FiniteDecimal | None = None
+    retention: FiniteDecimal
+    balance_to_finish: FiniteDecimal
+
+
+class StatementSummary(BaseModel):
+    """The totals block printed above the lines."""
+
+    original_contract_sum: Decimal
+    change_orders: Decimal
+    contract_sum_to_date: Decimal
+    scheduled_total: Decimal
+    previous_completed: Decimal
+    this_period: Decimal
+    completed_to_date: Decimal
+    percent_complete: Decimal | None = None
+    retention_percent: Decimal
+    retention_held: Decimal
+    previous_certified: Decimal
+    current_due: Decimal
+    balance_to_finish: Decimal
+    previous_gross_billed: Decimal
+    this_gross: Decimal
+
+
+class StatementFinding(BaseModel):
+    """One validation result on a statement."""
+
+    rule_id: str
+    severity: str
+    passed: bool
+    message: str
+    element_ref: str | None = None
+    suggestion: str | None = None
+
+
+class PayAppStatementResponse(BaseModel):
+    """The progress statement of one pay application plus what the rules say."""
+
+    payment_application_id: UUID | None = None
+    agreement_id: UUID
+    application_number: str = ""
+    status: str = "draft"
+    period_start: date | None = None
+    period_end: date | None = None
+    currency: str = ""
+    override_reason: str | None = None
+    lines: list[StatementLine] = Field(default_factory=list)
+    summary: StatementSummary
+    findings: list[StatementFinding] = Field(default_factory=list)
+
+
+class StatementPreviewLine(BaseModel):
+    """One line of a statement prepared before the pay application exists."""
+
+    work_package_id: UUID
+    claimed_amount: Decimal18_2 = Field(default=Decimal("0"), ge=0, le=_MONEY_MAX)
+    this_period_percent: Decimal8_4 | None = Field(default=None, ge=0, le=1000)
+
+
+class StatementPreviewRequest(BaseModel):
+    """Body of the statement preview: the lines being typed, nothing saved."""
+
+    lines: list[StatementPreviewLine] = Field(default_factory=list)
+    overage_reason: str | None = Field(default=None, max_length=1000)
+
+
+class AgreementDocumentResponse(BaseModel):
+    """A file attached to a subcontract agreement."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    agreement_id: UUID
+    doc_role: str
+    title: str = ""
+    filename: str = ""
+    mime_type: str | None = None
+    file_size: int | None = None
+    signed_date: date | None = None
+    valid_until: date | None = None
+    notes: str | None = None
+    uploaded_by: str | None = None
+    created_at: datetime
+
+
+class AgreementDocumentListResponse(BaseModel):
+    """One page of the files attached to an agreement."""
+
+    items: list[AgreementDocumentResponse]
+    total: int
+    offset: int = 0
+    limit: int = 200
+
+
+class RequiredDocument(BaseModel):
+    """One entry of the required-documents list."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    role: str = Field(min_length=1, max_length=40, pattern=r"^[a-z0-9][a-z0-9_]*$")
+    signed: bool = False
+
+
+class DocumentPolicy(BaseModel):
+    """The installation policy for required subcontract documents."""
+
+    required: list[RequiredDocument] = Field(default_factory=list)
+    enforcement: str = Field(default="warn", pattern=r"^(warn|block)$")
+
+
+class DocumentPolicyResponse(DocumentPolicy):
+    """The policy in force, with the roles the platform names and any national presets."""
+
+    is_default: bool = True
+    roles: list[str] = Field(default_factory=list)
+    presets: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class RequiredDocumentStatus(BaseModel):
+    """Where one agreement stands against the required list."""
+
+    agreement_id: UUID
+    enforcement: str
+    required: list[RequiredDocument] = Field(default_factory=list)
+    gaps: list[dict[str, str]] = Field(default_factory=list)

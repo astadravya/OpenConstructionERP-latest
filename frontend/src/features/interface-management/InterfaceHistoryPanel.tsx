@@ -81,7 +81,7 @@ export function InterfaceHistoryPanel({
           {entries.map((h) => {
             const moved = h.from_status && h.to_status && h.from_status !== h.to_status;
             return (
-              <li key={h.id} className="rounded-md bg-surface-primary/70 px-2.5 py-1.5 text-sm">
+              <li key={h.id} className="rounded-lg bg-surface-primary/70 px-2.5 py-1.5 text-sm">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                   <span className="font-medium text-content-primary">
                     {t(`interface_management.history_event_${h.event}`, {
@@ -91,7 +91,7 @@ export function InterfaceHistoryPanel({
                   {moved ? (
                     <span className="inline-flex items-center gap-1 text-xs text-content-secondary">
                       {statusText(h.from_status)}
-                      <ArrowRight size={11} className="shrink-0 rtl:rotate-180" aria-hidden="true" />
+                      <ArrowRight size={12} className="shrink-0 rtl:rotate-180" aria-hidden="true" />
                       {statusText(h.to_status)}
                     </span>
                   ) : h.to_status ? (

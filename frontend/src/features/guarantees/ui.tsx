@@ -13,11 +13,11 @@ import { alertBandClass } from './api';
 import { ruleLabel } from './labels';
 
 export const inputCls =
-  'h-10 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue';
+  'oe-input oe-input-lg w-full';
 export const selectCls =
-  'h-10 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue';
+  'oe-select oe-input-lg w-full';
 export const textareaCls =
-  'w-full rounded-lg border border-border bg-surface-primary px-3 py-2 text-sm text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue resize-none';
+  'oe-textarea w-full resize-none';
 
 export function Money({ value, currency }: { value: string | null | undefined; currency: string }) {
   if (value === null || value === undefined || value === '') return <span>—</span>;
@@ -36,7 +36,7 @@ export function AlertBadge({ band, days }: { band: AlertBand | null; days: numbe
     <span
       className={clsx(
         'inline-flex items-center rounded-full px-2 py-0.5 text-2xs font-medium',
-        days < 0 ? 'bg-rose-100 text-rose-700' : alertBandClass(band),
+        days < 0 ? 'bg-semantic-error-bg text-semantic-error' : alertBandClass(band),
       )}
     >
       {text}
@@ -75,7 +75,7 @@ export function GuaranteesExplainer() {
   return (
     <CollapsibleSection
       storageKey="guarantees.how"
-      icon={<Landmark size={15} className="text-oe-blue" />}
+      icon={<Landmark size={16} className="text-oe-blue" />}
       title={t('guarantees.flow_title', { defaultValue: 'How guarantees work, and what they connect to' })}
     >
       <p className="text-xs text-content-tertiary">
@@ -103,7 +103,7 @@ export function GuaranteesExplainer() {
         </span>{' '}
         <ModLink to="/contracts">{t('guarantees.mod_contracts', { defaultValue: 'Contracts' })}</ModLink>
         {' · '}
-        <ModLink to="/tendering">{t('guarantees.mod_tendering', { defaultValue: 'Tendering' })}</ModLink>
+        <ModLink to="/tenders">{t('guarantees.mod_tendering', { defaultValue: 'Tendering' })}</ModLink>
         {' · '}
         <ModLink to="/subcontractors">{t('guarantees.mod_subcontractors', { defaultValue: 'Subcontractors' })}</ModLink>
         {' · '}
@@ -126,15 +126,15 @@ export function ValidationBlock({ findings }: { findings: GuaranteeFinding[] }) 
       data-testid="guarantees-validation"
       className={clsx(
         'rounded-xl border p-3',
-        tone === 'ok' && 'border-emerald-200 bg-emerald-50',
-        tone === 'warn' && 'border-amber-200 bg-amber-50',
-        tone === 'error' && 'border-rose-200 bg-rose-50',
+        tone === 'ok' && 'border-semantic-success/30 bg-semantic-success-bg',
+        tone === 'warn' && 'border-semantic-warning/30 bg-semantic-warning-bg',
+        tone === 'error' && 'border-semantic-error/30 bg-semantic-error-bg',
       )}
     >
       <div className="flex items-center gap-2 text-sm font-medium text-content-primary">
         <Icon
           size={16}
-          className={clsx(tone === 'ok' && 'text-emerald-600', tone === 'warn' && 'text-amber-600', tone === 'error' && 'text-rose-600')}
+          className={clsx(tone === 'ok' && 'text-semantic-success', tone === 'warn' && 'text-semantic-warning', tone === 'error' && 'text-semantic-error')}
         />
         {findings.length === 0
           ? t('guarantees.validation_ok', { defaultValue: 'All guarantee checks pass' })

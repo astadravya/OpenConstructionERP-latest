@@ -67,7 +67,7 @@ const MEP_SECTIONS: Array<[string, string[]]> = [
     ['/daily-diary', '/correspondence', '/rfi', '/meetings', '/schedule', '/field-time', '/contacts'],
   ],
   ['engineering', ['/submittals', '/transmittals', '/sheets', '/files']],
-  ['procurement', ['/procurement', '/rfq-bidding', '/site-logistics']],
+  ['procurement', ['/procurement', '/tenders', '/site-logistics']],
   [
     'commercial',
     [
@@ -133,7 +133,7 @@ describe('the MEP contractor workspace', () => {
       ['/daily-diary', ['/field-reports']],
       ['/variations', ['/changeorders', '/moc']],
       ['/construction-control', ['/inspections', '/qms']],
-      ['/procurement', ['/supplier-catalogs', '/tendering', '/bid-management']],
+      ['/procurement', ['/supplier-catalogs', '/bid-management']],
     ];
     for (const [shown, others] of overlaps) {
       expect(routes.has(shown), shown).toBe(true);
@@ -291,6 +291,7 @@ describe('a workspace row and the modules behind it', () => {
       'oe_architecture_map',
       'oe_carbon',
       'oe_certified_payroll',
+      'oe_china_pack',
       'oe_formwork',
       'oe_funding',
       'oe_payment_clock',

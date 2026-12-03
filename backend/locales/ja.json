@@ -1,4 +1,11 @@
 {
+  "document_tables.rules.empty_ok": "テーブル{table}には行があります。",
+  "document_tables.rules.empty_fail": "テーブル{table}は空です。",
+  "document_tables.rules.no_tables": "テーブルが見つかりませんでした。",
+  "document_tables.rules.numeric_ok": "テーブル{table}のすべての数値列に数値が入っています。",
+  "document_tables.rules.numeric_fail": "テーブル{table}、列{column}:「{value}」は数値ではありません。",
+  "document_tables.rules.header_ok": "テーブル{table}にはヘッダー行があります。",
+  "document_tables.rules.header_fail": "テーブル{table}にはヘッダー行がありません。列には番号が付けられます。",
   "costs.catalog_name_unavailable": "この名前は新しいカタログに使用できません。別の名前を選んでください。",
   "app": {
     "name": "OpenConstructionERP",
@@ -1388,6 +1395,49 @@
     },
     "boq_pdf": {
       "strings": {
+        "offer_item": "項目",
+        "offer_description": "内容",
+        "offer_qty": "数量",
+        "offer_unit": "単位",
+        "offer_unit_price": "単価",
+        "offer_total": "合計",
+        "offer_optional": "オプション",
+        "offer_alternative": "{ref}の代替案",
+        "offer_provisional": "暫定金額",
+        "offer_lump_sum": "一式",
+        "offer_daywork": "日当",
+        "offer_by_others": "別途工事",
+        "offer_not_included": "合計に含まれません",
+        "offer_schedule": "支払スケジュール",
+        "offer_instalment": "分割",
+        "offer_percent": "%",
+        "offer_amount": "税抜",
+        "offer_gross": "税込",
+        "offer_due": "支払期日",
+        "offer_acceptance": "承諾",
+        "offer_accepted_on": "日付",
+        "offer_signature": "署名と氏名",
+        "offer_number": "見積番号",
+        "offer_date": "日付",
+        "offer_valid_until": "有効期限",
+        "offer_reference": "ご担当者様の整理番号",
+        "offer_project": "プロジェクト",
+        "offer_site": "現場",
+        "offer_contact": "担当",
+        "offer_licence": "許可番号",
+        "offer_subtotal": "小計 {name}",
+        "offer_net_total": "税抜合計",
+        "offer_tax_on": "{base}に対する{label} {rate}%",
+        "offer_exclusions": "除外事項",
+        "offer_assumptions": "前提条件",
+        "offer_preliminaries": "準備工事",
+        "offer_draft": "下書き",
+        "offer_attn": "宛先",
+        "offer_reverse_charge": "リバースチャージ：税は受領者が納付します",
+        "offer_tax_exempt": "非課税",
+        "offer_signing": "契約時",
+        "offer_completion": "完成時",
+        "offer_days_after": "{event}の{days}日後",
         "ai_generated": "AI生成",
         "drawing": "図面",
         "cost_estimate": "コスト見積書",
@@ -1426,7 +1476,12 @@
         "status_final": "確定",
         "status_archived": "保管済み",
         "subject": "数量内訳書",
-        "tax_vat": "消費税"
+        "tax_vat": "消費税",
+        "tax_included_in_prices": "価格に{tax}を含む",
+        "client": "発注者",
+        "client_address": "発注者の住所",
+        "project_number": "プロジェクト番号",
+        "payment_terms": "支払条件"
       }
     },
     "einvoice_pdf": {
@@ -1597,7 +1652,8 @@
         "no_rejections": "不合格はありません。",
         "sig_delivered_by": "納入者",
         "counterparty_tax_id": "税務番号",
-        "counterparty_address": "住所"
+        "counterparty_address": "住所",
+        "delivery_address": "納入先住所"
       },
       "labels": {
         "po_status": {
@@ -1670,7 +1726,8 @@
         "gross_settled": "決済総額",
         "no_withholding": "この支払から控除はありません。",
         "counterparty_tax_id": "税務番号",
-        "counterparty_address": "住所"
+        "counterparty_address": "住所",
+        "supply_date": "供給日"
       },
       "labels": {
         "invoice_status": {
@@ -1689,6 +1746,221 @@
         "payment_status": {
           "completed": "完了",
           "refunded": "返金済み"
+        }
+      }
+    },
+    "site_sensors_pour_record": {
+      "strings": {
+        "title": "打設記録",
+        "element": "部材",
+        "sensor": "センサー",
+        "pour": "打設区画",
+        "mix": "配合",
+        "cast_at": "打設日時",
+        "struck_at": "脱型日時",
+        "target": "目標強度 (MPa)",
+        "strength": "脱型時強度 (MPa)",
+        "maturity": "脱型時積算温度",
+        "struck_by": "脱型者",
+        "reason": "目標未満で脱型した理由",
+        "no_reason": "目標強度以上で脱型しました。",
+        "curve": "温度と積算温度",
+        "time": "時刻",
+        "temp": "温度 (°C)",
+        "index_c_h": "積算温度 (°C·h)",
+        "index_h": "等価材齢 (h)",
+        "status": "脱型済み",
+        "page": "{page} / {total} ページ",
+        "generated": "作成 {timestamp}"
+      }
+    },
+    "site_sensors_evidence": {
+      "strings": {
+        "register_title": "センサー証拠",
+        "register_filename": "sensor-evidence",
+        "empty_register": "この期間の計測値はありません。",
+        "device": "機器",
+        "sensor_kind": "種類",
+        "limit": "上限",
+        "period_from": "開始 (UTC)",
+        "period_to": "終了 (UTC)",
+        "reading_count": "計測数",
+        "peak": "最大値",
+        "lowest": "最小値",
+        "mean": "平均値",
+        "over_limit": "発生した上限超過",
+        "csv_digest": "CSVファイルの整合性コード (SHA-256)",
+        "summarised": "{total} 件の計測値を1時間ごとに要約。CSVファイルには全件があります。",
+        "col_time": "時刻 (UTC)",
+        "col_value": "値",
+        "col_min": "最小",
+        "col_max": "最大",
+        "col_count": "計測数"
+      }
+    },
+    "gantt_pdf": {
+      "strings": {
+        "title": "工程表（ガントチャート）",
+        "project": "プロジェクト",
+        "schedule": "工程表",
+        "baseline": "基準計画",
+        "no_baseline": "なし",
+        "exported": "出力日",
+        "data_date": "データ日付",
+        "col_wbs": "WBS",
+        "col_activity": "作業",
+        "col_start": "開始",
+        "col_finish": "終了",
+        "col_duration": "日数",
+        "legend_current": "現行計画",
+        "legend_progress": "進捗",
+        "legend_critical": "クリティカルパス",
+        "legend_baseline": "基準計画",
+        "legend_actual": "実績",
+        "legend_milestone": "マイルストーン",
+        "legend_summary": "サマリー",
+        "week_short": "第{n}週",
+        "quarter_short": "Q{n}",
+        "sheet_of": "{total}枚中{page}枚目",
+        "no_activities": "この工程表にはまだ作業がありません。"
+      }
+    },
+    "contracts": {
+      "strings": {
+        "doc_title": "契約書",
+        "col_code": "コード",
+        "col_title": "件名",
+        "col_type": "契約種別",
+        "col_role": "契約区分",
+        "col_counterparty": "相手方",
+        "col_original_value": "当初金額",
+        "col_total_value": "契約金額",
+        "col_retention": "留保金",
+        "col_start": "開始日",
+        "col_end": "終了日",
+        "col_signed": "署名日",
+        "line_code": "コード",
+        "line_description": "内容",
+        "line_unit": "単位",
+        "line_quantity": "数量",
+        "line_unit_rate": "単価",
+        "lines": "内訳明細",
+        "signer_company": "当社署名欄"
+      },
+      "labels": {
+        "status": {
+          "draft": "下書き",
+          "active": "有効",
+          "suspended": "中断",
+          "completed": "完了",
+          "terminated": "解除"
+        },
+        "type": {
+          "lump_sum": "総価契約",
+          "gmp": "GMP",
+          "cost_plus": "コストプラス",
+          "tm": "タイム・アンド・マテリアル",
+          "unit_price": "単価契約",
+          "design_build": "設計施工",
+          "combination": "複合",
+          "remeasurement": "再測定",
+          "framework": "基本契約",
+          "call_off": "個別発注"
+        },
+        "party": {
+          "client": "発注者との契約",
+          "subcontractor": "下請契約"
+        }
+      }
+    },
+    "opening_register": {
+      "strings": {
+        "register_title": "開口台帳",
+        "col_number": "番号",
+        "col_level": "階",
+        "col_host": "ホスト部材",
+        "col_title": "内容",
+        "col_system": "設備系統",
+        "col_size": "寸法 (mm)",
+        "col_fire": "耐火性能",
+        "col_seal": "区画処理工法",
+        "col_decided": "決定日",
+        "col_requesting": "申請部門",
+        "col_host_stable_id": "部材 ID",
+        "col_coordinates": "座標 (m)",
+        "register_filename": "kaikou-daichou"
+      },
+      "labels": {
+        "status": {
+          "draft": "下書き",
+          "submitted": "提出済み",
+          "under_review": "確認中",
+          "approved": "承認",
+          "approved_with_changes": "条件付き承認",
+          "rejected": "却下",
+          "built": "施工済み",
+          "verified": "検査済み",
+          "withdrawn": "取り下げ",
+          "resolved": "解消"
+        },
+        "system": {
+          "duct": "ダクト",
+          "pipe": "配管",
+          "cable_tray": "ケーブルラック",
+          "conduit": "電線管",
+          "busbar": "バスダクト",
+          "sprinkler": "スプリンクラー",
+          "drainage": "排水",
+          "gas": "ガス",
+          "other": "その他"
+        }
+      }
+    },
+    "issues_register": {
+      "strings": {
+        "register_title": "課題台帳",
+        "col_reference": "参照",
+        "col_source": "発生源",
+        "col_title": "課題",
+        "col_status": "ステータス",
+        "col_priority": "優先度",
+        "col_assignee": "担当者",
+        "col_company": "会社",
+        "col_due": "期限",
+        "col_location": "場所",
+        "col_revision": "提起時リビジョン",
+        "empty_register": "この台帳に一致する課題はありません。",
+        "register_filename": "kadai-daicho"
+      },
+      "labels": {
+        "source": {
+          "punch": "パンチリスト項目",
+          "ncr": "NCR",
+          "rfi": "RFI",
+          "clash": "干渉",
+          "bcf": "BCFトピック",
+          "inspection": "検査",
+          "supervision": "監理所見",
+          "task": "タスク",
+          "defect": "不具合",
+          "commissioning": "試運転",
+          "neighbour": "近隣苦情",
+          "markup": "マークアップ",
+          "opening": "開口申請",
+          "site_notice": "現場通知"
+        },
+        "status": {
+          "open": "未対応",
+          "in_progress": "進行中",
+          "resolved": "解決済み",
+          "closed": "完了"
+        },
+        "priority": {
+          "critical": "重大",
+          "high": "高",
+          "medium": "中",
+          "low": "低",
+          "none": "なし"
         }
       }
     }
@@ -1978,7 +2250,25 @@
       "notifications.portal.user_invited.title": "ポータルユーザーを招待しました",
       "notifications.portal.user_invited.body": "{portal_user_email} を {portal_role} として招待しました。",
       "notifications.portal.message_received.title": "ポータルに新しいメッセージ",
-      "notifications.portal.message_received.body": "{buyer_name} からメッセージが届きました。"
+      "notifications.portal.message_received.body": "{buyer_name} からメッセージが届きました。",
+      "dispatch.notify.plan_title": "Your daily plan is ready",
+      "dispatch.notify.plan_body": "Plan for {day}: {lines} lines.",
+      "notifications.monitoring.alert.title": "モニタリング警告",
+      "notifications.monitoring.action.title": "モニタリング対応レベル",
+      "notifications.monitoring.alarm.title": "モニタリング警報",
+      "notifications.monitoring.crossed.body": "測点 {point}: {displacement} mm、{rate} mm/day。",
+      "notifications.bi.dashboard_snapshot.title": "ダッシュボードのスナップショットを保存しました",
+      "notifications.bi.dashboard_snapshot.body": "{dashboard}のPDFスナップショットがプロジェクトのCDEにあります。",
+      "notification.opening_submitted_title": "確認待ちの開口申請",
+      "notification.opening_submitted_body": "{number} - {title}、期限 {due_date}",
+      "notification.opening_approved_title": "開口申請が承認されました",
+      "notification.opening_approved_with_changes_title": "開口が条件付きで承認されました",
+      "notification.opening_rejected_title": "開口申請が却下されました",
+      "notification.opening_decided_body": "{number} - {title}",
+      "notifications.issues.assigned.title": "課題が割り当てられました",
+      "notifications.issues.assigned.body": "{source}: {title}",
+      "notifications.issues.guest_response.title": "課題への外部からの返信",
+      "notifications.issues.guest_response.body": "{guest}（{company}）が「{title}」に返信しました。"
     },
     "schedule_headers": {
       "headers": {
@@ -2529,5 +2819,122 @@
         "cumulative": "累計残高"
       }
     }
+  },
+  "photos": {
+    "errors": {
+      "not_found": "写真が見つかりません",
+      "no_files": "アップロードする写真を1枚以上選んでください",
+      "too_many_files": "一度にアップロードできるのは最大{max}枚です",
+      "target_not_found": "リンクする対象のレコードがこのプロジェクトに見つかりません",
+      "link_not_found": "この写真はそのレコードにリンクされていません",
+      "album_not_found": "アルバムが見つかりません",
+      "album_name_required": "アルバム名を入力してください",
+      "album_exists": "このプロジェクトには「{name}」というアルバムが既にあります",
+      "plan_room_unavailable": "図面ピンにはPlan Roomモジュールが必要です",
+      "document_not_found": "このプロジェクトに図面が見つかりません",
+      "compare_same_photo": "比較する写真を2枚（別々のもの）選んでください",
+      "compare_not_found": "比較が見つかりません",
+      "suggestion_not_found": "提案が見つかりません",
+      "suggestion_reviewed": "この提案は確認済みです",
+      "suggestion_invalid": "編集した提案が正しくありません",
+      "bad_source": "写真の取得元が不明です",
+      "bad_device": "端末の撮影データを読み取れませんでした",
+      "target_incomplete": "レコードの種類とレコードIDの両方を指定してください",
+      "rate_limited": "リクエストが多すぎます。1分後にもう一度お試しください",
+      "export_not_found": "エクスポートが見つかりません",
+      "export_not_ready": "エクスポートはまだ準備できていません",
+      "gps_pair": "緯度と経度は両方まとめて指定してください",
+      "bad_ai_kinds": "キャプション、タグ、進捗、危険のいずれかを選んでください",
+      "file_missing": "写真ファイルがストレージにありません",
+      "walk_not_found": "現場巡回が見つかりません",
+      "walk_point_not_found": "この巡回に撮影ポイントが見つかりません",
+      "walk_route_not_found": "このルートの巡回はプロジェクトにありません",
+      "walk_too_many_points": "巡回のポイントは最大 {max} 個です",
+      "walk_station_taken": "ステーション {station} はこの巡回で既に使用されています",
+      "walk_reorder_mismatch": "新しい順序には巡回の全ポイントをちょうど1回ずつ含める必要があります",
+      "issue_module_unavailable": "この種類の課題のモジュールがインストールされていません",
+      "walk_without_sheet": "この巡回は図面シートに配置されていません"
+    },
+    "validation": {
+      "taken_at_missing": "写真「{name}」には撮影日時がありません",
+      "taken_at_missing_fix": "撮影日を入力するか、アプリで撮り直してください",
+      "taken_at_future": "写真「{name}」の日付は{taken_at}で、未来になっています",
+      "taken_at_before_project": "写真「{name}」の日付は{taken_at}で、プロジェクト開始の1年以上前です",
+      "taken_at_fix": "撮影日を修正するか、カメラの時計を確認してください",
+      "gps_inaccurate": "「{name}」の位置情報は{accuracy} m程度の精度しかありません",
+      "gps_off_site": "写真「{name}」は現場から{distance_km} km離れた場所で撮影されています",
+      "gps_fix": "位置情報を確認するか、位置情報をオンにして現場で撮り直してください",
+      "link_missing": "写真「{name}」は、このプロジェクトに既にない{kind}にリンクされています",
+      "link_missing_fix": "リンクを外すか、正しいレコードにリンクし直してください",
+      "duplicate": "写真「{name}」は、さらに{count}件アーカイブされています",
+      "duplicate_fix": "1件だけ残し、必要な箇所にリンクしてください",
+      "evidence_weak": "写真「{name}」の証拠レベルは「{grade}」です",
+      "evidence_weak_fix": "位置情報をオンにして、アプリで撮影してください",
+      "ai_unreviewed": "AIの{kind}の提案が{days}日以上確認待ちです",
+      "ai_unreviewed_fix": "提案を承認または却下してください",
+      "hazard_open": "承認済みの危険「{hazard}」に安全観察記録がありません",
+      "hazard_open_fix": "安全観察を記録し、写真をリンクしてください",
+      "file_missing": "写真「{name}」のファイルがストレージにありません",
+      "file_missing_fix": "写真を再アップロードするか、バックアップから復元してください"
+    },
+    "walk_validation": {
+      "point_off_sheet": "ポイント {station} はシートの外にあります",
+      "point_off_sheet_fix": "ポイントを図面上に移動してください",
+      "heading_missing": "ポイント {station} に方位がありません",
+      "heading_missing_fix": "パノラマ中心が向く方向を設定してください",
+      "point_not_captured": "ポイント {station} にはまだ写真がありません",
+      "point_not_captured_fix": "このポイントでパノラマを撮影してください",
+      "not_panorama": "ポイント {station} の写真は360°パノラマではありません",
+      "not_panorama_fix": "360°写真を撮影するか、写真をパノラマとして指定してください",
+      "panorama_small": "ポイント {station} のパノラマは幅 {width} px で、{min} px 未満です",
+      "panorama_small_fix": "より高い撮影解像度を使用してください"
+    }
+  },
+  "capital_plan": {
+    "export": {
+      "sheet": "投資計画",
+      "col": {
+        "title": "プロジェクト",
+        "priority": "優先度",
+        "status": "ステータス",
+        "total": "総費用"
+      },
+      "row": {
+        "envelope": "予算枠",
+        "demand": "需要",
+        "gap": "過不足"
+      }
+    }
+  },
+  "monitoring.crossed.fail": "測点 {id}: 変位 {d} mm または速度 {r} mm/日 が {level} の限界を超えました",
+  "monitoring.crossed.suggestion": "測点と構造物を確認し、そのうえでメモを添えてアラートを確認してください。",
+  "monitoring.level.ok": "OK",
+  "monitoring.level.alert": "注意",
+  "monitoring.level.action": "対応",
+  "monitoring.level.alarm": "アラーム",
+  "monitoring.risk.title": "監視点 {id}、レベル {level}",
+  "monitoring.risk.description": "変位 {d} mm、速度 {r} mm/日（{profile} に対して）。監視機能が下書きを作成しました。内容を確認し、担当者を決めてください。",
+  "monitoring.report.title": "監視アラームレポート",
+  "monitoring.report.project": "プロジェクト",
+  "monitoring.report.crs": "座標系",
+  "monitoring.report.profile": "しきい値プロファイル",
+  "monitoring.report.generated": "作成日時",
+  "monitoring.report.point": "点",
+  "monitoring.report.baseline": "基準値 (m)",
+  "monitoring.report.latest": "最新値 (m)",
+  "monitoring.report.displacement": "変位 (mm)",
+  "monitoring.report.rate": "速度 (mm/日)",
+  "monitoring.report.level": "レベル",
+  "monitoring.report.acknowledged": "確認済み",
+  "monitoring.report.counts": "アラーム: {alarm} · 対応: {action} · 注意: {alert} · OK: {ok}",
+  "monitoring.report.findings": "所見",
+  "monitoring.report.no_profile": "プロファイルがありません。設定してください",
+  "monitoring.report.ack_yes": "はい",
+  "monitoring.report.ack_no": "いいえ",
+  "issues_register": {
+    "overdue": "課題「{title}」は未完了で、期限は {due} でした",
+    "unassigned": "課題「{title}」は未完了で、担当者が割り当てられていません",
+    "stale": "課題「{title}」は {raised} に提起されました。現在のリビジョンは {current} です",
+    "urgent_no_due": "緊急課題「{title}」には期限が設定されていません"
   }
 }

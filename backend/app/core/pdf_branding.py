@@ -270,6 +270,20 @@ def _logo_image_bytes(data_url: Any) -> bytes | None:
     return raw
 
 
+def branded_logo_bytes() -> bytes | None:
+    """The workspace logo as raster bytes for an image block, ``None`` when none decodes. Never raises."""
+    try:
+        branding = _read_branding()
+        profile = _read_company_profile()
+        for candidate in _logo_candidates(branding, profile):
+            raw = _logo_image_bytes(candidate)
+            if raw:
+                return _logo_raster_for_pdf(raw)
+    except Exception:  # noqa: BLE001 - a missing logo is an empty block, never a lost document
+        logger.debug("No workspace logo for an image block", exc_info=True)
+    return None
+
+
 def _app_company_name(branding: dict[str, Any]) -> str:
     """The app branding's own company name, trimmed, or ``""``."""
     name = branding.get("company_name")
@@ -1084,6 +1098,8 @@ _LETTERHEAD_LOGO_MAX_H = 20.0 * MM
 _LETTERHEAD_STACKED_LOGO_MAX_H = 15.0 * MM
 #: Space between the logo and the company block when they sit side by side.
 _LETTERHEAD_GAP = 6.0 * MM
+#: ``logo_size`` setting to a multiple of the logo box height; "m" is the size drawn before the setting existed.
+_LOGO_SIZE_SCALE = {"s": 0.6, "m": 1.0, "l": 1.4}
 #: The company details under the name, and the rule under the letterhead. The
 #: same greys the RFI form and the header band already print with.
 _LETTERHEAD_MUTED = "#666666"
@@ -1136,7 +1152,9 @@ def branded_letterhead(width: float, doc_type: str | None = None) -> Any | None:
         return None
 
 
-def _letterhead_logo(branding: dict[str, Any], profile: dict[str, Any], *, max_h: float) -> Any | None:
+def _letterhead_logo(
+    branding: dict[str, Any], profile: dict[str, Any], *, max_h: float, max_w: float = _LETTERHEAD_LOGO_MAX_W
+) -> Any | None:
     """The best logo that decodes, as an Image fitted to the letterhead box."""
     from io import BytesIO
 
@@ -1161,7 +1179,7 @@ def _letterhead_logo(branding: dict[str, Any], profile: dict[str, Any], *, max_h
             # pixel per point prints soft. An SVG is rasterised large, so it
             # always fills the box. Worked out before the logo is shrunk, and
             # passed explicitly, so the box is the same either way.
-            scale = min(_LETTERHEAD_LOGO_MAX_W / float(iw), max_h / float(ih), 1.0)
+            scale = min(max_w / float(iw), max_h / float(ih), 1.0)
             return Image(
                 BytesIO(_logo_raster_for_pdf(raw)),
                 width=float(iw) * scale,
@@ -1196,7 +1214,9 @@ def _build_letterhead(
     if align not in ("left", "center", "right"):
         align = "left"
     logo_max_h = _LETTERHEAD_STACKED_LOGO_MAX_H if align == "center" else _LETTERHEAD_LOGO_MAX_H
-    logo = _letterhead_logo(branding, profile, max_h=logo_max_h)
+    size_scale = _LOGO_SIZE_SCALE.get(str(appearance.get("logo_size") or "m"), 1.0)
+    logo_max_h *= size_scale
+    logo = _letterhead_logo(branding, profile, max_h=logo_max_h, max_w=_LETTERHEAD_LOGO_MAX_W * size_scale)
     stacked = logo is not None and align == "center"
 
     # Opposite the logo when there is one; where the logo would have been when
@@ -1471,7 +1491,7 @@ def render_sample_pdf(doc_type: str | None = None, *, paper: tuple[float, float]
             PageTemplate(id="later", frames=[_frame("later")], onPage=later_pages),
         ]
     )
-    doc.build(story)
+    build_with_page_count(doc, story)
     return buffer.getvalue()
 
 
@@ -1479,6 +1499,7 @@ __all__ = [
     "DEFAULT_BRAND",
     "branded_appearance",
     "branded_cover_brand",
+    "branded_logo_bytes",
     "branded_doc_metadata",
     "branded_footer",
     "branded_header_footer",
@@ -1491,3 +1512,29 @@ __all__ = [
     "page_number_text",
     "render_sample_pdf",
 ]
+
+
+def build_with_page_count(doc: Any, story: list[Any], **build_kwargs: Any) -> None:
+    """Build ``doc`` so the branded footer reads "Page x of y".
+
+    The footer only knows the total once the document has been laid out, so
+    the story is laid out once into a scratch buffer to count pages, then for
+    real. A story that cannot be copied is built once with plain page numbers.
+    """
+    import copy
+    import io
+
+    try:
+        draft_story = copy.deepcopy(story)
+    except Exception:  # noqa: BLE001 - an uncopyable flowable only costs the total
+        doc.build(story, **build_kwargs)
+        return
+    target = doc.filename
+    doc.filename = io.BytesIO()
+    try:
+        doc.build(draft_story, **build_kwargs)
+        total = int(getattr(doc, "page", 0) or 0)
+    finally:
+        doc.filename = target
+    doc.page_count = total
+    doc.build(story, **build_kwargs)

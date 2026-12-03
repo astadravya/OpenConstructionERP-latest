@@ -14,11 +14,14 @@
  */
 
 import { applyCustomAccent, normalizeHex } from './customAccent';
+import { publicAsset } from './publicAsset';
 
 export const ACCENTS = ['blue', 'teal', 'violet', 'emerald', 'amber', 'graphite', 'crimson'] as const;
 export const FONTS = ['system', 'inter', 'ibm-plex-sans', 'source-sans-3'] as const;
-export const DENSITIES = ['comfortable', 'compact'] as const;
+export const DENSITIES = ['comfortable', 'normal', 'compact'] as const;
 export const RADII = ['standard', 'sharp', 'round'] as const;
+/** Interface look: `classic` is the calm, neutral business style (index.css). */
+export const LOOKS = ['standard', 'classic'] as const;
 export const TEXT_SIZES = ['small', 'default', 'large', 'larger', 'largest'] as const;
 
 /** Root font-size multiplier per step; index.css carries the same factors. */
@@ -35,12 +38,15 @@ export type FontChoice = (typeof FONTS)[number];
 export type Density = (typeof DENSITIES)[number];
 export type Radius = (typeof RADII)[number];
 export type TextSize = (typeof TEXT_SIZES)[number];
+export type Look = (typeof LOOKS)[number];
 
 export interface Appearance {
   accent: Accent;
   font: FontChoice;
   density: Density;
   radius: Radius;
+  /** Overall look; `classic` drops gradients, glass and glow and tightens shapes. */
+  look: Look;
   /** Root text size; scales every rem-based size. Personal choice. */
   text: TextSize;
   /** Free company colour (#rrggbb); wins over `accent` while set. */
@@ -54,14 +60,16 @@ export const AXIS_VALUES: { [K in AppearanceAxis]: readonly Appearance[K][] } = 
   font: FONTS,
   density: DENSITIES,
   radius: RADII,
+  look: LOOKS,
   text: TEXT_SIZES,
 };
 
 export const PLATFORM_APPEARANCE: Appearance = {
   accent: 'blue',
-  font: 'system',
+  font: 'inter',
   density: 'comfortable',
   radius: 'standard',
+  look: 'standard',
   text: 'default',
 };
 
@@ -96,24 +104,44 @@ export const FONT_STACK: Record<FontChoice, string> = {
   'source-sans-3': '"Source Sans 3 Variable", -apple-system, BlinkMacSystemFont, Arial, sans-serif',
 };
 
+/**
+ * Named styles, one click each. A preset only sets existing axes, and optionally
+ * the theme and a text size, so anything it does can also be reached by hand.
+ */
 export interface AppearancePreset {
-  id: 'classic' | 'studio' | 'engineering' | 'warm' | 'executive';
+  id: 'standard' | 'classic' | 'studio' | 'engineering' | 'warm' | 'executive' | 'site' | 'night' | 'presentation';
   value: Appearance;
+  /** Theme the preset switches to; omitted, the user's theme stays. */
+  theme?: 'light' | 'dark';
+  /** Text size the preset sets; omitted, the user's own size stays (it is personal). */
+  text?: TextSize;
 }
 
 export const APPEARANCE_PRESETS: readonly AppearancePreset[] = [
-  { id: 'classic', value: PLATFORM_APPEARANCE },
-  { id: 'studio', value: { accent: 'violet', font: 'inter', density: 'comfortable', radius: 'round', text: 'default' } },
-  { id: 'engineering', value: { accent: 'teal', font: 'ibm-plex-sans', density: 'compact', radius: 'sharp', text: 'default' } },
-  { id: 'warm', value: { accent: 'amber', font: 'source-sans-3', density: 'comfortable', radius: 'round', text: 'default' } },
-  { id: 'executive', value: { accent: 'graphite', font: 'inter', density: 'comfortable', radius: 'standard', text: 'default' } },
+  { id: 'standard', value: PLATFORM_APPEARANCE },
+  { id: 'classic', value: { accent: 'blue', font: 'system', density: 'normal', radius: 'sharp', look: 'classic', text: 'default' } },
+  { id: 'studio', value: { accent: 'violet', font: 'inter', density: 'comfortable', radius: 'round', look: 'standard', text: 'default' } },
+  { id: 'engineering', value: { accent: 'teal', font: 'ibm-plex-sans', density: 'compact', radius: 'sharp', look: 'standard', text: 'default' } },
+  { id: 'warm', value: { accent: 'amber', font: 'source-sans-3', density: 'comfortable', radius: 'round', look: 'standard', text: 'default' } },
+  { id: 'executive', value: { accent: 'graphite', font: 'inter', density: 'comfortable', radius: 'standard', look: 'standard', text: 'default' } },
+  // Tablet in sunlight: big letters and generous touch targets.
+  { id: 'site', value: { accent: 'amber', font: 'system', density: 'comfortable', radius: 'round', look: 'standard', text: 'default' }, theme: 'light', text: 'larger' },
+  { id: 'night', value: { accent: 'teal', font: 'inter', density: 'comfortable', radius: 'standard', look: 'standard', text: 'default' }, theme: 'dark' },
+  // A client looking at a big screen from across the table.
+  { id: 'presentation', value: { accent: 'blue', font: 'inter', density: 'comfortable', radius: 'round', look: 'standard', text: 'default' }, theme: 'light', text: 'large' },
 ];
 
-/** The preset an appearance matches exactly, or null for a custom mix. */
-export function matchPreset(a: Appearance): AppearancePreset['id'] | null {
+/**
+ * The preset an appearance matches exactly, or null for a custom mix. Text size
+ * is personal and never decides a match. With a theme mode given, a preset that
+ * sets a theme must match it too.
+ */
+export function matchPreset(a: Appearance, theme?: string): AppearancePreset['id'] | null {
   if (a.accentHex) return null;
-  const hit = APPEARANCE_PRESETS.find((p) =>
-    (Object.keys(PLATFORM_APPEARANCE) as AppearanceAxis[]).every((k) => k === 'text' || p.value[k] === a[k]),
+  const hit = APPEARANCE_PRESETS.find(
+    (p) =>
+      (Object.keys(PLATFORM_APPEARANCE) as AppearanceAxis[]).every((k) => k === 'text' || p.value[k] === a[k]) &&
+      (p.theme === undefined || theme === undefined || p.theme === theme),
   );
   return hit ? hit.id : null;
 }
@@ -168,7 +196,7 @@ export function writeStoredAppearance(key: string, value: Partial<Appearance> | 
 
 /** Public URL of a web font's stylesheet; null for the system stack. */
 export function fontStylesheetHref(font: FontChoice): string | null {
-  return font === 'system' ? null : `/assets/vendor/fonts/${font}.css`;
+  return font === 'system' ? null : publicAsset(`/assets/vendor/fonts/${font}.css`);
 }
 
 /**
@@ -193,6 +221,7 @@ export function applyAppearance(a: Appearance, root: HTMLElement = document.docu
   root.dataset.font = a.font;
   root.dataset.density = a.density;
   root.dataset.radius = a.radius;
+  root.dataset.look = a.look;
   root.dataset.text = a.text;
   ensureFontLoaded(a.font);
 }

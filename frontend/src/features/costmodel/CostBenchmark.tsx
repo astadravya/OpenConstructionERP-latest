@@ -92,22 +92,22 @@ function getStatusColor(status: BenchmarkStatus): {
       return {
         text: 'text-semantic-success',
         bg: 'bg-semantic-success-bg',
-        indicator: 'bg-green-500',
-        bar: 'bg-green-500',
+        indicator: 'bg-semantic-success',
+        bar: 'bg-semantic-success',
       };
     case 'near_edge':
       return {
-        text: 'text-amber-600',
-        bg: 'bg-amber-50',
-        indicator: 'bg-amber-500',
-        bar: 'bg-amber-500',
+        text: 'text-semantic-warning',
+        bg: 'bg-semantic-warning-bg',
+        indicator: 'bg-semantic-warning',
+        bar: 'bg-semantic-warning',
       };
     case 'outside':
       return {
         text: 'text-semantic-error',
         bg: 'bg-semantic-error-bg',
-        indicator: 'bg-red-500',
-        bar: 'bg-red-500',
+        indicator: 'bg-semantic-error',
+        bar: 'bg-semantic-error',
       };
   }
 }
@@ -181,7 +181,7 @@ const RangeIndicator = memo(function RangeIndicator({
       <div className="relative h-3 w-full rounded-full bg-surface-secondary overflow-hidden">
         {/* Benchmark range highlight */}
         <div
-          className="absolute top-0 h-full bg-green-100 dark:bg-green-900/30"
+          className="absolute top-0 h-full bg-semantic-success-bg"
           style={{
             left: `${rangeStartPct}%`,
             width: `${rangeEndPct - rangeStartPct}%`,
@@ -189,11 +189,11 @@ const RangeIndicator = memo(function RangeIndicator({
         />
         {/* Range boundary markers */}
         <div
-          className="absolute top-0 h-full w-px bg-green-400"
+          className="absolute top-0 h-full w-px bg-semantic-success"
           style={{ left: `${rangeStartPct}%` }}
         />
         <div
-          className="absolute top-0 h-full w-px bg-green-400"
+          className="absolute top-0 h-full w-px bg-semantic-success"
           style={{ left: `${rangeEndPct}%` }}
         />
         {/* Current cost indicator */}
@@ -280,7 +280,7 @@ export const CostBenchmark = memo(function CostBenchmark({ totalBudget, currency
             <div>
               <label
                 htmlFor="benchmark-area"
-                className="block text-xs font-medium text-content-secondary mb-1.5"
+                className="oe-label"
               >
                 {t('costmodel.benchmark_project_area', { defaultValue: 'Project Area (m\u00B2)' })}
               </label>
@@ -294,7 +294,7 @@ export const CostBenchmark = memo(function CostBenchmark({ totalBudget, currency
                 placeholder={t('costmodel.benchmark_area_placeholder', {
                   defaultValue: 'e.g. 1200',
                 })}
-                className="w-full rounded-lg border border-border bg-surface-primary px-3 py-2 text-sm text-content-primary placeholder:text-content-tertiary focus:border-oe-blue focus:outline-none focus:ring-1 focus:ring-oe-blue tabular-nums"
+                className="oe-input w-full tabular-nums"
               />
             </div>
 
@@ -302,7 +302,7 @@ export const CostBenchmark = memo(function CostBenchmark({ totalBudget, currency
             <div>
               <label
                 htmlFor="benchmark-type"
-                className="block text-xs font-medium text-content-secondary mb-1.5"
+                className="oe-label"
               >
                 {t('costmodel.benchmark_project_type', { defaultValue: 'Project Type' })}
               </label>
@@ -310,7 +310,7 @@ export const CostBenchmark = memo(function CostBenchmark({ totalBudget, currency
                 id="benchmark-type"
                 value={projectType}
                 onChange={(e) => setProjectType(e.target.value as ProjectType)}
-                className="w-full rounded-lg border border-border bg-surface-primary px-3 py-2 text-sm text-content-primary focus:border-oe-blue focus:outline-none focus:ring-1 focus:ring-oe-blue"
+                className="oe-select w-full"
               >
                 {PROJECT_TYPE_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -330,11 +330,11 @@ export const CostBenchmark = memo(function CostBenchmark({ totalBudget, currency
                 <div
                   className={`rounded-xl p-4 ${currencyMismatch ? 'bg-surface-secondary' : getStatusColor(benchmark.status).bg}`}
                 >
-                  <div className="text-2xs font-medium uppercase tracking-wider text-content-tertiary mb-1">
+                  <div className="oe-overline mb-1">
                     {t('costmodel.benchmark_cost_per_unit', { defaultValue: 'Cost / {{unit}}', unit: rateUnit })}
                   </div>
                   <div
-                    className={`text-xl font-bold tabular-nums ${currencyMismatch ? 'text-content-primary' : getStatusColor(benchmark.status).text}`}
+                    className={`text-xl font-semibold tabular-nums ${currencyMismatch ? 'text-content-primary' : getStatusColor(benchmark.status).text}`}
                   >
                     {/* RATE (reciprocal): EUR/m2 -> EUR/ft2 for imperial */}
                     {fmtRate(benchmark.costPerM2)}
@@ -354,7 +354,7 @@ export const CostBenchmark = memo(function CostBenchmark({ totalBudget, currency
                 {/* Benchmark range \u2014 only meaningful when the project currency matches the band */}
                 {!currencyMismatch && (
                   <div className="rounded-xl border border-border-light bg-surface-elevated/90 p-4 shadow-xs transition-shadow duration-normal ease-oe hover:shadow-sm">
-                    <div className="text-2xs font-medium uppercase tracking-wider text-content-tertiary mb-1">
+                    <div className="oe-overline mb-1">
                       {t('costmodel.benchmark_range_label', { defaultValue: 'Benchmark Range' })}
                     </div>
                     <div className="text-sm font-semibold tabular-nums text-content-primary">
@@ -373,7 +373,7 @@ export const CostBenchmark = memo(function CostBenchmark({ totalBudget, currency
 
                 {/* Total budget / area summary */}
                 <div className="rounded-xl border border-border-light bg-surface-elevated/90 p-4 shadow-xs transition-shadow duration-normal ease-oe hover:shadow-sm">
-                  <div className="text-2xs font-medium uppercase tracking-wider text-content-tertiary mb-1">
+                  <div className="oe-overline mb-1">
                     {t('costmodel.benchmark_total_budget', { defaultValue: 'Total Budget' })}
                   </div>
                   <div className="text-sm font-semibold tabular-nums text-content-primary">

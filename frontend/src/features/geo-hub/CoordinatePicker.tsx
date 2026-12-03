@@ -154,7 +154,7 @@ export function CoordinatePicker({
   return (
     <div className="space-y-2">
       <div className="flex items-center gap-2">
-        <span className="text-2xs font-semibold uppercase tracking-[0.12em] text-content-tertiary">
+        <span className="text-2xs font-semibold uppercase tracking-wider text-content-tertiary">
           {t('geo_hub.coords.format', { defaultValue: 'Format' })}
         </span>
         <div
@@ -198,7 +198,7 @@ export function CoordinatePicker({
             ].join(' ')}
             data-testid="geo-coords-pick-from-map"
           >
-            <Crosshair size={11} strokeWidth={2.25} />
+            <Crosshair size={12} strokeWidth={2.25} />
             {t('geo_hub.coords.pick_from_map', {
               defaultValue: 'Pick from map',
             })}
@@ -207,7 +207,7 @@ export function CoordinatePicker({
       </div>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <label htmlFor={`${reactId}-lat`} className="block">
-          <span className="text-2xs font-semibold uppercase tracking-[0.12em] text-content-tertiary">
+          <span className="text-2xs font-semibold uppercase tracking-wider text-content-tertiary">
             {t('geo_hub.coords.lat', { defaultValue: 'Latitude' })}
           </span>
           <div className="relative mt-1">
@@ -224,16 +224,15 @@ export function CoordinatePicker({
                 latState.error ? `${reactId}-lat-err` : undefined
               }
               className={[
-                'h-9 w-full rounded-md border bg-surface-primary px-2',
-                'pr-8 font-mono text-xs tabular-nums text-content-primary',
-                latState.error ? 'border-red-500' : 'border-border',
+                'oe-input w-full',
+                'pr-8 font-mono text-xs tabular-nums',
                 'focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent',
                 disabled ? 'opacity-60 cursor-not-allowed' : '',
               ].join(' ')}
               data-testid="geo-coords-lat-input"
             />
             <Pencil
-              size={11}
+              size={12}
               className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-content-tertiary"
               aria-hidden
             />
@@ -241,7 +240,7 @@ export function CoordinatePicker({
           {latState.error && (
             <p
               id={`${reactId}-lat-err`}
-              className="mt-1 text-2xs text-red-600"
+              className="mt-1 text-2xs text-semantic-error"
               role="alert"
             >
               {latState.error}
@@ -249,7 +248,7 @@ export function CoordinatePicker({
           )}
         </label>
         <label htmlFor={`${reactId}-lon`} className="block">
-          <span className="text-2xs font-semibold uppercase tracking-[0.12em] text-content-tertiary">
+          <span className="text-2xs font-semibold uppercase tracking-wider text-content-tertiary">
             {t('geo_hub.coords.lon', { defaultValue: 'Longitude' })}
           </span>
           <div className="relative mt-1">
@@ -266,16 +265,15 @@ export function CoordinatePicker({
                 lonState.error ? `${reactId}-lon-err` : undefined
               }
               className={[
-                'h-9 w-full rounded-md border bg-surface-primary px-2',
-                'pr-8 font-mono text-xs tabular-nums text-content-primary',
-                lonState.error ? 'border-red-500' : 'border-border',
+                'oe-input w-full',
+                'pr-8 font-mono text-xs tabular-nums',
                 'focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent',
                 disabled ? 'opacity-60 cursor-not-allowed' : '',
               ].join(' ')}
               data-testid="geo-coords-lon-input"
             />
             <Pencil
-              size={11}
+              size={12}
               className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 text-content-tertiary"
               aria-hidden
             />
@@ -283,7 +281,7 @@ export function CoordinatePicker({
           {lonState.error && (
             <p
               id={`${reactId}-lon-err`}
-              className="mt-1 text-2xs text-red-600"
+              className="mt-1 text-2xs text-semantic-error"
               role="alert"
             >
               {lonState.error}

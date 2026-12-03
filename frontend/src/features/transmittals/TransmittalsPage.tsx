@@ -39,7 +39,8 @@ import {
   CollapsibleSection,
 } from '@/shared/ui';
 import { PageHeader } from '@/shared/ui/PageHeader';
-import { RegisterExportButton, RecordPdfButton } from '@/shared/ui/RegisterExport';
+import { RegisterExportButton } from '@/shared/ui/RegisterExport';
+import { IssueDocumentButton } from '@/features/doc-templates/IssueDocumentButton';
 import { TruncationNotice } from '@/shared/ui/TruncationNotice';
 import { InsightsPanel, InsightsToggleButton, useModuleInsights } from '@/features/insights';
 import { useConfirm } from '@/shared/hooks/useConfirm';
@@ -47,6 +48,7 @@ import { fetchProjectList } from '@/shared/lib/projectList';
 import { matchesSearch } from '@/shared/lib/highlightMatch';
 import { useToastStore } from '@/stores/useToastStore';
 import { useProjectContextStore } from '@/stores/useProjectContextStore';
+import { useResolvedProjectId } from '@/shared/hooks/useActiveProjectId';
 import {
   fetchTransmittals,
   createTransmittal,
@@ -56,7 +58,6 @@ import {
   addRecipient,
   deleteRecipient,
   downloadTransmittalRegister,
-  downloadTransmittalPdf,
   type Transmittal,
   type TransmittalStatus,
   type TransmittalPurpose,
@@ -87,7 +88,7 @@ const STATUS_CONFIG: Record<
 > = {
   draft: {
     variant: 'neutral',
-    cls: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400',
+    cls: 'bg-surface-secondary text-content-secondary',
   },
   issued: { variant: 'blue', cls: '' },
   responded: { variant: 'success', cls: '' },
@@ -118,18 +119,18 @@ const PURPOSE_DESCRIPTIONS: Record<TransmittalPurpose, string> = {
 };
 
 const PURPOSE_COLORS: Record<TransmittalPurpose, string> = {
-  for_approval: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400',
+  for_approval: 'bg-semantic-warning-bg text-semantic-warning',
   for_information: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400',
-  for_construction: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400',
+  for_construction: 'bg-semantic-success-bg text-semantic-success',
   for_tender: 'bg-cyan-100 text-cyan-700 dark:bg-cyan-900/30 dark:text-cyan-400',
   for_review: 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400',
-  for_record: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400',
+  for_record: 'bg-surface-secondary text-content-secondary',
 };
 
 const inputCls =
-  'h-10 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue';
+  'oe-input oe-input-lg';
 const textareaCls =
-  'w-full rounded-lg border border-border bg-surface-primary px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue resize-none';
+  'oe-textarea resize-none';
 
 /* ── Create Modal ─────────────────────────────────────────────────────── */
 
@@ -279,11 +280,7 @@ function CreateTransmittalModal({
             placeholder={t('transmittals.subject_placeholder', {
               defaultValue: 'e.g. Structural drawings for approval - Rev C',
             })}
-            className={clsx(
-              inputCls,
-              subjectError &&
-                'border-semantic-error focus:ring-red-300 focus:border-semantic-error',
-            )}
+            className={inputCls} aria-invalid={!!subjectError}
           />
         </WideModalField>
 
@@ -299,7 +296,7 @@ function CreateTransmittalModal({
               id="tr-purpose"
               value={form.purpose}
               onChange={(e) => set('purpose', e.target.value as TransmittalPurpose)}
-              className={inputCls + ' appearance-none pr-9'}
+              className="oe-select oe-input-lg"
             >
               {(Object.keys(PURPOSE_LABELS) as TransmittalPurpose[]).map((p) => (
                 <option key={p} value={p}>
@@ -372,7 +369,7 @@ function CreateTransmittalModal({
                 aria-label={t('transmittals.picker_container_label', { defaultValue: 'Container' })}
                 value={pickerContainerId}
                 onChange={(e) => setPickerContainerId(e.target.value)}
-                className={inputCls + ' appearance-none pr-9'}
+                className="oe-select oe-input-lg"
               >
                 <option value="">
                   {t('transmittals.picker_select_container', { defaultValue: 'Select container…' })}
@@ -395,7 +392,7 @@ function CreateTransmittalModal({
                   const rev = revisions.find((r) => r.id === e.target.value);
                   if (rev) addRevision(rev);
                 }}
-                className={inputCls + ' appearance-none pr-9'}
+                className="oe-select oe-input-lg"
                 disabled={!pickerContainerId}
               >
                 <option value="">
@@ -517,7 +514,7 @@ const TransmittalRow = React.memo(function TransmittalRow({
         />
 
         {/* TR # */}
-        <span className="text-sm font-mono font-semibold text-content-secondary w-20 shrink-0">
+        <span className="text-sm font-mono font-semibold text-content-secondary w-28 shrink-0 whitespace-nowrap">
           {transmittal.transmittal_number}
         </span>
 
@@ -527,21 +524,25 @@ const TransmittalRow = React.memo(function TransmittalRow({
         </span>
 
         {/* Purpose badge */}
-        <Badge variant="neutral" size="sm" className={clsx(purposeCls, 'hidden md:inline-flex')}>
-          {t(`transmittals.purpose_${transmittal.purpose}`, {
-            defaultValue: PURPOSE_LABELS[transmittal.purpose],
-          })}
-        </Badge>
+        <span className="hidden w-32 shrink-0 md:flex">
+          <Badge variant="neutral" size="sm" className={purposeCls}>
+            {t(`transmittals.purpose_${transmittal.purpose}`, {
+              defaultValue: PURPOSE_LABELS[transmittal.purpose],
+            })}
+          </Badge>
+        </span>
 
         {/* Status badge */}
-        <Badge variant={statusCfg.variant} size="sm" className={statusCfg.cls}>
-          {t(`transmittals.status_${transmittal.status}`, {
-            defaultValue: STATUS_LABELS[transmittal.status],
-          })}
-        </Badge>
+        <span className="flex w-28 shrink-0 justify-center">
+          <Badge variant={statusCfg.variant} size="sm" className={statusCfg.cls}>
+            {t(`transmittals.status_${transmittal.status}`, {
+              defaultValue: STATUS_LABELS[transmittal.status] ?? String(transmittal.status).replace(/_/g, ' '),
+            })}
+          </Badge>
+        </span>
 
         {/* Issued Date */}
-        <span className="text-xs w-20 shrink-0 hidden sm:block">
+        <span className="text-xs w-24 shrink-0 hidden sm:block whitespace-nowrap">
           <DateDisplay
             value={transmittal.issued_date}
             className="text-xs text-content-tertiary"
@@ -551,7 +552,7 @@ const TransmittalRow = React.memo(function TransmittalRow({
         {/* Response Due */}
         <span
           className={clsx(
-            'text-xs w-20 shrink-0 hidden lg:block',
+            'text-xs w-24 shrink-0 hidden lg:block whitespace-nowrap',
             isOverdue ? 'text-semantic-error font-semibold' : '',
           )}
         >
@@ -571,9 +572,9 @@ const TransmittalRow = React.memo(function TransmittalRow({
         </span>
 
         {/* Locked indicator */}
-        {transmittal.locked && (
-          <Lock size={13} className="text-content-tertiary shrink-0" />
-        )}
+        <span className="flex w-5 shrink-0 justify-center">
+          {transmittal.locked && <Lock size={14} className="text-content-tertiary" />}
+        </span>
       </div>
 
       {/* Expanded detail */}
@@ -678,7 +679,7 @@ const TransmittalRow = React.memo(function TransmittalRow({
                 placeholder={t('transmittals.add_recipient_placeholder', {
                   defaultValue: 'Name or email',
                 })}
-                className="flex-1 rounded-lg border border-border bg-surface-primary px-2 py-1 text-sm"
+                className="oe-input flex-1"
               />
               <button
                 type="submit"
@@ -721,7 +722,7 @@ const TransmittalRow = React.memo(function TransmittalRow({
                     <span className="text-2xs text-content-quaternary font-mono w-5 text-center shrink-0">
                       {idx + 1}
                     </span>
-                    <FileText size={13} className="text-content-tertiary shrink-0" />
+                    <FileText size={14} className="text-content-tertiary shrink-0" />
                     <span
                       className={clsx(
                         'truncate',
@@ -751,11 +752,13 @@ const TransmittalRow = React.memo(function TransmittalRow({
 
           {/* Actions */}
           <div className="flex items-center gap-2 pt-1">
-            {/* The cover sheet. Outside the draft-only block on purpose: an
-                issued transmittal is the one that gets printed and signed. */}
-            <RecordPdfButton
-              download={(locale) => downloadTransmittalPdf(transmittal.id, locale, transmittal.transmittal_number)}
-              testId={`transmittal-pdf-${transmittal.id}`}
+            {/* The cover sheet, in the firm's template. Outside the draft-only block on purpose:
+                an issued transmittal is the one that gets printed and signed. */}
+            <IssueDocumentButton
+              kind="transmittals.transmittal"
+              recordId={transmittal.id}
+              fallbackName={`transmittal-${transmittal.transmittal_number}`}
+              testId={`transmittal-document-${transmittal.id}`}
             />
             {transmittal.status === 'draft' && (
               <>
@@ -767,7 +770,7 @@ const TransmittalRow = React.memo(function TransmittalRow({
                     onIssue(transmittal.id);
                   }}
                 >
-                  <Send size={13} className="mr-1" />
+                  <Send size={14} className="mr-1" />
                   {t('transmittals.action_issue', { defaultValue: 'Issue Transmittal' })}
                 </Button>
                 <Button
@@ -779,20 +782,20 @@ const TransmittalRow = React.memo(function TransmittalRow({
                     onEdit(transmittal);
                   }}
                 >
-                  <Pencil size={13} className="mr-1" />
+                  <Pencil size={14} className="mr-1" />
                   {t('common.edit', { defaultValue: 'Edit' })}
                 </Button>
                 <Button
                   variant="secondary"
                   size="sm"
-                  className="text-semantic-error hover:bg-red-50 dark:hover:bg-red-950/30"
+                  className="text-semantic-error hover:bg-semantic-error-bg"
                   data-testid={`transmittal-delete-${transmittal.id}`}
                   onClick={(e) => {
                     e.stopPropagation();
                     onDelete(transmittal);
                   }}
                 >
-                  <Trash2 size={13} className="mr-1" />
+                  <Trash2 size={14} className="mr-1" />
                   {t('common.delete', { defaultValue: 'Delete' })}
                 </Button>
               </>
@@ -842,39 +845,30 @@ function EditTransmittalModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
-      onClick={onClose}
-      role="presentation"
+    <WideModal
+      open
+      onClose={onClose}
+      size="sm"
+      busy={isPending}
+      title={t('transmittals.edit_title', {
+        defaultValue: 'Edit {{number}}',
+        number: transmittal.transmittal_number,
+      })}
+      footer={
+        <>
+          <Button type="button" variant="secondary" onClick={onClose}>
+            {t('common.cancel', { defaultValue: 'Cancel' })}
+          </Button>
+          <Button type="submit" form="edit-transmittal-form" variant="primary" disabled={!canSave} loading={isPending}>
+            {t('common.save', { defaultValue: 'Save' })}
+          </Button>
+        </>
+      }
     >
-      <div
-        className="w-full max-w-xl bg-surface-primary rounded-2xl shadow-xl border border-border"
-        onClick={(e) => e.stopPropagation()}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="edit-transmittal-title"
-      >
-        <form onSubmit={handleSubmit}>
-          <div className="flex items-center justify-between px-5 py-4 border-b border-border-light">
-            <h2 id="edit-transmittal-title" className="text-base font-semibold text-content-primary">
-              {t('transmittals.edit_title', {
-                defaultValue: 'Edit {{number}}',
-                number: transmittal.transmittal_number,
-              })}
-            </h2>
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-1 rounded hover:bg-surface-secondary text-content-tertiary"
-              aria-label={t('common.close', { defaultValue: 'Close' })}
-            >
-              <X size={18} />
-            </button>
-          </div>
-
-          <div className="px-5 py-4 space-y-4">
+        <form id="edit-transmittal-form" onSubmit={handleSubmit}>
+          <div className="space-y-4">
             <div>
-              <label className="block text-xs font-medium text-content-secondary mb-1">
+              <label className="oe-label">
                 {t('transmittals.field_subject', { defaultValue: 'Subject' })}
                 <span className="text-semantic-error ml-0.5">*</span>
               </label>
@@ -883,21 +877,21 @@ function EditTransmittalModal({
                 value={subject}
                 onChange={(e) => setSubject(e.target.value)}
                 data-testid="edit-transmittal-subject"
-                className="w-full px-3 py-2 text-sm bg-surface-secondary border border-border rounded-lg focus:outline-none focus:ring-1 focus:ring-oe-blue"
+                className="oe-input"
                 required aria-required="true"
                 maxLength={500}
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-content-secondary mb-1">
+              <label className="oe-label">
                 {t('transmittals.field_purpose', { defaultValue: 'Purpose' })}
               </label>
               <select
                 value={purpose}
                 onChange={(e) => setPurpose(e.target.value as TransmittalPurpose)}
                 data-testid="edit-transmittal-purpose"
-                className="w-full px-3 py-2 text-sm bg-surface-secondary border border-border rounded-lg focus:outline-none focus:ring-1 focus:ring-oe-blue"
+                className="oe-select"
               >
                 {(Object.keys(PURPOSE_LABELS) as TransmittalPurpose[]).map((k) => (
                   <option key={k} value={k}>
@@ -908,19 +902,19 @@ function EditTransmittalModal({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-content-secondary mb-1">
+              <label className="oe-label">
                 {t('transmittals.field_response_due', { defaultValue: 'Response due' })}
               </label>
               <input
                 type="date"
                 value={responseDue}
                 onChange={(e) => setResponseDue(e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-surface-secondary border border-border rounded-lg focus:outline-none focus:ring-1 focus:ring-oe-blue"
+                className="oe-input"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-content-secondary mb-1">
+              <label className="oe-label">
                 {t('transmittals.field_cover_note', { defaultValue: 'Cover note' })}
               </label>
               <textarea
@@ -928,24 +922,13 @@ function EditTransmittalModal({
                 onChange={(e) => setCoverNote(e.target.value)}
                 rows={4}
                 maxLength={5000}
-                className="w-full px-3 py-2 text-sm bg-surface-secondary border border-border rounded-lg focus:outline-none focus:ring-1 focus:ring-oe-blue resize-y"
+                className="oe-textarea resize-y"
               />
             </div>
           </div>
 
-          <div className="flex items-center justify-end gap-2 px-5 py-3 border-t border-border-light bg-surface-secondary/30 rounded-b-2xl">
-            <Button type="button" variant="secondary" size="sm" onClick={onClose}>
-              {t('common.cancel', { defaultValue: 'Cancel' })}
-            </Button>
-            <Button type="submit" variant="primary" size="sm" disabled={!canSave}>
-              {isPending
-                ? t('common.saving', { defaultValue: 'Saving…' })
-                : t('common.save', { defaultValue: 'Save' })}
-            </Button>
-          </div>
         </form>
-      </div>
-    </div>
+    </WideModal>
   );
 }
 
@@ -1002,7 +985,7 @@ function TransmittalsHowItWorks() {
   return (
     <CollapsibleSection
       storageKey="transmittals.how"
-      icon={<Network size={15} className="text-oe-blue" />}
+      icon={<Network size={16} className="text-oe-blue" />}
       title={t('transmittals.flow_title', { defaultValue: 'How transmittals work and connect' })}
     >
       <p className="text-xs text-content-tertiary">
@@ -1083,13 +1066,13 @@ export function TransmittalsPage() {
   }, [autoCreate, searchParams, setSearchParams]);
 
   // Data
-  const { data: projects = [] } = useQuery({
+  const { data: projects = [], isSuccess: projectsLoaded } = useQuery({
     queryKey: ['projects'],
     queryFn: () => fetchProjectList<Project[]>(),
     staleTime: 5 * 60_000,
   });
 
-  const projectId = routeProjectId || activeProjectId || projects[0]?.id || '';
+  const projectId = useResolvedProjectId(projects, projectsLoaded);
   // Genuinely-selected project (route param or shared context) — used for
   // the breadcrumb so the trail never shows a first-project guess.
   const selectedProjectId = routeProjectId || activeProjectId || '';
@@ -1467,7 +1450,7 @@ export function TransmittalsPage() {
 
       {/* No-project warning */}
       {!projectId && (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-300">
+        <div className="rounded-lg border border-semantic-warning/30 bg-semantic-warning-bg p-4 text-sm text-semantic-warning">
           {t('common.select_project_hint', { defaultValue: 'Select a project from the header to get started.' })}
         </div>
       )}
@@ -1544,7 +1527,7 @@ export function TransmittalsPage() {
               defaultValue: 'Search transmittals...',
             })}
             aria-label={t('transmittals.search_placeholder', { defaultValue: 'Search transmittals...' })}
-            className={inputCls + ' pl-9'}
+            className="oe-input pl-9"
           />
         </div>
 
@@ -1554,7 +1537,7 @@ export function TransmittalsPage() {
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as TransmittalStatus | '')}
             aria-label={t('transmittals.filter_all', { defaultValue: 'All Statuses' })}
-            className="h-10 appearance-none rounded-lg border border-border bg-surface-primary ps-3 pe-9 text-sm text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue sm:w-44"
+            className="oe-select sm:w-44"
           >
             <option value="">
               {t('transmittals.filter_all', { defaultValue: 'All Statuses' })}
@@ -1637,22 +1620,22 @@ export function TransmittalsPage() {
             </p>
             <Card padding="none" className="overflow-x-auto">
               {/* Table header */}
-              <div className="flex items-center gap-3 px-4 py-2.5 border-b border-border-light bg-surface-secondary/30 text-2xs font-medium text-content-tertiary uppercase tracking-wider min-w-[640px]">
+              <div className="flex items-center gap-3 px-4 py-2.5 border-b border-border-light bg-surface-secondary/30 text-2xs font-medium text-content-tertiary uppercase tracking-wider whitespace-nowrap min-w-[640px]">
                 <span className="w-5" />
-                <span className="w-20">#</span>
+                <span className="w-28">#</span>
                 <span className="flex-1">
                   {t('transmittals.col_subject', { defaultValue: 'Subject' })}
                 </span>
-                <span className="w-24 hidden md:block">
+                <span className="w-32 hidden md:block">
                   {t('transmittals.col_purpose', { defaultValue: 'Purpose' })}
                 </span>
-                <span className="w-24 text-center">
+                <span className="w-28 text-center">
                   {t('transmittals.col_status', { defaultValue: 'Status' })}
                 </span>
-                <span className="w-20 hidden sm:block">
+                <span className="w-24 hidden sm:block">
                   {t('transmittals.col_issued', { defaultValue: 'Issued' })}
                 </span>
-                <span className="w-20 hidden lg:block">
+                <span className="w-24 hidden lg:block">
                   {t('transmittals.col_due', { defaultValue: 'Due' })}
                 </span>
                 <span className="w-12 hidden sm:block">

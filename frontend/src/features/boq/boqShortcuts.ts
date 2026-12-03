@@ -35,6 +35,7 @@ export type BoqShortcutAction =
   | 'toggle_lock'
   | 'toggle_ai_chat'
   | 'toggle_ai_copilot'
+  | 'edit_texts'
   | 'delete_selected'
   | 'duplicate';
 
@@ -58,6 +59,8 @@ export interface BoqShortcutState {
   /** The user may delete positions (`boq.delete`). Only `false` disables
    *  the Delete key, so a caller that does not gate keeps working. */
   canDelete?: boolean;
+  /** The user may import files (`boq.import`). Only `false` disables Ctrl+I. */
+  canImport?: boolean;
 }
 
 /**
@@ -123,7 +126,7 @@ export function resolveBoqShortcut(e: BoqShortcutKey, state: BoqShortcutState): 
   if (state.isEditing) return null;
 
   if (isCmd && !shift && isLetter('e')) return 'export_excel';
-  if (isCmd && !shift && isLetter('i')) return 'import';
+  if (isCmd && !shift && isLetter('i')) return state.canImport === false ? null : 'import';
   if (isCmd && !shift && isLetter('l')) return 'toggle_lock';
 
   // Alt+I toggles the per-position AI copilot. Plain Alt only: Ctrl, Cmd
@@ -131,6 +134,8 @@ export function resolveBoqShortcut(e: BoqShortcutKey, state: BoqShortcutState): 
   const plainAlt = e.altKey === true && e.ctrlKey !== true && e.metaKey !== true
     && !(typeof e.getModifierState === 'function' && e.getModifierState('AltGraph') === true);
   if (plainAlt && !shift && isLetter('i')) return 'toggle_ai_copilot';
+  // Alt+L opens the Kurztext / Langtext editor on the focused row.
+  if (plainAlt && !shift && isLetter('l')) return 'edit_texts';
 
   if ((key === 'Delete' || key === 'Backspace') && state.hasSelection && state.canDelete !== false) {
     return 'delete_selected';

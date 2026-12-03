@@ -3,6 +3,7 @@
 """Module manifest for oe_us_ca_pack."""
 
 from app.core.module_loader import ModuleManifest
+from app.modules.us_ca_pack.data_paths import DATA_PATHS
 
 manifest = ModuleManifest(
     name="oe_us_ca_pack",
@@ -20,6 +21,8 @@ manifest = ModuleManifest(
     author="OpenConstructionERP Core Team",
     category="regional",
     depends=["oe_us_pack"],
+    markets=["US"],
     auto_install=False,
     enabled=True,
+    data_paths=DATA_PATHS,
 )

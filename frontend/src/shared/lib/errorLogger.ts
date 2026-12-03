@@ -10,6 +10,7 @@
  */
 
 import { APP_VERSION } from './version';
+import { isDemoReadOnly } from '@/stores/useDemoReadOnlyStore';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -131,6 +132,12 @@ export const RECORDING_WHITELIST: readonly RecordingFilter[] = [
   // be a routing fault worth capturing.
   {
     path: /\/v1\/fx\/policies\/[0-9a-f-]+\/?(?:$|\?)/i,
+    status: 404,
+  },
+  // 6) GET /v1/design/projects/{uuid}/brief 404: a project without a brief yet, which every design page asks
+  // about and renders as "write the brief". Only the brief itself; its subpaths still report.
+  {
+    path: /\/v1\/design\/projects\/[0-9a-f-]+\/brief\/?(?:$|\?)/i,
     status: 404,
   },
 ];
@@ -562,6 +569,9 @@ function postToBackend(entry: ErrorLogEntry): void {
       // Reset window expired — allow one probe; circuit stays open until
       // the probe succeeds.
     }
+
+    // The read-only demo has nowhere to keep a report.
+    if (isDemoReadOnly()) return;
 
     const stackLines = (entry.stack ?? '')
       .split('\n')

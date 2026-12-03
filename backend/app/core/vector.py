@@ -550,7 +550,9 @@ def _get_vector_dir() -> Path:
     if settings.vector_data_dir:
         p = Path(settings.vector_data_dir)
     else:
-        p = Path.home() / ".openestimator" / "data" / "vectors"
+        from app.core.home_state import LEGACY_HOME_ROOT, home_state_dir_or_legacy
+
+        p = home_state_dir_or_legacy(LEGACY_HOME_ROOT, "data", "vectors")
     p.mkdir(parents=True, exist_ok=True)
     return p
 
@@ -829,7 +831,8 @@ def _lancedb_search_generic(
     if extra_where:
         where_parts.append(extra_where)
     if where_parts:
-        q = q.where(" AND ".join(where_parts))
+        # An id list must narrow the candidates before the nearest-neighbour cut.
+        q = q.where(" AND ".join(where_parts), prefilter=bool(extra_where))
 
     results = q.to_list()
     return [
@@ -952,6 +955,7 @@ def _lancedb_search(
     query_vector: list[float],
     region: str | None = None,
     limit: int = 10,
+    ids: list[str] | None = None,
 ) -> list[dict]:
     """Search LanceDB for similar vectors."""
     db = _get_lancedb()
@@ -964,10 +968,19 @@ def _lancedb_search(
         return []
 
     q = tbl.search(query_vector).limit(limit)
+    where_parts: list[str] = []
     if region:
         safe_region = _safe_quote_scalar(region, "region")
         if safe_region:
-            q = q.where(f"region = {safe_region}")
+            where_parts.append(f"region = {safe_region}")
+    if ids is not None:
+        quoted = _safe_quote_ids(ids)
+        if not quoted:
+            return []
+        where_parts.append(f"id IN ({', '.join(quoted)})")
+    if where_parts:
+        # Filter before the nearest-neighbour cut, so the top-k comes from the subset.
+        q = q.where(" AND ".join(where_parts), prefilter=True)
 
     results = q.to_list()
     return [
@@ -1187,21 +1200,31 @@ def vector_search(
     query_vector: list[float],
     region: str | None = None,
     limit: int = 10,
+    ids: list[str] | None = None,
 ) -> list[dict]:
-    """Search for similar vectors."""
+    """Search for similar vectors.
+
+    ``ids`` restricts the search to those cost items before ranking; the
+    caller narrows them in SQL by catalogue, category and the like.
+    """
+    if ids is not None and not ids:
+        return []
     if _backend() == "qdrant":
         client = _get_qdrant()
         if client is None:
             return []
-        from qdrant_client.models import FieldCondition, Filter, MatchValue
+        from qdrant_client.models import FieldCondition, Filter, HasIdCondition, MatchValue
 
-        search_filter = None
+        must: list[Any] = []
         if region:
-            search_filter = Filter(must=[FieldCondition(key="region", match=MatchValue(value=region))])
+            must.append(FieldCondition(key="region", match=MatchValue(value=region)))
+        if ids is not None:
+            must.append(HasIdCondition(has_id=list(ids)))
+        search_filter = Filter(must=must) if must else None
         response = client.query_points(COST_TABLE, query=query_vector, query_filter=search_filter, limit=limit)
         return [{"id": h.id, "score": round(h.score, 4), **h.payload} for h in response.points]
 
-    return _lancedb_search(query_vector, region, limit)
+    return _lancedb_search(query_vector, region, limit, ids)
 
 
 # ── Multi-collection public API ──────────────────────────────────────────
@@ -1273,21 +1296,28 @@ def vector_search_collection(
     project_id: str | None = None,
     tenant_id: str | None = None,
     limit: int = 10,
+    ids: list[str] | None = None,
 ) -> list[dict]:
     """Search ``collection_name`` for nearest neighbours.
+
+    ``ids`` restricts the ranking to those rows (an empty list matches nothing).
 
     Returns a list of hits with ``id, score, text, tenant_id, project_id,
     module, payload``.  ``payload`` is returned as a JSON string for
     LanceDB and as the original dict (re-serialised) for Qdrant - callers
     should treat it as opaque and let ``core/vector_index.py`` decode it.
     """
+    if ids is not None and not ids:
+        return []
     if _backend() == "qdrant":
         client = _get_qdrant()
         if client is None:
             return []
-        from qdrant_client.models import FieldCondition, Filter, MatchValue
+        from qdrant_client.models import FieldCondition, Filter, HasIdCondition, MatchValue
 
         must_clauses: list[Any] = []
+        if ids is not None:
+            must_clauses.append(HasIdCondition(has_id=list(ids)))
         if project_id:
             must_clauses.append(FieldCondition(key="project_id", match=MatchValue(value=project_id)))
         if tenant_id:
@@ -1342,7 +1372,16 @@ def vector_search_collection(
         project_id=project_id,
         tenant_id=tenant_id,
         limit=limit,
+        extra_where=_ids_where(ids),
     )
+
+
+def _ids_where(ids: list[str] | None) -> str | None:
+    """LanceDB predicate for an id restriction, or None when there is none."""
+    if ids is None:
+        return None
+    quoted = _safe_quote_ids(ids)
+    return f"id IN ({', '.join(quoted)})" if quoted else "1 = 0"
 
 
 def vector_delete_collection(collection_name: str, ids: list[str]) -> int:

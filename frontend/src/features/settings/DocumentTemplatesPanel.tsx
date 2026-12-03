@@ -59,9 +59,10 @@ import {
   type DocumentTypeField,
   type DocumentTypeOverride,
 } from './documentTemplates';
+import { useRoleReason } from '@/shared/lib/permissionReason';
 
 const SELECT_CLS =
-  'h-8 w-full rounded border border-border bg-surface-primary px-2 text-xs disabled:opacity-60';
+  'oe-select oe-input-sm';
 
 export function DocumentTemplatesPanel() {
   const { t } = useTranslation();
@@ -124,7 +125,7 @@ export function DocumentTemplatesPanel() {
           <FileStack size={16} />
         </div>
         <div className="min-w-0">
-          <h2 className="text-sm font-semibold text-content-primary">
+          <h2 className="oe-card-title">
             {t('settings.document_templates.title', { defaultValue: 'Per-document look' })}
           </h2>
           <p className="mt-0.5 max-w-3xl text-xs text-content-secondary">
@@ -179,6 +180,7 @@ function sameOverride(a: DocumentTypeOverride, b: DocumentTypeOverride): boolean
 }
 
 function DocumentTypeRow({ entry, workspace, options, letterhead, canEdit }: DocumentTypeRowProps) {
+  const canEditReason = useRoleReason(canEdit, 'admin');
   const { t } = useTranslation();
   const addToast = useToastStore((s) => s.addToast);
   const qc = useQueryClient();
@@ -335,7 +337,7 @@ function DocumentTypeRow({ entry, workspace, options, letterhead, canEdit }: Doc
         )}
         <span
           className={clsx(
-            'shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium',
+            'shrink-0 rounded-full px-2 py-0.5 text-2xs font-medium',
             ownLook ? 'bg-oe-blue/10 text-oe-blue' : 'bg-surface-secondary text-content-secondary',
           )}
           data-testid={`doc-type-status-${entry.key}`}
@@ -394,32 +396,30 @@ function DocumentTypeRow({ entry, workspace, options, letterhead, canEdit }: Doc
           )}
 
           <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-border pt-3">
-            {canEdit && (
-              <>
-                <Button
-                  variant="primary"
-                  size="sm"
-                  icon={
-                    saveM.isPending ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />
-                  }
-                  disabled={!dirty || busy}
-                  onClick={save}
-                  data-testid={`doc-type-save-${entry.key}`}
-                >
-                  {t('common.save', { defaultValue: 'Save' })}
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  icon={<RotateCcw size={14} />}
-                  disabled={!ownLook || busy}
-                  onClick={() => resetM.mutate()}
-                  data-testid={`doc-type-reset-${entry.key}`}
-                >
-                  {t('settings.document_templates.reset', { defaultValue: 'Use the look above' })}
-                </Button>
-              </>
-            )}
+            <>
+              <Button disabledReason={canEditReason}
+                variant="primary"
+                size="sm"
+                icon={
+                  saveM.isPending ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />
+                }
+                disabled={!dirty || busy}
+                onClick={save}
+                data-testid={`doc-type-save-${entry.key}`}
+              >
+                {t('common.save', { defaultValue: 'Save' })}
+              </Button>
+              <Button disabledReason={canEditReason}
+                variant="ghost"
+                size="sm"
+                icon={<RotateCcw size={14} />}
+                disabled={!ownLook || busy}
+                onClick={() => resetM.mutate()}
+                data-testid={`doc-type-reset-${entry.key}`}
+              >
+                {t('settings.document_templates.reset', { defaultValue: 'Use the look above' })}
+              </Button>
+            </>
             <Button
               variant="secondary"
               size="sm"
@@ -459,6 +459,7 @@ function sameSections(a: readonly string[], b: readonly string[]): boolean {
 }
 
 function SectionsEditor({ entry, canEdit, onStored }: SectionsEditorProps) {
+  const canEditReason = useRoleReason(canEdit, 'admin');
   const { t } = useTranslation();
   const addToast = useToastStore((s) => s.addToast);
   const sections = entry.sections ?? [];
@@ -500,7 +501,7 @@ function SectionsEditor({ entry, canEdit, onStored }: SectionsEditorProps) {
       <h3 className="text-xs font-semibold text-content-primary">
         {t('settings.document_templates.sections_title', { defaultValue: 'What the document includes' })}
       </h3>
-      <p className="mt-0.5 text-[11px] text-content-tertiary">
+      <p className="mt-0.5 text-2xs text-content-tertiary">
         {t('settings.document_templates.sections_hint', {
           defaultValue: 'Switch a section off to leave it out of every new document of this kind.',
         })}
@@ -523,20 +524,18 @@ function SectionsEditor({ entry, canEdit, onStored }: SectionsEditorProps) {
           );
         })}
       </div>
-      {canEdit && (
-        <div className="mt-3">
-          <Button
-            variant="secondary"
-            size="sm"
-            icon={saveM.isPending ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
-            disabled={!dirty || saveM.isPending}
-            onClick={() => saveM.mutate()}
-            data-testid={`doc-type-sections-save-${entry.key}`}
-          >
-            {t('settings.document_templates.sections_save', { defaultValue: 'Save sections' })}
-          </Button>
-        </div>
-      )}
+      <div className="mt-3">
+        <Button disabledReason={canEditReason}
+          variant="secondary"
+          size="sm"
+          icon={saveM.isPending ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+          disabled={!dirty || saveM.isPending}
+          onClick={() => saveM.mutate()}
+          data-testid={`doc-type-sections-save-${entry.key}`}
+        >
+          {t('settings.document_templates.sections_save', { defaultValue: 'Save sections' })}
+        </Button>
+      </div>
     </div>
   );
 }
@@ -578,6 +577,8 @@ function FieldEditor({
         });
       case 'logo_align':
         return t('property_dev.doc_appearance.logo_align', { defaultValue: 'Header position' });
+      case 'logo_size':
+        return t('offers.layout.logo_size_label', { defaultValue: 'Logo size' });
       case 'accent_color':
         return t('property_dev.doc_appearance.accent_color', { defaultValue: 'Heading colour' });
       case 'footer_text':
@@ -641,6 +642,22 @@ function FieldEditor({
             ))}
           </select>
         );
+      case 'logo_size':
+        return (
+          <select
+            value={String(value)}
+            disabled={controlDisabled}
+            onChange={(e) => onChange(e.target.value)}
+            className={SELECT_CLS}
+            aria-labelledby={labelId}
+          >
+            {['s', 'm', 'l'].map((size) => (
+              <option key={size} value={size}>
+                {t(`offers.layout.logo_size.${size}`, { defaultValue: size.toUpperCase() })}
+              </option>
+            ))}
+          </select>
+        );
       case 'accent_color':
       case 'footer_color':
         return (
@@ -653,7 +670,7 @@ function FieldEditor({
               className="h-8 w-12 cursor-pointer rounded border border-border bg-surface-primary disabled:cursor-not-allowed disabled:opacity-60"
               aria-labelledby={labelId}
             />
-            <code className="text-[11px] text-content-secondary">{String(value)}</code>
+            <code className="text-2xs text-content-secondary">{String(value)}</code>
           </div>
         );
       case 'footer_text':
@@ -682,7 +699,7 @@ function FieldEditor({
               className="w-full disabled:opacity-60"
               aria-labelledby={labelId}
             />
-            <code className="w-8 shrink-0 text-right text-[11px] text-content-secondary">{Number(value)}</code>
+            <code className="w-8 shrink-0 text-right text-2xs text-content-secondary">{Number(value)}</code>
           </div>
         );
       case 'watermark_layout':
@@ -768,7 +785,7 @@ function FieldEditor({
       </div>
       {control}
       {!pinned && (
-        <p className="mt-1 text-[11px] text-content-tertiary">
+        <p className="mt-1 text-2xs text-content-tertiary">
           {t('settings.document_templates.inherited', { defaultValue: 'Follows the look above' })}
         </p>
       )}

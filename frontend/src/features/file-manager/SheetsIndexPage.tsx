@@ -10,6 +10,7 @@ import {
   AlertTriangle,
   ArrowRight,
   Check,
+  CheckCheck,
   FileStack,
   FileText,
   Layers,
@@ -31,6 +32,7 @@ import {
 import { InsightsPanel, InsightsToggleButton, useModuleInsights } from '@/features/insights';
 import { RequiresProject } from '@/shared/auth/RequiresProject';
 import { apiGet, type Page } from '@/shared/lib/api';
+import { useRoleReason } from '@/shared/lib/permissionReason';
 import { useHasPermission } from '@/shared/lib/permissionGates';
 import { fetchProjectList } from '@/shared/lib/projectList';
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
@@ -38,18 +40,30 @@ import { TruncationNotice } from '@/shared/ui/TruncationNotice';
 import { useProjectContextStore } from '@/stores/useProjectContextStore';
 import {
   bulkUpdateSheets,
+  confirmSheetExtraction,
+  confirmSheetsBulk,
   rereadTitleBlocks,
   splitPdfIntoSheets,
   SheetSplitError,
   type SheetBulkPatch,
+  type SheetConfirmBulkSummary,
   type SheetRereadSummary,
 } from './api';
 import { SheetsBulkEditBar } from './SheetsBulkEditBar';
 import { SheetDetailDrawer } from './SheetDetailDrawer';
 import { buildSheetsInsights } from './sheetsInsights';
+import {
+  BULK_CONFIRM_THRESHOLD,
+  bulkConfirmable,
+  needsReview,
+  ocrUnavailable,
+  percent,
+  readExtraction,
+} from './sheetExtraction';
 import { earlierRevisionCounts, revisionOrderUnclear } from './sheetStack';
 import type { SheetRow } from './types';
 import { getIntlLocale } from '@/shared/lib/formatters';
+import { PageHeader } from '@/shared/ui/PageHeader';
 
 /* ── API types ────────────────────────────────────────────────────────
    `SheetRow` mirrors SheetResponse and lives in ./types so the detail
@@ -153,7 +167,7 @@ function HowSheetsWork() {
   return (
     <CollapsibleSection
       storageKey="sheets.how"
-      icon={<Layers size={15} className="text-oe-blue" />}
+      icon={<Layers size={16} className="text-oe-blue" />}
       title={t('sheets.flow_title', {
         defaultValue: 'How the Drawing Sheet register fits together',
       })}
@@ -165,12 +179,12 @@ function HowSheetsWork() {
         })}
       </p>
 
-      <ol className="mt-3 flex flex-col gap-2 lg:flex-row lg:items-stretch">
+      <ol className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 2xl:flex 2xl:flex-row 2xl:items-stretch">
         {steps.map((s, i) => (
           <Fragment key={s.title}>
             <li className="flex-1 rounded-lg border border-border-light bg-surface-secondary/40 p-3">
               <div className="flex items-center gap-2">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-oe-blue-subtle text-2xs font-bold text-oe-blue-text">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-oe-blue-subtle text-2xs font-semibold text-oe-blue-text">
                   {i + 1}
                 </span>
                 <span className="flex items-center gap-1 text-xs font-semibold text-content-primary">
@@ -183,7 +197,7 @@ function HowSheetsWork() {
             {i < steps.length - 1 && (
               <li
                 aria-hidden="true"
-                className="hidden shrink-0 items-center self-center text-content-quaternary lg:flex"
+                className="hidden shrink-0 items-center self-center text-content-quaternary 2xl:flex"
               >
                 <ArrowRight size={16} />
               </li>
@@ -220,6 +234,34 @@ function HowSheetsWork() {
   );
 }
 
+/** How the row's title block was read and how far to trust it. */
+function ReadBadge({ sheet }: { sheet: SheetRow }) {
+  const { t } = useTranslation();
+  const e = readExtraction(sheet);
+  if (!e) return null;
+  if (e.reason === 'ocr_unavailable' && e.needsReview) {
+    return (
+      <span className="mt-0.5 block font-sans text-2xs text-semantic-warning">
+        {t('sheets.read_unavailable', { defaultValue: 'Not read: OCR unavailable' })}
+      </span>
+    );
+  }
+  const label =
+    e.source === 'ocr'
+      ? t('sheets.read_ocr', { defaultValue: 'Read by OCR, {{percent}}%', percent: percent(e.confidence) })
+      : t('sheets.read_text', { defaultValue: 'Read from text, {{percent}}%', percent: percent(e.confidence) });
+  return (
+    <span
+      className={clsx(
+        'mt-0.5 block font-sans text-2xs',
+        e.needsReview ? 'text-semantic-warning' : 'text-content-tertiary',
+      )}
+    >
+      {label}
+    </span>
+  );
+}
+
 /* ── Main page ───────────────────────────────────────────────────────── */
 
 export function SheetsIndexPage() {
@@ -234,10 +276,16 @@ export function SheetsIndexPage() {
   const [openSheet, setOpenSheet] = useState<SheetRow | null>(null);
   const [splitError, setSplitError] = useState<string | null>(null);
   const [splitAdded, setSplitAdded] = useState<number | null>(null);
+  const [splitHeld, setSplitHeld] = useState(0);
+  const [reviewOnly, setReviewOnly] = useState(false);
+  const [confirmAllAsked, setConfirmAllAsked] = useState(false);
+  const [confirmResult, setConfirmResult] = useState<SheetConfirmBulkSummary | null>(null);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
   const [rereadAsked, setRereadAsked] = useState(false);
   const [rereadResult, setRereadResult] = useState<SheetRereadSummary | null>(null);
   const [rereadError, setRereadError] = useState<string | null>(null);
   const canEdit = useHasPermission('documents.update');
+  const canEditReason = useRoleReason(canEdit, 'editor');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [bulkError, setBulkError] = useState<string | null>(null);
   // One input for the whole page - both triggers open it. A second one would
@@ -285,6 +333,7 @@ export function SheetsIndexPage() {
     onSuccess: (created) => {
       setSplitError(null);
       setSplitAdded(created.length);
+      setSplitHeld(created.filter(needsReview).length);
       queryClient.invalidateQueries({ queryKey: ['sheets', projectId] });
       // The chip row is built from a separate query: a set that brings in a
       // discipline the project had never seen leaves it stale otherwise.
@@ -318,6 +367,40 @@ export function SheetsIndexPage() {
       queryClient.invalidateQueries({ queryKey: ['sheet-disciplines', projectId] });
     },
     onError: (err: unknown) => setBulkError(err instanceof Error ? err.message : String(err)),
+  });
+
+  /* AI suggests, a person confirms: a sheet read by OCR (or from a thin text
+     layer) is held and supersedes nothing until it is confirmed. Confirming
+     places it in its revision stack, which can retire other rows, so every
+     view of the register is refetched. */
+  function refreshAfterConfirm() {
+    queryClient.invalidateQueries({ queryKey: ['sheets', projectId] });
+    queryClient.invalidateQueries({ queryKey: ['sheet-versions'] });
+    queryClient.invalidateQueries({ queryKey: ['sheet-disciplines', projectId] });
+  }
+
+  const confirmRowMutation = useMutation({
+    mutationFn: (id: string) => confirmSheetExtraction(id),
+    onSuccess: () => {
+      setConfirmError(null);
+      refreshAfterConfirm();
+    },
+    onError: (err: unknown) => setConfirmError(err instanceof Error ? err.message : String(err)),
+  });
+
+  const confirmAllMutation = useMutation({
+    mutationFn: () => confirmSheetsBulk(projectId, BULK_CONFIRM_THRESHOLD),
+    onSuccess: (summary) => {
+      setConfirmAllAsked(false);
+      setConfirmError(null);
+      setConfirmResult(summary);
+      refreshAfterConfirm();
+    },
+    onError: (err: unknown) => {
+      setConfirmAllAsked(false);
+      setConfirmResult(null);
+      setConfirmError(err instanceof Error ? err.message : String(err));
+    },
   });
 
   function toggleSelected(id: string) {
@@ -386,6 +469,7 @@ export function SheetsIndexPage() {
     return sheets.filter((s) => {
       if (disciplineFilter && s.discipline !== disciplineFilter) return false;
       if (currentOnly && !s.is_current) return false;
+      if (reviewOnly && !needsReview(s)) return false;
       if (!q) return true;
       const hay = [
         s.sheet_number,
@@ -399,7 +483,7 @@ export function SheetsIndexPage() {
         .toLowerCase();
       return hay.includes(q);
     });
-  }, [sheets, disciplineFilter, currentOnly, searchQuery]);
+  }, [sheets, disciplineFilter, currentOnly, reviewOnly, searchQuery]);
   // A bulk edit changes only the ticked sheets the filters still show, so a
   // sheet ticked and then filtered away is never changed out of sight.
   const selectedShown = useMemo(
@@ -410,6 +494,9 @@ export function SheetsIndexPage() {
   /* How many revisions each row stands on, read off the loaded rows' links, so
      a current sheet can say it is the top of a stack and not a lone upload. */
   const earlierCounts = useMemo(() => earlierRevisionCounts(sheets), [sheets]);
+  const reviewCount = useMemo(() => sheets.filter(needsReview).length, [sheets]);
+  const confirmableCount = useMemo(() => bulkConfirmable(sheets).length, [sheets]);
+  const threshold = percent(BULK_CONFIRM_THRESHOLD);
 
   /* Insights are built from the rows the page already holds - no extra
      request. Built from the project's whole set rather than `filtered`: the
@@ -417,14 +504,14 @@ export function SheetsIndexPage() {
      collapsed to one bar the moment a discipline chip was clicked would be
      answering a question the chip has already answered. Kept with the other
      top-level hooks so the hook order cannot change between renders. */
-  const insights = useModuleInsights('sheets', { defaultOpen: true });
+  const insights = useModuleInsights('sheets');
   const { datasets: insightDatasets, builtins: insightBuiltins } = useMemo(
     () => buildSheetsInsights(sheets, t),
     [sheets, t],
   );
 
   return (
-    <div className="w-full animate-fade-in">
+    <div className="space-y-5 animate-fade-in">
       {/* Breadcrumb */}
       <Breadcrumb
         items={[
@@ -437,20 +524,14 @@ export function SheetsIndexPage() {
       />
 
       {/* Header */}
-      <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-content-primary">
-            {t('sheets.page_title', { defaultValue: 'Drawing Sheets' })}
-          </h1>
-          <p className="mt-1 text-sm text-content-secondary">
-            {t('sheets.subtitle', {
-              defaultValue:
-                'Indexed drawing sheets across project documents - filter by discipline or search by number, title, revision.',
-            })}
-          </p>
-        </div>
-        <InsightsToggleButton open={insights.open} onClick={insights.toggle} />
-      </div>
+      <PageHeader
+        srTitle={t('sheets.page_title', { defaultValue: 'Drawing Sheets' })}
+        subtitle={t('sheets.subtitle', {
+          defaultValue:
+            'Indexed drawing sheets across project documents - filter by discipline or search by number, title, revision.',
+        })}
+        actions={<InsightsToggleButton open={insights.open} onClick={insights.toggle} />}
+      />
 
       <div className="mb-4">
         <HowSheetsWork />
@@ -530,6 +611,22 @@ export function SheetsIndexPage() {
                 className={inputCls + ' pl-9'}
               />
             </div>
+            {reviewCount > 0 && (
+              <button
+                type="button"
+                aria-pressed={reviewOnly}
+                onClick={() => setReviewOnly((v) => !v)}
+                className={clsx(
+                  'inline-flex items-center h-7 px-3 rounded-full text-xs font-medium transition-colors',
+                  reviewOnly
+                    ? 'bg-semantic-warning text-white'
+                    : 'bg-semantic-warning/10 text-content-primary hover:bg-semantic-warning/20',
+                )}
+              >
+                {t('sheets.filter_needs_review', { defaultValue: 'Needs review' })}
+                <span className="ms-1.5 tabular-nums opacity-70">{reviewCount}</span>
+              </button>
+            )}
             <label className="inline-flex items-center gap-2 text-sm text-content-secondary">
               <input
                 type="checkbox"
@@ -540,8 +637,26 @@ export function SheetsIndexPage() {
               {t('sheets.filter_current_only', { defaultValue: 'Current revisions only' })}
             </label>
             <div className="sm:ms-auto flex flex-wrap items-center gap-2">
-              {canEdit && sheets.length > 0 && (
-                <Button
+              {reviewCount > 0 && (
+                <Button disabledReason={canEditReason}
+                  variant="secondary"
+                  icon={<CheckCheck size={14} />}
+                  loading={confirmAllMutation.isPending}
+                  disabled={confirmableCount === 0 || splitMutation.isPending}
+                  onClick={() => {
+                    setConfirmResult(null);
+                    setConfirmError(null);
+                    setConfirmAllAsked(true);
+                  }}
+                >
+                  {t('sheets.confirm_all_cta', {
+                    defaultValue: 'Confirm all above {{percent}}%',
+                    percent: threshold,
+                  })}
+                </Button>
+              )}
+              {sheets.length > 0 && (
+                <Button disabledReason={canEditReason}
                   variant="secondary"
                   icon={<RefreshCw size={14} />}
                   loading={rereadMutation.isPending}
@@ -578,6 +693,26 @@ export function SheetsIndexPage() {
             cancelLabel={t('sheets.edit_cancel', { defaultValue: 'Cancel' })}
             onConfirm={() => rereadMutation.mutate()}
             onCancel={() => setRereadAsked(false)}
+          />
+
+          <ConfirmDialog
+            open={confirmAllAsked}
+            variant="warning"
+            loading={confirmAllMutation.isPending}
+            title={t('sheets.confirm_all_title', {
+              defaultValue: 'Confirm all machine-read sheets above {{percent}}%?',
+              percent: threshold,
+            })}
+            message={t('sheets.confirm_all_body', {
+              defaultValue:
+                '{{count}} sheets read at {{percent}}% or better are accepted as read and take their place in the revision stack, superseding earlier revisions of the same sheet. Sheets that OCR could not read, and sheets without a number, stay held.',
+              count: confirmableCount,
+              percent: threshold,
+            })}
+            confirmLabel={t('sheets.confirm_all_action', { defaultValue: 'Confirm' })}
+            cancelLabel={t('sheets.edit_cancel', { defaultValue: 'Cancel' })}
+            onConfirm={() => confirmAllMutation.mutate()}
+            onCancel={() => setConfirmAllAsked(false)}
           />
 
           {/* Hidden native input - both split triggers proxy their click here. */}
@@ -618,6 +753,33 @@ export function SheetsIndexPage() {
                 defaultValue: '{{count}} sheets added to the register.',
                 count: splitAdded,
               })}
+              {splitHeld > 0 && (
+                <>
+                  {' '}
+                  {t('sheets.split_needs_review', {
+                    defaultValue:
+                      '{{count}} of them need review before they supersede earlier revisions.',
+                    count: splitHeld,
+                  })}
+                </>
+              )}
+            </p>
+          )}
+          {confirmResult && !confirmAllMutation.isPending && (
+            <p role="status" className="mb-4 text-sm text-semantic-success">
+              {t('sheets.confirm_all_done', {
+                defaultValue: '{{count}} sheets confirmed.',
+                count: confirmResult.confirmed,
+              })}
+            </p>
+          )}
+          {confirmError && (
+            <p
+              role="alert"
+              className="mb-4 rounded-lg border border-semantic-error/30 bg-semantic-error/5 px-3 py-2 text-sm text-semantic-error"
+            >
+              {t('sheets.confirm_failed', { defaultValue: 'The reading could not be confirmed.' })}{' '}
+              {confirmError}
             </p>
           )}
 
@@ -734,12 +896,12 @@ export function SheetsIndexPage() {
               )}
 
               <Card padding="none" className="overflow-x-auto">
-                <table className="w-full text-sm border-collapse">
-                  <thead className="sticky top-0 z-10 bg-surface-secondary/95 backdrop-blur-sm">
-                    <tr className="text-2xs font-medium text-content-tertiary uppercase tracking-wider">
-                      {canEdit && (
-                        <th className="w-10 px-3 py-2.5 border-b border-border-light">
-                          <input
+                <table className="oe-table">
+                  <thead className="sticky top-0 z-10 backdrop-blur-sm">
+                    <tr>
+                      {(
+                        <th className="w-10">
+                          <input disabled={!canEdit} title={canEditReason}
                             type="checkbox"
                             aria-label={t('sheets.select_all', { defaultValue: 'Select all sheets shown' })}
                             checked={filtered.length > 0 && filtered.every((s) => selectedIds.has(s.id))}
@@ -750,27 +912,32 @@ export function SheetsIndexPage() {
                           />
                         </th>
                       )}
-                      <th className="text-start px-4 py-2.5 border-b border-border-light font-medium">
+                      <th>
                         {t('sheets.col_number', { defaultValue: 'Sheet #' })}
                       </th>
-                      <th className="text-start px-4 py-2.5 border-b border-border-light font-medium">
+                      <th>
                         {t('sheets.col_title', { defaultValue: 'Title' })}
                       </th>
-                      <th className="text-start px-4 py-2.5 border-b border-border-light font-medium">
+                      <th>
                         {t('sheets.col_discipline', { defaultValue: 'Discipline' })}
                       </th>
-                      <th className="text-start px-4 py-2.5 border-b border-border-light font-medium">
+                      <th>
                         {t('sheets.col_revision', { defaultValue: 'Rev' })}
                       </th>
-                      <th className="text-start px-4 py-2.5 border-b border-border-light font-medium">
+                      <th>
                         {t('sheets.col_issue_date', { defaultValue: 'Issue Date' })}
                       </th>
-                      <th className="text-start px-4 py-2.5 border-b border-border-light font-medium">
+                      <th>
                         {t('sheets.col_scale', { defaultValue: 'Scale' })}
                       </th>
-                      <th className="text-center px-4 py-2.5 border-b border-border-light font-medium">
+                      <th className="text-center">
                         {t('sheets.col_current', { defaultValue: 'Current?' })}
                       </th>
+                      {reviewCount > 0 && (
+                        <th className="text-center">
+                          {t('sheets.col_review', { defaultValue: 'Review' })}
+                        </th>
+                      )}
                     </tr>
                   </thead>
                   <tbody>
@@ -786,9 +953,9 @@ export function SheetsIndexPage() {
                           selectedIds.has(s.id) && 'bg-oe-blue/5',
                         )}
                       >
-                        {canEdit && (
-                          <td className="w-10 px-3 py-3" onClick={(e) => e.stopPropagation()}>
-                            <input
+                        {(
+                          <td className="w-10" onClick={(e) => e.stopPropagation()}>
+                            <input disabled={!canEdit} title={canEditReason}
                               type="checkbox"
                               aria-label={t('sheets.select_row', {
                                 defaultValue: 'Select sheet {{number}}',
@@ -800,7 +967,7 @@ export function SheetsIndexPage() {
                             />
                           </td>
                         )}
-                        <td className="px-4 py-3 font-mono text-content-primary whitespace-nowrap">
+                        <td className="font-mono whitespace-nowrap">
                           <button
                             type="button"
                             onClick={(e) => {
@@ -811,13 +978,14 @@ export function SheetsIndexPage() {
                           >
                             {s.sheet_number ?? `p.${s.page_number}`}
                           </button>
+                          <ReadBadge sheet={s} />
                         </td>
-                        <td className="px-4 py-3 text-content-primary">
+                        <td>
                           {s.sheet_title ?? (
                             <span className="text-content-quaternary">&mdash;</span>
                           )}
                         </td>
-                        <td className="px-4 py-3">
+                        <td>
                           {s.discipline ? (
                             <Badge variant={disciplineVariant(s.discipline)} size="sm">
                               {t(`sheets.discipline_name.${s.discipline.toLowerCase()}`, { defaultValue: s.discipline })}
@@ -826,7 +994,7 @@ export function SheetsIndexPage() {
                             <span className="text-content-quaternary">&mdash;</span>
                           )}
                         </td>
-                        <td className="px-4 py-3">
+                        <td>
                           <span className="inline-flex items-center gap-1.5">
                             {s.revision ? (
                               <Badge variant="neutral" size="sm">
@@ -859,7 +1027,7 @@ export function SheetsIndexPage() {
                             </span>
                           )}
                         </td>
-                        <td className="px-4 py-3 text-content-secondary">
+                        <td className="text-content-secondary">
                           {s.revision_date ? (
                             <span
                               title={new Date(s.revision_date).toLocaleString(getIntlLocale())}
@@ -870,10 +1038,10 @@ export function SheetsIndexPage() {
                             <span className="text-content-quaternary">&mdash;</span>
                           )}
                         </td>
-                        <td className="px-4 py-3 text-content-secondary tabular-nums">
+                        <td className="text-content-secondary tabular-nums">
                           {s.scale ?? <span className="text-content-quaternary">&mdash;</span>}
                         </td>
-                        <td className="px-4 py-3 text-center">
+                        <td className="text-center">
                           {s.is_current ? (
                             <Check
                               size={16}
@@ -898,6 +1066,24 @@ export function SheetsIndexPage() {
                             </span>
                           )}
                         </td>
+                        {reviewCount > 0 && (
+                          <td className="text-center" onClick={(e) => e.stopPropagation()}>
+                            {needsReview(s) && !ocrUnavailable(s) && (
+                              <Button disabledReason={canEditReason}
+                                variant="secondary"
+                                size="sm"
+                                loading={confirmRowMutation.isPending && confirmRowMutation.variables === s.id}
+                                aria-label={t('sheets.confirm_row_aria', {
+                                  defaultValue: 'Confirm the reading of sheet {{number}}',
+                                  number: s.sheet_number ?? `p.${s.page_number}`,
+                                })}
+                                onClick={() => confirmRowMutation.mutate(s.id)}
+                              >
+                                {t('sheets.confirm_row', { defaultValue: 'Confirm' })}
+                              </Button>
+                            )}
+                          </td>
+                        )}
                       </tr>
                     ))}
                   </tbody>

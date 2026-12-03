@@ -1,4 +1,11 @@
 {
+  "document_tables.rules.empty_ok": "Tabell {table} har rader.",
+  "document_tables.rules.empty_fail": "Tabell {table} är tom.",
+  "document_tables.rules.no_tables": "Inga tabeller hittades.",
+  "document_tables.rules.numeric_ok": "Varje talkolumn i tabell {table} innehåller tal.",
+  "document_tables.rules.numeric_fail": "Tabell {table}, kolumn {column}: \"{value}\" är inte ett tal.",
+  "document_tables.rules.header_ok": "Tabell {table} har en rubrikrad.",
+  "document_tables.rules.header_fail": "Tabell {table} saknar rubrikrad; kolumnerna är numrerade.",
   "costs.catalog_name_unavailable": "Det här namnet kan inte användas för en ny katalog. Välj ett annat namn.",
   "app": {
     "name": "OpenConstructionERP",
@@ -1388,6 +1395,49 @@
     },
     "boq_pdf": {
       "strings": {
+        "offer_item": "Post",
+        "offer_description": "Beskrivning",
+        "offer_qty": "Antal",
+        "offer_unit": "Enhet",
+        "offer_unit_price": "À-pris",
+        "offer_total": "Summa",
+        "offer_optional": "Tillval",
+        "offer_alternative": "Alternativ till {ref}",
+        "offer_provisional": "Reservpost",
+        "offer_lump_sum": "Fast pris",
+        "offer_daywork": "Dagpris",
+        "offer_by_others": "av andra",
+        "offer_not_included": "Ingår inte i totalen",
+        "offer_schedule": "Betalningsplan",
+        "offer_instalment": "Delbetalning",
+        "offer_percent": "%",
+        "offer_amount": "Netto",
+        "offer_gross": "Brutto",
+        "offer_due": "Förfaller",
+        "offer_acceptance": "Godkännande",
+        "offer_accepted_on": "Datum",
+        "offer_signature": "Underskrift och namn",
+        "offer_number": "Offertnr",
+        "offer_date": "Datum",
+        "offer_valid_until": "Giltig till",
+        "offer_reference": "Er referens",
+        "offer_project": "Projekt",
+        "offer_site": "Arbetsplats",
+        "offer_contact": "Kontakt",
+        "offer_licence": "Licensnr",
+        "offer_subtotal": "Delsumma {name}",
+        "offer_net_total": "Summa netto",
+        "offer_tax_on": "{label} {rate} % på {base}",
+        "offer_exclusions": "Undantag",
+        "offer_assumptions": "Förutsättningar",
+        "offer_preliminaries": "Förberedande arbeten",
+        "offer_draft": "UTKAST",
+        "offer_attn": "Att.",
+        "offer_reverse_charge": "Omvänd skattskyldighet: mottagaren redovisar skatten",
+        "offer_tax_exempt": "Skattebefriad",
+        "offer_signing": "Vid undertecknande",
+        "offer_completion": "Vid färdigställande",
+        "offer_days_after": "{days} dagar efter {event}",
         "ai_generated": "AI-genererad",
         "drawing": "Ritning",
         "cost_estimate": "KOSTNADSKALKYL",
@@ -1426,7 +1476,12 @@
         "status_final": "Slutlig",
         "status_archived": "Arkiverad",
         "subject": "Mängdförteckning",
-        "tax_vat": "Moms"
+        "tax_vat": "Moms",
+        "tax_included_in_prices": "{tax} ingår i priserna",
+        "client": "Kund",
+        "client_address": "Kundens adress",
+        "project_number": "Projektnummer",
+        "payment_terms": "Betalningsvillkor"
       }
     },
     "einvoice_pdf": {
@@ -1597,7 +1652,8 @@
         "no_rejections": "Inget reklamerades.",
         "sig_delivered_by": "Levererad av",
         "counterparty_tax_id": "Momsreg.nr",
-        "counterparty_address": "Adress"
+        "counterparty_address": "Adress",
+        "delivery_address": "Leveransadress"
       },
       "labels": {
         "po_status": {
@@ -1670,7 +1726,8 @@
         "gross_settled": "Reglerat bruttobelopp",
         "no_withholding": "Inget har innehållits från denna betalning.",
         "counterparty_tax_id": "Momsreg.nr",
-        "counterparty_address": "Adress"
+        "counterparty_address": "Adress",
+        "supply_date": "Leveransdatum"
       },
       "labels": {
         "invoice_status": {
@@ -1689,6 +1746,221 @@
         "payment_status": {
           "completed": "Slutförd",
           "refunded": "Återbetald"
+        }
+      }
+    },
+    "site_sensors_pour_record": {
+      "strings": {
+        "title": "Gjutprotokoll",
+        "element": "Element",
+        "sensor": "Sensor",
+        "pour": "Gjutetapp",
+        "mix": "Recept",
+        "cast_at": "Gjuten",
+        "struck_at": "Avformad",
+        "target": "Målhållfasthet (MPa)",
+        "strength": "Hållfasthet vid avformning (MPa)",
+        "maturity": "Mognad vid avformning",
+        "struck_by": "Avformad av",
+        "reason": "Skäl till avformning under målhållfasthet",
+        "no_reason": "Avformad vid eller över målhållfasthet.",
+        "curve": "Temperatur och mognad",
+        "time": "Tid",
+        "temp": "Temperatur (°C)",
+        "index_c_h": "Mognad (°C·h)",
+        "index_h": "Ekvivalent ålder (h)",
+        "status": "AVFORMAD",
+        "page": "Sida {page} av {total}",
+        "generated": "Skapad {timestamp}"
+      }
+    },
+    "site_sensors_evidence": {
+      "strings": {
+        "register_title": "Sensorbevis",
+        "register_filename": "sensorbevis",
+        "empty_register": "Inga mätvärden under perioden.",
+        "device": "Enhet",
+        "sensor_kind": "Typ",
+        "limit": "Gräns",
+        "period_from": "Från (UTC)",
+        "period_to": "Till (UTC)",
+        "reading_count": "Mätvärden",
+        "peak": "Högsta värde",
+        "lowest": "Lägsta värde",
+        "mean": "Medelvärde",
+        "over_limit": "Rapporterade överskridanden",
+        "csv_digest": "Integritetskod för CSV-filen (SHA-256)",
+        "summarised": "Timsammanfattningar av {total} mätvärden. CSV-filen innehåller alla.",
+        "col_time": "Tid (UTC)",
+        "col_value": "Värde",
+        "col_min": "Lägsta",
+        "col_max": "Högsta",
+        "col_count": "Mätvärden"
+      }
+    },
+    "gantt_pdf": {
+      "strings": {
+        "title": "Tidplan (Gantt-schema)",
+        "project": "Projekt",
+        "schedule": "Tidplan",
+        "baseline": "Baslinje",
+        "no_baseline": "ingen",
+        "exported": "Exporterad",
+        "data_date": "Statusdatum",
+        "col_wbs": "WBS",
+        "col_activity": "Aktivitet",
+        "col_start": "Start",
+        "col_finish": "Slut",
+        "col_duration": "Dagar",
+        "legend_current": "Aktuell plan",
+        "legend_progress": "Framsteg",
+        "legend_critical": "Kritisk linje",
+        "legend_baseline": "Baslinje",
+        "legend_actual": "Utfall",
+        "legend_milestone": "Milstolpe",
+        "legend_summary": "Sammanfattning",
+        "week_short": "V{n}",
+        "quarter_short": "K{n}",
+        "sheet_of": "Blad {page} av {total}",
+        "no_activities": "Den här tidplanen har inga aktiviteter än."
+      }
+    },
+    "contracts": {
+      "strings": {
+        "doc_title": "Avtal",
+        "col_code": "Kod",
+        "col_title": "Benämning",
+        "col_type": "Avtalstyp",
+        "col_role": "Avtalspart",
+        "col_counterparty": "Motpart",
+        "col_original_value": "Ursprungligt värde",
+        "col_total_value": "Avtalsvärde",
+        "col_retention": "Innehållning",
+        "col_start": "Startdatum",
+        "col_end": "Slutdatum",
+        "col_signed": "Undertecknat",
+        "line_code": "Kod",
+        "line_description": "Beskrivning",
+        "line_unit": "Enhet",
+        "line_quantity": "Mängd",
+        "line_unit_rate": "Enhetspris",
+        "lines": "Värdeförteckning",
+        "signer_company": "För företaget"
+      },
+      "labels": {
+        "status": {
+          "draft": "Utkast",
+          "active": "Aktivt",
+          "suspended": "Vilande",
+          "completed": "Slutfört",
+          "terminated": "Uppsagt"
+        },
+        "type": {
+          "lump_sum": "Fast pris",
+          "gmp": "GMP",
+          "cost_plus": "Kostnad plus",
+          "tm": "Löpande räkning",
+          "unit_price": "À-pris",
+          "design_build": "Totalentreprenad",
+          "combination": "Kombination",
+          "remeasurement": "Ommätning",
+          "framework": "Ramavtal",
+          "call_off": "Avrop"
+        },
+        "party": {
+          "client": "Beställarkontrakt",
+          "subcontractor": "Underentreprenadavtal"
+        }
+      }
+    },
+    "opening_register": {
+      "strings": {
+        "register_title": "Håltagningsförteckning",
+        "col_number": "Nr",
+        "col_level": "Plan",
+        "col_host": "Byggdel",
+        "col_title": "Beskrivning",
+        "col_system": "System",
+        "col_size": "Storlek (mm)",
+        "col_fire": "Brandklass",
+        "col_seal": "Tätningssystem",
+        "col_decided": "Beslutad",
+        "col_requesting": "Beställande disciplin",
+        "col_host_stable_id": "Byggdels-ID",
+        "col_coordinates": "Koordinater (m)",
+        "register_filename": "haltagningsforteckning"
+      },
+      "labels": {
+        "status": {
+          "draft": "Utkast",
+          "submitted": "Inskickad",
+          "under_review": "Under granskning",
+          "approved": "Godkänd",
+          "approved_with_changes": "Godkänd med ändringar",
+          "rejected": "Avslagen",
+          "built": "Utförd",
+          "verified": "Kontrollerad",
+          "withdrawn": "Återkallad",
+          "resolved": "Löst"
+        },
+        "system": {
+          "duct": "Ventilationskanal",
+          "pipe": "Rör",
+          "cable_tray": "Kabelstege",
+          "conduit": "Skyddsrör",
+          "busbar": "Skenkanal",
+          "sprinkler": "Sprinkler",
+          "drainage": "Avlopp",
+          "gas": "Gas",
+          "other": "Övrigt"
+        }
+      }
+    },
+    "issues_register": {
+      "strings": {
+        "register_title": "Ärenderegister",
+        "col_reference": "Ref.",
+        "col_source": "Källa",
+        "col_title": "Ärende",
+        "col_status": "Läge",
+        "col_priority": "Prioritet",
+        "col_assignee": "Ansvarig",
+        "col_company": "Företag",
+        "col_due": "Förfaller",
+        "col_location": "Plats",
+        "col_revision": "Skapat i rev.",
+        "empty_register": "Inga ärenden matchar detta register.",
+        "register_filename": "arenderegister"
+      },
+      "labels": {
+        "source": {
+          "punch": "Anmärkningspunkt",
+          "ncr": "NCR",
+          "rfi": "RFI",
+          "clash": "Kollision",
+          "bcf": "BCF-ärende",
+          "inspection": "Besiktning",
+          "supervision": "Kontrollanmärkning",
+          "task": "Uppgift",
+          "defect": "Defekt",
+          "commissioning": "Driftsättning",
+          "neighbour": "Grannklagomål",
+          "markup": "Markering",
+          "opening": "Begäran om håltagning",
+          "site_notice": "Byggplatsmeddelande"
+        },
+        "status": {
+          "open": "Öppen",
+          "in_progress": "Pågående",
+          "resolved": "Löst",
+          "closed": "Stängd"
+        },
+        "priority": {
+          "critical": "Kritisk",
+          "high": "Hög",
+          "medium": "Medel",
+          "low": "Låg",
+          "none": "Ingen"
         }
       }
     }
@@ -1978,7 +2250,25 @@
       "notifications.portal.user_invited.title": "Portalanvändare inbjuden",
       "notifications.portal.user_invited.body": "{portal_user_email} har bjudits in med rollen {portal_role}.",
       "notifications.portal.message_received.title": "Nytt portalmeddelande",
-      "notifications.portal.message_received.body": "{buyer_name} har skickat ett meddelande."
+      "notifications.portal.message_received.body": "{buyer_name} har skickat ett meddelande.",
+      "dispatch.notify.plan_title": "Your daily plan is ready",
+      "dispatch.notify.plan_body": "Plan for {day}: {lines} lines.",
+      "notifications.monitoring.alert.title": "Övervakningsvarning",
+      "notifications.monitoring.action.title": "Övervakning: åtgärdsnivå",
+      "notifications.monitoring.alarm.title": "Övervakningslarm",
+      "notifications.monitoring.crossed.body": "Punkt {point}: {displacement} mm, {rate} mm/day.",
+      "notifications.bi.dashboard_snapshot.title": "Ögonblicksbild av instrumentpanel arkiverad",
+      "notifications.bi.dashboard_snapshot.body": "En PDF-ögonblicksbild av {dashboard} finns i projektets CDE.",
+      "notification.opening_submitted_title": "Håltagningsbegäran att granska",
+      "notification.opening_submitted_body": "{number} - {title}, senast {due_date}",
+      "notification.opening_approved_title": "Håltagningsbegäran godkänd",
+      "notification.opening_approved_with_changes_title": "Håltagning godkänd med ändringar",
+      "notification.opening_rejected_title": "Håltagningsbegäran avslagen",
+      "notification.opening_decided_body": "{number} - {title}",
+      "notifications.issues.assigned.title": "En ärende har tilldelats dig",
+      "notifications.issues.assigned.body": "{source}: {title}",
+      "notifications.issues.guest_response.title": "Externt svar på ett ärende",
+      "notifications.issues.guest_response.body": "{guest} ({company}) svarade i ”{title}”."
     },
     "schedule_headers": {
       "headers": {
@@ -2533,5 +2823,122 @@
         "cumulative": "Ackumulerad position"
       }
     }
+  },
+  "photos": {
+    "errors": {
+      "not_found": "Bilden hittades inte",
+      "no_files": "Välj minst en bild att ladda upp",
+      "too_many_files": "Ladda upp högst {max} bilder åt gången",
+      "target_not_found": "Posten som ska kopplas hittades inte i det här projektet",
+      "link_not_found": "Den här bilden är inte kopplad till den posten",
+      "album_not_found": "Albumet hittades inte",
+      "album_name_required": "Ge albumet ett namn",
+      "album_exists": "Det finns redan ett album med namnet '{name}' i det här projektet",
+      "plan_room_unavailable": "Ritningsnålar kräver modulen Plan Room",
+      "document_not_found": "Ritningen hittades inte i det här projektet",
+      "compare_same_photo": "Välj två olika bilder att jämföra",
+      "compare_not_found": "Jämförelsen hittades inte",
+      "suggestion_not_found": "Förslaget hittades inte",
+      "suggestion_reviewed": "Det här förslaget är redan granskat",
+      "suggestion_invalid": "Det redigerade förslaget är ogiltigt",
+      "bad_source": "Okänd bildkälla",
+      "bad_device": "Enhetens inspelningsdata kunde inte läsas",
+      "target_incomplete": "Ange både posttyp och post-id",
+      "rate_limited": "För många förfrågningar, försök igen om en minut",
+      "export_not_found": "Exporten hittades inte",
+      "export_not_ready": "Exporten är inte klar än",
+      "gps_pair": "Ange latitud och longitud tillsammans",
+      "bad_ai_kinds": "Välj bildtext, taggar, framsteg eller fara",
+      "file_missing": "Bildfilen finns inte i lagringen",
+      "walk_not_found": "Platsbesöket hittades inte",
+      "walk_point_not_found": "Fotopunkten hittades inte i detta platsbesök",
+      "walk_route_not_found": "Det finns inget platsbesök med denna rutt i projektet",
+      "walk_too_many_points": "Ett platsbesök kan ha högst {max} punkter",
+      "walk_station_taken": "Station {station} används redan i detta platsbesök",
+      "walk_reorder_mismatch": "Den nya ordningen måste innehålla varje punkt i besöket exakt en gång",
+      "issue_module_unavailable": "Modulen för denna ärendetyp är inte installerad",
+      "walk_without_sheet": "Detta platsbesök är inte placerat på ett ritningsblad"
+    },
+    "validation": {
+      "taken_at_missing": "Bilden '{name}' saknar tagningstid",
+      "taken_at_missing_fix": "Ange datumet då bilden togs, eller ta om den i appen",
+      "taken_at_future": "Bilden '{name}' är daterad {taken_at}, alltså i framtiden",
+      "taken_at_before_project": "Bilden '{name}' är daterad {taken_at}, mer än ett år före projektstart",
+      "taken_at_fix": "Rätta tagningsdatumet eller kontrollera kamerans klocka",
+      "gps_inaccurate": "Platsen för '{name}' är bara exakt till {accuracy} m",
+      "gps_off_site": "Bilden '{name}' togs {distance_km} km från byggplatsen",
+      "gps_fix": "Kontrollera platsen eller ta om bilden på byggplatsen med platstjänster på",
+      "link_missing": "Bilden '{name}' är kopplad till en {kind} som inte längre finns i det här projektet",
+      "link_missing_fix": "Ta bort kopplingen eller koppla bilden till rätt post",
+      "duplicate": "Bilden '{name}' är arkiverad {count} gång(er) till",
+      "duplicate_fix": "Behåll en kopia och koppla den där den behövs",
+      "evidence_weak": "Bilden '{name}' har bevisgrad '{grade}'",
+      "evidence_weak_fix": "Ta bilden i appen med platstjänster på",
+      "ai_unreviewed": "Ett AI-förslag ({kind}) har väntat på granskning i mer än {days} dagar",
+      "ai_unreviewed_fix": "Godkänn eller avvisa förslaget",
+      "hazard_open": "Den godkända faran '{hazard}' saknar säkerhetsobservation",
+      "hazard_open_fix": "Registrera en säkerhetsobservation och koppla bilden till den",
+      "file_missing": "Filen för bilden '{name}' saknas i lagringen",
+      "file_missing_fix": "Ladda upp bilden igen eller återställ den från en säkerhetskopia"
+    },
+    "walk_validation": {
+      "point_off_sheet": "Punkt {station} ligger utanför bladet",
+      "point_off_sheet_fix": "Flytta punkten till ritningen",
+      "heading_missing": "Punkt {station} saknar riktning",
+      "heading_missing_fix": "Ange vart panoramats mitt pekar",
+      "point_not_captured": "Punkt {station} har inget foto än",
+      "point_not_captured_fix": "Ta ett panorama vid denna punkt",
+      "not_panorama": "Fotot vid punkt {station} är inte ett 360°-panorama",
+      "not_panorama_fix": "Ta ett 360°-foto eller markera fotot som panorama",
+      "panorama_small": "Panoramat vid punkt {station} är {width} px brett, under {min} px",
+      "panorama_small_fix": "Använd en högre upplösning"
+    }
+  },
+  "capital_plan": {
+    "export": {
+      "sheet": "Investeringsplan",
+      "col": {
+        "title": "Projekt",
+        "priority": "Prioritet",
+        "status": "Status",
+        "total": "Total kostnad"
+      },
+      "row": {
+        "envelope": "Ram",
+        "demand": "Behov",
+        "gap": "Gap"
+      }
+    }
+  },
+  "monitoring.crossed.fail": "Punkt {id}: förskjutning {d} mm eller hastighet {r} mm/dygn överskred nivå {level}",
+  "monitoring.crossed.suggestion": "Kontrollera punkten och konstruktionen och bekräfta sedan larmet med en notering.",
+  "monitoring.level.ok": "OK",
+  "monitoring.level.alert": "Varning",
+  "monitoring.level.action": "Åtgärd",
+  "monitoring.level.alarm": "Larm",
+  "monitoring.risk.title": "Mätpunkt {id} på nivå {level}",
+  "monitoring.risk.description": "Förskjutning {d} mm, hastighet {r} mm/dygn mot {profile}. Utkast öppnat av övervakningen: granska och utse en ansvarig.",
+  "monitoring.report.title": "Larmrapport för övervakning",
+  "monitoring.report.project": "Projekt",
+  "monitoring.report.crs": "Koordinatsystem",
+  "monitoring.report.profile": "Gränsvärdesprofil",
+  "monitoring.report.generated": "Genererad",
+  "monitoring.report.point": "Punkt",
+  "monitoring.report.baseline": "Referensvärde (m)",
+  "monitoring.report.latest": "Senaste värde (m)",
+  "monitoring.report.displacement": "Förskjutning (mm)",
+  "monitoring.report.rate": "Hastighet (mm/dygn)",
+  "monitoring.report.level": "Nivå",
+  "monitoring.report.acknowledged": "Bekräftad",
+  "monitoring.report.counts": "Larm: {alarm} · Åtgärd: {action} · Varning: {alert} · OK: {ok}",
+  "monitoring.report.findings": "Iakttagelser",
+  "monitoring.report.no_profile": "Ingen profil, ange en",
+  "monitoring.report.ack_yes": "Ja",
+  "monitoring.report.ack_no": "Nej",
+  "issues_register": {
+    "overdue": "Ärendet '{title}' är öppet och hade förfallodatum {due}",
+    "unassigned": "Ärendet '{title}' är öppet utan ansvarig",
+    "stale": "Ärendet '{title}' skapades {raised}; aktuell revision är {current}",
+    "urgent_no_due": "Det brådskande ärendet '{title}' saknar förfallodatum"
   }
 }

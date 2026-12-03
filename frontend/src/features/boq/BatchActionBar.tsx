@@ -6,7 +6,9 @@ import { Trash2, Ruler, X, ChevronDown, Percent, Hash, Tag, Replace, Equal } fro
 import { useFocusTrap } from '@/shared/hooks/useFocusTrap';
 import { parseDecimalInput } from '@/shared/lib/parseDecimal';
 import { useHasPermission } from '@/shared/lib/permissionGates';
+import { useRoleReason } from '@/shared/lib/permissionReason';
 import { getUnitsForLocale } from './boqHelpers';
+import type { SectionToDelete } from './batchSelection';
 
 const UNITS = getUnitsForLocale();
 
@@ -47,6 +49,10 @@ export interface BatchActionBarProps {
   ) => void;
   /** Set an exact unit_rate / quantity on all selected positions (Excel-style fill). */
   onBatchSetValue?: (ids: string[], field: 'unit_rate' | 'quantity', value: number) => void;
+  /** Selected sections the delete cascades through, named in the confirmation. */
+  sectionsToDelete?: SectionToDelete[];
+  /** Bumped by the page (keyboard Delete) to open the same delete confirmation. */
+  openDeleteSignal?: number;
 }
 
 interface FactorDialogState {
@@ -79,10 +85,13 @@ export function BatchActionBar({
   onBatchSetClassification,
   onBatchFindReplace,
   onBatchSetValue,
+  sectionsToDelete = [],
+  openDeleteSignal = 0,
 }: BatchActionBarProps) {
   const { t } = useTranslation();
   // Same gate as the grid's delete controls: the server answers `boq.delete`.
   const canDelete = useHasPermission('boq.delete');
+  const deleteReason = useRoleReason(canDelete, 'editor');
   const [unitDropdownOpen, setUnitDropdownOpen] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [factorDialog, setFactorDialog] = useState<FactorDialogState | null>(null);
@@ -95,6 +104,13 @@ export function BatchActionBar({
   const factorPanelRef = useRef<HTMLDivElement>(null);
   const classPanelRef = useRef<HTMLDivElement>(null);
   const count = selectedIds.length;
+
+  const lastDeleteSignal = useRef(openDeleteSignal);
+  useEffect(() => {
+    if (openDeleteSignal === lastDeleteSignal.current) return;
+    lastDeleteSignal.current = openDeleteSignal;
+    if (canDelete) setConfirmDeleteOpen(true);
+  }, [openDeleteSignal, canDelete]);
 
   // Trap Tab / restore focus on close, matching the shared modal a11y pattern.
   useFocusTrap(findReplacePanelRef, !!findReplaceDialog);
@@ -224,17 +240,17 @@ export function BatchActionBar({
           <div className="h-5 w-px bg-border-light" />
 
           {/* Delete selected */}
-          {canDelete && (
           <button
             type="button"
             onClick={handleDeleteClick}
+            disabled={!canDelete}
+            title={deleteReason}
             aria-label={t('boq.batch_delete', { defaultValue: 'Delete selected' })}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-semantic-error/10 px-3 py-1.5 text-xs font-medium text-semantic-error hover:bg-semantic-error/20 transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-semantic-error/10 px-3 py-1.5 text-xs font-medium text-semantic-error hover:bg-semantic-error/20 transition-colors disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-semantic-error/10"
           >
             <Trash2 size={14} />
             {t('boq.batch_delete', { defaultValue: 'Delete selected' })}
           </button>
-          )}
 
           {/* Change unit */}
           <div ref={unitDropdownRef} className="relative">
@@ -276,7 +292,7 @@ export function BatchActionBar({
               type="button"
               onClick={() => setFactorDialog({ kind: 'rate', value: '1.10' })}
               aria-label={t('boq.batch_rate_factor', { defaultValue: 'Multiply rate by factor' })}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500/10 px-3 py-1.5 text-xs font-medium text-amber-700 dark:text-amber-300 hover:bg-amber-500/20 transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-semantic-warning/10 px-3 py-1.5 text-xs font-medium text-semantic-warning hover:bg-semantic-warning/20 transition-colors"
             >
               <Percent size={14} />
               {t('boq.batch_rate_factor', { defaultValue: 'Multiply rate' })}
@@ -289,7 +305,7 @@ export function BatchActionBar({
               type="button"
               onClick={() => setFactorDialog({ kind: 'quantity', value: '1.00' })}
               aria-label={t('boq.batch_qty_factor', { defaultValue: 'Multiply quantity by factor' })}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-semantic-success/10 px-3 py-1.5 text-xs font-medium text-semantic-success hover:bg-semantic-success/20 transition-colors"
             >
               <Hash size={14} />
               {t('boq.batch_qty_factor', { defaultValue: 'Multiply qty' })}
@@ -315,7 +331,7 @@ export function BatchActionBar({
               type="button"
               onClick={() => setFindReplaceDialog({ find: '', replace: '', caseSensitive: false })}
               aria-label={t('boq.batch_find_replace', { defaultValue: 'Find and replace' })}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-sky-500/10 px-3 py-1.5 text-xs font-medium text-sky-700 dark:text-sky-300 hover:bg-sky-500/20 transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-semantic-info/10 px-3 py-1.5 text-xs font-medium text-semantic-info hover:bg-semantic-info/20 transition-colors"
             >
               <Replace size={14} />
               {t('boq.batch_find_replace_short', { defaultValue: 'Find & replace' })}
@@ -350,7 +366,7 @@ export function BatchActionBar({
 
       {/* Inline confirmation dialog for batch delete */}
       {confirmDeleteOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center">
+        <div className="fixed inset-0 z-modal flex items-center justify-center">
           {/* Backdrop */}
           <div
             className="absolute inset-0 bg-black/70 backdrop-blur-lg animate-fade-in"
@@ -370,7 +386,7 @@ export function BatchActionBar({
               <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-semantic-error/10 text-semantic-error mb-4">
                 <Trash2 size={20} />
               </div>
-              <h2 className="text-base font-semibold text-content-primary text-center">
+              <h2 className="oe-section-title text-center">
                 {t('boq.batch_delete_confirm_title', { defaultValue: 'Delete positions' })}
               </h2>
               <p className="mt-2 text-sm text-content-secondary text-center leading-relaxed">
@@ -379,6 +395,26 @@ export function BatchActionBar({
                   count,
                 })}
               </p>
+              {sectionsToDelete.length > 0 && (
+                <div data-testid="batch-delete-sections" className="mt-3 rounded-lg border border-semantic-error/30 bg-semantic-error/5 px-3 py-2 text-xs text-content-secondary">
+                  <p className="font-medium text-content-primary">
+                    {t('boq.batch_delete_sections_note', {
+                      defaultValue: 'Sections are deleted with all {{count}} positions inside them:',
+                      count: sectionsToDelete.reduce((n, s) => n + s.positionCount, 0),
+                    })}
+                  </p>
+                  <ul className="mt-1 max-h-32 overflow-y-auto space-y-0.5">
+                    {sectionsToDelete.map((s) => (
+                      <li key={s.id} className="flex justify-between gap-2">
+                        <span className="truncate">{[s.ordinal, s.description].filter(Boolean).join(' ')}</span>
+                        <span className="shrink-0 tabular-nums">
+                          {t('boq.batch_delete_section_count', { defaultValue: '{{count}} positions', count: s.positionCount })}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </div>
             <div className="flex gap-3 px-6 pb-6">
               <button
@@ -406,7 +442,7 @@ export function BatchActionBar({
 
       {/* v3.12.0 — Factor prompt dialog (rate or quantity) */}
       {factorDialog && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center">
+        <div className="fixed inset-0 z-modal flex items-center justify-center">
           <div
             className="absolute inset-0 bg-black/70 backdrop-blur-lg animate-fade-in"
             onClick={() => setFactorDialog(null)}
@@ -425,7 +461,7 @@ export function BatchActionBar({
             className="relative z-10 w-full max-w-sm mx-4 rounded-2xl border border-border-light bg-surface-elevated shadow-xl animate-scale-in focus:outline-none"
           >
             <div className="px-6 pt-6 pb-4">
-              <h2 className="text-base font-semibold text-content-primary">
+              <h2 className="oe-section-title">
                 {factorDialog.kind === 'rate'
                   ? t('boq.batch_rate_factor_title', { defaultValue: 'Multiply rate by factor' })
                   : t('boq.batch_qty_factor_title', { defaultValue: 'Multiply quantity by factor' })}
@@ -451,7 +487,7 @@ export function BatchActionBar({
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') handleConfirmFactor();
                   }}
-                  className="mt-1 w-full h-9 rounded-md border border-border bg-surface-primary px-3 text-sm font-mono text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue/30"
+                  className="oe-input mt-1 w-full font-mono"
                   aria-label={t('boq.batch_factor_label', { defaultValue: 'Factor (> 0)' })}
                 />
               </label>
@@ -478,7 +514,7 @@ export function BatchActionBar({
 
       {/* v3.12.0 — Classification dialog */}
       {classDialog && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center">
+        <div className="fixed inset-0 z-modal flex items-center justify-center">
           <div
             className="absolute inset-0 bg-black/70 backdrop-blur-lg animate-fade-in"
             onClick={() => setClassDialog(null)}
@@ -493,7 +529,7 @@ export function BatchActionBar({
             className="relative z-10 w-full max-w-sm mx-4 rounded-2xl border border-border-light bg-surface-elevated shadow-xl animate-scale-in focus:outline-none"
           >
             <div className="px-6 pt-6 pb-4">
-              <h2 className="text-base font-semibold text-content-primary">
+              <h2 className="oe-section-title">
                 {t('boq.batch_set_classification', { defaultValue: 'Set classification' })}
               </h2>
               <p className="mt-1 text-xs text-content-secondary">
@@ -514,7 +550,7 @@ export function BatchActionBar({
                       standard: e.target.value as BatchClassificationStandard,
                     })
                   }
-                  className="mt-1 w-full h-9 rounded-md border border-border bg-surface-primary px-2 text-sm text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue/30"
+                  className="oe-select mt-1 w-full"
                 >
                   <option value="din276">DIN 276</option>
                   <option value="nrm">NRM</option>
@@ -542,7 +578,7 @@ export function BatchActionBar({
                         ? '2.6.1'
                         : '03 30 00'
                   }
-                  className="mt-1 w-full h-9 rounded-md border border-border bg-surface-primary px-3 text-sm font-mono text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue/30"
+                  className="oe-input mt-1 w-full font-mono"
                   aria-label={t('boq.batch_class_code', { defaultValue: 'Code' })}
                 />
               </label>
@@ -570,7 +606,7 @@ export function BatchActionBar({
 
       {/* Find & replace dialog (description text) */}
       {findReplaceDialog && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center">
+        <div className="fixed inset-0 z-modal flex items-center justify-center">
           <div
             className="absolute inset-0 bg-black/70 backdrop-blur-lg animate-fade-in"
             onClick={() => setFindReplaceDialog(null)}
@@ -585,7 +621,7 @@ export function BatchActionBar({
             className="relative z-10 w-full max-w-sm mx-4 rounded-2xl border border-border-light bg-surface-elevated shadow-xl animate-scale-in focus:outline-none"
           >
             <div className="px-6 pt-6 pb-4">
-              <h2 className="text-base font-semibold text-content-primary">
+              <h2 className="oe-section-title">
                 {t('boq.batch_find_replace', { defaultValue: 'Find and replace' })}
               </h2>
               <p className="mt-1 text-xs text-content-secondary">
@@ -606,7 +642,7 @@ export function BatchActionBar({
                   onChange={(e) =>
                     setFindReplaceDialog({ ...findReplaceDialog, find: e.target.value })
                   }
-                  className="mt-1 w-full h-9 rounded-md border border-border bg-surface-primary px-3 text-sm text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue/30"
+                  className="oe-input mt-1 w-full"
                   aria-label={t('boq.batch_find_label', { defaultValue: 'Find' })}
                 />
               </label>
@@ -623,7 +659,7 @@ export function BatchActionBar({
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') handleConfirmFindReplace();
                   }}
-                  className="mt-1 w-full h-9 rounded-md border border-border bg-surface-primary px-3 text-sm text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue/30"
+                  className="oe-input mt-1 w-full"
                   aria-label={t('boq.batch_replace_label', { defaultValue: 'Replace with' })}
                 />
               </label>
@@ -662,7 +698,7 @@ export function BatchActionBar({
 
       {/* Set an exact value (rate / quantity) on the selected rows */}
       {setValueDialog && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center">
+        <div className="fixed inset-0 z-modal flex items-center justify-center">
           <div
             className="absolute inset-0 bg-black/70 backdrop-blur-lg animate-fade-in"
             onClick={() => setSetValueDialog(null)}
@@ -677,7 +713,7 @@ export function BatchActionBar({
             className="relative z-10 w-full max-w-sm mx-4 rounded-2xl border border-border-light bg-surface-elevated shadow-xl animate-scale-in focus:outline-none"
           >
             <div className="px-6 pt-6 pb-4">
-              <h2 className="text-base font-semibold text-content-primary">
+              <h2 className="oe-section-title">
                 {t('boq.batch_set_value', { defaultValue: 'Set value' })}
               </h2>
               <p className="mt-1 text-xs text-content-secondary">
@@ -699,7 +735,7 @@ export function BatchActionBar({
                       field: e.target.value as 'unit_rate' | 'quantity',
                     })
                   }
-                  className="mt-1 w-full h-9 rounded-md border border-border bg-surface-primary px-2 text-sm text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue/30"
+                  className="oe-select mt-1 w-full"
                 >
                   <option value="unit_rate">
                     {t('boq.batch_set_value_rate', { defaultValue: 'Unit rate' })}
@@ -722,7 +758,7 @@ export function BatchActionBar({
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') handleConfirmSetValue();
                   }}
-                  className="mt-1 w-full h-9 rounded-md border border-border bg-surface-primary px-3 text-sm font-mono text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue/30"
+                  className="oe-input mt-1 w-full font-mono"
                   aria-label={t('boq.batch_set_value_value', { defaultValue: 'Value' })}
                 />
               </label>

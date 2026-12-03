@@ -116,7 +116,7 @@ export function SalesVelocity({ developmentId }: SalesVelocityProps) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h3 className="text-sm font-semibold text-content-primary">
+          <h3 className="oe-card-title">
             {t('propdev.dashboards.velocity.title', {
               defaultValue: 'Sales velocity',
             })}
@@ -147,8 +147,8 @@ export function SalesVelocity({ developmentId }: SalesVelocityProps) {
               onClick={() => setGranularity(g)}
               className={
                 granularity === g
-                  ? 'rounded-md bg-surface-primary px-2.5 py-1 font-medium shadow-sm'
-                  : 'rounded-md px-2.5 py-1 text-content-tertiary hover:text-content-primary'
+                  ? 'rounded-lg bg-surface-primary px-2.5 py-1 font-medium shadow-sm'
+                  : 'rounded-lg px-2.5 py-1 text-content-tertiary hover:text-content-primary'
               }
             >
               {t(`propdev.dashboards.velocity.gran_${g}`, {

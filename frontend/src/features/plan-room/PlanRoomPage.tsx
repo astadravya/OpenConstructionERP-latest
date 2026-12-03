@@ -43,7 +43,7 @@ import {
   createPlanPin,
   deletePlanPin,
   fetchOverlays,
-  fetchPlanRoomDrawings,
+  fetchPlanRoomDrawingList,
   type OverlayPhoto,
   type OverlayPin,
   type OverlaysResponse,
@@ -109,13 +109,15 @@ export function PlanRoomPage({ documentId: documentIdProp, initialPage }: PlanRo
   const projectName =
     activeProjectName || projects.find((p) => p.id === projectId)?.name || '';
 
+  const [showSuperseded, setShowSuperseded] = useState(false);
   const drawingsQuery = useQuery({
-    queryKey: ['plan-room-drawings', projectId],
-    queryFn: () => fetchPlanRoomDrawings(projectId),
+    queryKey: ['plan-room-drawings', projectId, showSuperseded],
+    queryFn: () => fetchPlanRoomDrawingList(projectId, showSuperseded),
     enabled: !!projectId,
     staleTime: 60_000,
   });
-  const drawings = useMemo(() => drawingsQuery.data ?? [], [drawingsQuery.data]);
+  const drawings = useMemo(() => drawingsQuery.data?.items ?? [], [drawingsQuery.data]);
+  const supersededHidden = drawingsQuery.data?.superseded_hidden ?? 0;
   const drawingsLoading = !!projectId && drawingsQuery.isLoading;
   const noDrawings = !!projectId && drawingsQuery.isSuccess && drawings.length === 0;
 
@@ -151,6 +153,7 @@ export function PlanRoomPage({ documentId: documentIdProp, initialPage }: PlanRo
   const counts = useMemo(() => {
     const pins = overlays?.pins ?? [];
     return {
+      issues: pins.filter((p) => p.kind !== 'punch' && p.kind !== 'plan').length,
       punch: pins.filter((p) => p.kind === 'punch').length,
       plan: pins.filter((p) => p.kind === 'plan').length,
       markups: overlays?.markups?.length ?? 0,
@@ -160,7 +163,7 @@ export function PlanRoomPage({ documentId: documentIdProp, initialPage }: PlanRo
   }, [overlays]);
 
   const totalOverlays =
-    counts.punch + counts.plan + counts.markups + counts.measurements + counts.photos;
+    counts.issues + counts.punch + counts.plan + counts.markups + counts.measurements + counts.photos;
 
   /* ── Sheet completeness disclosure (closed until asked for) ─────────── */
   const [completenessOpen, setCompletenessOpen] = useState(false);
@@ -282,7 +285,7 @@ export function PlanRoomPage({ documentId: documentIdProp, initialPage }: PlanRo
         <CollapsibleSection
           storageKey="plan_room.steps"
           defaultCollapsed={drawings.length > 0}
-          icon={<MapIcon size={15} className="text-oe-blue" />}
+          icon={<MapIcon size={16} className="text-oe-blue" />}
           title={t('plan_room.steps_title', { defaultValue: 'How it works' })}
         >
           <ol className="list-decimal space-y-1 pl-5 text-sm text-content-secondary">
@@ -307,6 +310,7 @@ export function PlanRoomPage({ documentId: documentIdProp, initialPage }: PlanRo
       {drawingsLoading ? (
         <Skeleton className="h-9 w-full max-w-md" />
       ) : drawings.length > 0 ? (
+        <>
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex min-w-0 flex-1 items-center gap-2">
             <MapIcon size={16} className="shrink-0 text-content-tertiary" />
@@ -318,17 +322,62 @@ export function PlanRoomPage({ documentId: documentIdProp, initialPage }: PlanRo
                 setPlacing(false);
               }}
               aria-label={t('plan_room.select_drawing', { defaultValue: 'Select drawing' })}
-              className="h-9 max-w-md flex-1 rounded-lg border border-border bg-surface-primary px-2 text-sm focus:border-oe-blue focus:outline-none focus:ring-2 focus:ring-oe-blue/30"
+              className="oe-select max-w-md flex-1"
             >
               {drawings.map((d) => (
                 <option key={d.id} value={d.id}>
                   {d.filename || d.id.slice(0, 8)}
+                  {d.revision_code ? ` · ${d.revision_code}` : ''}
+                  {d.is_current_revision === false
+                    ? ` · ${t('plan_room.revision_superseded', { defaultValue: 'Superseded' })}`
+                    : ''}
                 </option>
               ))}
             </select>
           </div>
           {overlays?.version && <RevisionIndicator version={overlays.version} />}
+          {(supersededHidden > 0 || showSuperseded) && (
+            <label className="inline-flex items-center gap-1.5 text-xs text-content-secondary">
+              <input
+                type="checkbox"
+                checked={showSuperseded}
+                onChange={(e) => setShowSuperseded(e.target.checked)}
+              />
+              {t('plan_room.show_superseded', {
+                defaultValue: 'Show earlier revisions ({{n}} hidden)',
+                n: supersededHidden,
+              })}
+            </label>
+          )}
         </div>
+        {overlays?.version && overlays.version.is_current_revision === false && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center gap-3 rounded-lg border border-semantic-warning/40 bg-semantic-warning-bg px-3 py-2 text-sm text-content-primary"
+            data-testid="plan-room-superseded-banner"
+          >
+            <span className="min-w-0 flex-1">
+              {t('plan_room.superseded_banner', {
+                defaultValue:
+                  'This revision has been superseded. Do not build from it. New marks cannot be placed on it.',
+              })}
+            </span>
+            {overlays.version.current_document_id && (
+              <button
+                type="button"
+                className="oe-btn-secondary text-xs"
+                onClick={() => {
+                  setSelectedDocId(overlays.version.current_document_id ?? '');
+                  setPage(1);
+                  setPlacing(false);
+                }}
+              >
+                {t('plan_room.open_current', { defaultValue: 'Open the current revision' })}
+              </button>
+            )}
+          </div>
+        )}
+        </>
       ) : null}
 
       {/* Body */}
@@ -397,13 +446,17 @@ export function PlanRoomPage({ documentId: documentIdProp, initialPage }: PlanRo
               }}
               overlays={overlays}
               visibility={visibility}
-              canWrite={canWrite}
+              canWrite={canWrite && overlays?.version?.is_current_revision !== false}
               placing={placing}
               onStartPlacing={() => setPlacing(true)}
               onCancelPlacing={() => setPlacing(false)}
               onCreatePin={(x, y, note) => createMut.mutate({ x, y, note })}
               onDeletePin={handleDeletePin}
               isSaving={createMut.isPending}
+              projectId={projectId}
+              focusPin={searchParams.get('pin')}
+              raiseFromMarkupId={searchParams.get('raiseFromMarkup')}
+              attachRecord={searchParams.get('attach')}
             />
 
             {/* Side panel: layers + photos */}
@@ -413,7 +466,7 @@ export function PlanRoomPage({ documentId: documentIdProp, initialPage }: PlanRo
               {/* Nothing on this page yet (the sheet still renders). */}
               {overlaysQuery.isSuccess && totalOverlays === 0 && (
                 <div className="flex items-center gap-2 rounded-xl border border-dashed border-border bg-surface-primary px-3 py-4 text-sm text-content-tertiary">
-                  <LayersIcon size={15} className="shrink-0" />
+                  <LayersIcon size={16} className="shrink-0" />
                   {t('plan_room.nothing_marked', { defaultValue: 'Nothing marked on this page yet.' })}
                 </div>
               )}
@@ -479,14 +532,14 @@ function RevisionIndicator({ version }: { version: OverlayVersion }) {
   if (!version.revision_code) {
     return (
       <span className="inline-flex items-center gap-1.5 text-xs text-content-quaternary">
-        <GitBranch size={13} />
+        <GitBranch size={14} />
         {t('plan_room.revision_none', { defaultValue: 'No revision number' })}
       </span>
     );
   }
   return (
     <span className="inline-flex items-center gap-1.5">
-      <GitBranch size={13} className="text-content-tertiary" />
+      <GitBranch size={14} className="text-content-tertiary" />
       <span className="text-xs text-content-secondary">
         {t('plan_room.revision', { defaultValue: 'Rev {{code}}', code: version.revision_code })}
       </span>
@@ -516,15 +569,15 @@ function PhotoGallery({ photos }: { photos: OverlayPhoto[] }) {
   const { t } = useTranslation();
   return (
     <div className="rounded-xl border border-border-light bg-surface-primary p-3">
-      <h4 className="mb-2 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-content-tertiary">
-        <Camera size={13} />
+      <h4 className="oe-overline mb-2 flex items-center gap-1.5">
+        <Camera size={14} />
         {t('plan_room.layer_photos', { defaultValue: 'Photos' })}
         <span className="text-content-quaternary">({photos.length})</span>
       </h4>
       <ul className="space-y-1.5">
         {photos.map((ph) => (
           <li key={ph.id} className="flex items-start gap-2 text-sm">
-            <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-surface-secondary text-content-tertiary">
+            <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-surface-secondary text-content-tertiary">
               <Camera size={14} />
             </span>
             <span className="min-w-0 flex-1">

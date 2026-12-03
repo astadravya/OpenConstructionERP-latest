@@ -7,7 +7,7 @@
 // control, and the Export CSV button.
 
 import { useTranslation } from 'react-i18next';
-import { Download, Search, X } from 'lucide-react';
+import { Search, X, Upload } from 'lucide-react';
 import { Card } from '@/shared/ui';
 import { CHANNELS, DIRECTIONS, channelLabel, directionLabel } from './labels';
 import type { PhoneChannel, PhoneDirection, PhoneLog } from './types';
@@ -64,7 +64,7 @@ export function filterPhoneLogs(logs: PhoneLog[], f: PhoneLogFilterState): Phone
 }
 
 const CONTROL =
-  'rounded-md border border-border-light bg-surface-primary px-2 py-1.5 text-sm text-content-primary';
+  'oe-input';
 
 export function PhoneLogFilters({
   value,
@@ -104,7 +104,7 @@ export function PhoneLogFilters({
           value={value.direction}
           onChange={(e) => set('direction', e.target.value as PhoneLogFilterState['direction'])}
           aria-label={t('phonelog.direction', { defaultValue: 'Direction' })}
-          className={CONTROL}
+          className={`${CONTROL} oe-select`}
         >
           <option value="">{t('phonelog.filter_all_directions', { defaultValue: 'All directions' })}</option>
           {DIRECTIONS.map((d) => (
@@ -118,7 +118,7 @@ export function PhoneLogFilters({
           value={value.channel}
           onChange={(e) => set('channel', e.target.value as PhoneLogFilterState['channel'])}
           aria-label={t('phonelog.channel', { defaultValue: 'Channel' })}
-          className={CONTROL}
+          className={`${CONTROL} oe-select`}
         >
           <option value="">{t('phonelog.filter_all_channels', { defaultValue: 'All channels' })}</option>
           {CHANNELS.map((c) => (
@@ -132,9 +132,9 @@ export function PhoneLogFilters({
           type="button"
           onClick={onExport}
           disabled={shown === 0}
-          className="inline-flex items-center gap-1.5 rounded-md border border-border-light px-2.5 py-1.5 text-sm font-medium text-content-secondary hover:bg-surface-secondary disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-border-light px-2.5 py-1.5 text-sm font-medium text-content-secondary hover:bg-surface-secondary disabled:cursor-not-allowed disabled:opacity-50"
         >
-          <Download className="h-4 w-4" />
+          <Upload className="h-4 w-4" />
           {t('phonelog.export_csv', { defaultValue: 'Export CSV' })}
         </button>
       </div>
@@ -175,7 +175,7 @@ export function PhoneLogFilters({
             <button
               type="button"
               onClick={() => onChange(EMPTY_FILTER)}
-              className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 font-medium text-oe-blue-text hover:bg-surface-secondary"
+              className="inline-flex items-center gap-1 rounded-lg px-1.5 py-1 font-medium text-oe-blue-text hover:bg-surface-secondary"
             >
               <X className="h-3.5 w-3.5" />
               {t('phonelog.clear_filters', { defaultValue: 'Clear' })}

@@ -38,6 +38,8 @@ interface Props {
   write: HseWrite;
   canEdit: boolean;
   canManage: boolean;
+  editReason?: string;
+  manageReason?: string;
 }
 
 const STATUS_TONE: Record<Item['status'], BadgeVariant> = {
@@ -58,7 +60,7 @@ function LinkPicker({ projectId, item, catalogue, write }: { projectId: string; 
     <div className="mt-2 flex flex-wrap items-end gap-2" data-testid={`link-picker-${item.id}`}>
       <label className="flex flex-col gap-1 text-xs text-content-secondary">
         {t('hseFrame.link.kind', { defaultValue: 'Record kind' })}
-        <select className="h-9 rounded-lg border border-border bg-surface-primary px-2 text-sm" value={kind} onChange={(e) => { setKind(e.target.value); setPick(''); }}>
+        <select className="oe-select" value={kind} onChange={(e) => { setKind(e.target.value); setPick(''); }}>
           {catalogue.link_kinds.map((k) => (
             <option key={k} value={k}>
               {t(`hseFrame.link_kind.${k}`, { defaultValue: k.replace(/_/g, ' ') })}
@@ -69,7 +71,7 @@ function LinkPicker({ projectId, item, catalogue, write }: { projectId: string; 
       <Input label={t('hseFrame.link.search', { defaultValue: 'Search' })} value={q} onChange={(e) => setQ(e.target.value)} />
       <label className="flex flex-col gap-1 text-xs text-content-secondary">
         {t('hseFrame.link.record', { defaultValue: 'Record' })}
-        <select className="h-9 min-w-48 rounded-lg border border-border bg-surface-primary px-2 text-sm" value={pick} onChange={(e) => setPick(e.target.value)} data-testid="link-candidate">
+        <select className="oe-select min-w-48" value={pick} onChange={(e) => setPick(e.target.value)} data-testid="link-candidate">
           <option value="">{t('hseFrame.link.choose', { defaultValue: 'Choose a record' })}</option>
           {(candidates.data ?? []).map((c) => (
             <option key={c.id} value={c.id}>
@@ -91,7 +93,7 @@ function LinkPicker({ projectId, item, catalogue, write }: { projectId: string; 
   );
 }
 
-function ItemRow({ projectId, item, catalogue, write, canEdit, canManage, onRemove }: Props & { item: Item; onRemove: (target: RemoveTarget) => void }) {
+function ItemRow({ projectId, item, catalogue, write, canEdit, canManage, editReason, manageReason, onRemove }: Props & { item: Item; onRemove: (target: RemoveTarget) => void }) {
   const { t, i18n } = useTranslation();
   const [panel, setPanel] = useState<'none' | 'meet' | 'waive' | 'link'>('none');
   const [note, setNote] = useState('');
@@ -128,8 +130,8 @@ function ItemRow({ projectId, item, catalogue, write, canEdit, canManage, onRemo
                 {t(`hseFrame.link_kind.${l.link_kind}`, { defaultValue: l.link_kind.replace(/_/g, ' ') })}
                 {l.fact ? `: ${[l.fact.number, l.fact.title, l.fact.status].filter(Boolean).join(' | ')}` : ''}
               </span>
-              {canEdit && (
-                <button type="button" className="text-content-tertiary hover:text-semantic-error" aria-label={t('hseFrame.link.remove', { defaultValue: 'Remove link' })} onClick={() => onRemove({ name: [t(`hseFrame.link_kind.${l.link_kind}`, { defaultValue: l.link_kind.replace(/_/g, ' ') }), l.fact?.number].filter(Boolean).join(' '), run: () => removeLink(projectId, item.id, l.id) })}>
+              {(canEdit || editReason) && (
+                <button type="button" disabled={!canEdit} title={editReason} className="text-content-tertiary hover:text-semantic-error disabled:cursor-not-allowed disabled:opacity-50" aria-label={t('hseFrame.link.remove', { defaultValue: 'Remove link' })} onClick={() => onRemove({ name: [t(`hseFrame.link_kind.${l.link_kind}`, { defaultValue: l.link_kind.replace(/_/g, ' ') }), l.fact?.number].filter(Boolean).join(' '), run: () => removeLink(projectId, item.id, l.id) })}>
                   <X size={12} />
                 </button>
               )}
@@ -145,28 +147,28 @@ function ItemRow({ projectId, item, catalogue, write, canEdit, canManage, onRemo
       {(item.status === 'waived' || item.status === 'not_applicable') && (
         <p className="mt-1 text-xs text-content-secondary">{item.waive_reason}</p>
       )}
-      {canEdit && (
+      {(canEdit || editReason) && (
         <div className="mt-2 flex flex-wrap gap-2">
           {open && (
-            <Button size="sm" variant="secondary" onClick={() => setPanel(panel === 'meet' ? 'none' : 'meet')} data-testid="item-meet">
+            <Button size="sm" variant="secondary" disabledReason={editReason} onClick={() => setPanel(panel === 'meet' ? 'none' : 'meet')} data-testid="item-meet">
               {t('hseFrame.item.meet', { defaultValue: 'Mark met' })}
             </Button>
           )}
-          {open && canManage && (
-            <Button size="sm" variant="ghost" onClick={() => setPanel(panel === 'waive' ? 'none' : 'waive')} data-testid="item-waive">
+          {open && (canManage || manageReason || editReason) && (
+            <Button size="sm" variant="ghost" disabledReason={editReason ?? manageReason} onClick={() => setPanel(panel === 'waive' ? 'none' : 'waive')} data-testid="item-waive">
               {t('hseFrame.item.waive', { defaultValue: 'Waive' })}
             </Button>
           )}
           {!open && (
-            <Button size="sm" variant="ghost" onClick={() => write.send(() => reopenItem(projectId, item.id))}>
+            <Button size="sm" variant="ghost" disabledReason={editReason} onClick={() => write.send(() => reopenItem(projectId, item.id))}>
               {t('hseFrame.item.reopen', { defaultValue: 'Reopen' })}
             </Button>
           )}
-          <Button size="sm" variant="ghost" onClick={() => setPanel(panel === 'link' ? 'none' : 'link')}>
+          <Button size="sm" variant="ghost" disabledReason={editReason} onClick={() => setPanel(panel === 'link' ? 'none' : 'link')}>
             {t('hseFrame.item.link', { defaultValue: 'Link a record' })}
           </Button>
           {item.source === 'manual' && (
-            <Button size="sm" variant="ghost" onClick={() => onRemove({ name: item.title, run: () => deleteItem(projectId, item.id) })}>
+            <Button size="sm" variant="ghost" disabledReason={editReason} onClick={() => onRemove({ name: item.title, run: () => deleteItem(projectId, item.id) })}>
               {t('common.delete', { defaultValue: 'Delete' })}
             </Button>
           )}
@@ -208,7 +210,7 @@ function AddItem({ projectId, catalogue, write }: { projectId: string; catalogue
     <div className="flex flex-wrap items-end gap-2 rounded-lg border border-dashed border-border-light p-3" data-testid="add-item">
       <label className="flex flex-col gap-1 text-xs text-content-secondary">
         {t('hseFrame.add.topic', { defaultValue: 'Topic' })}
-        <select className="h-10 rounded-lg border border-border bg-surface-primary px-2 text-sm" value={topic} onChange={(e) => setTopic(e.target.value)} data-testid="add-topic">
+        <select className="oe-select oe-input-lg" value={topic} onChange={(e) => setTopic(e.target.value)} data-testid="add-topic">
           {topics.map((x) => (
             <option key={x.code} value={x.code}>
               {labelOf(x, i18n.language)}
@@ -254,7 +256,7 @@ export function RegisterPanel(props: Props) {
         return (
           <section key={code} data-testid={`topic-${code}`}>
             <div className="mb-2 flex items-baseline justify-between">
-              <h2 className="text-sm font-semibold text-content-primary">{labelOf(topic, i18n.language, code)}</h2>
+              <h2 className="oe-card-title">{labelOf(topic, i18n.language, code)}</h2>
               {p.total > 0 && (
                 <span className="text-xs text-content-secondary">
                   {t('hseFrame.register.progress', { defaultValue: '{{done}} of {{total}} mandatory done', done: p.done, total: p.total })}
@@ -273,7 +275,11 @@ export function RegisterPanel(props: Props) {
           </section>
         );
       })}
-      {props.canEdit && <AddItem projectId={props.projectId} catalogue={props.catalogue} write={props.write} />}
+      {(props.canEdit || props.editReason) && (
+        <fieldset disabled={!props.canEdit} title={props.editReason} className="m-0 min-w-0 border-0 p-0">
+          <AddItem projectId={props.projectId} catalogue={props.catalogue} write={props.write} />
+        </fieldset>
+      )}
       <RemoveConfirm target={removing} write={props.write} onClose={() => setRemoving(null)} />
     </div>
   );

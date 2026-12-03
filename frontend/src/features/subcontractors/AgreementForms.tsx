@@ -20,6 +20,7 @@ import { Button, WideModal, WideModalField, WideModalSection } from '@/shared/ui
 import { MoneyDisplay } from '@/shared/ui/MoneyDisplay';
 import { useToastStore } from '@/stores/useToastStore';
 import { projectsApi } from '@/features/projects/api';
+import { BudgetLinePicker } from '@/features/costmodel/BudgetLinePicker';
 import { listContracts, type ContractItem, type CountryDefaultField } from '@/features/contracts/api';
 import {
   DefaultHint,
@@ -28,14 +29,16 @@ import {
 } from '@/features/contracts/ContractPaymentTerms';
 import {
   createAgreement,
+  listWorkPackages,
   submitPaymentApplication,
   updateAgreement,
+  type SubmitPaymentApplicationLine,
   type Agreement,
 } from './api';
 import { gateErrorMessage } from './complianceReasons';
 
 const inputCls =
-  'h-9 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue';
+  'oe-input';
 
 /**
  * Select the whole value when a number field takes focus, so what is typed
@@ -85,6 +88,7 @@ interface AgreementFormState {
   start_date: string;
   end_date: string;
   contract_id: string;
+  budget_line_id: string;
 }
 
 export function AgreementFormModal({
@@ -110,6 +114,7 @@ export function AgreementFormModal({
     start_date: '',
     end_date: '',
     contract_id: '',
+    budget_line_id: '',
   });
   const set = <K extends keyof AgreementFormState>(key: K, value: AgreementFormState[K]) =>
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -174,6 +179,7 @@ export function AgreementFormModal({
         start_date: form.start_date || undefined,
         end_date: form.end_date || undefined,
         contract_id: form.contract_id || undefined,
+        budget_line_id: form.budget_line_id || undefined,
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['subcontractors'] });
@@ -234,7 +240,7 @@ export function AgreementFormModal({
           <select
             value={projectId}
             onChange={(e) => set('project_id', e.target.value)}
-            className={inputCls}
+            className="oe-select"
             data-testid="agreement-project"
           >
             {projects.map((p) => (
@@ -252,7 +258,7 @@ export function AgreementFormModal({
           <select
             value={form.contract_id}
             onChange={(e) => linkContract(e.target.value)}
-            className={inputCls}
+            className="oe-select"
             data-testid="agreement-contract"
           >
             <option value="">{t('subcontractors.agreement_contract_none')}</option>
@@ -262,6 +268,14 @@ export function AgreementFormModal({
               </option>
             ))}
           </select>
+        </WideModalField>
+        <WideModalField label={t('costmodel.ctg_pick_label', { defaultValue: 'Budget line' })} span={2}>
+          <BudgetLinePicker
+            projectId={projectId}
+            value={form.budget_line_id || null}
+            onChange={(id) => set('budget_line_id', id ?? '')}
+            data-testid="agreement-budget-line"
+          />
         </WideModalField>
         <WideModalField label={t('subcontractors.agreement_value')} required>
           <input
@@ -362,7 +376,7 @@ export function SignAgreementButton({ agreement }: { agreement: Agreement }) {
       variant="secondary"
       onClick={() => mutation.mutate()}
       loading={mutation.isPending}
-      icon={<FileSignature size={13} />}
+      icon={<FileSignature size={14} />}
       title={t('subcontractors.sign_agreement_hint')}
     >
       {t('subcontractors.sign_agreement')}
@@ -385,10 +399,25 @@ export function PaymentApplicationFormModal({
   const [gross, setGross] = useState('');
   const [periodStart, setPeriodStart] = useState('');
   const [periodEnd, setPeriodEnd] = useState('');
+  // Per schedule-of-values line: what is billed this period, as an amount or as a percent of the scheduled value.
+  const [amounts, setAmounts] = useState<Record<string, string>>({});
+  const [percents, setPercents] = useState<Record<string, string>>({});
+  const [overageReason, setOverageReason] = useState('');
+  const packagesQ = useQuery({
+    queryKey: ['subcontractors', 'workPackages', agreement.id],
+    queryFn: () => listWorkPackages(agreement.id),
+  });
+  const packages = packagesQ.data ?? [];
+  const lineAmount = (id: string, planned: number): number => {
+    if (percents[id]) return round2((planned * toNum(percents[id])) / 100);
+    return toNum(amounts[id]);
+  };
+  const linesGross = round2(packages.reduce((sum, wp) => sum + lineAmount(wp.id, toNum(wp.planned_value)), 0));
+  const hasLines = packages.some((wp) => !!percents[wp.id] || !!amounts[wp.id]);
 
   // What the server will book, shown before it is sent: retention at the
   // agreement's rate on the gross, and the net after it.
-  const grossNum = toNum(gross);
+  const grossNum = hasLines ? linesGross : toNum(gross);
   const retention = round2((grossNum * toNum(agreement.retention_percent)) / 100);
   const net = round2(grossNum - retention);
 
@@ -400,6 +429,16 @@ export function PaymentApplicationFormModal({
         period_start: periodStart || undefined,
         period_end: periodEnd || undefined,
         currency: agreement.currency || undefined,
+        lines: hasLines
+          ? packages
+              .filter((wp) => !!percents[wp.id] || !!amounts[wp.id])
+              .map((wp): SubmitPaymentApplicationLine =>
+                percents[wp.id]
+                  ? { work_package_id: wp.id, this_period_percent: percents[wp.id] }
+                  : { work_package_id: wp.id, claimed_amount: amounts[wp.id] },
+              )
+          : undefined,
+        overage_reason: overageReason.trim() || undefined,
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['subcontractors'] });
@@ -459,14 +498,56 @@ export function PaymentApplicationFormModal({
             type="number"
             min="0"
             step="0.01"
-            value={gross}
+            value={hasLines ? String(linesGross) : gross}
             onChange={(e) => setGross(e.target.value)}
             onFocus={selectOnFocus}
+            disabled={hasLines}
             className={inputCls}
             data-testid="pay-app-gross"
           />
         </WideModalField>
       </WideModalSection>
+      {packages.length > 0 && (
+        <WideModalSection title={t('subcontractors.sov_lines_title', { defaultValue: 'Schedule of values, this period' })} columns={1}>
+          <div className="space-y-1.5" data-testid="pay-app-sov-lines">
+            {packages.map((wp) => (
+              <div key={wp.id} className="grid grid-cols-[1fr_7rem_5rem] items-center gap-2 text-xs">
+                <span className="truncate">{wp.name}</span>
+                <input
+                  type="number"
+                  step="0.01"
+                  className={inputCls}
+                  value={percents[wp.id] ? String(lineAmount(wp.id, toNum(wp.planned_value))) : (amounts[wp.id] ?? '')}
+                  disabled={!!percents[wp.id]}
+                  onChange={(e) => setAmounts((m) => ({ ...m, [wp.id]: e.target.value }))}
+                  onFocus={selectOnFocus}
+                  aria-label={t('subcontractors.sov_line_amount', { defaultValue: 'Amount this period' })}
+                  data-testid={`sov-amount-${wp.id}`}
+                />
+                <input
+                  type="number"
+                  step="0.01"
+                  className={inputCls}
+                  value={percents[wp.id] ?? ''}
+                  placeholder="%"
+                  onChange={(e) => setPercents((m) => ({ ...m, [wp.id]: e.target.value }))}
+                  onFocus={selectOnFocus}
+                  aria-label={t('subcontractors.sov_line_percent', { defaultValue: 'Percent of scheduled value this period' })}
+                  data-testid={`sov-percent-${wp.id}`}
+                />
+              </div>
+            ))}
+          </div>
+          <WideModalField label={t('subcontractors.overage_reason', { defaultValue: 'Reason for billing above the scheduled value' })} span={2}>
+            <input
+              className={inputCls}
+              value={overageReason}
+              onChange={(e) => setOverageReason(e.target.value)}
+              data-testid="pay-app-overage-reason"
+            />
+          </WideModalField>
+        </WideModalSection>
+      )}
       <dl className="mt-2 space-y-1 text-sm" data-testid="pay-app-preview">
         <div className="flex justify-between">
           <dt className="text-content-secondary">

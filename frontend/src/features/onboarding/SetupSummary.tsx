@@ -32,12 +32,12 @@ function Row({
   action: ReactNode;
 }) {
   return (
-    <li data-testid={`setup-summary-${id}`} className="flex items-center gap-3 px-4 py-2.5">
+    <li data-testid={`setup-summary-${id}`} className="flex items-center gap-3 bg-surface-elevated px-4 py-3">
       <span aria-hidden className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-oe-blue-subtle text-oe-blue">
         {icon}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-[11px] font-medium uppercase tracking-wide text-content-tertiary">{label}</span>
+        <span className="block text-2xs font-medium uppercase tracking-wide text-content-tertiary">{label}</span>
         <span className="block truncate text-sm text-content-primary">{value}</span>
       </span>
       {action}
@@ -96,13 +96,13 @@ export function SetupSummary({
   const customised = mode === 'logo' || mode === 'text';
 
   return (
-    <div className="mt-6 w-full max-w-md text-start">
-      <h3 className="mb-2 text-sm font-semibold text-content-primary">
+    <div className="mt-6 w-full text-start">
+      <h3 className="oe-card-title mb-2">
         {t('onboarding.summary_title', { defaultValue: 'What is set up' })}
       </h3>
       <ul
         data-testid="setup-summary"
-        className="divide-y divide-border-light overflow-hidden rounded-2xl border border-border-light bg-surface-elevated/70 shadow-sm"
+        className="grid gap-px overflow-hidden rounded-xl border border-border-light bg-border-light sm:grid-cols-2"
       >
         <Row
           id="language"
@@ -117,7 +117,7 @@ export function SetupSummary({
           label={labels.profile}
           value={
             packInstalled
-              ? t('onboarding.ready_pack', { defaultValue: 'Ready-made Pack' })
+              ? t('onboarding.ready_pack', { defaultValue: 'Ready-made pack' })
               : presetLabel
                 ? `${presetLabel} · ${modules}`
                 : modules

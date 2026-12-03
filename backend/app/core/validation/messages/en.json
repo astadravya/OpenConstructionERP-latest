@@ -12,6 +12,10 @@
       "fail": "The forecast is above the planned amount.",
       "suggestion": "Check the source of the forecast; record a manual forecast with a reason if you expect savings."
     },
+    "forecast_over_target": {
+      "fail": "The forecast is above the target cost of the bill positions on this line.",
+      "suggestion": "Compare the orders and subcontracts with the target rates; record a manual forecast with a reason if the target no longer holds."
+    },
     "partly_awarded": {
       "fail": "Only part of the planned amount is awarded; the forecast may be missing work still to let.",
       "suggestion": "If more work is still to be let on this line, enter a manual forecast."
@@ -84,9 +88,18 @@
       "fail": "\"{markup}\" is {percentage}% as a {category} line, outside the plausible band of 0 to {ceiling}%",
       "suggestion": "Check the decimal point. The line is priced exactly as entered either way"
     },
+    "tax_included_and_tax_markup": {
+      "fail": "The bill is marked as tax included in prices, but it also carries the active tax markup \"{markup}\", so tax is counted twice",
+      "suggestion": "Either clear the \"Tax included in prices\" setting or deactivate the tax markup"
+    },
     "cumulative_base_is_settled": {
       "fail": "\"{markup}\" applies to \"{apply_to}\" but nothing precedes it, so it computes on the direct cost alone",
       "suggestion": "Move it after the lines it should compound onto, or apply it to the direct cost"
+    },
+    "tender_adjustment_plausible": {
+      "fail": "\"{markup}\" bids {percentage}% against the schedule of rates, beyond the plausible band of plus or minus {band}%",
+      "duplicate": "\"{markup}\" is a second tender premium or rebate on the same scope as \"{other}\", so the two compound",
+      "suggestion": "Keep one premium or rebate per bill or section and check the sign and the decimal point. The line is priced exactly as entered either way"
     }
   },
   "common": {
@@ -242,6 +255,10 @@
       "fail_import": "Import from {format}: position {ordinal}, {field} did not arrive intact (file: {original}, bill: {written})",
       "fail_export": "Export to {format}: position {ordinal}, {field} did not leave intact (bill: {original}, file: {written})",
       "suggestion": "Open the exchange report of this file, correct the line or the source, and repeat the exchange"
+    },
+    "linked_occurrences_agree": {
+      "fail": "Linked occurrences {ordinals} are priced or measured differently.",
+      "suggestion": "Open Recurring lines and link the occurrences again from the one that is right."
     }
   },
   "din276": {
@@ -282,6 +299,22 @@
     "quantity_decimals": {
       "fail": "Position {ordinal}: quantity {quantity} has {decimals} decimal places - GAEB X83 convention limits to 3",
       "suggestion": "Round the quantity to at most 3 decimal places per GAEB X83"
+    },
+    "provis_without_total": {
+      "fail": "Position {ordinal} is a Bedarfsposition without total: its amount {total} is shown but not counted in any total",
+      "suggestion": "Award it separately if the client calls it off; it is kept out of the bid total by GAEB rules"
+    },
+    "ordinal_changed": {
+      "fail": "Position {ordinal}: OZ changed from the source file ({source}) - the client matches the returned bid by OZ",
+      "suggestion": "Restore the original OZ so the returned bid and the client's text references still match"
+    },
+    "unit_exportable": {
+      "fail": "Position {ordinal}: unit '{unit}' does not fit the 4-character GAEB QU field and would be cut on export",
+      "suggestion": "Use a GAEB unit code of at most 4 characters (m, m2, m3, St, h, psch, kg, t)"
+    },
+    "short_text_length": {
+      "fail": "Position {ordinal}: Kurztext has {length} characters; GAEB export cuts it to 70",
+      "suggestion": "Shorten the Kurztext to 70 characters and keep the details in the Langtext"
     }
   },
   "nrm": {
@@ -395,7 +428,10 @@
       "suggestion": "Assign a 9-digit GB/T 50500 code (e.g., 010101001)"
     },
     "valid_code": {
-      "fail": "Invalid GB/T 50500 code '{code}' - expected 9 or 12 digits"
+      "fail": "Invalid GB/T 50500 code '{code}' - expected 9 or 12 digits or a supplementary code such as 01B001"
+    },
+    "code_unique": {
+      "fail": "Item code '{code}' is used more than once in the same sub-project"
     }
   },
   "cpwd": {
@@ -446,6 +482,24 @@
     "overheads_not_applied_twice": {
       "fail": "Regional price-list rates already include general expenses (13-17%) and profit (10%). Applying them again raises the total by about {percent}%.",
       "suggestion": "Remove the general expenses and profit markups from this bill, or keep them only on lines priced by your own analysis (NP)."
+    }
+  },
+  "peru": {
+    "igv_line_present": {
+      "fail": "The budget carries no IGV line",
+      "suggestion": "Add the IGV as its own line after the subtotal, at 18 percent (16 percent IGV plus 2 percent municipal promotion tax)"
+    },
+    "igv_rate_18": {
+      "fail": "The IGV line charges {percent} percent, not the statutory 18 percent",
+      "suggestion": "Set the IGV line to 18 percent, or confirm in the contract that the works are exempt or taxed differently"
+    },
+    "gastos_generales_utilidad_stated": {
+      "fail": "The budget does not carry these lines of their own: {missing}",
+      "suggestion": "Add gastos generales and utilidad as separate lines between the direct cost and the IGV, as a public tender states them"
+    },
+    "partida_numbering": {
+      "fail": "Position {ordinal} is not numbered as a partida (two digits per level, such as 03.02 or 03.02.01)",
+      "suggestion": "Number each priced line by its chapter and item, the way a Peruvian presupuesto lists its partidas, for example 03.02"
     }
   },
   "romania": {
@@ -526,6 +580,10 @@
       "repriced": "The national unit-price base ({region}) is switched to another market or currency, so rates were not compared with the published prices. Return the base to its home market to run this check",
       "currency_differs": "Rates on {count} lines are in {currency} while the unit-price book is in {book_currency}, so they were not compared with the published prices",
       "currency_unknown": "The currency of {count} lines is not recorded, so their rates were not compared with the published prices in {book_currency}"
+    },
+    "overheads_not_applied_twice": {
+      "fail": "The bill is priced from published unit prices, which already contain the contractor profit and general expenses, yet it adds them again ({percent} percent)",
+      "suggestion": "Remove the profit and general expenses line from this bill, or clear the setting 'Prices are published unit prices' if your rates are net of them"
     }
   },
   "turkey": {
@@ -616,6 +674,15 @@
     "escrow_release_within_progress": {
       "fail": "Escrow account {account}: released {released} exceeds the cap {cap} (certified progress {progress}% of money collected)",
       "suggestion": "Hold further releases until the next progress certificate, or record the certificate that raises the progress"
+    },
+    "broker_licence_default_label": "broker licence",
+    "broker_licence_valid_on_deal_date": {
+      "fail": "Broker {broker} holds no valid {label} on {date} for {deal}",
+      "suggestion": "Record a licence that covers the deal date, or move the deal to a licensed broker"
+    },
+    "broker_licence_expiring_soon": {
+      "fail": "The {label} of broker {broker} ends on {date}, in {days} days",
+      "suggestion": "Renew the licence before it ends and update the licence record"
     }
   },
   "schedule_5d": {
@@ -671,6 +738,18 @@
     "dates_match_source": {
       "fail": "{activity} finishes {days} days away from the finish in the imported file ({source}).",
       "suggestion": "Compare the recalculated dates with the source file, then accept them or restore the source dates."
+    },
+    "constraint_date_missing": {
+      "fail": "Activity '{activity}' has the constraint {constraint} but no constraint date, so the constraint is ignored.",
+      "suggestion": "Enter the constraint date, or clear the constraint."
+    },
+    "constraint_conflict": {
+      "fail": "Activity '{activity}' is constrained by {constraint} to {date}, but its predecessors allow it only {days} days later.",
+      "suggestion": "Move the constraint date, shorten the predecessor chain, or accept the negative float."
+    },
+    "duration_follows_bill_quantity": {
+      "fail": "{activity} was sized for a quantity of {planned}, the bill now holds {current}.",
+      "suggestion": "Save the position again to rescale the activity, or type a duration to pin it."
     }
   },
   "sheet_completeness": {
@@ -685,6 +764,24 @@
     "revision_mismatch": {
       "fail": "Sheet {sheet} is at revision {actual_rev} but the index expects {expected_rev}",
       "suggestion": "Issue the expected revision or update the index to the current revision"
+    }
+  },
+  "sheet_intake": {
+    "number_present": {
+      "fail": "Page {page} has no readable sheet number",
+      "suggestion": "Enter the sheet number from the title block; without it the sheet cannot be stacked on earlier revisions"
+    },
+    "number_unique_in_set": {
+      "fail": "Sheet {sheet} revision {revision} appears on pages {first_page} and {page} of the same upload",
+      "suggestion": "Check the title blocks of both pages and correct the number or the revision of one of them"
+    },
+    "revision_not_lower": {
+      "fail": "Sheet {sheet} is at revision {revision} but the current sheet is already at {current_revision}",
+      "suggestion": "Confirm the read only if this is really a later issue; otherwise correct the revision or discard the sheet"
+    },
+    "low_confidence_unconfirmed": {
+      "fail": "Sheet {sheet} was read with {confidence} confidence and is not confirmed",
+      "suggestion": "Compare the fields with the title block and confirm or correct them"
     }
   },
   "procurement": {
@@ -772,6 +869,14 @@
       "fail": "Line {line} is not linked to a cost line, so its order will not show as committed against the budget",
       "suggestion": "Raise the line from the BOQ, or link it to a cost line before ordering"
     },
+    "requisition_value_band_currency": {
+      "fail": "Line {line} is priced in {currency}, but the approval value bands are set in {band_currency}, so its value cannot decide the approvers",
+      "suggestion": "Price the line in the currency of the value bands, or move it to a separate requisition"
+    },
+    "requisition_unpriced_under_bands": {
+      "fail": "Line {line} has no price, so it counts as zero in the value that decides who approves this requisition",
+      "suggestion": "Enter a unit cost for the line before submitting"
+    },
     "requisition_suggested_vendor_in_directory": {
       "fail": "Line {line} suggests supplier {vendor}, which is not in the Vendor directory",
       "suggestion": "Pick the suggested supplier from the Vendor directory, or clear the suggestion"
@@ -831,6 +936,14 @@
     "receipt_inspection_closed": {
       "fail": "The incoming inspection of goods receipt {receipt} on order {po} is not passed yet",
       "suggestion": "Complete the inspection, or record why the material may be paid before it"
+    },
+    "po_line_budget_line": {
+      "fail": "Line {line} is not booked to a budget line (cost code and cost type)",
+      "suggestion": "Pick the budget line this line commits against"
+    },
+    "po_line_budget_type_known": {
+      "fail": "Line {line} is booked to a budget line with the category \"{category}\", which is not a cost type",
+      "suggestion": "Book the line to a budget line of type labour, material, equipment, subcontract or other"
     }
   },
   "subcontract": {
@@ -873,6 +986,68 @@
     "contact_linked": {
       "fail": "The contact person {contact} is not linked to the contacts directory, so the same person may be kept twice",
       "suggestion": "Add an email address to the contact person so it can be matched to the directory"
+    },
+    "change_owner_linked": {
+      "fail": "Subcontract change {code} is back-to-back but names no owner variation or change order",
+      "suggestion": "Link the owner change this passes down, or clear the back-to-back flag"
+    },
+    "change_amount_set": {
+      "fail": "Subcontract change {code} has no amount",
+      "suggestion": "Enter the agreed price of the change, negative for an omission"
+    },
+    "change_within_owner_value": {
+      "fail": "Subcontract changes for {code} total {sub_total}, more than the owner change value {owner_value}",
+      "suggestion": "Check the subcontract prices or recover the difference from the owner before approving"
+    },
+    "change_owner_approved": {
+      "fail": "Subcontract change {code} is back-to-back but the owner change is not approved yet (status: {status})",
+      "suggestion": "Wait for the owner to approve the variation or change order before approving the subcontract change"
+    },
+    "change_time_within_owner": {
+      "fail": "Subcontract time impacts for {code} total {sub_days} days, more than the {owner_days} days the owner granted",
+      "suggestion": "Check the subcontract time claims or request a matching extension from the owner"
+    },
+    "pay_app_over_complete": {
+      "fail": "Line {line} reaches {percent}% of its scheduled value after this period ({completed} of {scheduled})",
+      "suggestion": "Lower this period's amount, or record the reason for billing above the scheduled value"
+    },
+    "pay_app_line_negative": {
+      "fail": "Line {line} would total {completed} to date, which is below zero"
+    },
+    "pay_app_within_agreement": {
+      "fail": "Pay applications together total {billed}, above the agreement value plus approved variations of {limit}"
+    },
+    "pay_app_correct": {
+      "suggestion": "Correct the amounts on this pay application, or raise the agreement value through an approved variation"
+    },
+    "required_documents": {
+      "fail": "Required document: {document} ({state})",
+      "suggestion": "Attach the document, signed and current, to the subcontract agreement",
+      "states": {
+        "missing": "missing",
+        "unsigned": "not signed",
+        "expired": "expired"
+      }
+    },
+    "document_roles": {
+      "terms_and_conditions": "Terms and conditions",
+      "safety_agreement": "Safety agreement",
+      "safety_plan": "Safety plan",
+      "insurance": "Insurance",
+      "method_statement": "Method statement",
+      "other": "Other document"
+    },
+    "levies_reconcile": {
+      "fail": "Work value less levies and retention comes to {expected}, but the payable amount is {payable}",
+      "suggestion": "Recalculate the statement from the subcontract terms instead of editing amounts by hand."
+    },
+    "payment_discount_reconciles": {
+      "fail": "The payment discount is {discount}, but the agreed rate of the payable amount gives {expected}",
+      "suggestion": "Recalculate the discount from the agreed rate and the payable amount."
+    },
+    "agreement_budget_line": {
+      "fail": "The agreement is not booked to a budget line with a known cost type",
+      "suggestion": "Pick the budget line this subcontract commits against"
     }
   },
   "submittal": {
@@ -954,6 +1129,23 @@
     "template_not_found": "Template not found",
     "position_not_found": "Position not found",
     "boq_not_found": "BOQ not found",
+    "boq_budget_nothing_budgetable": "No budgetable positions found in BOQ.",
+    "boq_fix_position_id_required": "position_id is required for this fix",
+    "boq_fix_duplicates_required": "'duplicate_position_ids' must be a non-empty list",
+    "boq_budget_requires_lock": "BOQ must be locked before creating a budget. Lock the estimate first.",
+    "boq_not_locked": "BOQ is not locked.",
+    "boq_fix_unit_required": "A non-empty 'unit' param is required",
+    "project_access_denied": "You do not have access to this project",
+    "boq_costmodel_budget_failed": "Failed to create costmodel budget lines. Cost model module may not be available.",
+    "boq_unlock_role": "Only admin or manager can unlock a BOQ.",
+    "boq_bulk_all_failed": "All {count} items failed validation. First error: {error}",
+    "boq_position_not_in_boq": "Position {position_id} not found in BOQ {boq_id}",
+    "boq_already_locked": "BOQ is already locked.",
+    "boq_budget_failed": "Failed to create budget lines. Finance module may not be available.",
+    "boq_bulk_items_required": "'items' list is required and must not be empty",
+    "boq_classification_unavailable": "Classification service unavailable",
+    "boq_budget_no_positions": "BOQ has no positions - nothing to budget.",
+    "boq_fix_unit_rate_required": "A non-negative 'unit_rate' param is required",
     "session_not_found": "Session not found",
     "document_not_found": "Document not found",
     "documents_batch_delete_referenced": "Records elsewhere still point at documents in this batch. Review what the delete severs and confirm with acknowledge_references.",
@@ -985,7 +1177,9 @@
     "baseline_not_found": "Baseline not found",
     "fx_rate_set_locked": "The ECB rates for {date} are locked, so this refresh did not overwrite them. Unlock that rate set first if it should take the new publication.",
     "boq_locked": "BOQ is locked and cannot be modified. Create a revision to make changes.",
-    "boq_link_owner_locked": "Code '{code}' is defined by a line in the locked bill '{bill}', and linking to it would change that bill. Unlock that bill first, or enter the line under a new code."
+    "boq_link_owner_locked": "Code '{code}' is defined by a line in the locked bill '{bill}', and linking to it would change that bill. Unlock that bill first, or enter the line under a new code.",
+    "levy_code_taken": "A levy with this code is already in the catalogue.",
+    "role_required": "This action needs the {role} role or higher"
   },
   "variations": {
     "boq_lines_are_traced": {
@@ -1111,6 +1305,10 @@
       "norm_collapsed": "Position {ordinal}: the resource rows lost their catalogue norm and hold the position quantity instead, so the unit rate was not re-derived from them",
       "whole_position_quantities": "Position {ordinal}: the resource rows hold whole-position quantities instead of per-unit norms, so the unit rate was not re-derived from them",
       "suggestion": "Review the buildup - re-derive the position from its catalogue item through the resource norm review, or correct the rows by hand"
+    },
+    "aligned_rate_kept": {
+      "fail": "Position {ordinal}: resource prices were aligned with the price sheet, but the unit rate was kept because the resource rows cannot re-derive it",
+      "suggestion": "Review the resource rows of the position and set the unit rate by hand, or fix the buildup and recalculate rates."
     }
   },
   "poland": {
@@ -1365,6 +1563,20 @@
     "manual_ref_without_revision": {
       "fail": "Position {ordinal}: drawing {drawing} is entered without a revision",
       "suggestion": "Add the revision of the drawing the quantity was priced from"
+    },
+    "carried_unconfirmed": {
+      "fail": "Position {ordinal}: {count} measurement(s) were carried over from an earlier drawing revision and are not confirmed yet",
+      "suggestion": "Check each carried measurement on the new revision and confirm it, or re-measure it"
+    },
+    "low_confidence_pending": {
+      "fail": "Position {ordinal}: {count} carried-over measurement(s) were placed on the new revision with low confidence and wait for review",
+      "suggestion": "Open the carry-over review, check each low-confidence measurement on the new sheet, then confirm or re-measure it"
+    }
+  },
+  "field_diary": {
+    "offline_op_fresh": {
+      "fail": "This capture is {days} days old, past the {limit}-day limit for syncing from a device",
+      "suggestion": "Enter it again in the app while online so it carries today's date"
     }
   },
   "offline_sync": {
@@ -1406,6 +1618,28 @@
       "suggestion": "Check the row with the site before applying it."
     }
   },
+  "boq_roundtrip": {
+    "formula_in_id": {
+      "fail": "Row {row}: the Position ID cell starts with a formula character and was not imported",
+      "suggestion": "Leave the Position ID column as exported, or clear the cell to add a new position"
+    },
+    "unknown_id": {
+      "fail": "Row {row}: the Position ID does not belong to this bill, so the row was treated as a new position",
+      "suggestion": "Export the bill again before editing, or clear the Position ID cell if the row is meant to be new"
+    },
+    "duplicate_id": {
+      "fail": "Row {row}: the Position ID is used by an earlier row, so this row was treated as a new position",
+      "suggestion": "Clear the Position ID of copied rows, or delete the copies"
+    },
+    "stale_row": {
+      "fail": "Row {row}: position {ordinal} was changed in the app after this sheet was exported",
+      "suggestion": "Keep the app value, or choose the Excel value for this row to overwrite it"
+    },
+    "locked_boq": {
+      "fail": "This bill is locked, so changes from Excel cannot be applied",
+      "suggestion": "Unlock the bill first, or save the sheet for later"
+    }
+  },
   "boq_branch": {
     "diverged_from_main": {
       "fail": "This branch has been open for {days} days and the main estimate has changed in {changes} positions since it was created",
@@ -1428,6 +1662,1499 @@
     "forecast_missing": {
       "fail": "{project} is active but has no contract, invoice, order, subcontract or plan to forecast cash from.",
       "suggestion": "Enter the client contract with its payment plan, or a planned cash flow in the cost model."
+    }
+  },
+  "boq_risk": {
+    "contingency_stale": {
+      "suggestion": "Re-run the cost risk analysis and apply the contingency again, or keep the line and note why",
+      "fail": "Contingency line \"{markup}\" was applied at P{percentile} on {applied_at}, but its source ({source}) has changed since"
+    },
+    "contingency_below_p50": {
+      "suggestion": "Re-run the cost risk analysis and apply the contingency again, or keep the line and note why",
+      "fail": "Risk contingency \"{markup}\" holds {amount}, less than the current P50 estimate of {p50}"
+    },
+    "source": {
+      "positions": "BOQ line totals",
+      "register": "risk register"
+    },
+    "contingency_double_count": {
+      "suggestion": "Deactivate one of the two lines, or note why both are needed",
+      "fail": "Contingency line \"{markup}\" is active beside the risk contingency \"{risk_markup}\"; the same uncertainty may be reserved twice"
+    }
+  },
+  "field_productivity": {
+    "hours_without_progress": {
+      "fail": "Position {ref} has {hours} h booked between {date_from} and {date_to} but no measured progress",
+      "suggestion": "Record a measurement or progress for the position, or move the hours to the position that was actually worked on"
+    },
+    "factor_implausible": {
+      "fail": "Position {ref} productivity factor {factor} is outside the plausible band {low} to {high}",
+      "suggestion": "Check the booked hours, the installed quantity and the unit of the estimate norm"
+    }
+  },
+  "workforce": {
+    "activity_labour_without_trade": {
+      "fail": "Activity {activity} ({project}) loads labour but names no trade, so its demand cannot be matched to anyone",
+      "suggestion": "Set a trade on the labour resource of the activity"
+    }
+  },
+  "bid_leveling": {
+    "plug_share": {
+      "fail": "{bidder}: plugged scope is {plug_total} of a leveled total of {leveled_total} ({share}%, threshold {threshold}%)",
+      "suggestion": "Ask the bidder to price the missing lines before relying on the leveled total"
+    },
+    "gaps_plugged": {
+      "fail": "{bidder}: {count} missing or excluded lines have no plug value",
+      "suggestion": "Set a plug from the estimate rate, the other bids or a manual value for each gap"
+    },
+    "award_leveled": {
+      "fail": "Package {package} is being awarded without a computed bid leveling",
+      "suggestion": "Compute the leveling so missing scope is priced before the award"
+    },
+    "linked_tender_awarded": {
+      "fail": "Package {package} is linked to main contract tender {tender} and is not awarded yet, so that tender has no contract",
+      "suggestion": "Award the package (it creates the contract) or unlink the tender so it drafts its own"
+    }
+  },
+  "doc_assistant": {
+    "citations_present": {
+      "fail": "The saved answer cites no project document, so nothing backs it.",
+      "suggestion": "Ask again until the answer cites a document, or mark the text as your own note."
+    }
+  },
+  "ai_agent_drafts": {
+    "review_overdue": {
+      "fail": "Agent draft '{title}' has waited {days} days for review (limit {limit}).",
+      "suggestion": "Accept or reject the draft, or switch off the agent if its drafts are not used."
+    }
+  },
+  "geo_hub_survey": {
+    "captured_on_not_future": {
+      "suggestion": "Enter the day the site was flown.",
+      "fail": "The capture date {captured_on} is in the future."
+    },
+    "observation_requires_activity_in_project": {
+      "suggestion": "Pick an activity from this project's schedule.",
+      "fail": "The activity does not belong to this project."
+    },
+    "georeferenced": {
+      "suggestion": "Export the orthophoto as a GeoTIFF with its coordinate system.",
+      "fail": "The orthophoto has no coordinate system or bounds, so it cannot be placed on the globe."
+    },
+    "gsd_reasonable": {
+      "suggestion": "Fly lower or export at full resolution for quantity checks.",
+      "fail": "The ground sample distance is {gsd_cm} cm per pixel, too coarse to check quantities."
+    },
+    "observed_pct_range": {
+      "suggestion": "Enter a percentage between 0 and 100.",
+      "fail": "Observed progress {observed_pct} is outside 0 to 100."
+    },
+    "captured_on_in_project_window": {
+      "suggestion": "Check the flight date, or the project start and end dates.",
+      "fail": "The capture date {captured_on} is more than 30 days outside the project dates."
+    },
+    "bbox_intersects_anchor": {
+      "suggestion": "Check the coordinate system of the export, or the project anchor.",
+      "fail": "The orthophoto lies {distance_km} km from the project anchor."
+    }
+  },
+  "bid_outcome": {
+    "winner_recorded": {
+      "fail": "Lost bid {bid} has no winning price",
+      "suggestion": "Enter the winning price to measure the gap"
+    },
+    "won_matches_price": {
+      "fail": "Won bid {bid}: winning price {winning} differs from our price {ours}",
+      "suggestion": "On a won bid the winning price is our own; correct one of them"
+    },
+    "second_above_winner": {
+      "fail": "Bid {bid}: second price {second} is below the winning price {winning}",
+      "suggestion": "The second price cannot be lower than the winner; check both"
+    },
+    "competitors_recorded": {
+      "fail": "Decided bid {bid} has no competitor count",
+      "suggestion": "Enter how many other bidders took part"
+    },
+    "lost_reason_recorded": {
+      "fail": "Lost bid {bid} has no reason",
+      "suggestion": "Pick the main reason so the next bid can learn from it"
+    }
+  },
+  "bid_no_bid": {
+    "weights_sum_100": {
+      "fail": "Weights add up to {total}, not 100."
+    },
+    "all_criteria_rated": {
+      "fail": "Criterion {criterion} is not rated."
+    },
+    "override_has_reason": {
+      "fail": "The decision differs from the recommendation; give a reason."
+    },
+    "low_rating_has_note": {
+      "fail": "Criterion {criterion} is rated 1 without a note."
+    },
+    "criteria": {
+      "capacity": "Capacity",
+      "client": "Client",
+      "competition": "Competition",
+      "margin": "Margin",
+      "risk": "Risk"
+    }
+  },
+  "budget_ledger": {
+    "net_zero": {
+      "fail": "The legs of this transfer must add up to zero on two or more different cost lines (difference: {difference}).",
+      "suggestion": "Take the same amount off one cost line and put it on another."
+    },
+    "below_committed": {
+      "fail": "{line} would be left with a budget of {budget}, less than the {committed} already committed on it.",
+      "suggestion": "Move a smaller amount, or free up commitments on the cost line first."
+    },
+    "approved_immutable": {
+      "fail": "{code} has been decided and can no longer be changed or deleted.",
+      "suggestion": "Enter a new transfer or budget change that corrects it."
+    }
+  },
+  "schedule": {
+    "4d": {
+      "cost_coverage_low": {
+        "fail": "Only {coverage}% of the budget sits on elements linked to tasks (limit {limit}%); the rest cannot be shown next to the model.",
+        "suggestion": "Link more elements to cost-loaded tasks, or check the EAC link rules."
+      }
+    }
+  },
+  "money": {
+    "total_matches_lines": {
+      "fail": "The {label} total {stated} does not match the sum of its lines {expected}.",
+      "suggestion": "Recalculate the total from its lines, or correct the line that is wrong."
+    },
+    "value_in_range": {
+      "fail": "The value {value} of {field} is outside the allowed range {low} to {high}.",
+      "suggestion": "Check the figure and its unit; a misplaced decimal point is the usual cause."
+    },
+    "currency_present": {
+      "fail": "No currency is stated.",
+      "suggestion": "Set the currency of the record before relying on its amounts."
+    },
+    "currency_consistent": {
+      "fail": "The record mixes currencies ({currencies}).",
+      "suggestion": "Use one currency throughout, or convert the amounts first."
+    },
+    "reference_present": {
+      "fail": "The required reference {field} is missing.",
+      "suggestion": "Link the record to its project, contract or party."
+    },
+    "status_transition": {
+      "fail": "The status cannot change from {from_status} to {to_status}.",
+      "suggestion": "Follow the workflow order; reopen the record first if it must go back."
+    },
+    "dates_ordered": {
+      "fail": "The dates {earlier} and {later} are out of order or outside the period.",
+      "suggestion": "Correct the dates so the earlier one comes first and every entry falls inside the period."
+    }
+  },
+  "quality": {
+    "field_required_for_state": {
+      "fail": "Status is {state} but {field} is missing.",
+      "suggestion": "Fill in the missing field, or move the record back to an earlier status."
+    },
+    "overdue": {
+      "fail": "Still {status}, although it was due on {date}.",
+      "suggestion": "Complete or reschedule it, or close it with a reason."
+    },
+    "result_contradicts_checklist": {
+      "fail": "The result is {result}, but {count} checklist items failed.",
+      "suggestion": "Correct the result, or review the failed checklist items."
+    }
+  },
+  "cost_rules": {
+    "duplicate_line": {
+      "fail": "{label} is listed more than once, so it is counted twice.",
+      "suggestion": "Keep one line and add the quantities, or remove the duplicate."
+    },
+    "burden_high": {
+      "fail": "The percentage on-costs add up to {percent} % of the base wage, above the usual {limit} %.",
+      "suggestion": "Check the social charges, insurance and holiday pay lines for a misplaced decimal point or a charge counted twice."
+    },
+    "empty_assembly": {
+      "fail": "Assembly {code} has no components or a zero rate, so it would price the position at zero.",
+      "suggestion": "Add priced components to the assembly before applying it to a bill."
+    },
+    "unit_mismatch": {
+      "fail": "The unit {unit} does not fit this measurement: a distance is in length units, an area in area units, a count in pieces.",
+      "suggestion": "Correct the unit or the markup type before the quantity goes to a bill."
+    },
+    "link_without_measurement": {
+      "fail": "This markup has no measured value, so there is no quantity to link to the bill position.",
+      "suggestion": "Measure the item with a distance, area or count markup, then link it."
+    },
+    "scale_unit_not_length": {
+      "fail": "The scale is calibrated in {unit}, which is not a length.",
+      "suggestion": "Calibrate against a known distance, for example metres or feet."
+    },
+    "measurement_without_scale": {
+      "fail": "This page has no calibrated scale, so the measured value is not reliable.",
+      "suggestion": "Calibrate the scale of the page against a known distance."
+    },
+    "unallocated_share": {
+      "fail": "{share} % of the direct cost ({count} positions) has no usable NRM 1 element.",
+      "suggestion": "Code these positions to an NRM 1 element so the elemental split is complete."
+    },
+    "gifa_missing": {
+      "fail": "No gross internal floor area is stated, so the cost per m2 cannot be shown.",
+      "suggestion": "Enter the floor area on the project or for this reading."
+    },
+    "markup_load": {
+      "fail": "The markups add up to {percent} % of the direct cost.",
+      "suggestion": "Check the overhead, profit, risk and escalation lines for a percentage entered as an amount or counted twice."
+    }
+  },
+  "control": {
+    "date_invalid": {
+      "fail": "The date {value} in {field} does not exist on the calendar.",
+      "suggestion": "Enter a real calendar date."
+    },
+    "checklist_open": {
+      "fail": "{count} of {total} checklist items are still open.",
+      "suggestion": "Tick off or remove the open items before completing the task."
+    },
+    "decision_unrecorded": {
+      "fail": "The decision task is completed but no decision is recorded.",
+      "suggestion": "Write the decision into the result so the site team can act on it."
+    },
+    "owner_missing": {
+      "fail": "Nobody is named as responsible.",
+      "suggestion": "Assign a responsible person or a contact before the work goes ahead."
+    },
+    "high_risk_unmitigated": {
+      "fail": "A change with {risk_level} risk cannot be accepted without a mitigation.",
+      "suggestion": "Record the mitigation on an impact line, then accept the change."
+    },
+    "decline_reason_missing": {
+      "fail": "The change is declined without a reason.",
+      "suggestion": "Record why it was declined, so the originator and the audit trail can follow."
+    },
+    "mitigation_missing": {
+      "fail": "The risk is {status} but no mitigation strategy or action is recorded.",
+      "suggestion": "Describe the mitigation before moving the risk to this status."
+    },
+    "response_exceeds_exposure": {
+      "fail": "The response cost {response} is higher than the full impact {impact}.",
+      "suggestion": "Check both figures, or accept the risk instead of paying more to treat it than it can cost."
+    },
+    "closed_unaddressed": {
+      "fail": "A risk of {level} severity is closed without having been mitigated or having occurred.",
+      "suggestion": "Mitigate it first, or note why it no longer applies."
+    },
+    "progress_regression": {
+      "fail": "The reading {new}% is below the previous reading {previous}%.",
+      "suggestion": "If this is a correction, note the reason; otherwise check the entry."
+    },
+    "completion_unevidenced": {
+      "fail": "100% is reported with no photo or note as evidence.",
+      "suggestion": "Attach a photo or add a note so the completion can be verified."
+    },
+    "geo_incomplete": {
+      "fail": "Only one of latitude and longitude is given.",
+      "suggestion": "Give both coordinates or leave the location empty."
+    },
+    "plan_order": {
+      "fail": "The planned {pct}% for {period} conflicts with {other_pct}% planned for {other}; a cumulative plan never falls.",
+      "suggestion": "Correct the planned percentages so they rise from one period to the next."
+    },
+    "location_hierarchy": {
+      "fail": "A {kind} cannot sit under a {parent_kind} ({ref}); the tree runs site > building > level > zone, room or grid area.",
+      "suggestion": "Pick a parent of a higher kind, or change the kind of this location."
+    },
+    "location_polygon": {
+      "fail": "The outline of {ref} has {points} usable points; an outline needs at least 3 points inside the sheet (0 to 1).",
+      "suggestion": "Redraw the outline on the sheet with at least three corners."
+    },
+    "location_code_taken": {
+      "fail": "The code {code} is already used by another location of this project.",
+      "suggestion": "Choose a code that is unique within the project."
+    },
+    "zone_progress_regression": {
+      "fail": "{ref} drops from {previous}% to {new}%; zone progress normally only rises.",
+      "suggestion": "Check the reading, or note why work was removed or redone."
+    },
+    "zone_progress_unevidenced": {
+      "fail": "{ref} has no photo or note as evidence, and this project requires evidence for progress.",
+      "suggestion": "Attach a photo or add a note describing what was checked on site."
+    }
+  },
+  "transmittals": {
+    "unique_item_numbers": {
+      "fail": "Line numbers {numbers} appear more than once in this transmittal."
+    },
+    "item_identifies_document": {
+      "fail": "Line {numbers} names no document, revision or description."
+    },
+    "recipient_identified": {
+      "fail": "{count} recipient(s) have no organisation, user, name or e-mail address."
+    },
+    "action_needs_deadline": {
+      "fail": "An action is requested from {count} recipient(s) but no response due date is set."
+    },
+    "suggestion": "Renumber the lines, name each document sent and every recipient, and set a response date before issuing."
+  },
+  "correspondence": {
+    "received_not_before_sent": {
+      "fail": "The letter is recorded as received on {received}, before it was sent on {sent}."
+    },
+    "response_deadline_after_notice": {
+      "fail": "The response is due on {due}, before the letter date {start}."
+    },
+    "notice_cites_clause": {
+      "fail": "This notice cites no contract clause, so it may not count as notice under the contract."
+    },
+    "suggestion": "Correct the dates, and name the contract clause the notice is given under."
+  },
+  "temporary_works": {
+    "checker_missing": {
+      "fail": "A category {category} design needs an independent checker named before it is marked as checked."
+    },
+    "checker_is_designer": {
+      "fail": "The checker {name} is also the designer; a category 2 or 3 design needs an independent check."
+    },
+    "coordinator_assigned": {
+      "fail": "No temporary works coordinator is named, yet the item is approved to load or in use."
+    },
+    "strike_before_load": {
+      "fail": "The strike date {strike} is before the load date {load}."
+    },
+    "design_due_after_load": {
+      "fail": "The design is due on {due}, after the works are required to load on {load}."
+    },
+    "valid_to_before_from": {
+      "fail": "The permit expires on {end}, before it starts on {start}."
+    },
+    "closed_before_issued": {
+      "fail": "The permit is closed on {closed}, before it was issued on {issued}."
+    },
+    "design_check_not_accepted": {
+      "fail": "A permit to load in force needs the accepted design check on record."
+    },
+    "inspection_not_passed": {
+      "fail": "A permit to load in force needs the passed inspection on record."
+    },
+    "suggestion": "Name the independent checker and the coordinator, correct the dates, and record the design check and inspection before permitting load."
+  },
+  "commissioning": {
+    "issue_closed_has_resolution": {
+      "fail": "The issue is closed without a recorded resolution."
+    },
+    "tests_complete_requires_passed_tests": {
+      "fail": "Tests cannot be marked complete while functional tests are open or a critical issue is unresolved."
+    },
+    "prefunctional_failed": {
+      "fail": "{count} pre-functional check(s) on this system have failed."
+    },
+    "prefunctional_open": {
+      "fail": "{count} pre-functional check(s) on this system are still open."
+    },
+    "failed_test_needs_note": {
+      "fail": "The failed test has no result note describing what was observed."
+    },
+    "suggestion": "Record the resolution or observation, and complete the pre-functional checks and functional tests before closing out."
+  },
+  "site": {
+    "future_date": "The date {field} ({value}) lies in the future.",
+    "contradiction": "{field} ({value}) contradicts {other_field} ({other_value}).",
+    "required_when": "{field} must be stated when {other_field} is {other_value}.",
+    "limit_exceeded": "{field} ({value}) exceeds the limit {limit} set by {limit_field}.",
+    "suggestion": "Check the record and correct the figure or date that is wrong before saving."
+  },
+  "site_records": {
+    "dates_not_ordered": {
+      "fail": "The end {end} does not come after the start {start}.",
+      "suggestion": "Correct the dates so the end follows the start."
+    },
+    "period_outside_stay": {
+      "fail": "The charge period {start} to {end} lies outside the stay {stay_start} to {stay_end}.",
+      "suggestion": "Check the billing period against the booking dates."
+    },
+    "currency_missing": {
+      "fail": "An amount of {amount} is stated without a currency.",
+      "suggestion": "Set the currency on the record, the room rate or the project."
+    },
+    "capacity_exceeded": {
+      "fail": "The rooms add up to {total} beds, more than the rated capacity of {capacity}.",
+      "suggestion": "Raise the rated capacity or review the room capacities."
+    },
+    "camp_room_charged": {
+      "fail": "Room {label} in a worker camp carries a rate of {rate}.",
+      "suggestion": "Camp housing is normally provided free to the crew; confirm the rate is intended."
+    },
+    "nothing_recorded": {
+      "fail": "Status is {state} but the report records no work, delays, notes or workforce.",
+      "suggestion": "Describe the day before submitting, or keep the report as a draft."
+    },
+    "delay_unexplained": {
+      "fail": "{hours} delay hours are recorded without a stated cause.",
+      "suggestion": "Describe what caused the delay, for example weather, late delivery or access."
+    },
+    "date_in_future": {
+      "fail": "The record is dated {date}, which has not happened yet.",
+      "suggestion": "Correct the date, or enter the record once the day is over."
+    },
+    "hours_exceed_day": {
+      "fail": "{item}: {hours} hours per person or machine in one day, more than the 24 hours a day has.",
+      "suggestion": "Check for a crew total typed as hours per person, or a unit slip."
+    },
+    "hours_without_crew": {
+      "fail": "{hours} work hours are logged but the crew count is zero.",
+      "suggestion": "Enter how many people were on site."
+    },
+    "incident_undescribed": {
+      "fail": "An incident is logged without a description.",
+      "suggestion": "Describe what happened, who was involved and what was done."
+    },
+    "delay_undescribed": {
+      "fail": "A delay of {hours} h is logged without a reason.",
+      "suggestion": "Add the cause of the delay."
+    },
+    "hours_exceed_window": {
+      "fail": "{hours} hours are logged in a window of only {span} hours.",
+      "suggestion": "Correct the hours or the start and end times."
+    },
+    "crew_without_record": {
+      "fail": "A crew of {headcount} was on site but no work, inspection or delay is recorded.",
+      "suggestion": "Add what the crew did, or record the delay that stopped work."
+    }
+  },
+  "framework_agreement": {
+    "item_not_in_agreement": {
+      "fail": "Line {code} is not an active item of agreement {agreement}; raise it as an extra.",
+      "suggestion": "Remove the line from the order and raise the work as an extra on the order."
+    },
+    "rate_deviates": {
+      "fail": "Line {code} rate {rate} differs from the agreement rate {expected}.",
+      "suggestion": "Rates on an order come from the agreement; reprice the line from the price list."
+    },
+    "order_outside_validity": {
+      "fail": "Order date {date} is outside the agreement term {from} to {to}.",
+      "suggestion": "Date the order inside the term, or extend the agreement first."
+    },
+    "rate_period_gap": {
+      "fail": "No rate period covers {date}.",
+      "suggestion": "Add a rate period that covers this date on the Rates and escalation tab."
+    },
+    "escalation_unresolved": {
+      "fail": "Index {series} has no value for {period}; the rate cannot be adjusted.",
+      "suggestion": "Enter the index value for that month in Price index, then price the order again."
+    },
+    "cap_exceeded": {
+      "fail": "This order takes the agreement to {total} of a {cap} cap; headroom {headroom}.",
+      "suggestion": "Reduce the order to the headroom, or issue it with a reasoned override."
+    },
+    "cap_threshold": {
+      "fail": "Agreement use has reached {pct} % of the cap.",
+      "suggestion": "Tell the client early so a follow-on agreement can be prepared."
+    },
+    "item_max_qty": {
+      "fail": "Item {code}: {qty} ordered to date exceeds the stated maximum {max}.",
+      "suggestion": "Agree the extra quantity with the client before the next order."
+    },
+    "min_at_risk": {
+      "fail": "{days} days left and {pct} % of the guaranteed minimum is ordered.",
+      "suggestion": "Raise the shortfall with the client while there is still time to order."
+    },
+    "currency_mismatch": {
+      "fail": "Order currency {cur} differs from agreement currency {agr}.",
+      "suggestion": "Orders are priced in the agreement currency."
+    },
+    "adjustment_unknown": {
+      "fail": "Condition {tag} has no adjustment in this agreement.",
+      "suggestion": "Add the adjustment on the Conditions tab, or remove the condition from the order."
+    },
+    "direct_claim": {
+      "fail": "Claims are raised on call-off orders, not on the agreement.",
+      "suggestion": "Open the order the work was done under and claim there."
+    },
+    "duplicate_item": {
+      "fail": "Item code {code} appears twice in rate period {period}.",
+      "suggestion": "Keep one row per item code before saving the price list."
+    },
+    "measured_over_ordered": {
+      "fail": "Measured {m} exceeds ordered {o} on line {code}; consider an extra.",
+      "suggestion": "Raise the extra quantity as a variation on the order."
+    },
+    "term_over_legal_max": {
+      "fail": "Term {years} years exceeds the {max}-year limit in {source} (pack).",
+      "suggestion": "Check the term with the client; the limit is stated by the pack, not enforced."
+    }
+  },
+  "estimate_archive": {
+    "arc_hash_mismatch": {
+      "fail": "Fingerprint mismatch: the record reads {actual}, the seal says {sealed}. Treat the record as altered."
+    },
+    "arc_total_mismatch": {
+      "fail": "The sealed total {seal} differs from the award {award} by {diff}."
+    },
+    "arc_no_breakdown": {
+      "fail": "{n} positions have no resource breakdown; their rates cannot be traced later."
+    },
+    "arc_no_markups": {
+      "fail": "The bill has no markups to seal."
+    },
+    "arc_sealed_after_signing": {
+      "fail": "Sealed {days} days after the contract was signed."
+    },
+    "arc_no_receipt": {
+      "fail": "The counterparty has not acknowledged the fingerprint yet."
+    },
+    "arc_open_not_closed": {
+      "fail": "Opening {id} has been open for {days} days without minutes."
+    },
+    "arc_open_no_reason": {
+      "fail": "An opening needs a reason and a reference."
+    },
+    "arc_open_one_party": {
+      "fail": "Only one party is listed; record why the other party is absent."
+    },
+    "var_basis_no_seal": {
+      "fail": "Position {code} is priced on the original basis, but no sealed estimate exists."
+    },
+    "var_basis_deviation": {
+      "fail": "Position {code}: {field} changed from {old} to {new} without a note."
+    },
+    "var_new_resource_no_evidence": {
+      "fail": "New resource {res} has no price date or quote reference."
+    },
+    "var_markup_not_sealed": {
+      "fail": "Position {code} applies markup {m}, which is not in the seal."
+    },
+    "var_abnormal_carried_rate": {
+      "fail": "Carried cost {c} is {pct} % away from the benchmark."
+    },
+    "arc_mutation_refused": {
+      "fail": "A sealed estimate cannot be changed or deleted. Seal a new version that supersedes it."
+    },
+    "contents_locked": "The contents stay sealed until a formal opening starts.",
+    "market_off": "Sealed estimates are not part of this project's market profile.",
+    "contract_required": "A client contract is needed before an estimate can be sealed as the contract basis."
+  },
+  "boq_revision": {
+    "superseded_still_editable": {
+      "fail": "Revision {label} can still be edited although {later} has been raised since; changes made here do not carry over",
+      "suggestion": "Lock {label} to freeze it, or open the latest revision to keep working"
+    }
+  },
+  "schedule_baseline": {
+    "single_approved": {
+      "fail": "This schedule has more than one approved baseline ({baselines}).",
+      "suggestion": "Approve the baseline that should be current; approving one withdraws the approval of the others."
+    }
+  },
+  "project_catalogue": {
+    "unit_present": {
+      "fail": "The rate {code} has no unit.",
+      "suggestion": "Enter the unit the rate is priced per, such as m2, m3 or h."
+    },
+    "duplicate_code": {
+      "fail": "The code {code} is used by more than one rate in this project.",
+      "suggestion": "Keep one rate per code, or give the variant a code of its own."
+    },
+    "currency_differs": {
+      "fail": "The rate {code} is in {currency}, but the project is priced in {project_currency}.",
+      "suggestion": "Convert the rate to the project currency, or confirm that the foreign currency is intended."
+    },
+    "override_far": {
+      "fail": "The local rate of {code} is {percent} % away from its source rate {source_rate}.",
+      "suggestion": "Check for a misplaced decimal point, or note why this project needs a different price."
+    },
+    "source_changed": {
+      "fail": "The source rate of {code} changed from {old} to {new} since the project copied it.",
+      "suggestion": "Take the new source rate, or keep the local rate on purpose."
+    }
+  },
+  "schedule_mspdi_import": {
+    "task_dates": {
+      "missing_dates": "Task {ref} \"{name}\" has no start or finish date.",
+      "finish_before_start": "Task {ref} \"{name}\" finishes ({finish}) before it starts ({start}).",
+      "suggestion": "Correct the dates in the source programme and export it again. Dates are never guessed on import."
+    },
+    "unique_ids": {
+      "duplicate_uid": "Task ID {ref} appears more than once; only the first task with it is kept.",
+      "suggestion": "Give every task a unique ID in the source programme."
+    },
+    "links_resolve": {
+      "dangling_link": "Task {ref} \"{name}\": predecessor {predecessor} is not in the file, the link is skipped.",
+      "duplicate_link": "Task {ref} \"{name}\": a second link from predecessor {predecessor} is skipped, one link per pair is kept.",
+      "self_link": "Task {ref} \"{name}\" is linked to itself, the link is skipped.",
+      "unknown_link_type": "Task {ref} \"{name}\": link type {type} is unknown and is read as finish-to-start.",
+      "suggestion": "Check the logic links in the source programme."
+    },
+    "values_in_range": {
+      "percent_out_of_range": "Task {ref} \"{name}\": {value}% complete is outside 0-100 and is capped.",
+      "outline_gap": "Task {ref} \"{name}\" skips an outline level ({level}); it is placed under the nearest summary above it.",
+      "suggestion": "Check % complete and the indentation in the source programme."
+    },
+    "calendar_work_days": {
+      "calendar_no_work_days": "Calendar {calendar} has no working weekday.",
+      "suggestion": "Mark the working weekdays of this calendar in the source programme."
+    }
+  },
+  "schedule_pdf_import": {
+    "no_text_layer": {
+      "fail": "The PDF has no text layer, so its table cannot be read.",
+      "suggestion": "Export the schedule as MS Project XML, XER or Excel and import that file instead."
+    },
+    "dates_parsed": {
+      "fail": "Row {row}: a start or finish is not a date.",
+      "suggestion": "Check the date columns and the day/month order, or correct the date in the source."
+    },
+    "finish_before_start": {
+      "fail": "Row {row}: the finish is before the start.",
+      "suggestion": "Correct the dates in the source programme."
+    },
+    "duration_mismatch": {
+      "fail": "Row {row}: the printed duration differs from the working days between start and finish.",
+      "suggestion": "The dates are kept; check the duration column and the project calendar."
+    },
+    "unique_ids": {
+      "fail": "Row {row}: the activity ID is used by another row.",
+      "suggestion": "Give every activity a unique ID in the source programme."
+    },
+    "links_resolve": {
+      "fail": "Row {row}: a predecessor is not an activity of the table.",
+      "suggestion": "Check the predecessor column; links that do not resolve are skipped."
+    }
+  },
+  "commercial_control": {
+    "ok": "Checked, no issues",
+    "cvr": {
+      "target_rate_basis": {
+        "fail": "{missing} of {total} priced positions have no target rate and are budgeted at their sale rate (for example {sample})",
+        "suggestion": "Enter the target cost rate on these positions so the budget is the cost the site is held to"
+      },
+      "unmapped_cost": {
+        "fail": "{kind} {label} has no WBS or cost code: committed {committed}, actual {actual}",
+        "suggestion": "Book the order line, subcontract or invoice to a WBS element so the CVR can place it"
+      },
+      "wbs_rollup_reconciles": {
+        "fail": "WBS {label}: {field} is {total} but its own lines and children sum to {parts}",
+        "suggestion": "Refresh the report from the cost spine, or check lines booked to a WBS element outside this project"
+      }
+    },
+    "procurement": {
+      "line_over_committed": {
+        "fail": "Line {ordinal} is over-committed: {committed_qty} of {budget_qty} ordered, {committed_value} against a budget of {budget_value}",
+        "suggestion": "Check for a double order, or raise a variation or budget transfer before committing more"
+      }
+    },
+    "approval_routes": {
+      "bands_contiguous": {
+        "gap": {
+          "fail": "Amounts from {low} up to {high} reach no approver (step {step})",
+          "suggestion": "Extend a neighbouring band or add a step so every amount has an approver"
+        },
+        "overlap": {
+          "fail": "Step {step} overlaps a lower band from {low} up to {high}, so both approvers sign those amounts",
+          "suggestion": "Let each band start where the one before it ends, unless both approvers should sign"
+        },
+        "empty": {
+          "fail": "Step {step} has a band from {low} to {high}, which contains no amount",
+          "suggestion": "Set the minimum below the maximum, or leave the maximum empty for no ceiling"
+        }
+      }
+    },
+    "valuation": {
+      "assessed_within_submitted": {
+        "fail": "Line {line}: assessed quantity {assessed} is above the submitted {submitted}",
+        "suggestion": "Assess at most what was submitted and record extra work as a variation"
+      },
+      "certified_within_assessed": {
+        "fail": "Line {line}: certified quantity {certified} is above the assessed {assessed}",
+        "suggestion": "Certify at most what was assessed, or reassess the line first"
+      },
+      "cumulative_not_decreasing": {
+        "fail": "Line {line}: running total {cumulative} is below the previous {prior} with no note",
+        "suggestion": "Write a valuation note explaining the remeasure or correction"
+      }
+    }
+  },
+  "norm_base": {
+    "code_present": {
+      "fail": "Line {ordinal} cites no {base} norm code. A norm-based estimate cites a norm on every line.",
+      "suggestion": "Enter the norm code under the {classification} classification of the line."
+    },
+    "code_shape": {
+      "fail": "\"{code}\" on line {ordinal} is not a {base} code. Expected a code like {example}."
+    },
+    "legacy_prefix": {
+      "fail": "\"{code}\" on line {ordinal} uses the retired prefix {old}. The current code is {new}."
+    },
+    "resource_breakdown": {
+      "fail": "Norm line {code} has no labour hours or no average grade.",
+      "suggestion": "Add the labour resource with its hours per unit and the average grade of the norm."
+    },
+    "grade_range": {
+      "fail": "Grade {grade} on line {ordinal} is outside {min} to {max} or not in steps of {step}."
+    }
+  },
+  "public_funding": {
+    "markup_cap": {
+      "fail": "{funding}: {markup} is {percent} %, the cap is {cap} % of direct costs ({source}).",
+      "suggestion": "Lower the markup to the cap, or set the project's funding type to private if no public money pays for the work."
+    },
+    "investor_exact": {
+      "fail": "Client estimate on {funding}: {markup} should be exactly {cap} % ({source})."
+    },
+    "material_price_evidence": {
+      "fail": "{funding}: material {material} on line {ordinal} has {count} of {required} price offers and no price analysis.",
+      "suggestion": "Record the supplier offers on the material or attach the price analysis report."
+    }
+  },
+  "vat_rate": {
+    "standard_rate": {
+      "fail": "{markup} is {percent} %; the standard VAT rate in {country} is {rate} %.",
+      "suggestion": "Set the tax line to the standard rate, or record on the bill why another rate or an exemption applies."
+    }
+  },
+  "survey": {
+    "no_crs": {
+      "fail": "Point set {name} has no CRS: declare EPSG or a local grid before volumes or parcels.",
+      "suggestion": "Set the project coordinate system, then declare which system this file was measured in."
+    },
+    "crs_unconfirmed": {
+      "fail": "CRS auto-detected (confidence {confidence}); confirm before use.",
+      "suggestion": "Open Set project CRS and confirm the detected system or choose another."
+    },
+    "duplicate_point": {
+      "fail": "Duplicate point id {point_id} with different coordinates.",
+      "suggestion": "Keep one reading: delete the point set with the wrong one and import it again."
+    },
+    "traverse_misclosure": {
+      "fail": "Traverse {name} closes at 1:{r}, below the profile minimum 1:{min}.",
+      "suggestion": "Check the legs for a blunder, re-observe the weakest leg, or confirm the profile value."
+    },
+    "level_misclosure": {
+      "fail": "Level run misclosure {f} mm exceeds k·√km with k = {k} mm.",
+      "suggestion": "Re-run the levels or check the benchmark heights used."
+    },
+    "cogo_parallel": {
+      "fail": "Lines are parallel: no intersection.",
+      "suggestion": "Check the bearings or choose two lines that cross."
+    },
+    "cogo_two_solutions": {
+      "fail": "Two solutions for a distance-distance intersection; pick one.",
+      "suggestion": "Keep the point on the correct side of the base line."
+    },
+    "angular_misclosure": {
+      "fail": "Angular misclosure {a}\" exceeds {k}\" × √{n}.",
+      "suggestion": "Check the angles for a blunder, observe them again, or confirm the closure class."
+    },
+    "level_arithmetic": {
+      "fail": "Level book {name}: arithmetic check failed, ΣBS − ΣFS = {d} but last RL − first RL = {r}.",
+      "suggestion": "Recheck the readings and the reduction of each row."
+    },
+    "geoid_missing": {
+      "fail": "Vertical datum {v} needs geoid grid {g}, which is not installed; heights are kept as measured.",
+      "suggestion": "Ask the administrator to install the grid file in the PROJ data folder, or keep heights as measured."
+    },
+    "legacy_grid": {
+      "fail": "Grid {epsg} is a legacy system in {country}; the primary system is {p}.",
+      "suggestion": "Keep it when the drawings use it; new work usually goes in the primary system."
+    },
+    "local_grid_points": {
+      "fail": "A local grid needs at least 2 common points.",
+      "suggestion": "Add points known in both the site grid and the national grid."
+    },
+    "local_grid_residual": {
+      "fail": "Residual {r} mm on {id} above {t} mm.",
+      "suggestion": "Check this point in both lists, or use it as a check point only."
+    },
+    "local_grid_scale": {
+      "fail": "Scale {s} ppm differs from 1 by more than {t} ppm; check the units (feet or metres).",
+      "suggestion": "Make sure both coordinate lists use the same unit."
+    },
+    "ground_grid": {
+      "fail": "Stake sheet distances are grid; the ground/grid difference over {d} m is {mm} mm.",
+      "suggestion": "Distances taped on site are ground: divide grid distances by the combined scale factor."
+    },
+    "gsi_unit": {
+      "fail": "GSI word {wi} has unknown unit code {u}.",
+      "suggestion": "Export the file again with metres or feet as the unit."
+    },
+    "foot_definition": {
+      "fail": "File declares feet but the project uses metres; choose the foot definition.",
+      "suggestion": "Choose the international foot (0.3048 m) or the US survey foot (1200/3937 m)."
+    },
+    "raw_skipped": {
+      "fail": "{n} raw observations without reduced coordinates were skipped.",
+      "suggestion": "Reduce the observations on the controller and export coordinates."
+    },
+    "export_crs": {
+      "fail": "Export CRS {a} differs from project CRS {b}; coordinates transformed.",
+      "suggestion": "Make sure the receiving software expects the export system."
+    },
+    "control_check": {
+      "fail": "Control point {id}: the check shot is {r} mm off, beyond the {t} mm tolerance.",
+      "suggestion": "Re-observe the point; if it has moved, stop setting out from it until it is re-established."
+    },
+    "lsq_global_test": {
+      "fail": "Least-squares global test fails: sigma0 {s}, weighted sum of squared residuals {v} is outside [{lo}, {hi}].",
+      "suggestion": "Check the a priori standard deviations against the instrument used, then look for a blunder in the flagged observation."
+    },
+    "lsq_outlier": {
+      "fail": "The observation at {obs} has a standardized residual of {w}, above the critical value 3.29.",
+      "suggestion": "Check how the observation was booked or observe it again before accepting the adjustment."
+    },
+    "code_unknown": {
+      "fail": "Code {code} is not in the code library ({count} points).",
+      "suggestion": "Add the code to the library or correct the points' codes."
+    },
+    "string_short": {
+      "fail": "String {name} has a single point, so no line is drawn.",
+      "suggestion": "Code a second point of the string or correct the string number."
+    },
+    "string_short_closed": {
+      "fail": "String {name} is closed but has only {count} points.",
+      "suggestion": "A closed string needs at least three points."
+    },
+    "ring_open": {
+      "fail": "A drawn polygon has fewer than three distinct vertices.",
+      "suggestion": "Add vertices or delete the polygon."
+    },
+    "ring_crosses": {
+      "fail": "A drawn polygon crosses itself near E {e}, N {n}.",
+      "suggestion": "Move or delete a vertex so the edges no longer cross."
+    },
+    "code_duplicate": {
+      "fail": "The code library lists code {code} more than once.",
+      "suggestion": "Keep one entry per code."
+    }
+  },
+  "volumes": {
+    "no_overlap": {
+      "fail": "The two surfaces overlap on only {p} % of the area: the volume is meaningless.",
+      "suggestion": "Check that both surfaces are in the same coordinate system and cover the same ground."
+    },
+    "low_coverage": {
+      "fail": "Only {c} % of the area has data in both surfaces (minimum {min} %).",
+      "suggestion": "Add survey points where a surface is missing, or narrow the boundary to the covered area."
+    },
+    "coarse_scan": {
+      "fail": "A coarse scan (LOA10) feeds this volume and no reason is given.",
+      "suggestion": "Use a survey-grade scan, or write why this scan is good enough."
+    },
+    "bank_volume": {
+      "fail": "The quantity is bank volume (in the ground); the swell factor is not applied.",
+      "suggestion": "Send the loose cut instead if the BOQ line is measured as loose material."
+    },
+    "no_ground_class": {
+      "fail": "The point cloud has no ground points (class 2); all points were used for surface {code}.",
+      "suggestion": "Classify the cloud in the scanning software, or check that vegetation and machines are not in the surface."
+    },
+    "breakline_missed": {
+      "fail": "{n} breakline segments of surface {code} could not be kept as triangle edges.",
+      "suggestion": "Check that breaklines do not cross each other and stay inside the surface."
+    },
+    "no_factors": {
+      "fail": "No bank, loose and compacted factors for {material}: only bank volumes are shown.",
+      "suggestion": "Enter the factors for this material from the soil report."
+    },
+    "pad_ring_open": {
+      "fail": "The outline of pad {name} is not a closed ring with an area.",
+      "suggestion": "Draw at least three corners and close the ring."
+    },
+    "pad_self_intersects": {
+      "fail": "The outline of pad {name} crosses itself {n} times.",
+      "suggestion": "Move the corners so that no two sides cross."
+    },
+    "pad_no_level": {
+      "fail": "Pad {name} has no level.",
+      "suggestion": "Enter the design level of the pad in metres."
+    },
+    "pad_batter_open": {
+      "fail": "{n} batter corners of pad {name} did not reach the ground surface.",
+      "suggestion": "Extend the ground surface around the pad, or reduce the batter."
+    }
+  },
+  "setting_out": {
+    "stake_off": {
+      "fail": "Stake {id} off by {d} mm, tolerance {t} mm",
+      "suggestion": "Stake the point again and record it, or create an NCR draft."
+    },
+    "record_untraceable": {
+      "fail": "Stakeout record {id} has no instrument or control reference.",
+      "suggestion": "Enter the instrument and the control points the station was set up on."
+    },
+    "sheet": {
+      "title": "Setting-out sheet",
+      "project": "Project",
+      "crs": "Coordinate system",
+      "request": "Request",
+      "tolerance": "Tolerance",
+      "element": "Element",
+      "generated": "Generated",
+      "point": "Point",
+      "design_e": "Design E",
+      "design_n": "Design N",
+      "design_z": "Design Z",
+      "measured_e": "Measured E",
+      "measured_n": "Measured N",
+      "verdict": "Verdict",
+      "by": "Measured by",
+      "verdict_pass": "Pass",
+      "verdict_fail": "Fail",
+      "verdict_open": "Open",
+      "verdict_no_tolerance": "No profile",
+      "counts": "Pass: {passed} · Fail: {failed} · Open: {open}",
+      "findings": "Findings",
+      "no_profile": "No profile, set one",
+      "d": "Offset d (mm)",
+      "dz": "Offset dZ (mm)",
+      "scale": "Grid / ground",
+      "scale_line": "CSF {csf} (k {k}, h {h} m): {grid} m grid = {ground} m ground"
+    },
+    "profile_uncovered": {
+      "fail": "Profile does not cover chainage {c}.",
+      "suggestion": "Extend the profile or limit the stake list to its range."
+    },
+    "spiral_skipped": {
+      "fail": "Spiral parameter missing; element {n} skipped.",
+      "suggestion": "Export the alignment again with the spiral length and both radii."
+    },
+    "stake_unresolved": {
+      "fail": "Stake {id} failed and has neither an NCR nor an accepted deviation.",
+      "suggestion": "Create an NCR draft, or accept the deviation with a reason."
+    },
+    "radius_below_min": {
+      "fail": "Radius {r} m at {ip} is below the {rmin} m minimum for {v} km/h.",
+      "suggestion": "Increase the radius or lower the design speed, and record the reason."
+    },
+    "curves_overlap": {
+      "fail": "Curves {a} and {b} overlap: they need {need} m of a {have} m tangent.",
+      "suggestion": "Reduce one of the radii or move an intersection point."
+    }
+  },
+  "land_parcels": {
+    "area_mismatch": {
+      "fail": "Parcel {id}: computed area {a} m2 differs from legal area {l} m2 by more than tolerance ({t}).",
+      "suggestion": "Check the boundary points against the register extract, or note why the two areas differ."
+    },
+    "ring_invalid": {
+      "fail": "Parcel {id}: ring not closed or self-intersecting.",
+      "suggestion": "Fix the boundary points so they run once around the parcel without crossing."
+    },
+    "zone_not_acquired": {
+      "fail": "Work zone overlaps parcel {id} not yet acquired ({area} m2).",
+      "suggestion": "Acquire the parcel or agree access before the works start, or move the work zone."
+    },
+    "overlap": {
+      "fail": "Parcels {a} and {b} overlap by {area} m2.",
+      "suggestion": "Correct the shared boundary so both parcels use the same points."
+    },
+    "gap": {
+      "fail": "Gap of {gap} m between parcels {a} and {b}.",
+      "suggestion": "Make both parcels use the same boundary points, or confirm the strip belongs to another parcel."
+    },
+    "id_format": {
+      "fail": "Parcel ID {id} does not match the {label} format (for example {example}).",
+      "suggestion": "Copy the ID exactly as the register writes it."
+    },
+    "pdf": {
+      "title": "Parcel schedule",
+      "project": "Project",
+      "crs": "Coordinate system",
+      "method": "Method",
+      "method_value": "Area from boundary coordinates (shoelace), rounded to {decimals} decimals, m2",
+      "printed": "Printed by",
+      "legal": "Legal area (m2)",
+      "computed": "Computed (m2)",
+      "diff": "Diff (m2)",
+      "status": "Status",
+      "rights": "Rights",
+      "cost": "Cost",
+      "findings": "Findings",
+      "total": "Total, {count} parcels",
+      "acquired_of": "Acquired {acquired} of {total}",
+      "findings_title": "Findings",
+      "no_findings": "No findings.",
+      "disclaimer": "Owners and rights are shown as recorded in this project. This schedule is not a legal opinion or a register extract.",
+      "status_needed": "Needed",
+      "status_negotiating": "Negotiating",
+      "status_acquired": "Acquired",
+      "status_expropriation": "Expropriation"
+    },
+    "subdivision_area": {
+      "fail": "Children areas {a} + {b} differ from parent {p} (difference {d} m²).",
+      "suggestion": "Check the cut line: the parts must add up to the parent parcel."
+    },
+    "corner_rpp": {
+      "fail": "Corner {id} precision {r} m exceeds {limit} m.",
+      "suggestion": "Measure the corner again or check the precision class assigned to it."
+    },
+    "setback": {
+      "fail": "Footprint {f} is {d} m from boundary {b}; setback {s} m.",
+      "suggestion": "Check the footprint position against the required setback."
+    }
+  },
+  "monitoring": {
+    "crossed": {
+      "fail": "Point {id} displacement {d} mm or rate {r} mm/day crossed {level}",
+      "suggestion": "Check the point and the structure, then acknowledge the alert with a note."
+    },
+    "level": {
+      "ok": "OK",
+      "alert": "Alert",
+      "action": "Action",
+      "alarm": "Alarm"
+    },
+    "risk": {
+      "title": "Monitoring point {id} at {level}",
+      "description": "Displacement {d} mm, rate {r} mm/day against {profile}. Draft opened by monitoring: review it and name an owner."
+    },
+    "report": {
+      "title": "Monitoring alarm report",
+      "project": "Project",
+      "crs": "Coordinate system",
+      "profile": "Threshold profile",
+      "generated": "Generated",
+      "point": "Point",
+      "baseline": "Baseline (m)",
+      "latest": "Latest (m)",
+      "displacement": "Displacement (mm)",
+      "rate": "Rate (mm/day)",
+      "level": "Level",
+      "acknowledged": "Acknowledged",
+      "counts": "Alarm: {alarm} · Action: {action} · Alert: {alert} · OK: {ok}",
+      "findings": "Findings",
+      "no_profile": "No profile, set one",
+      "ack_yes": "Yes",
+      "ack_no": "No"
+    },
+    "forecast": {
+      "fail": "Point {id} forecast to reach {level} in {d} days.",
+      "suggestion": "Plan an extra reading and review the trend before the threshold is reached."
+    }
+  },
+  "stockpiles": {
+    "density_assumed": {
+      "fail": "The density is assumed, not measured: the tonnes are only as reliable as that guess.",
+      "suggestion": "Weigh a sample or take the density from the supplier's delivery notes."
+    },
+    "variance_high": {
+      "fail": "The survey differs from the book stock by {v} %, beyond the {t} % tolerance.",
+      "suggestion": "Check the density and the base surface, then propose an adjustment and confirm it if the gap is real."
+    }
+  },
+  "mine_survey": {
+    "compliance_outside": {
+      "fail": "Period compliance {c} % is outside the {lo}-{hi} % band.",
+      "suggestion": "Check the plan and the survey, then explain the gap in the period note before the claim."
+    },
+    "truck_differs": {
+      "fail": "Truck-count tonnes differ from survey tonnes by {v} %, beyond the {t} % check.",
+      "suggestion": "Check the payload per load and the density, then compare the two surfaces again."
+    },
+    "material_unassigned": {
+      "fail": "Material polygons cover only {p} % of the unit; the rest has no density and no tonnes."
+    },
+    "overbreak": {
+      "fail": "Drive overbreak {o} % ({n} profiles under design) is beyond the {t} % check."
+    },
+    "profile_outside": {
+      "fail": "Profile at chainage {c} m lies outside the design chainage of the drive."
+    },
+    "hole_collar": {
+      "fail": "Hole {id}: collar is {v} m off the design, beyond the {t} m tolerance."
+    },
+    "hole_depth": {
+      "fail": "Hole {id}: depth differs by {v} m from the design, beyond the {t} m tolerance."
+    }
+  },
+  "hongkong": {
+    "sopo_applicability": {
+      "fail": "Cap. 652 (Security of Payment) covers this contract: payment response within 30 days, payment within 60 days of the claim"
+    },
+    "sopo_private_scope_check": {
+      "fail": "A private contract is covered by Cap. 652 only for a new building or works needing Building Authority approval: confirm the scope"
+    },
+    "sopo_response_late": {
+      "fail": "No payment response was served by {date}: the claimed amount is disputed and may go to adjudication"
+    },
+    "sopo_payment_term_exceeds_60": {
+      "fail": "The payment period of {n} days exceeds the 60 days allowed by Cap. 652"
+    },
+    "sopo_response_term_exceeds_30": {
+      "fail": "The payment response period of {n} days exceeds the 30 days allowed by Cap. 652"
+    },
+    "sopo_adjudication_window": {
+      "fail": "A payment dispute has arisen: serve the notice of adjudication by {date}"
+    },
+    "contract_pay_when_paid": {
+      "fail": "Pay-when-paid clause: Cap. 652 makes conditional payment provisions unenforceable"
+    },
+    "levy_missing": {
+      "fail": "The works exceed HK$3,000,000 but the bill lacks the CIC levy (0.5%) or the CWR levy (0.03%)"
+    },
+    "levy_below_threshold": {
+      "fail": "The works are HK$3,000,000 or less: no CIC or CWR levy is due"
+    },
+    "tax_nonzero": {
+      "fail": "A VAT or GST line is charged, but Hong Kong has no such tax: set it to zero"
+    },
+    "retention_over_limit": {
+      "fail": "Retention held {x} exceeds the contract limit {limit}"
+    },
+    "pc_sum_no_attendance": {
+      "fail": "A prime cost sum has no profit and attendance items"
+    },
+    "index_attribution": {
+      "fail": "The ArchSD tender price index has no source attribution: credit the Architectural Services Department"
+    }
+  },
+  "gaeb_exchange": {
+    "item_description_not_empty": {
+      "fail": "Item {ordinal} has no text",
+      "suggestion": "Give the item a short text; the receiver reads the bill by it"
+    },
+    "unit_specified_per_item": {
+      "fail": "Item {ordinal} has no unit",
+      "suggestion": "Set the unit (m, m2, m3, pcs, ...) of the item"
+    },
+    "quantity_present_x83": {
+      "fail": "Item {ordinal} has no quantity",
+      "suggestion": "Enter the quantity the bidders are asked to price"
+    },
+    "unit_price_present_x84": {
+      "fail": "Item {ordinal} has no unit price",
+      "suggestion": "Price every item before the file goes out"
+    },
+    "total_price_calculated_correctly": {
+      "fail": "Item {ordinal}: total {total} is not quantity x unit price ({expected})",
+      "suggestion": "Recalculate the item total"
+    },
+    "lv_numbering_consistent": {
+      "fail": "Item number {ordinal} is used more than once",
+      "suggestion": "Give every item its own item number"
+    },
+    "oz_format_valid": {
+      "fail": "Item number '{ordinal}' does not fit a GAEB item number",
+      "suggestion": "Use at most five levels of up to 14 letters or digits, e.g. 01.02.0030"
+    },
+    "currency_element_present": {
+      "fail": "The exchange names no currency",
+      "suggestion": "Set the project currency so the file states it"
+    },
+    "xml_schema_valid": {
+      "fail": "The file is not valid GAEB DA XML 3.3 ({reason})",
+      "suggestion": "Export the file again from the sending program as GAEB DA XML 3.3"
+    },
+    "phase_structure_valid": {
+      "fail": "The {phase} file does not have the structure of its phase: {problems}",
+      "suggestion": "Check that the file is the right phase and complete"
+    },
+    "bidder_info_present_x84": {
+      "fail": "The file does not name the bidder",
+      "suggestion": "Enter the firm name in the bidder data of the file"
+    }
+  },
+  "tender": {
+    "recipient_outside_radius": {
+      "fail": "Firm is {distance} km from site, outside the search radius of {radius} km",
+      "suggestion": "Keep the firm if it serves this area, or widen the radius."
+    }
+  },
+  "de": {
+    "payment_discount_unagreed": {
+      "fail": "Payment discount of {discount} used but not agreed in the contract (VOB/B 16 (5) 2)",
+      "suggestion": "Record the discount rate and days in the subcontract, or pay without discount."
+    },
+    "retention_over_vob_cap": {
+      "fail": "Retention of {rate}% per payment is above {maximum}% (VOB/B 17 (6) 1)",
+      "suggestion": "Lower the retention per payment to the VOB/B maximum."
+    }
+  },
+  "bundle": {
+    "project_share_missing": {
+      "fail": "Line {code} has no share for project {project}; cost cannot be split.",
+      "suggestion": "Enter the project's quantity, or 0 if it takes none of this line."
+    },
+    "share_sum_mismatch": {
+      "fail": "Shares of line {code} add up to {sum}, the line quantity is {qty}.",
+      "suggestion": "Correct the shares or the line quantity so both match exactly."
+    },
+    "share_cost_line_missing": {
+      "fail": "Share of {project} on line {code} has no cost line; it will not show in the cost report.",
+      "suggestion": "Pick the project's cost line for this share."
+    },
+    "entity_missing": {
+      "fail": "Project {project} has no legal entity; its contract cannot name the buyer.",
+      "suggestion": "Assign the project to a company of the group in the project settings."
+    },
+    "project_over_budget": {
+      "fail": "{project}: award {net} exceeds the budget {budget} by {delta}.",
+      "suggestion": "Check the project budget or agree the overrun before the award."
+    },
+    "award_split_unreconciled": {
+      "fail": "Project shares add up to {sum}, the award is {total}.",
+      "suggestion": "Recalculate the split; the rounding cent goes to the largest project."
+    },
+    "calloff_project_not_in_bundle": {
+      "fail": "Project {project} is not part of this bundle.",
+      "suggestion": "Call off only for projects that take part in the bundle."
+    },
+    "calloff_over_share": {
+      "fail": "{project} has called off {used} of {share} {unit} on line {code}.",
+      "suggestion": "Raise the project's share or agree the extra quantity first."
+    },
+    "bidder_blocked": {
+      "fail": "{vendor} is blocked in the subcontractor directory and cannot be awarded.",
+      "suggestion": "Clear the block in the directory or award to another firm."
+    }
+  },
+  "pointcloud": {
+    "out_of_tolerance": {
+      "fail": "{share} % of the scan points over {surface} lie outside the ±{tol} mm tolerance; the limit is {limit} %.",
+      "suggestion": "Open the heatmap, check the red and blue areas on site, and rework or re-survey them before the quantity is used."
+    },
+    "low_coverage": {
+      "fail": "The scan covers {share} % of design surface {surface}; at least {floor} % is expected.",
+      "suggestion": "Scan the missing areas, or read the statistics as covering the scanned part only."
+    },
+    "no_overlap": {
+      "fail": "No scan point lies over design surface {surface}.",
+      "suggestion": "Check that the scan and the design are in the same coordinate system and that the right surface is chosen."
+    }
+  },
+  "pointcloud_report": {
+    "title": "Scan against design",
+    "scan": "Scan",
+    "design": "Design surface",
+    "tolerance": "Tolerance",
+    "points": "Points compared / read",
+    "mean": "Mean deviation",
+    "rms": "RMS",
+    "p95": "P95 of absolute deviation",
+    "within": "Within tolerance",
+    "high": "Above design",
+    "low": "Below design",
+    "coverage": "Design area covered",
+    "findings": "Findings",
+    "map": "Deviation map (worst cell per block)"
+  },
+  "design": {
+    "estimate_unpriced": {
+      "fail": "The position '{position}' has no unit rate, so the design estimate leaves it out.",
+      "suggestion": "Enter a unit rate or pick a cost item for this position."
+    },
+    "revision_awaiting_decision": {
+      "fail": "Model revision {number} has waited {days} days for acceptance.",
+      "suggestion": "Accept or reject the revision so the estimate follows the current model."
+    },
+    "estimate_quantity_missing": {
+      "fail": "The position '{position}' has no quantity from the model, or some of its elements carry no measured quantity.",
+      "suggestion": "Check that the selected elements carry the measured quantity, or enter the quantity by hand."
+    },
+    "brief_plausible": {
+      "unknown_type": "The building type '{value}' is not one the quick massing knows.",
+      "gfa_invalid": "The gross floor area must be a positive number.",
+      "storeys_invalid": "The number of storeys must be a whole number of at least 1.",
+      "storeys_over_type_max": "This building type is planned with at most {max} storeys.",
+      "quality_invalid": "The quality must be economy, standard or high.",
+      "height_over_limit": "The storeys reach {height} m, above the height limit of {limit} m.",
+      "clear_height_below_minimum": "The clear room height of {clear} m is below the country minimum of {minimum} m.",
+      "storey_too_small": "Each storey would be {footprint} m2, below the {minimum} m2 the generator's smallest width and depth allow.",
+      "footprint_over_plot": "The footprint of {footprint} m2 is larger than the plot of {plot} m2.",
+      "fx_invalid": "The exchange rate must be a positive number.",
+      "source_missing": "No source gives '{field}' for this building type; enter it in the brief.",
+      "wwr_invalid": "The window ratio must be between 0 and 1.",
+      "value_invalid": "'{field}' must be a positive number in a plausible range."
+    }
+  },
+  "bim_link": {
+    "elements_unlinked": {
+      "fail": "Model {model}: {count} elements of type {element_type} are not linked to any BOQ position.",
+      "suggestion": "Link the elements in the BIM viewer, or give the position a unit the model measures (m, m2, m3, kg, pieces)."
+    },
+    "position_no_elements": {
+      "fail": "Position {ordinal} is bound to model {model}, but no element of that model is linked to it.",
+      "suggestion": "Link the elements in the BIM viewer, or give the position a unit the model measures (m, m2, m3, kg, pieces)."
+    },
+    "unit_no_quantity": {
+      "fail": "Position {ordinal} in {unit} takes no quantity from its {count} linked elements: the model has no value of that dimension for them.",
+      "suggestion": "Link the elements in the BIM viewer, or give the position a unit the model measures (m, m2, m3, kg, pieces)."
+    },
+    "suggestion": "Link the elements in the BIM viewer, or give the position a unit the model measures (m, m2, m3, kg, pieces)."
+  },
+  "cost_types": {
+    "position_unsplit": {
+      "fail": "{line} has no resources, so its whole budget went to Other",
+      "suggestion": "Add the position's resources, or move the amount to the right cost type"
+    },
+    "resources_unpriced": {
+      "fail": "{line} has resources priced in a currency with no exchange rate to the project currency, so they took no part in the split: {resources}",
+      "suggestion": "Add the exchange rate under the project currency settings, then generate the budget again"
+    },
+    "unknown_type": {
+      "fail": "{line} has the category \"{category}\", which is not a cost type",
+      "suggestion": "Set the line to labour, material, equipment, subcontract or other"
+    }
+  },
+  "invoice_posting": {
+    "within_commitment": {
+      "fail": "Invoice {invoice} is {excess} more than the {remaining} still open on {commitment}",
+      "suggestion": "Approve a change order that raises the commitment, or correct the invoice amount"
+    },
+    "commitment_currency": {
+      "fail": "Invoice {invoice} is in {invoice_currency}, but {commitment} is in {commitment_currency}",
+      "suggestion": "Enter the invoice in the currency of its order or subcontract"
+    },
+    "commitment_retention": {
+      "fail": "Invoice {invoice} holds back {retention}, less than the {expected} retention agreed on {commitment} ({percent}%)",
+      "suggestion": "Hold back the agreed retention, or note why it does not apply"
+    },
+    "duplicate_number": {
+      "fail": "Invoice number {invoice} from this supplier has already been entered",
+      "fail_other_project": "Invoice number {invoice} from this supplier is already registered on another project.",
+      "suggestion": "Open the earlier invoice; cancel this one if it is the same document"
+    },
+    "possible_duplicate": {
+      "fail": "Invoice {invoice} has the same supplier, amount ({amount}) and date ({on}) as invoice {other}",
+      "suggestion": "Check that it is not the same invoice entered twice under another number"
+    },
+    "payment_date_before_invoice": {
+      "fail": "The payment is scheduled for {scheduled}, before the invoice date {invoice_date}",
+      "suggestion": "Schedule the payment on or after the invoice date"
+    },
+    "unallocated_change_order": {
+      "fail": "Change orders not counted on {commitment} until they are allocated: {count}",
+      "suggestion": "Allocate this change order: enter the share of each order or subcontract it touches"
+    },
+    "po_line_within_balance": {
+      "fail": "Line {line} of invoice {invoice} is {excess} over its balance to complete of {balance}",
+      "suggestion": "Approve a change order that covers the overrun, or correct the line amount"
+    }
+  },
+  "invoice_release": {
+    "overdue_unreleased": {
+      "fail": "Invoice {invoice} was due for payment on {scheduled} and has not been released to accounting",
+      "suggestion": "Include it in a booking export, or move the scheduled payment date"
+    }
+  },
+  "co_allocation": {
+    "sum": {
+      "fail": "The allocations of change order {code} add up to {allocated}, not its amount of {amount}",
+      "suggestion": "Adjust the allocations so they add up to the change order amount"
+    },
+    "missing": {
+      "fail": "Change order {code} touches {count} commitments and is not allocated",
+      "suggestion": "Allocate this change order: enter the amount for each order or subcontract"
+    }
+  },
+  "boq_quantity_link": {
+    "inherit_missing_variables": {
+      "fail": "Position {ordinal}: {left_out} of {total} elements of the section above lack {variables}, so they are left out of its quantity",
+      "suggestion": "Add the property to the model elements, or impose a value for the variable in the line's formula"
+    },
+    "inherit_ancestor_without_elements": {
+      "fail": "Position {ordinal} takes its quantity from the section above, but no section above it is linked to model elements any more",
+      "suggestion": "Link the section to model elements again, or give the line its own elements or a manual quantity"
+    }
+  },
+  "cde_naming": {
+    "name_matches_mask": {
+      "fail": "{name} does not follow the naming mask (fields: {fields}). Suggested name: {suggestion}.",
+      "suggestion": "Rename the file to the suggested name or correct the listed fields."
+    },
+    "mask_configured": {
+      "fail": "The project has no document naming mask, so file names are not checked.",
+      "suggestion": "Pick a naming preset in the CDE settings and set the mode to warn or block."
+    },
+    "originator_matches_org": {
+      "fail": "Container {name} has originator code {originator}, but it is owned by organisation {org_code}.",
+      "suggestion": "Set the originator field to the owning organisation's code, or move the container to the right organisation."
+    }
+  },
+  "project_skills": {
+    "examples_agree": {
+      "fail": "Example {value} of rule {skill} contradicts the rule.",
+      "suggestion": "Fix the example or rule {skill} so that they agree."
+    },
+    "template_unverified": {
+      "fail": "Rule {skill} comes from a template that has not been checked against the current edition.",
+      "suggestion": "Check rule {skill} against the current standard, then save it to confirm."
+    }
+  },
+  "issue_anchors": {
+    "sheet_missing": {
+      "fail": "The sheet {document} this issue is pinned to no longer exists.",
+      "suggestion": "Pin the issue to a sheet that is still in the project, or remove the pin."
+    },
+    "version_missing": {
+      "fail": "The sheet version {version} this issue is pinned to has been deleted.",
+      "suggestion": "Pin the issue to the current version of the sheet."
+    },
+    "model_missing": {
+      "fail": "The model {model} this issue is pinned to no longer exists.",
+      "suggestion": "Pin the issue to elements of a model that is still in the project."
+    },
+    "elements_missing": {
+      "fail": "{count} pinned element(s) are not in the model, first {first}.",
+      "suggestion": "Select the elements again in the current model and re-pin the issue."
+    },
+    "sheet_superseded": {
+      "fail": "The issue is pinned to a sheet revision that has been superseded (rev {revision}).",
+      "suggestion": "Check the pin on the current revision; it is carried over automatically."
+    }
+  },
+  "bi_dashboards": {
+    "widget_type_unknown": {
+      "fail": "The widget type {widget_type} is not registered.",
+      "suggestion": "Pick a registered widget type, or enable the module that provides it."
+    },
+    "widget_kpi_unknown": {
+      "fail": "The widget reads the KPI {kpi_code}, which is not defined.",
+      "suggestion": "Pick an existing KPI, or define it as a custom KPI."
+    }
+  },
+  "openings": {
+    "size_missing": {
+      "fail": "The opening has no size: a {shape} opening needs its dimensions before it is submitted.",
+      "suggestion": "Enter width and height for a rectangular opening, or the diameter for a round one."
+    },
+    "size_implausible": {
+      "fail": "An opening dimension of {value} {unit} is outside the plausible range.",
+      "suggestion": "Check the units and the value; openings are entered in millimetres."
+    },
+    "host_thickness_implausible": {
+      "fail": "A host thickness of {value} {unit} is outside the plausible range for a wall, slab or beam.",
+      "suggestion": "Check the host element and its thickness, or enter the thickness by hand."
+    },
+    "beam_depth_ratio": {
+      "fail": "An opening of {size} mm cuts more than {ratio} % of a {depth} mm deep beam.",
+      "suggestion": "Ask the structural engineer to check the beam, or move or reduce the opening."
+    },
+    "fire_rating_missing": {
+      "fail": "The host element is fire rated ({rating}) but the opening states no fire rating.",
+      "suggestion": "Enter the fire rating the penetration seal must keep."
+    },
+    "firestop_missing": {
+      "fail": "The host element is fire rated ({rating}) but no firestop is required.",
+      "suggestion": "Mark the opening as needing a firestop and name the seal system."
+    }
+  },
+  "norms_registry": {
+    "superseded_selected": {
+      "fail": "{document} is declared applicable to this project but is no longer current (replaced by {successor}).",
+      "suggestion": "Select the current edition in the project's norm settings, or record why the older edition still governs."
+    },
+    "superseded_reference": {
+      "fail": "A record of type {record} cites {citation}, from a norm that is no longer current (replaced by {successor}).",
+      "suggestion": "Check the clause in the current edition and update the reference."
+    },
+    "unverified_reference": {
+      "fail": "{citation} comes from sample data not yet checked against the published text.",
+      "suggestion": "Confirm the number and title against the official edition before relying on it."
+    },
+    "effective_dates": {
+      "fail": "{document} stops applying on {end}, before it starts on {start}.",
+      "suggestion": "Correct the effective dates of the document."
     }
   }
 }

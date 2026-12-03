@@ -202,6 +202,17 @@ _READ_ONLY_ENDPOINTS = (
     "app.modules.costs.router:suggest_costs_for_element",
     "app.modules.costs.router:suggest_costs_for_element_by_id",
     "app.modules.costs.router:preview_cost_file",
+    "app.modules.costs.router:get_cost_item_certainty_batch",
+    "app.modules.costs.router:get_cost_item_usage_counts",
+    "app.modules.costs.router:cost_benchmark_portfolio",
+    "app.modules.formwork.router:compare_systems",
+    "app.modules.formwork.router:validate_project",
+    "app.modules.labor_rates.router:compute_rate",
+    "app.modules.project_intelligence.router:get_recommendations",
+    # Dry run of design generation: builds the brief the in-browser model preview draws, stores nothing.
+    "app.modules.design.model_api:register.<locals>.model_preview",
+    # Logs the report and writes no row; a browser reports errors before sign-in too.
+    "app.modules.client_errors.router:submit_client_error",
 )
 
 #: WebSocket endpoints a visitor is allowed to open on the demo. Sockets are
@@ -240,6 +251,17 @@ ALLOWED_ENDPOINTS: dict[str, WriteScope] = {
     **dict.fromkeys(_READ_ONLY_ENDPOINTS, WriteScope.NONE),
     **dict.fromkeys(_READ_ONLY_SOCKET_ENDPOINTS, WriteScope.NONE),
 }
+
+
+#: Read permissions the demo visitor holds although the role they sign in with ranks lower.
+#: Only consulted on a read-only demo, so a self-hosted install never takes this branch.
+DEMO_READ_GRANTS: frozenset[str] = frozenset(
+    {
+        "accounting_sync.read",
+        "portal.admin.users.read",
+        "portal.admin.audit.read",
+    }
+)
 
 
 class DemoReadOnlyError(Exception):
@@ -369,7 +391,9 @@ async def demo_read_only_guard(connection: HTTPConnection) -> AsyncGenerator[Non
 # ── Layer 2: the database tripwire ──────────────────────────────────────────
 
 #: Leading keyword of a statement, past any leading whitespace or comment.
-_LEADING = re.compile(r"\A(?:\s|--[^\n]*\n|/\*.*?\*/)*([A-Za-z_]+)", re.DOTALL)
+#: A block comment ends at its first ``*/`` with exactly one way to match, so a
+#: run of ``/**/`` cannot make the scan backtrack exponentially.
+_LEADING = re.compile(r"\A(?:\s|--[^\n]*\n|/\*[^*]*\*+(?:[^/*][^*]*\*+)*/)*([A-Za-z_]+)")
 
 #: Statement kinds that move rows or change the schema. Deliberately not a
 #: catch-all: ``SET``/``SHOW``/``BEGIN``/``COMMIT``/``SAVEPOINT``/``DISCARD``/

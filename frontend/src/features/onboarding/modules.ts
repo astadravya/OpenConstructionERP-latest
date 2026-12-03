@@ -56,6 +56,7 @@ export const MODULE_GROUPS: ModuleGroup[] = [
   { id: 'sustainability_esg', labelKey: 'onboarding.mod_group_sustainability_esg' },
   { id: 'bi_analytics', labelKey: 'onboarding.mod_group_bi_analytics' },
   { id: 'enterprise', labelKey: 'onboarding.mod_group_enterprise' },
+  { id: 'survey', labelKey: 'onboarding.mod_group_survey' },
   { id: 'regional', labelKey: 'onboarding.mod_group_regional' },
   { id: 'platform', labelKey: 'onboarding.mod_group_platform' },
 ];
@@ -92,6 +93,7 @@ export const ALL_MODULES: ModuleDef[] = [
   { key: 'opencde_api', labelKey: 'onboarding.mod_opencde_api', descriptionKey: 'onboarding.mod_opencde_api_desc', group: 'bim_advanced' },
   { key: 'coordination_hub', labelKey: 'nav.coordination_hub', descriptionKey: 'onboarding.mod_coordination_hub_desc', group: 'bim_advanced' },
   { key: 'clash', labelKey: 'nav.clash_detection', descriptionKey: 'onboarding.mod_clash_desc', group: 'bim_advanced' },
+  { key: 'openings', labelKey: 'openings.title', descriptionKey: 'onboarding.mod_openings_desc', group: 'bim_advanced' },
   { key: 'geo_hub', labelKey: 'sidebar.geo_hub', descriptionKey: 'onboarding.mod_geo_hub_desc', group: 'bim_advanced' },
   { key: 'pointcloud', labelKey: 'nav.point_cloud', descriptionKey: 'onboarding.mod_pointcloud_desc', group: 'bim_advanced' },
 
@@ -182,6 +184,15 @@ export const ALL_MODULES: ModuleDef[] = [
   { key: 'carbon', labelKey: 'onboarding.mod_carbon', descriptionKey: 'onboarding.mod_carbon_desc', group: 'sustainability_esg' },
   { key: 'sustainability', labelKey: 'nav.sustainability', descriptionKey: 'onboarding.mod_sustainability_desc', group: 'sustainability_esg' },
   { key: 'esg', labelKey: 'nav.esg', descriptionKey: 'onboarding.mod_esg_desc', group: 'sustainability_esg' },
+
+  // ── Survey & Land ───────────────────────────────────────────────────
+  { key: 'survey_core', labelKey: 'survey.page.register', descriptionKey: 'onboarding.mod_survey_core_desc', group: 'survey' },
+  { key: 'surfaces_volumes', labelKey: 'volumes.page.title', descriptionKey: 'onboarding.mod_surfaces_volumes_desc', group: 'survey' },
+  { key: 'stockpiles', labelKey: 'stockpiles.page.title', descriptionKey: 'onboarding.mod_stockpiles_desc', group: 'survey' },
+  { key: 'mine_survey', labelKey: 'mine.page.title', descriptionKey: 'onboarding.mod_mine_survey_desc', group: 'survey' },
+  { key: 'setting_out', labelKey: 'survey.page.setting_out', descriptionKey: 'onboarding.mod_setting_out_desc', group: 'survey' },
+  { key: 'land_parcels', labelKey: 'survey.parcels.title', descriptionKey: 'onboarding.mod_land_parcels_desc', group: 'survey' },
+  { key: 'monitoring', labelKey: 'survey.page.monitoring', descriptionKey: 'onboarding.mod_monitoring_desc', group: 'survey' },
 
   // ── BI & Analytics ──────────────────────────────────────────────────
   { key: 'bi_dashboards', labelKey: 'onboarding.mod_bi_dashboards', descriptionKey: 'onboarding.mod_bi_dashboards_desc', group: 'bi_analytics' },

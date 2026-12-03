@@ -212,6 +212,21 @@ def test_ifc_quantities_come_from_property_sets_and_overflow_pointers_never_leak
     assert not any(isinstance(v, str) and "overflow.jsonl" in v for r in rows for v in r.values())
 
 
+def test_ifc_quantities_prefer_the_elements_own_base_set_over_foreign_sets() -> None:
+    measures = [
+        ("Qto_BeamBaseQuantities", "NetVolume", 0.09375),
+        ("Qto_BeamBaseQuantities", "Length", 1.5),
+        ("Qto_WallBaseQuantities", "GrossVolume", 7.0),
+        ("Qto_WallBaseQuantities", "NetVolume", 6.42),
+        ("Qto_WallBaseQuantities", "Length", 12.0),
+    ]
+    got = ddc_runner._ifc_quantities(measures, "IfcWallStandardCase")
+    assert got["Volume"] == 6.42 and got["Length"] == 12.0
+    # Same input, no class known: deterministic by set name, not by smallest value.
+    assert ddc_runner._ifc_quantities(measures, "")["Length"] == 1.5
+    assert ddc_runner._ifc_quantities(list(reversed(measures)), "") == ddc_runner._ifc_quantities(measures, "")
+
+
 # ── RVT: GLB + native_graph.ifc -> flat table ─────────────────────────────
 
 
@@ -476,6 +491,33 @@ def test_each_format_gets_its_own_command_line(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError):
         ddc_runner.build_command("dgn", py, src, out)
+
+
+def test_the_linux_and_macos_ifc_converter_is_asked_for_geometry(tmp_path: Path) -> None:
+    """``ifc2excel`` writes ``<stem>.glb`` only with ``--glb``; without it the viewer shows boxes."""
+    src = tmp_path / "in" / "Model.ifc"
+    out = tmp_path / "out"
+    for folder in ("ifc_linux-x64", "ifc_macos-arm64"):
+        exe = tmp_path / folder / "ifc2excel"
+        cmd = ddc_runner.build_command("ifc", exe, src, out)
+        assert cmd[-5:] == [str(src.resolve()), "--output", str(out), "--raw-tables", "--glb"]
+        # The retry for a build without the option drops only --glb.
+        plain = ddc_runner.build_command("ifc", exe, src, out, glb=False)
+        assert plain[-4:] == [str(src.resolve()), "--output", str(out), "--raw-tables"]
+        assert "--glb" not in plain
+
+
+def test_the_glb_an_ifc2excel_run_writes_is_collected(tmp_path: Path) -> None:
+    out_dir = tmp_path / "ifc_out"
+    folder = out_dir / "Model-abc123"
+    xlsx = folder / "Model.xlsx"
+    _write_ifc_workbook(xlsx)
+    (folder / "data.jsonl").write_text("{}\n", encoding="utf-8")
+    (folder / "Model.glb").write_bytes(b"glTF" + b"\x00" * 16)
+    run = ddc_runner.ConverterRun(fmt="ifc", command=[], returncode=0, stdout=json.dumps({"folder": str(folder)}))
+    ddc_runner._collect_outputs(run, out_dir, "Model")
+
+    assert run.outputs["glb"] == folder / "Model.glb"
 
 
 def test_outputs_are_found_through_the_json_line_the_converter_prints(tmp_path: Path) -> None:

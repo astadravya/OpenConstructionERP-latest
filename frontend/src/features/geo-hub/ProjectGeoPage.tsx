@@ -34,6 +34,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { DataPathsButton } from '@/shared/ui/DataPaths/DataPathsButton';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -43,6 +44,7 @@ import {
   ServerCrash,
   Loader2,
   MapPin,
+  ScanSearch,
   Crosshair,
   X,
 } from 'lucide-react';
@@ -73,6 +75,7 @@ import { GeoOverlayHud } from './GeoOverlayHud';
 import { MapLayerLegend } from './MapLayerLegend';
 import { OverlayLayer } from './OverlayLayer';
 import { OverlayPanel, type OverlayEditMode } from './OverlayPanel';
+import { SurveysPanel } from './SurveysPanel';
 import { TilesetSidebar } from './TilesetSidebar';
 import type { GeoPinBundle, Tileset } from './types';
 
@@ -159,9 +162,9 @@ function AnchorPlacementBanner({ onCancel }: { onCancel: () => void }) {
       <div
         className={[
           'pointer-events-auto flex items-center gap-3 rounded-full',
-          'border border-emerald-400/30 bg-slate-900/85 px-4 py-2',
-          'text-xs text-slate-100 shadow-lg shadow-black/30 backdrop-blur-md',
-          'ring-1 ring-white/5',
+          'border border-emerald-400/30 bg-surface-elevated/90 px-4 py-2',
+          'text-xs text-content-primary shadow-lg shadow-black/30 backdrop-blur-md',
+          'ring-1 ring-border-light',
         ].join(' ')}
         role="status"
         data-testid="geo-anchor-placement-banner"
@@ -182,7 +185,7 @@ function AnchorPlacementBanner({ onCancel }: { onCancel: () => void }) {
           onClick={onCancel}
           className={[
             'inline-flex items-center gap-1 rounded-full px-2 py-0.5',
-            'text-2xs font-semibold text-slate-300 hover:bg-white/10 hover:text-white',
+            'text-2xs font-semibold text-content-secondary hover:bg-surface-secondary hover:text-content-primary',
             'focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300',
           ].join(' ')}
           data-testid="geo-anchor-placement-cancel"
@@ -207,9 +210,9 @@ function AnchorLocatingHint() {
     <div className="pointer-events-none absolute inset-x-0 top-3 z-20 flex justify-center px-3">
       <div
         className={[
-          'flex items-center gap-2 rounded-full border border-white/15',
-          'bg-slate-900/85 px-4 py-2 text-xs text-slate-100',
-          'shadow-lg shadow-black/30 backdrop-blur-md ring-1 ring-white/5',
+          'flex items-center gap-2 rounded-full border border-border',
+          'bg-surface-elevated/90 px-4 py-2 text-xs text-content-primary',
+          'shadow-lg shadow-black/30 backdrop-blur-md ring-1 ring-border-light',
         ].join(' ')}
         role="status"
         aria-live="polite"
@@ -373,6 +376,7 @@ export function ProjectGeoPage() {
   // drops the chosen one onto the map. Opened from the header button and
   // from the ``no_tilesets`` empty state.
   const [pickerOpen, setPickerOpen] = useState<boolean>(false);
+  const [surveysOpen, setSurveysOpen] = useState<boolean>(false);
   // After a PDF drawing is placed we fly the camera straight to its
   // centroid. ``key`` is a nonce so re-placing the same drawing re-flies
   // (the viewer's flyToTarget effect keys on it). 3D models use the
@@ -698,6 +702,9 @@ export function ProjectGeoPage() {
       onChangeEditMode={changeOverlayEditMode}
     />
   );
+  const chromeSurveys = surveysOpen ? (
+    <SurveysPanel projectId={projectId} onClose={() => setSurveysOpen(false)} />
+  ) : null;
   const chromeRest = (
     <>
       {/* Placement mode banner - while the user is dropping the
@@ -771,7 +778,7 @@ export function ProjectGeoPage() {
           'px-5 py-3',
         ].join(' ')}
       >
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2">
           <span
             className={[
               'inline-flex h-8 w-8 items-center justify-center rounded-md',
@@ -784,7 +791,7 @@ export function ProjectGeoPage() {
             <h1 className="text-base font-semibold leading-tight text-content-primary">
               {t('geo_hub.project_title', { defaultValue: 'Project map' })}
             </h1>
-            <p className="text-2xs uppercase tracking-[0.14em] text-content-tertiary">
+            <p className="text-2xs uppercase tracking-wider text-content-tertiary">
               {data?.anchor
                 ? t('geo_hub.anchor_set', { defaultValue: 'Anchored' })
                 : t('geo_hub.anchor_missing', { defaultValue: 'Not yet anchored' })}
@@ -809,6 +816,7 @@ export function ProjectGeoPage() {
           })}
         </p>
         <div className="ml-auto flex items-center gap-2">
+          <DataPathsButton />
           {data?.anchor && (
             <button
               type="button"
@@ -818,6 +826,18 @@ export function ProjectGeoPage() {
             >
               <MapPin size={14} strokeWidth={2.25} />
               {t('geo_hub.place.header_cta', { defaultValue: 'Place on map' })}
+            </button>
+          )}
+          {data?.anchor && (
+            <button
+              type="button"
+              onClick={() => setSurveysOpen((v) => !v)}
+              aria-pressed={surveysOpen}
+              data-testid="geo-surveys-toggle"
+              className="inline-flex items-center gap-1.5 rounded-md border border-black/10 px-3 py-1.5 text-xs font-semibold text-content-primary transition hover:bg-black/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue/40 aria-pressed:border-oe-blue dark:border-white/20 dark:hover:bg-surface-secondary"
+            >
+              <ScanSearch size={14} strokeWidth={2.25} />
+              {t('geo_hub.surveys.tab', { defaultValue: 'Surveys' })}
             </button>
           )}
           {engine === '2d' && (
@@ -831,11 +851,11 @@ export function ProjectGeoPage() {
           (via CesiumViewer's ``overlay`` slot) so the map gets the full
           viewport width. Empty / loading / error states share that slot
           so they also paint above the canvas. */}
-      <main className="relative flex-1 overflow-hidden bg-slate-900">
+      <main className="relative flex-1 overflow-hidden bg-surface-tertiary">
         {error && (
           <div className="absolute inset-0 z-30 flex items-center justify-center p-6">
             {isStaleBackend ? (
-              <div className="inline-flex max-w-md items-start gap-3 rounded-lg border border-amber-300/40 bg-amber-950/60 px-4 py-3 text-sm text-amber-100 shadow-md backdrop-blur-md">
+              <div className="inline-flex max-w-md items-start gap-3 rounded-lg border border-semantic-warning/30 bg-amber-950/60 px-4 py-3 text-sm text-amber-100 shadow-md backdrop-blur-md">
                 <ServerCrash size={16} className="mt-0.5 shrink-0 text-amber-300" />
                 <span>
                   {t('geo_hub.project_stale_backend', {
@@ -845,7 +865,7 @@ export function ProjectGeoPage() {
                 </span>
               </div>
             ) : (
-              <div className="inline-flex max-w-md items-start gap-3 rounded-lg border border-red-300/40 bg-red-950/60 px-4 py-3 text-sm text-red-100 shadow-md backdrop-blur-md">
+              <div className="inline-flex max-w-md items-start gap-3 rounded-lg border border-semantic-error/30 bg-red-950/60 px-4 py-3 text-sm text-red-100 shadow-md backdrop-blur-md">
                 <AlertTriangle size={16} className="mt-0.5 shrink-0 text-red-300" />
                 <span>
                   {t('geo_hub.load_failed', {
@@ -858,7 +878,7 @@ export function ProjectGeoPage() {
         )}
         {!error && isLoading && (
           <div
-            className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 text-xs text-slate-300"
+            className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 text-xs text-content-secondary"
             role="status"
             aria-live="polite"
           >
@@ -868,14 +888,14 @@ export function ProjectGeoPage() {
                 see — same width + position as the real overlay. */}
             <div
               aria-hidden
-              className="absolute top-3 left-3 hidden w-72 flex-col gap-2 rounded-xl border border-white/10 bg-slate-900/40 p-3 backdrop-blur-md md:flex"
+              className="absolute top-3 left-3 hidden w-72 flex-col gap-2 rounded-xl border border-border bg-surface-elevated/90 p-3 backdrop-blur-md md:flex"
             >
-              <div className="h-3 w-1/2 rounded bg-slate-700/60 animate-pulse" />
-              <div className="h-2 w-2/3 rounded bg-slate-700/50 animate-pulse" />
+              <div className="h-3 w-1/2 rounded bg-surface-tertiary animate-pulse" />
+              <div className="h-2 w-2/3 rounded bg-surface-tertiary animate-pulse" />
               <div className="mt-2 space-y-1.5">
-                <div className="h-8 rounded bg-slate-800/60 animate-pulse" />
-                <div className="h-8 rounded bg-slate-800/60 animate-pulse" />
-                <div className="h-8 rounded bg-slate-800/60 animate-pulse" />
+                <div className="h-8 rounded bg-surface-secondary animate-pulse" />
+                <div className="h-8 rounded bg-surface-secondary animate-pulse" />
+                <div className="h-8 rounded bg-surface-secondary animate-pulse" />
               </div>
             </div>
             <Loader2 size={20} className="animate-spin text-emerald-300" />
@@ -889,7 +909,7 @@ export function ProjectGeoPage() {
         {!error && data && engine === '2d' && (
           <Suspense
             fallback={
-              <div className="flex h-full flex-col items-center justify-center gap-2 text-sm text-slate-300">
+              <div className="flex h-full flex-col items-center justify-center gap-2 text-sm text-content-secondary">
                 <Loader2 size={20} className="animate-spin text-emerald-300" />
                 <span className="font-medium">
                   {t('geo_hub.loading_map_title', { defaultValue: 'Loading map' })}
@@ -921,6 +941,7 @@ export function ProjectGeoPage() {
                 <>
                   {chromeHud}
                   {chromeOverlayPanel}
+                  {chromeSurveys}
                   {chromeRest}
                 </>
               }
@@ -930,7 +951,7 @@ export function ProjectGeoPage() {
         {!error && data && engine === '3d' && (
           <Suspense
             fallback={
-              <div className="flex h-full items-center justify-center text-sm text-slate-300">
+              <div className="flex h-full items-center justify-center text-sm text-content-secondary">
                 {t('geo_hub.loading_viewer', {
                   defaultValue: 'Loading Cesium viewer (~3 MB)...',
                 })}
@@ -967,6 +988,7 @@ export function ProjectGeoPage() {
                     onChangeOpacity={tilesetOverlay.setOpacity}
                   />
                   {chromeOverlayPanel}
+                  {chromeSurveys}
                   <OverlayLayer
                     projectId={projectId}
                     cesium={cesiumRuntime?.cesium ?? null}

@@ -142,8 +142,12 @@ class _StubActivityRepo:
     async def get_by_id(self, activity_id: uuid.UUID) -> Any:
         return self.rows.get(activity_id)
 
-    async def list_end_dates(self, schedule_id: uuid.UUID) -> list[Any]:
-        return [r.end_date for r in self.rows.values() if r.schedule_id == schedule_id]
+    async def list_end_dates(self, schedule_id: uuid.UUID, *, include_milestones: bool = True) -> list[Any]:
+        return [
+            r.end_date
+            for r in self.rows.values()
+            if r.schedule_id == schedule_id and (include_milestones or getattr(r, "activity_type", None) != "milestone")
+        ]
 
     async def list_for_schedule(
         self,
@@ -540,8 +544,12 @@ async def test_the_same_project_is_counted_on_one_week_by_both_paths(
     async def _row_lock(_stmt: object) -> None:
         return None
 
+    async def _no_calendar_hours(_project_id: uuid.UUID) -> None:
+        return None
+
     # No named calendar for the project: the regional week is the one drawn on.
     monkeypatch.setattr(svc, "_project_default_calendar", _no_project_calendar)
+    monkeypatch.setattr(svc, "_project_calendar_hours", _no_calendar_hours)
     svc.session.execute = _row_lock
 
     await svc.generate_from_boq(schedule.id, boq_id, total_project_days=120)

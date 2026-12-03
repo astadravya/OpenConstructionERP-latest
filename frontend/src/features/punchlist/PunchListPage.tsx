@@ -51,6 +51,7 @@ import { PageHeader } from '@/shared/ui/PageHeader';
 import { SyncStatusPill } from '@/features/field/SyncStatusPill';
 import { SavedOnDeviceBadge } from '@/features/field/OfflineRecordBits';
 import { createOrQueue } from '@/features/field/offlineWrite';
+import { LocationPicker } from '@/features/locations/LocationPicker';
 import { overlayRecords } from '@/shared/lib/offline/recordSync';
 import { useOfflineRecords } from '@/shared/lib/offline/useOfflineSync';
 import { TruncationNotice } from '@/shared/ui/TruncationNotice';
@@ -111,6 +112,8 @@ function punchPinTone(item: PunchItem): FieldMapPin['tone'] {
 }
 import { isDateOnlyPast } from '@/shared/lib/dates';
 import { IssueHubLink } from '@/features/issues/IssueHubLink';
+import { IssueNoticeButton } from '@/features/site-notices/IssueNoticeButton';
+import { VideoHint } from '@/features/videos/VideoHint';
 
 // The pin board pulls in the PDF renderer (pdfjs-dist), which is heavy. Keep it
 // off the punchlist page's initial chunk so users who only use the list and
@@ -162,7 +165,7 @@ const PRIORITY_BADGE_VARIANT: Record<PunchPriority, 'neutral' | 'blue' | 'warnin
 /** Extra CSS applied to priority badges to differentiate medium (yellow) from high (orange). */
 const PRIORITY_BADGE_CLS: Record<PunchPriority, string> = {
   low: '',
-  medium: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300',
+  medium: 'bg-semantic-warning-bg text-semantic-warning',
   high: 'bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-300',
   critical: '',
 };
@@ -217,9 +220,9 @@ const STATUS_TRANSITION: Record<PunchStatus, { next: PunchStatus; labelKey: stri
 /* ── Styling helpers ──────────────────────────────────────────────────── */
 
 const inputCls =
-  'h-10 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue';
+  'oe-select oe-input-lg';
 const textareaCls =
-  'w-full rounded-lg border border-border bg-surface-primary px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue resize-none';
+  'oe-textarea resize-none';
 
 type ViewMode = 'list' | 'kanban' | 'pins' | 'map';
 
@@ -463,6 +466,7 @@ interface PunchFormData {
   /** Zone, floor or room; sent as `area`. */
   location: string;
   asset: PunchAssetLink | null;
+  location_id: string | null;
   /** Sheet page the pin sits on (1-based). Empty string when no pin. */
   page: string;
   /** Normalised pin coordinates on the sheet (0..1), as entered text. */
@@ -483,6 +487,7 @@ const EMPTY_FORM: PunchFormData = {
   document_id: '',
   location: '',
   asset: null,
+  location_id: null,
   page: '',
   location_x: '',
   location_y: '',
@@ -511,10 +516,10 @@ function punchDrawingLink(item: {
 }
 
 const PRIORITY_RADIO_COLORS: Record<PunchPriority, string> = {
-  low: 'bg-gray-100 text-gray-700 border-gray-300 peer-checked:bg-gray-200 peer-checked:border-gray-500 dark:bg-gray-800 dark:text-gray-300 dark:border-gray-600',
+  low: 'bg-surface-secondary text-content-secondary border-border peer-checked:bg-surface-tertiary peer-checked:border-border',
   medium: 'bg-blue-50 text-blue-700 border-blue-200 peer-checked:bg-blue-100 peer-checked:border-blue-500 dark:bg-blue-900/30 dark:text-blue-300 dark:border-blue-700',
-  high: 'bg-amber-50 text-amber-700 border-amber-200 peer-checked:bg-amber-100 peer-checked:border-amber-500 dark:bg-amber-900/30 dark:text-amber-300 dark:border-amber-700',
-  critical: 'bg-red-50 text-red-700 border-red-200 peer-checked:bg-red-100 peer-checked:border-red-500 dark:bg-red-900/30 dark:text-red-300 dark:border-red-700',
+  high: 'bg-semantic-warning-bg text-semantic-warning border-semantic-warning/30 peer-checked:bg-semantic-warning-bg peer-checked:border-semantic-warning',
+  critical: 'bg-semantic-error-bg text-semantic-error border-semantic-error/30 peer-checked:bg-semantic-error-bg peer-checked:border-semantic-error',
 };
 
 function AddPunchModal({
@@ -622,7 +627,7 @@ function AddPunchModal({
             placeholder={t('punch.title_placeholder', {
               defaultValue: 'e.g. Missing fire seal on Level 3 penetration',
             })}
-            className={clsx(inputCls, titleError && 'border-semantic-error focus:ring-red-300 focus:border-semantic-error')}
+            className="oe-input oe-input-lg" aria-invalid={!!titleError}
             autoFocus
           />
         </WideModalField>
@@ -747,7 +752,7 @@ function AddPunchModal({
             type="date"
             value={form.due_date}
             onChange={(e) => set('due_date', e.target.value)}
-            className={inputCls}
+            className="oe-input oe-input-lg"
           />
         </WideModalField>
 
@@ -761,6 +766,13 @@ function AddPunchModal({
             defaultValue: 'e.g. Building A, Level 3, Room 305',
           })}
         />
+        <WideModalField
+          label={t('locations.field_location', { defaultValue: 'Location' })}
+          htmlFor="punch-location-id"
+        >
+          <LocationPicker id="punch-location-id" projectId={projectId} value={form.location_id}
+            onChange={(id) => set('location_id', id)} disabled={isPending} />
+        </WideModalField>
         <PunchAssetField projectId={projectId} value={form.asset}
           onChange={(value) => set('asset', value)} disabled={isPending} />
 
@@ -796,7 +808,7 @@ function AddPunchModal({
             onChange={(e) => set('rework_cost', e.target.value)}
             disabled={!currency}
             placeholder="0.00"
-            className={clsx(inputCls, 'tabular-nums disabled:opacity-60')}
+            className={clsx('oe-input oe-input-lg', 'tabular-nums')}
           />
         </WideModalField>
 
@@ -840,7 +852,7 @@ function AddPunchModal({
                 value={form.page}
                 onChange={(e) => set('page', e.target.value)}
                 placeholder="1"
-                className={inputCls}
+                className="oe-input oe-input-lg"
               />
             </WideModalField>
             <WideModalField
@@ -863,7 +875,7 @@ function AddPunchModal({
                   onChange={(e) => set('location_x', e.target.value)}
                   placeholder="0.50"
                   aria-label={t('punch.field_pin_x', { defaultValue: 'Pin X (0-1)' })}
-                  className={clsx(inputCls, xError && 'border-semantic-error focus:ring-red-300 focus:border-semantic-error')}
+                  className="oe-input oe-input-lg" aria-invalid={!!xError}
                 />
                 <input
                   type="number"
@@ -874,7 +886,7 @@ function AddPunchModal({
                   onChange={(e) => set('location_y', e.target.value)}
                   placeholder="0.50"
                   aria-label={t('punch.field_pin_y', { defaultValue: 'Pin Y (0-1)' })}
-                  className={clsx(inputCls, yError && 'border-semantic-error focus:ring-red-300 focus:border-semantic-error')}
+                  className="oe-input oe-input-lg" aria-invalid={!!yError}
                 />
               </div>
             </WideModalField>
@@ -922,7 +934,7 @@ const PunchKanbanCard = React.memo(function PunchKanbanCard({
         'p-3 mb-2 hover:shadow-md transition-shadow border-l-4 cursor-pointer',
         'focus:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue/40',
         PRIORITY_STRIPE_CLS[item.priority],
-        isOverdue && 'bg-red-50/40 dark:bg-red-950/15',
+        isOverdue && 'bg-semantic-error/10',
       )}
     >
       {/* Title: bold, clamped to 2 lines */}
@@ -960,7 +972,7 @@ const PunchKanbanCard = React.memo(function PunchKanbanCard({
         <div className="flex items-center gap-2">
           {(item.photos || []).length > 0 && (
             <div className="flex items-center gap-0.5">
-              <Camera size={11} />
+              <Camera size={12} />
               <span>{(item.photos || []).length}</span>
             </div>
           )}
@@ -971,7 +983,7 @@ const PunchKanbanCard = React.memo(function PunchKanbanCard({
                 isOverdue && 'text-semantic-error font-medium',
               )}
             >
-              {isOverdue ? <AlertTriangle size={11} /> : <Calendar size={11} />}
+              {isOverdue ? <AlertTriangle size={12} /> : <Calendar size={12} />}
               <span>
                 {fmtDate(item.due_date, { month: 'short', day: 'numeric' })}
               </span>
@@ -1033,12 +1045,12 @@ function KanbanView({
   }, [items]);
 
   const COLUMN_HEADER_CLS: Record<PunchStatus, string> = {
-    open: 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400',
+    open: 'bg-semantic-error-bg text-semantic-error',
     assigned: 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900/30 dark:text-indigo-400',
-    in_progress: 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-400',
+    in_progress: 'bg-semantic-warning-bg text-semantic-warning',
     resolved: 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400',
-    verified: 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400',
-    closed: 'bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-400',
+    verified: 'bg-semantic-success-bg text-semantic-success',
+    closed: 'bg-surface-secondary text-content-primary',
   };
 
   return (
@@ -1062,7 +1074,7 @@ function KanbanView({
                     .join(' '),
                 })}
               </span>
-              <span className="text-xs font-bold rounded-full px-2 py-0.5 bg-white/30">
+              <span className="text-xs font-semibold rounded-full px-2 py-0.5 bg-white/30">
                 {colItems.length}
               </span>
             </div>
@@ -1117,6 +1129,7 @@ export function PunchListPage() {
   const [filterAssignee, setFilterAssignee] = useState('');
   const [filterArea, setFilterArea] = useState('');
   const [filterAsset, setFilterAsset] = useState('');
+  const [filterLocation, setFilterLocation] = useState<string | null>(null);
   const [showFilters, setShowFilters] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   // Item detail drawer (opened from a list row, a kanban card, or a pin).
@@ -1145,7 +1158,7 @@ export function PunchListPage() {
   const projectCurrency = projectCurrencyCode(projects.find((p) => p.id === projectId)?.currency);
 
   const { data: punchPage, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ['punchlist', projectId, filterPriority, filterStatus, filterCategory, filterAssignee, filterArea, filterAsset],
+    queryKey: ['punchlist', projectId, filterPriority, filterStatus, filterCategory, filterAssignee, filterArea, filterAsset, filterLocation],
     queryFn: () =>
       fetchPunchItems(projectId, {
         priority: filterPriority || undefined,
@@ -1154,6 +1167,7 @@ export function PunchListPage() {
         assigned_to: filterAssignee || undefined,
         area: filterArea || undefined,
         asset_ref: filterAsset || undefined,
+        location_id: filterLocation,
       }),
     enabled: !!projectId,
     refetchOnWindowFocus: true,
@@ -1239,7 +1253,7 @@ export function PunchListPage() {
 
   // Insights read the full register, never the search-narrowed list: a KPI
   // that moves while you type is not a KPI.
-  const insights = useModuleInsights('punchlist', { defaultOpen: true });
+  const insights = useModuleInsights('punchlist');
   const { datasets: insightDatasets, builtins: insightBuiltins } = useMemo(
     () => buildPunchlistInsights(punchItems, t),
     [punchItems, t],
@@ -1491,6 +1505,7 @@ export function PunchListPage() {
         category: formData.category,
         assigned_to: formData.assigned_to || undefined,
         area: formData.location.trim() || undefined,
+        location_id: formData.location_id,
         ...(formData.asset ?? {}),
         due_date: formData.due_date || undefined,
         document_id: formData.document_id || undefined,
@@ -1582,22 +1597,16 @@ export function PunchListPage() {
         })}
         actions={
           <>
-            <SyncStatusPill />
-            <InsightsToggleButton open={insights.open} onClick={insights.toggle} />
-            <ModuleGuideButton content={punchlistGuide} />
-            <IssueHubLink />
-            {projectId && (
-              <Button
-                variant="secondary"
-                size="sm"
-                icon={<MapPin size={14} />}
-                onClick={() => navigate(`/projects/${projectId}/geo`)}
-                title={t('geo_hub.view_on_map', { defaultValue: 'View on map' })}
-                data-testid="punchlist-view-on-map"
-              >
-                {t('geo_hub.view_on_map', { defaultValue: 'View on map' })}
-              </Button>
-            )}
+            {/* Order is priority: PageHeader keeps the primary and the first four, the rest go to "...". */}
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => setShowAddModal(true)}
+              disabled={!projectId}
+              icon={<Plus size={14} />}
+            >
+              {t('punch.new_item', { defaultValue: 'New Item' })}
+            </Button>
             {projectId && (
               <Button
                 variant="secondary"
@@ -1617,6 +1626,18 @@ export function PunchListPage() {
               </Button>
             )}
             {projectId && <PunchBcfButtons projectId={projectId} selectedIds={Array.from(selectedIds)} />}
+            {projectId && (
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<MapPin size={14} />}
+                onClick={() => navigate(`/projects/${projectId}/geo`)}
+                title={t('geo_hub.view_on_map', { defaultValue: 'View on map' })}
+                data-testid="punchlist-view-on-map"
+              >
+                {t('geo_hub.view_on_map', { defaultValue: 'View on map' })}
+              </Button>
+            )}
             <VoiceEntry
               projectId={projectId}
               target="defect"
@@ -1637,15 +1658,12 @@ export function PunchListPage() {
                 });
               }}
             />
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={() => setShowAddModal(true)}
-              disabled={!projectId}
-              icon={<Plus size={14} />}
-            >
-              {t('punch.new_item', { defaultValue: 'New Item' })}
-            </Button>
+            <InsightsToggleButton open={insights.open} onClick={insights.toggle} />
+            <ModuleGuideButton content={punchlistGuide} />
+            <IssueHubLink />
+            <IssueNoticeButton projectId={projectId} sourceType="punch_item" />
+            <SyncStatusPill />
+            <VideoHint topic="punch-list" className="self-center" />
           </>
         }
       />
@@ -1708,11 +1726,11 @@ export function PunchListPage() {
       />
 
       {/* Toolbar */}
-      <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-center gap-2">
         {/* Search */}
         <div className="relative flex-1 max-w-sm">
           <Search
-            size={16}
+            size={14}
             className="absolute left-3 top-1/2 -translate-y-1/2 text-content-tertiary"
           />
           <input
@@ -1722,7 +1740,7 @@ export function PunchListPage() {
               defaultValue: 'Search title, description, location...',
             })}
             aria-label={t('punch.search', { defaultValue: 'Search title, description, location...' })}
-            className={inputCls + ' pl-9'}
+            className="oe-input pl-9"
           />
         </div>
 
@@ -1738,15 +1756,17 @@ export function PunchListPage() {
           </Button>
 
           {/* View toggle */}
-          <div className="flex items-center rounded-lg border border-border overflow-hidden">
+          <div className="inline-flex h-8 items-center rounded-lg border border-border bg-surface-primary p-0.5">
             <button
               onClick={() => setViewMode('list')}
               aria-label={t('punch.view_list', { defaultValue: 'List view' })}
+              data-oe-segment
+              aria-pressed={viewMode === 'list'}
               className={clsx(
-                'flex items-center gap-1 px-3 py-2 text-sm transition-colors',
+                'flex h-full items-center gap-1.5 rounded-sm px-2.5 text-xs font-medium transition-colors',
                 viewMode === 'list'
-                  ? 'bg-oe-blue text-white'
-                  : 'bg-surface-primary text-content-secondary hover:bg-surface-secondary',
+                  ? 'bg-surface-tertiary text-content-primary'
+                  : 'text-content-secondary hover:text-content-primary',
               )}
               title={t('punch.view_list', { defaultValue: 'List view' })}
             >
@@ -1757,11 +1777,13 @@ export function PunchListPage() {
             </button>
             <button
               onClick={() => setViewMode('kanban')}
+              data-oe-segment
+              aria-pressed={viewMode === 'kanban'}
               className={clsx(
-                'flex items-center gap-1 px-3 py-2 text-sm transition-colors',
+                'flex h-full items-center gap-1.5 rounded-sm px-2.5 text-xs font-medium transition-colors',
                 viewMode === 'kanban'
-                  ? 'bg-oe-blue text-white'
-                  : 'bg-surface-primary text-content-secondary hover:bg-surface-secondary',
+                  ? 'bg-surface-tertiary text-content-primary'
+                  : 'text-content-secondary hover:text-content-primary',
               )}
               aria-label={t('punch.view_kanban', { defaultValue: 'Kanban view' })}
               title={t('punch.view_kanban', { defaultValue: 'Kanban view' })}
@@ -1773,11 +1795,13 @@ export function PunchListPage() {
             </button>
             <button
               onClick={() => setViewMode('pins')}
+              data-oe-segment
+              aria-pressed={viewMode === 'pins'}
               className={clsx(
-                'flex items-center gap-1 px-3 py-2 text-sm transition-colors',
+                'flex h-full items-center gap-1.5 rounded-sm px-2.5 text-xs font-medium transition-colors',
                 viewMode === 'pins'
-                  ? 'bg-oe-blue text-white'
-                  : 'bg-surface-primary text-content-secondary hover:bg-surface-secondary',
+                  ? 'bg-surface-tertiary text-content-primary'
+                  : 'text-content-secondary hover:text-content-primary',
               )}
               aria-label={t('punch.view_pins', { defaultValue: 'Pin board view' })}
               title={t('punch.view_pins', { defaultValue: 'Pin board view' })}
@@ -1789,11 +1813,13 @@ export function PunchListPage() {
             </button>
             <button
               onClick={() => setViewMode('map')}
+              data-oe-segment
+              aria-pressed={viewMode === 'map'}
               className={clsx(
-                'flex items-center gap-1 px-3 py-2 text-sm transition-colors',
+                'flex h-full items-center gap-1.5 rounded-sm px-2.5 text-xs font-medium transition-colors',
                 viewMode === 'map'
-                  ? 'bg-oe-blue text-white'
-                  : 'bg-surface-primary text-content-secondary hover:bg-surface-secondary',
+                  ? 'bg-surface-tertiary text-content-primary'
+                  : 'text-content-secondary hover:text-content-primary',
               )}
               aria-label={t('punch.view_map', { defaultValue: 'Map view' })}
               title={t('punch.view_map', { defaultValue: 'Map view' })}
@@ -1810,12 +1836,12 @@ export function PunchListPage() {
 
       {/* Collapsible filters */}
       {showFilters && (
-        <div className="flex flex-wrap gap-3 animate-fade-in">
+        <div className="flex flex-wrap gap-2 animate-fade-in">
           <select
             value={filterPriority}
             onChange={(e) => setFilterPriority(e.target.value as PunchPriority | '')}
             aria-label={t('punch.all_priorities', { defaultValue: 'All Priorities' })}
-            className={inputCls + ' max-w-[160px]'}
+            className={`oe-select max-w-[160px]`}
           >
             <option value="">
               {t('punch.all_priorities', { defaultValue: 'All Priorities' })}
@@ -1833,7 +1859,7 @@ export function PunchListPage() {
             value={filterStatus}
             onChange={(e) => setFilterStatus(e.target.value as PunchStatus | '')}
             aria-label={t('punch.all_statuses', { defaultValue: 'All Statuses' })}
-            className={inputCls + ' max-w-[160px]'}
+            className={`oe-select max-w-[160px]`}
           >
             <option value="">
               {t('punch.all_statuses', { defaultValue: 'All Statuses' })}
@@ -1854,7 +1880,7 @@ export function PunchListPage() {
             value={filterCategory}
             onChange={(e) => setFilterCategory(e.target.value as PunchCategory | '')}
             aria-label={t('punch.all_categories', { defaultValue: 'All Categories' })}
-            className={inputCls + ' max-w-[160px]'}
+            className={`oe-select max-w-[160px]`}
           >
             <option value="">
               {t('punch.all_categories', { defaultValue: 'All Categories' })}
@@ -1875,7 +1901,7 @@ export function PunchListPage() {
             value={filterArea}
             onChange={(e) => setFilterArea(e.target.value)}
             aria-label={t('punch.all_areas', { defaultValue: 'All Areas' })}
-            className={inputCls + ' max-w-[180px]'}
+            className={`oe-select max-w-[180px]`}
           >
             <option value="">{t('punch.all_areas', { defaultValue: 'All Areas' })}</option>
             {filterOptions.areas.map((area) => (
@@ -1883,11 +1909,15 @@ export function PunchListPage() {
             ))}
           </select>
 
+          <div className="max-w-[180px]" aria-label={t('locations.filter_location', { defaultValue: 'Location' })}>
+            <LocationPicker projectId={projectId} value={filterLocation} onChange={(id) => setFilterLocation(id)} />
+          </div>
+
           <select
             value={filterAsset}
             onChange={(e) => setFilterAsset(e.target.value)}
             aria-label={t('punch.all_assets', { defaultValue: 'All Assets' })}
-            className={inputCls + ' max-w-[180px]'}
+            className={`oe-select max-w-[180px]`}
           >
             <option value="">{t('punch.all_assets', { defaultValue: 'All Assets' })}</option>
             {filterOptions.assets.map((asset) => (
@@ -1899,7 +1929,7 @@ export function PunchListPage() {
             value={filterAssignee}
             onChange={(e) => setFilterAssignee(e.target.value)}
             aria-label={t('punch.all_assignees', { defaultValue: 'All Assignees' })}
-            className={inputCls + ' max-w-[180px]'}
+            className={`oe-select max-w-[180px]`}
           >
             <option value="">
               {t('punch.all_assignees', { defaultValue: 'All Assignees' })}
@@ -1973,12 +2003,12 @@ export function PunchListPage() {
           <EmptyState
             icon={<ListChecks size={28} strokeWidth={1.5} />}
             title={
-              searchQuery || filterPriority || filterStatus || filterCategory || filterAssignee || filterArea || filterAsset
+              searchQuery || filterPriority || filterStatus || filterCategory || filterAssignee || filterArea || filterAsset || filterLocation
                 ? t('punch.no_results_title', { defaultValue: 'No matching items' })
                 : t('punch.empty_title', { defaultValue: 'No punch list items' })
             }
             description={
-              searchQuery || filterPriority || filterStatus || filterCategory || filterAssignee || filterArea || filterAsset
+              searchQuery || filterPriority || filterStatus || filterCategory || filterAssignee || filterArea || filterAsset || filterLocation
                 ? t('punch.no_results_desc', {
                     defaultValue: 'Try adjusting your search or filter criteria.',
                   })
@@ -1988,7 +2018,7 @@ export function PunchListPage() {
                   })
             }
             action={
-              !(searchQuery || filterPriority || filterStatus || filterCategory || filterAssignee || filterArea || filterAsset)
+              !(searchQuery || filterPriority || filterStatus || filterCategory || filterAssignee || filterArea || filterAsset || filterLocation)
                 ? {
                     label: t('punch.new_item', { defaultValue: 'New Item' }),
                     onClick: () => setShowAddModal(true),
@@ -2041,10 +2071,10 @@ export function PunchListPage() {
               </div>
             )}
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="oe-table">
                 <thead>
-                  <tr className="border-b border-border-light bg-surface-secondary/50">
-                    <th className="px-3 py-3 text-left w-8">
+                  <tr className="bg-surface-secondary/50">
+                    <th className="w-8">
                       <input
                         type="checkbox"
                         aria-label={t('punch.select_all', { defaultValue: 'Select all' })}
@@ -2062,36 +2092,36 @@ export function PunchListPage() {
                         className="h-4 w-4 rounded border-border accent-oe-blue cursor-pointer"
                       />
                     </th>
-                    <th className="px-4 py-3 text-left text-2xs font-semibold uppercase tracking-wider text-content-tertiary">
+                    <th>
                       {t('punch.col_title', { defaultValue: 'Title' })}
                     </th>
-                    <th className="px-4 py-3 text-left text-2xs font-semibold uppercase tracking-wider text-content-tertiary">
+                    <th>
                       {t('punch.col_priority', { defaultValue: 'Priority' })}
                     </th>
-                    <th className="px-4 py-3 text-left text-2xs font-semibold uppercase tracking-wider text-content-tertiary">
+                    <th>
                       {t('punch.col_status', { defaultValue: 'Status' })}
                     </th>
-                    <th className="px-4 py-3 text-left text-2xs font-semibold uppercase tracking-wider text-content-tertiary">
+                    <th>
                       {t('punch.col_category', { defaultValue: 'Category' })}
                     </th>
-                    <th className="px-4 py-3 text-left text-2xs font-semibold uppercase tracking-wider text-content-tertiary">
+                    <th>
                       {t('punch.col_assigned_to', { defaultValue: 'Assigned To' })}
                     </th>
-                    <th className="px-4 py-3 text-left text-2xs font-semibold uppercase tracking-wider text-content-tertiary">
+                    <th>
                       {t('punch.col_due_date', { defaultValue: 'Due Date' })}
                     </th>
-                    <th className="px-4 py-3 text-left text-2xs font-semibold uppercase tracking-wider text-content-tertiary">
+                    <th>
                       {t('punch.col_photos', { defaultValue: 'Photos' })}
                     </th>
-                    <th className="px-4 py-3 text-right text-2xs font-semibold uppercase tracking-wider text-content-tertiary">
+                    <th className="text-right">
                       {t('punch.col_rework_cost', { defaultValue: 'Rework cost' })}
                     </th>
-                    <th className="px-4 py-3 text-right text-2xs font-semibold uppercase tracking-wider text-content-tertiary">
+                    <th className="text-right">
                       {t('common.actions', { defaultValue: 'Actions' })}
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-border-light">
+                <tbody>
                   {filteredItems.map((item) => (
                     <PunchTableRow
                       key={item.id}
@@ -2213,7 +2243,7 @@ const PunchTableRow = React.memo(function PunchTableRow({
           : selected
           ? 'bg-oe-blue/5 hover:bg-oe-blue/10'
           : isOverdue
-          ? 'bg-red-50/40 hover:bg-red-50/70 dark:bg-red-950/10 dark:hover:bg-red-950/20'
+          ? 'bg-semantic-error/10 hover:bg-semantic-error/10'
           : 'hover:bg-surface-secondary/50',
       )}
     >
@@ -2243,7 +2273,7 @@ const PunchTableRow = React.memo(function PunchTableRow({
         </div>
         {(item.area || item.asset_label) && (
           <div className="mt-0.5 flex max-w-[250px] items-center gap-1 truncate text-xs text-content-tertiary">
-            <MapPin size={11} className="shrink-0" />
+            <MapPin size={12} className="shrink-0" />
             <span className="truncate">{[item.area, item.asset_label].filter(Boolean).join(' · ')}</span>
           </div>
         )}
@@ -2264,7 +2294,7 @@ const PunchTableRow = React.memo(function PunchTableRow({
               defaultValue: 'Open the drawing this item is pinned to',
             })}
           >
-            <MapPin size={11} className="shrink-0" />
+            <MapPin size={12} className="shrink-0" />
             {t('punch.open_drawing', { defaultValue: 'Open drawing' })}
           </button>
         )}
@@ -2352,11 +2382,11 @@ const PunchTableRow = React.memo(function PunchTableRow({
           })}
           <button
             onClick={() => onDelete(item.id)}
-            className="inline-flex items-center rounded-md p-1 text-content-quaternary hover:text-semantic-error hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors"
+            className="inline-flex items-center rounded-md p-1 text-content-quaternary hover:text-semantic-error hover:bg-semantic-error-bg transition-colors"
             aria-label={t('common.delete', { defaultValue: 'Delete' })}
             title={t('common.delete', { defaultValue: 'Delete' })}
           >
-            <Trash2 size={13} />
+            <Trash2 size={14} />
           </button>
         </div>
       </td>

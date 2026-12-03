@@ -69,9 +69,9 @@ import {
 } from './portfolioCpmApi';
 
 const inputCls =
-  'h-9 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue';
+  'oe-select';
 const labelCls =
-  'block text-2xs font-medium uppercase tracking-wide text-content-secondary mb-1';
+  'oe-label';
 
 const NODE_TYPES: PortfolioNodeType[] = ['portfolio', 'programme', 'subprogramme'];
 const DEP_TYPES: DepType[] = ['FS', 'SS', 'FF', 'SF'];
@@ -143,8 +143,7 @@ function HowPortfolioWorks() {
   return (
     <CollapsibleSection
       storageKey="portfolio.how"
-      className="mt-4"
-      icon={<Network size={15} className="text-oe-blue" />}
+      icon={<Network size={16} className="text-oe-blue" />}
       title={t('portfolio.flow_title', { defaultValue: 'How the portfolio fits together' })}
     >
       <p className="text-xs text-content-tertiary">
@@ -154,12 +153,12 @@ function HowPortfolioWorks() {
         })}
       </p>
 
-      <ol className="mt-3 flex flex-col gap-2 lg:flex-row lg:items-stretch">
+      <ol className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 2xl:flex 2xl:flex-row 2xl:items-stretch">
         {steps.map((s, i) => (
           <Fragment key={s.title}>
             <li className="flex-1 rounded-lg border border-border-light bg-surface-secondary/40 p-3">
               <div className="flex items-center gap-2">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-oe-blue-subtle text-2xs font-bold text-oe-blue-text">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-oe-blue-subtle text-2xs font-semibold text-oe-blue-text">
                   {i + 1}
                 </span>
                 <span className="flex items-center gap-1 text-xs font-semibold text-content-primary">
@@ -172,7 +171,7 @@ function HowPortfolioWorks() {
             {i < steps.length - 1 && (
               <li
                 aria-hidden="true"
-                className="hidden shrink-0 items-center self-center text-content-quaternary lg:flex"
+                className="hidden shrink-0 items-center self-center text-content-quaternary 2xl:flex"
               >
                 <ArrowRight size={16} />
               </li>
@@ -234,23 +233,31 @@ export function PortfolioPage() {
     // top padding, so pages must not re-cap their width or double the padding;
     // Portfolio used to wrap at max-w-7xl mx-auto, which rendered it narrower
     // and off-centre relative to the rest of the app.
-    <div className="w-full">
+    <div className="w-full space-y-5 animate-fade-in">
       <PageHeader
         srTitle={t('portfolio.title', { defaultValue: 'Portfolio' })}
         subtitle={t('portfolio.subtitle', {
           defaultValue:
             'An enterprise schedule-of-schedules: organise projects into portfolios and programmes, then run one critical-path pass across every linked schedule under a node to see the cross-project critical path and finish date.',
         })}
+        actions={
+          <Link
+            to="/capital-plan"
+            className="inline-flex h-9 items-center rounded-lg border border-border bg-surface-primary px-3 text-sm font-medium text-content-primary hover:bg-surface-secondary"
+          >
+            {t('capital_plan.open', { defaultValue: 'Capital plan' })}
+          </Link>
+        }
       />
 
-      <div className="mt-4">
+      <div>
         <PortfolioCashFlowWidget />
       </div>
 
       {/* How this module works + what it connects to */}
       <HowPortfolioWorks />
 
-      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[380px_1fr]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[380px_1fr]">
         {/* Left: the portfolio / programme tree */}
         <div className="space-y-4">
           <TreePanel
@@ -269,7 +276,7 @@ export function PortfolioPage() {
       </div>
 
       {/* Cross-project links - read / delete / author, scoped to the active project */}
-      <div className="mt-4">
+      <div>
         <CrossLinksPanel activeProjectId={activeProjectId} onError={toastError} />
       </div>
     </div>
@@ -342,7 +349,7 @@ function TreePanel({
     <Card padding="md" data-testid="portfolio-tree-panel">
       <div className="mb-3 flex items-center gap-2">
         <FolderTree size={16} className="text-content-secondary" />
-        <h3 className="text-sm font-semibold text-content-primary">
+        <h3 className="oe-card-title">
           {t('portfolio.tree_title', { defaultValue: 'Portfolio tree' })}
         </h3>
       </div>
@@ -373,7 +380,7 @@ function TreePanel({
                   aria-pressed={active}
                   onClick={() => onSelect(node.id)}
                   style={{ paddingLeft: `${8 + depth * 16}px` }}
-                  className={`flex w-full items-center gap-2 rounded-md py-1.5 pr-2 text-left text-sm transition-colors ${
+                  className={`flex w-full items-center gap-2 rounded-lg py-1.5 pr-2 text-left text-sm transition-colors ${
                     active ? 'bg-oe-blue/10 text-oe-blue' : 'text-content-primary hover:bg-surface-secondary'
                   }`}
                 >
@@ -432,7 +439,7 @@ function TreePanel({
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder={t('portfolio.node_name_ph', { defaultValue: 'e.g. North Region Programme' })}
-            className={inputCls}
+            className="oe-input"
           />
         </div>
         <div className="grid grid-cols-2 gap-3">
@@ -524,14 +531,14 @@ function AttachProjectRow({
         onChange={(e) => setProjectId(e.target.value)}
         placeholder={t('portfolio.project_id_ph', { defaultValue: 'Project id to file here' })}
         aria-label={t('portfolio.project_id', { defaultValue: 'Project id' })}
-        className={`${inputCls} h-8 flex-1`}
+        className="oe-input flex-1"
       />
       <Button
         variant="ghost"
         size="sm"
         onClick={() => attachMut.mutate()}
         disabled={attachMut.isPending || projectId.trim().length === 0}
-        icon={attachMut.isPending ? <Loader2 size={13} className="animate-spin" /> : <FolderPlus size={13} />}
+        icon={attachMut.isPending ? <Loader2 size={14} className="animate-spin" /> : <FolderPlus size={14} />}
       >
         {t('portfolio.file_project', { defaultValue: 'File' })}
       </Button>
@@ -590,7 +597,7 @@ function CpmPanel({ selectedNodeId, flat }: { selectedNodeId: string; flat: Flat
       <Card padding="md">
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <GitBranch size={16} className="text-content-secondary" />
-          <h3 className="text-sm font-semibold text-content-primary">
+          <h3 className="oe-card-title">
             {t('portfolio.cpm_title', { defaultValue: 'Portfolio critical path' })}
           </h3>
           {selectedNode ? (
@@ -677,42 +684,42 @@ function CpmActivityTable({ rows }: { rows: PortfolioCpmActivity[] }) {
   const { t } = useTranslation();
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-sm" data-testid="portfolio-cp-table">
-        <thead className="bg-surface-secondary text-2xs uppercase tracking-wide text-content-tertiary">
+      <table className="oe-table" data-testid="portfolio-cp-table">
+        <thead>
           <tr>
-            <th className="px-3 py-2 text-left">
+            <th>
               {t('portfolio.col_schedule', { defaultValue: 'Schedule' })}
             </th>
-            <th className="px-3 py-2 text-left">
+            <th>
               {t('portfolio.col_activity', { defaultValue: 'Activity' })}
             </th>
-            <th className="px-3 py-2 text-right">
+            <th className="text-right">
               {t('portfolio.col_es', { defaultValue: 'ES' })}
             </th>
-            <th className="px-3 py-2 text-right">
+            <th className="text-right">
               {t('portfolio.col_ef', { defaultValue: 'EF' })}
             </th>
-            <th className="px-3 py-2 text-right">
+            <th className="text-right">
               {t('portfolio.col_float', { defaultValue: 'Float' })}
             </th>
           </tr>
         </thead>
         <tbody>
           {rows.map((r) => (
-            <tr key={`${r.schedule_id}:${r.activity_id}`} className="border-t border-border-light">
-              <td className="px-3 py-2">
+            <tr key={`${r.schedule_id}:${r.activity_id}`}>
+              <td>
                 <span className="text-xs text-content-primary" title={r.schedule_id}>
                   {r.schedule_name || shortId(r.schedule_id)}
                 </span>
               </td>
-              <td className="px-3 py-2">
+              <td>
                 <span className="text-xs text-content-primary" title={r.activity_id}>
                   {r.activity_name || shortId(r.activity_id)}
                 </span>
               </td>
-              <td className="px-3 py-2 text-right font-mono tabular-nums">{r.es}</td>
-              <td className="px-3 py-2 text-right font-mono tabular-nums">{r.ef}</td>
-              <td className="px-3 py-2 text-right font-mono tabular-nums">{r.total_float}</td>
+              <td className="text-right font-mono tabular-nums">{r.es}</td>
+              <td className="text-right font-mono tabular-nums">{r.ef}</td>
+              <td className="text-right font-mono tabular-nums">{r.total_float}</td>
             </tr>
           ))}
         </tbody>
@@ -747,7 +754,7 @@ function CrossLinksPanel({
     <Card padding="md" data-testid="portfolio-crosslinks-panel">
       <div className="mb-1 flex flex-wrap items-center gap-2">
         <Link2 size={16} className="text-content-secondary" />
-        <h3 className="text-sm font-semibold text-content-primary">
+        <h3 className="oe-card-title">
           {t('portfolio.crosslinks_title', { defaultValue: 'Cross-project links' })}
         </h3>
       </div>
@@ -865,32 +872,32 @@ function CrossLinkList({ scheduleId, onError }: { scheduleId: string; onError: (
 
   return (
     <div className="overflow-x-auto rounded-lg border border-border-light">
-      <table className="w-full text-sm" data-testid="portfolio-crosslinks-table">
-        <thead className="bg-surface-secondary text-2xs uppercase tracking-wide text-content-tertiary">
+      <table className="oe-table" data-testid="portfolio-crosslinks-table">
+        <thead>
           <tr>
-            <th className="px-3 py-2 text-left">
+            <th>
               {t('portfolio.xl_predecessor', { defaultValue: 'Predecessor' })}
             </th>
-            <th className="px-3 py-2 text-left">
+            <th>
               {t('portfolio.xl_successor', { defaultValue: 'Successor' })}
             </th>
-            <th className="px-3 py-2 text-center">
+            <th className="text-center">
               {t('portfolio.xl_type', { defaultValue: 'Type' })}
             </th>
-            <th className="px-3 py-2 text-right">
+            <th className="text-right">
               {t('portfolio.xl_lag', { defaultValue: 'Lag (d)' })}
             </th>
             {/* Named for assistive tech and hidden visually: a column of controls
                 still needs a heading, and a single space is not one. */}
-            <th className="px-3 py-2 text-right">
+            <th className="text-right">
               <span className="sr-only">{t('portfolio.col_actions', { defaultValue: 'Actions' })}</span>
             </th>
           </tr>
         </thead>
         <tbody>
           {links.map((l) => (
-            <tr key={l.id} className="border-t border-border-light">
-              <td className="px-3 py-2">
+            <tr key={l.id}>
+              <td>
                 <LinkEndpoint
                   scheduleName={l.predecessor_schedule_name}
                   activityName={l.predecessor_activity_name}
@@ -898,7 +905,7 @@ function CrossLinkList({ scheduleId, onError }: { scheduleId: string; onError: (
                   activityId={l.predecessor_activity_id}
                 />
               </td>
-              <td className="px-3 py-2">
+              <td>
                 <LinkEndpoint
                   scheduleName={l.successor_schedule_name}
                   activityName={l.successor_activity_name}
@@ -906,13 +913,13 @@ function CrossLinkList({ scheduleId, onError }: { scheduleId: string; onError: (
                   activityId={l.successor_activity_id}
                 />
               </td>
-              <td className="px-3 py-2 text-center">
+              <td className="text-center">
                 <Badge variant="neutral" size="sm">
                   {l.dep_type}
                 </Badge>
               </td>
-              <td className="px-3 py-2 text-right font-mono tabular-nums">{l.lag_days}</td>
-              <td className="px-3 py-2 text-right">
+              <td className="text-right font-mono tabular-nums">{l.lag_days}</td>
+              <td className="text-right">
                 <button
                   type="button"
                   onClick={() => onDelete(l.id)}
@@ -1044,7 +1051,7 @@ function CrossLinkCreateForm({
             step={1}
             value={lagDays}
             onChange={(e) => setLagDays(e.target.value)}
-            className={inputCls}
+            className="oe-input"
           />
         </div>
         <Button
@@ -1192,7 +1199,7 @@ function Stat({
       <dt className="text-2xs uppercase tracking-wide text-content-tertiary">{label}</dt>
       <dd
         className={
-          'mt-0.5 text-xl font-bold tabular-nums ' +
+          'mt-0.5 text-xl font-semibold tabular-nums ' +
           (tone === 'warning' ? 'text-semantic-warning' : 'text-content-primary')
         }
       >

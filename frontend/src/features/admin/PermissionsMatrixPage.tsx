@@ -36,7 +36,6 @@ import {
   ChevronRight,
   ChevronsDownUp,
   ChevronsUpDown,
-  Download,
   Loader2,
   Lock,
   MinusSquare,
@@ -45,8 +44,9 @@ import {
   ShieldCheck,
   Square,
   X as XIcon,
+  Upload,
 } from 'lucide-react';
-import { EmptyState } from '@/shared/ui';
+import { Button, EmptyState } from '@/shared/ui';
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
 import { SkeletonTable } from '@/shared/ui/SkeletonLoader';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -63,6 +63,7 @@ import {
   type MatrixRole,
   type PermissionsMatrix,
 } from './api';
+import { PageHeader } from '@/shared/ui/PageHeader';
 
 /** Lowercase-and-trim normaliser so the search filter is forgiving. */
 function normalise(s: string): string {
@@ -151,9 +152,9 @@ function MatrixCell({
 }: CellProps) {
   const className = clsx(
     'flex items-center justify-center w-9 h-9 mx-auto rounded-md transition-colors relative',
-    state === 'allowed' && 'text-emerald-600 bg-emerald-50 hover:bg-emerald-100',
-    state === 'denied' && 'text-rose-500 bg-rose-50 hover:bg-rose-100',
-    state === 'admin-bypass' && 'text-amber-700 bg-amber-50 hover:bg-amber-100',
+    state === 'allowed' && 'text-semantic-success bg-semantic-success-bg hover:bg-semantic-success-bg',
+    state === 'denied' && 'text-semantic-error bg-semantic-error-bg hover:bg-semantic-error-bg',
+    state === 'admin-bypass' && 'text-semantic-warning bg-semantic-warning-bg hover:bg-semantic-warning-bg',
     editable && 'cursor-pointer hover:ring-2 hover:ring-oe-blue/50 focus:outline-none focus:ring-2 focus:ring-oe-blue',
     !editable && 'cursor-default',
     pending && 'opacity-60',
@@ -385,7 +386,7 @@ function ModuleRows({
                 <ChevronDown size={16} aria-hidden />
               )}
               <span className="font-semibold">{friendlyName}</span>
-              <span className="font-mono text-[11px] font-normal text-content-tertiary">
+              <span className="font-mono text-2xs font-normal text-content-tertiary">
                 {module.name}
               </span>
               <span className="ml-auto text-xs text-content-tertiary font-normal tabular-nums">
@@ -425,7 +426,7 @@ function ModuleRows({
               <span className="block truncate max-w-[280px] font-medium text-content-primary" title={permissionAction(perm.key)}>
                 {permissionAction(perm.key)}
               </span>
-              <span className="block truncate max-w-[280px] font-mono text-[10px] text-content-tertiary" title={perm.key}>
+              <span className="block truncate max-w-[280px] font-mono text-2xs text-content-tertiary" title={perm.key}>
                 {perm.key}
                 <span className="ml-1.5 uppercase tracking-wider">
                   · {t('admin.permissions.min_role_label', { defaultValue: 'min' })}: {perm.min_role}
@@ -444,7 +445,7 @@ function ModuleRows({
                 });
                 return (
                   <span
-                    className="mt-0.5 block max-w-[280px] text-[11px] leading-snug text-content-tertiary line-clamp-2 font-normal normal-case"
+                    className="mt-0.5 block max-w-[280px] text-2xs leading-snug text-content-tertiary line-clamp-2 font-normal normal-case"
                     title={desc}
                   >
                     {desc}
@@ -1061,7 +1062,7 @@ export function PermissionsMatrixPage() {
     return (
       <div className="p-4">
         <EmptyState
-          icon={<ShieldCheck className="text-rose-500" size={48} aria-hidden />}
+          icon={<ShieldCheck className="text-semantic-error" size={48} aria-hidden />}
           title={t('admin.permissions.error_title', {
             defaultValue: 'Could not load permissions matrix',
           })}
@@ -1168,86 +1169,54 @@ export function PermissionsMatrixPage() {
 
   return (
     <div
-      className="relative min-h-full overflow-hidden"
+      className="animate-fade-in"
       data-testid="permissions-matrix-page"
     >
-      {/* Page-level gradient backdrop (mirrors CoordinationHubPage). */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-br from-sky-50 via-white to-emerald-50/40 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950"
-      />
-      <div
-        aria-hidden
-        className="pointer-events-none absolute -top-40 -left-40 -z-10 h-96 w-96 rounded-full bg-gradient-radial from-sky-400/15 to-transparent blur-3xl"
-      />
-      <div
-        aria-hidden
-        className="pointer-events-none absolute -bottom-40 -right-40 -z-10 h-96 w-96 rounded-full bg-gradient-radial from-emerald-400/15 to-transparent blur-3xl"
-      />
-
-      <div className="space-y-5 px-4 py-5 lg:px-6 lg:py-6">
+      <div className="space-y-5">
         {/* Hero header — glass pill */}
-        <header className="relative overflow-hidden rounded-2xl border border-white/40 bg-white/60 px-5 py-4 backdrop-blur-xl shadow-lg shadow-slate-900/[0.04] dark:border-white/5 dark:bg-slate-900/40">
-          <div
-            aria-hidden
-            className="pointer-events-none absolute -top-16 right-1/4 h-40 w-40 rounded-full bg-gradient-radial from-sky-400/20 to-transparent blur-3xl"
-          />
-          <div className="relative flex flex-wrap items-start justify-between gap-3">
-            <div className="flex items-start gap-3">
-              <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-sky-500 to-blue-600 text-white shadow-md shadow-sky-500/25">
-                <ShieldCheck size={22} />
-              </div>
-              <div>
-                <h1 className="text-lg font-bold tracking-tight text-content-primary">
-                  {t('admin.permissions.title', { defaultValue: 'Permissions Matrix' })}
-                </h1>
-                <p className="mt-0.5 text-sm text-content-secondary max-w-3xl">
-                  {canEdit
-                    ? t('admin.permissions.subtitle_edit', {
-                        defaultValue:
-                          'Click any cell to set the minimum role for that permission. Changes apply immediately and are audit-logged.',
-                      })
-                    : t('admin.permissions.subtitle', {
-                        defaultValue:
-                          'Every permission registered by every module, and which roles can use it. Admin always passes - locked cells indicate admin-only by design.',
-                      })}
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <button
+        <PageHeader
+          srTitle={t('admin.permissions.title', { defaultValue: 'Permissions Matrix' })}
+          subtitle={
+            canEdit
+              ? t('admin.permissions.subtitle_edit', {
+                  defaultValue:
+                    'Click any cell to set the minimum role for that permission. Changes apply immediately and are audit-logged.',
+                })
+              : t('admin.permissions.subtitle', {
+                  defaultValue:
+                    'Every permission registered by every module, and which roles can use it. Admin always passes - locked cells indicate admin-only by design.',
+                })
+          }
+          actions={
+            <>
+              <Button
                 type="button"
+                variant="secondary"
                 onClick={handleExportCsv}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-white/40 bg-white/70 px-3 py-1.5 text-sm font-medium text-content-secondary hover:bg-white/90 focus:outline-none focus:ring-2 focus:ring-oe-blue"
+                icon={<Upload size={16} aria-hidden />}
                 data-testid="permissions-matrix-export-csv"
               >
-                <Download size={14} aria-hidden />
                 {t('admin.permissions.export_csv', { defaultValue: 'Export CSV' })}
-              </button>
+              </Button>
               {isAdmin && (
-                <button
+                <Button
                   type="button"
+                  variant={canEdit ? 'primary' : 'secondary'}
                   onClick={() => setEditMode((v) => !v)}
-                  className={clsx(
-                    'inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-oe-blue',
-                    canEdit
-                      ? 'bg-amber-500 text-white hover:bg-amber-600'
-                      : 'border border-white/40 bg-white/70 text-content-secondary hover:bg-white/90',
-                  )}
                   data-testid="permissions-matrix-edit-toggle"
                   aria-pressed={canEdit}
                 >
                   {canEdit
                     ? t('admin.permissions.edit_off', { defaultValue: 'Done editing' })
                     : t('admin.permissions.edit_on', { defaultValue: 'Enable edit mode' })}
-                </button>
+                </Button>
               )}
-            </div>
-          </div>
-        </header>
+            </>
+          }
+        />
 
         {/* Filter bar — glass card */}
-        <div className="relative overflow-hidden rounded-2xl border border-white/40 bg-white/60 px-4 py-3 backdrop-blur-xl">
+        <div className="relative overflow-hidden rounded-xl border border-border-light bg-surface-elevated px-4 py-3">
           <div className="flex items-center gap-3 flex-wrap">
             <div className="relative flex-1 min-w-[240px] max-w-md">
               <Search
@@ -1266,7 +1235,7 @@ export function PermissionsMatrixPage() {
                   defaultValue: 'Search permissions',
                 })}
                 data-testid="permissions-matrix-search"
-                className="w-full ps-9 pe-3 py-2 text-sm border border-border-light rounded-md bg-white/80 focus:outline-none focus:ring-2 focus:ring-oe-blue"
+                className="oe-input w-full ps-9 pe-3"
               />
             </div>
             <label className="flex items-center gap-2 text-sm text-content-secondary">
@@ -1277,7 +1246,7 @@ export function PermissionsMatrixPage() {
                 value={roleFilter}
                 onChange={(e) => setRoleFilter(e.target.value as MatrixRole | 'all')}
                 data-testid="permissions-matrix-role-filter"
-                className="px-2 py-1.5 text-sm border border-border-light rounded-md bg-white/80 focus:outline-none focus:ring-2 focus:ring-oe-blue"
+                className="oe-select"
               >
                 <option value="all">
                   {t('admin.permissions.role_filter_all', { defaultValue: 'All roles' })}
@@ -1303,10 +1272,10 @@ export function PermissionsMatrixPage() {
                     type="button"
                     onClick={() => setConfirmState({ kind: 'preset', preset })}
                     disabled={presetMutation.isPending}
-                    className="inline-flex items-center gap-1 rounded-md border border-border-light bg-white/80 px-2.5 py-1 text-xs font-medium text-content-secondary hover:bg-white disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-oe-blue"
+                    className="inline-flex items-center gap-1 rounded-md border border-border-light bg-surface-elevated px-2.5 py-1 text-xs font-medium text-content-secondary hover:bg-surface-secondary disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-oe-blue"
                     data-testid={`permissions-matrix-preset-${preset}`}
                   >
-                    <RotateCcw size={11} aria-hidden />
+                    <RotateCcw size={12} aria-hidden />
                     {preset}
                   </button>
                 ))}
@@ -1327,12 +1296,12 @@ export function PermissionsMatrixPage() {
                       })
                     : undefined
                 }
-                className="inline-flex items-center gap-1.5 rounded-md border border-border-light bg-white/80 px-2.5 py-1 text-xs font-medium text-content-secondary hover:bg-white disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-oe-blue"
+                className="inline-flex items-center gap-1.5 rounded-md border border-border-light bg-surface-elevated px-2.5 py-1 text-xs font-medium text-content-secondary hover:bg-surface-secondary disabled:opacity-50 disabled:cursor-not-allowed focus:outline-none focus:ring-2 focus:ring-oe-blue"
               >
                 {allExpanded ? (
-                  <ChevronsDownUp size={13} aria-hidden />
+                  <ChevronsDownUp size={14} aria-hidden />
                 ) : (
-                  <ChevronsUpDown size={13} aria-hidden />
+                  <ChevronsUpDown size={14} aria-hidden />
                 )}
                 {allExpanded
                   ? t('admin.permissions.collapse_all', { defaultValue: 'Collapse all' })
@@ -1359,17 +1328,17 @@ export function PermissionsMatrixPage() {
         </div>
 
         {/* Matrix table — glass card */}
-        <div className="relative overflow-hidden rounded-2xl border border-white/40 bg-white/60 backdrop-blur-xl shadow-lg shadow-slate-900/[0.04]">
+        <div className="relative overflow-hidden rounded-xl border border-border-light bg-surface-elevated">
           <div className="overflow-x-auto">
             <table
-              className="w-full text-sm border-collapse"
+              className="oe-table w-full"
               data-testid="permissions-matrix-table"
             >
               <thead>
-                <tr className="bg-surface-secondary border-b border-border-light">
+                <tr>
                   <th
                     scope="col"
-                    className="sticky left-0 z-20 bg-surface-secondary px-3 py-2 text-left text-xs uppercase tracking-wider text-content-tertiary border-r border-border-light min-w-[260px]"
+                    className="sticky left-0 z-20 min-w-[260px]"
                   >
                     {t('admin.permissions.col_permission', {
                       defaultValue: 'Permission',
@@ -1395,7 +1364,7 @@ export function PermissionsMatrixPage() {
                       {t(`admin.permissions.role_${role}`, {
                         defaultValue: role,
                       })}
-                      <div className="text-[10px] font-normal normal-case text-content-tertiary">
+                      <div className="text-2xs font-normal normal-case text-content-tertiary">
                         {role}
                       </div>
                     </th>
@@ -1432,7 +1401,7 @@ export function PermissionsMatrixPage() {
                   <tr>
                     <td
                       colSpan={data.roles.length + 1}
-                      className="px-3 py-8 text-center text-sm text-content-tertiary"
+                      className="text-center text-content-tertiary"
                       data-testid="permissions-matrix-no-results"
                     >
                       {t('admin.permissions.no_results', {
@@ -1449,21 +1418,21 @@ export function PermissionsMatrixPage() {
 
         <footer className="text-xs text-content-tertiary flex items-center gap-4 flex-wrap">
           <span className="inline-flex items-center gap-1">
-            <Check size={14} className="text-emerald-600" aria-hidden />
+            <Check size={14} className="text-semantic-success" aria-hidden />
             {t('admin.permissions.legend_allowed', { defaultValue: 'allowed' })}
           </span>
           <span className="inline-flex items-center gap-1">
-            <XIcon size={14} className="text-rose-500" aria-hidden />
+            <XIcon size={14} className="text-semantic-error" aria-hidden />
             {t('admin.permissions.legend_denied', { defaultValue: 'denied' })}
           </span>
           <span className="inline-flex items-center gap-1">
-            <Lock size={12} className="text-amber-700" aria-hidden />
+            <Lock size={12} className="text-semantic-warning" aria-hidden />
             {t('admin.permissions.legend_admin_bypass', {
               defaultValue: 'admin-only by design',
             })}
           </span>
           {!isAdmin && (
-            <span className="ml-auto inline-flex items-center gap-1 text-amber-700">
+            <span className="ml-auto inline-flex items-center gap-1 text-semantic-warning">
               <Lock size={12} aria-hidden />
               {t('admin.permissions.read_only_notice', {
                 defaultValue: 'Read-only: admin role required to edit',

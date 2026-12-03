@@ -115,21 +115,21 @@ export function DockTabsRow({
               onKeyDown={onKeyDown}
               data-testid={`floating-chat-tab-${tab}`}
               className={clsx(
-                'inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[12px] font-medium transition-colors',
+                'inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors',
                 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue',
                 selected
                   ? 'bg-[color:var(--chat-bg)] text-[color:var(--chat-text-primary)] shadow-xs'
                   : 'text-[color:var(--chat-text-secondary)] hover:text-[color:var(--chat-text-primary)]',
               )}
             >
-              <Icon size={13} aria-hidden />
+              <Icon size={14} aria-hidden />
               <span>{tabLabel(tab)}</span>
               {tab === 'changes' && waitingCount > 0 && (
                 <>
                   <span
                     aria-hidden
                     data-testid="floating-chat-changes-count"
-                    className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-oe-blue px-1 text-[10px] font-semibold leading-none text-content-inverse tabular-nums"
+                    className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-oe-blue px-1 text-2xs font-semibold leading-none text-content-inverse tabular-nums"
                   >
                     {waitingCount > 99 ? '99+' : waitingCount}
                   </span>
@@ -155,7 +155,7 @@ export function DockTabsRow({
         data-testid="floating-chat-project-chip"
         data-has-project={hasProject ? 'true' : 'false'}
         className={clsx(
-          'ms-auto inline-flex h-7 min-w-0 max-w-[60%] items-center gap-1.5 rounded-full border px-2.5 text-[12px] transition-colors',
+          'ms-auto inline-flex h-7 min-w-0 max-w-[60%] items-center gap-1.5 rounded-full border px-2.5 text-xs transition-colors',
           'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue',
           hasProject
             ? 'border-[color:var(--chat-border)] bg-[color:var(--chat-bg)] font-medium text-[color:var(--chat-text-primary)] hover:border-oe-blue'
@@ -163,7 +163,7 @@ export function DockTabsRow({
         )}
       >
         <FolderOpen
-          size={13}
+          size={14}
           aria-hidden
           className={clsx('shrink-0', hasProject ? 'text-oe-blue' : 'text-[color:var(--chat-text-secondary)]')}
         />

@@ -60,7 +60,7 @@ _CORE_MODULES: list[str] = [
 # (see _CORE_MODULES) so every profile keeps them on.
 _ESTIMATION = ["boq", "validation", "cost_match", "match"]
 _TAKEOFF = ["takeoff", "dwg_takeoff", "cad"]
-_BIM = ["bim_hub", "bim_requirements", "match_elements", "opencde_api"]
+_BIM = ["bim_hub", "bim_requirements", "match_elements", "opencde_api", "openings"]
 _AI = ["ai", "erp_chat", "compliance_ai", "ai_agents"]
 _PLANNING = ["schedule", "schedule_advanced", "tasks", "costmodel", "eac"]
 _FINANCE = ["finance", "funding", "procurement", "tendering", "changeorders"]
@@ -82,6 +82,19 @@ _FIELD = ["fieldreports", "collaboration", "field_diary", "payroll"]
 _ESG = ["carbon"]
 _BI = ["bi_dashboards", "reporting", "project_controls"]
 _ENTERPRISE = ["enterprise_workflows", "full_evm", "rfq_bidding", "integrations"]
+_SURVEY = [
+    "survey_core",
+    "surfaces_volumes",
+    "stockpiles",
+    "mine_survey",
+    "setting_out",
+    "land_parcels",
+    "monitoring",
+]
+
+#: Frontend module ids that differ from the backend package key. Preferences are
+#: written under the package key; the module store reads both spellings.
+MODULE_PREF_ALIASES: dict[str, str] = {"setting_out": "setting-out", "land_parcels": "land-parcels"}
 
 # Region-specific packs are chosen on the onboarding region step / via partner
 # packs, not by a company profile, so they are not part of any profile's set.
@@ -135,6 +148,7 @@ _ALL_FUNCTIONAL: list[str] = [
     *_ESG,
     *_BI,
     *_ENTERPRISE,
+    *_SURVEY,
 ]
 
 # The complete module registry the onboarding POST iterates over when it writes
@@ -230,6 +244,9 @@ COMPANY_PRESETS: dict[str, CompanyPreset] = {
             "bi_dashboards",  # project_controls depends on it
             "bim_hub",  # reporting depends on it
             "cad",  # takeoff depends on it
+            "survey_core",  # setting-out and as-built points on every site
+            "surfaces_volumes",
+            "stockpiles",
         ],
     ),
     "estimator": CompanyPreset(
@@ -508,6 +525,9 @@ COMPANY_PRESETS: dict[str, CompanyPreset] = {
             "rfi",  # same RFI cycle as a building site
             "submittals",  # same submittal cycle
             "meetings",  # same site meetings
+            "survey_core",  # earthworks are paid from surveyed volumes
+            "surfaces_volumes",
+            "stockpiles",
             "bi_dashboards",  # project_controls depends on it
             "bim_hub",  # reporting depends on it
         ],
@@ -536,6 +556,7 @@ COMPANY_PRESETS: dict[str, CompanyPreset] = {
             "schedule_advanced",  # look-ahead and weekly work plans
             "tasks",
             "procurement",
+            "bid_management",  # rfq_bidding depends on it
             "rfq_bidding",  # request for quotation to equipment suppliers
             "supplier_catalogs",
             "submittals",
@@ -902,6 +923,66 @@ COMPANY_PRESETS: dict[str, CompanyPreset] = {
             "procurement",  # rfq_bidding depends on it
         ],
     ),
+    "survey_company": CompanyPreset(
+        key="survey_company",
+        label="Survey / Geomatics Company",
+        description="We measure the ground - control, topo and as-built surveys, surfaces and earthwork volumes.",
+        icon="Crosshair",
+        tags=["Survey", "CRS", "Volumes", "As-built"],
+        enabled_modules=[
+            "survey_core",
+            "surfaces_volumes",
+            "stockpiles",
+            "setting_out",  # setting-out and as-built checks are daily work
+            "monitoring",
+            "land_parcels",
+            "boq",  # volumes are sent to BOQ lines
+            "validation",
+            "cad",
+            "documents",
+            "markups",
+            "tasks",
+            "schedule",
+            "daily_diary",
+            "field_diary",
+            "fieldreports",
+            "equipment",
+            "inspections",
+            "finance",
+            "contracts",
+        ],
+    ),
+    "mining_operator": CompanyPreset(
+        key="mining_operator",
+        label="Mining / Quarry Operator",
+        description="We move material - pit and stockpile surveys, monthly volumes, plant, safety and cost per tonne.",
+        icon="Mountain",
+        tags=["Volumes", "Stockpiles", "Plant", "HSE"],
+        enabled_modules=[
+            "survey_core",
+            "surfaces_volumes",
+            "stockpiles",
+            "mine_survey",
+            "monitoring",  # highwall and slope prisms
+            "boq",
+            "validation",
+            "equipment",
+            "resources",
+            "safety",
+            "inspections",
+            "risk",
+            "daily_diary",
+            "field_diary",
+            "fieldreports",
+            "schedule",
+            "tasks",
+            "costmodel",
+            "finance",
+            "procurement",
+            "documents",
+            "carbon",
+        ],
+    ),
     "full_enterprise": CompanyPreset(
         key="full_enterprise",
         label="Full Enterprise",
@@ -1070,4 +1151,7 @@ def modules_for(enabled_modules: list[str]) -> dict[str, bool]:
         if key in regional:
             continue
         prefs[key] = True if key in _CORE_MODULES else key in chosen
+    for key, alias in MODULE_PREF_ALIASES.items():
+        if key in prefs:
+            prefs[alias] = prefs[key]
     return prefs

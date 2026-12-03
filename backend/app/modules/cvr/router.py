@@ -12,6 +12,7 @@ Endpoints (mounted at /api/v1/cvr):
       DELETE /reports/{report_id}               - delete report
       POST   /reports/{report_id}/finalize/     - strike report final
       GET    /reports/{report_id}/summary/      - roll-up totals + margins
+      GET    /reports/{report_id}/wbs-rollup/   - report rolled up the WBS tree
       GET    /reports/{report_id}/lines/        - list lines
       POST   /reports/{report_id}/lines/        - add a line
       POST   /reports/{report_id}/lines/from-field-time/ - import approved field labour
@@ -68,7 +69,9 @@ from app.modules.cvr.schemas import (
     CvrReportListResponse,
     CvrReportResponse,
     CvrReportUpdate,
+    CvrSpineRefreshResponse,
     CvrSummaryResponse,
+    CvrWbsRollupResponse,
     PaymentApplicationCreate,
     PaymentApplicationListResponse,
     PaymentApplicationResponse,
@@ -241,6 +244,23 @@ async def get_report_summary(
 
 
 @router.get(
+    "/reports/{report_id}/wbs-rollup/",
+    response_model=CvrWbsRollupResponse,
+    dependencies=[Depends(RequirePermission("cvr.read"))],
+)
+async def get_report_wbs_rollup(
+    report_id: uuid.UUID,
+    user_id: CurrentUserId,
+    session: SessionDep,
+    service: CvrService = Depends(_get_service),
+) -> CvrWbsRollupResponse:
+    """Return the report rolled up the project's WBS tree, with the lines behind every node."""
+    report = await service.get_report(report_id)
+    await verify_project_access(report.project_id, user_id, session)
+    return await service.get_wbs_rollup(report_id)
+
+
+@router.get(
     "/reports/{report_id}/lines/",
     response_model=list[CvrLineResponse],
     dependencies=[Depends(RequirePermission("cvr.read"))],
@@ -296,6 +316,28 @@ async def import_field_labour(
     await verify_project_access(report.project_id, user_id, session)
     line = await service.import_field_labour(report_id)
     resp = CvrLineResponse.model_validate(line)
+    await session.commit()
+    return resp
+
+
+@router.post(
+    "/reports/{report_id}/lines/from-cost-spine/",
+    response_model=CvrSpineRefreshResponse,
+    dependencies=[Depends(RequirePermission("cvr.write"))],
+)
+async def populate_from_spine(
+    report_id: uuid.UUID,
+    user_id: CurrentUserId,
+    session: SessionDep,
+    service: CvrService = Depends(_get_service),
+) -> CvrSpineRefreshResponse:
+    """Fill or refresh the report by WBS from the bill, commitments and actual cost."""
+    report = await service.get_report(report_id)
+    await verify_project_access(report.project_id, user_id, session)
+    result = await service.populate_from_spine(report_id)
+    resp = CvrSpineRefreshResponse(
+        **{**result, "lines": [CvrLineResponse.model_validate(line) for line in result["lines"]]}
+    )
     await session.commit()
     return resp
 

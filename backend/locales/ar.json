@@ -1,4 +1,11 @@
 {
+  "document_tables.rules.empty_ok": "الجدول {table} يحتوي على صفوف.",
+  "document_tables.rules.empty_fail": "الجدول {table} فارغ.",
+  "document_tables.rules.no_tables": "لم يتم العثور على جداول.",
+  "document_tables.rules.numeric_ok": "كل عمود أرقام في الجدول {table} يحتوي على أرقام.",
+  "document_tables.rules.numeric_fail": "الجدول {table}، العمود {column}: \"{value}\" ليس رقمًا.",
+  "document_tables.rules.header_ok": "الجدول {table} له صف رأس.",
+  "document_tables.rules.header_fail": "الجدول {table} بلا صف رأس؛ أعمدته مرقّمة.",
   "costs.catalog_name_unavailable": "لا يمكن استخدام هذا الاسم لكتالوج جديد. اختر اسمًا آخر.",
   "app": {
     "name": "OpenConstructionERP",
@@ -788,7 +795,8 @@
         "no_rejections": "لم يُرفض أي شيء.",
         "sig_delivered_by": "سلّمه",
         "counterparty_tax_id": "الرقم الضريبي",
-        "counterparty_address": "العنوان"
+        "counterparty_address": "العنوان",
+        "delivery_address": "عنوان التسليم"
       },
       "labels": {
         "po_status": {
@@ -861,7 +869,8 @@
         "gross_settled": "المبلغ الإجمالي المسدَّد",
         "no_withholding": "لم يُستقطع أي مبلغ من هذه الدفعة.",
         "counterparty_tax_id": "الرقم الضريبي",
-        "counterparty_address": "العنوان"
+        "counterparty_address": "العنوان",
+        "supply_date": "تاريخ التوريد"
       },
       "labels": {
         "invoice_status": {
@@ -1393,6 +1402,49 @@
     },
     "boq_pdf": {
       "strings": {
+        "offer_item": "البند",
+        "offer_description": "الوصف",
+        "offer_qty": "الكمية",
+        "offer_unit": "الوحدة",
+        "offer_unit_price": "سعر الوحدة",
+        "offer_total": "الإجمالي",
+        "offer_optional": "اختياري",
+        "offer_alternative": "بديل عن {ref}",
+        "offer_provisional": "مبلغ مؤقت",
+        "offer_lump_sum": "مبلغ مقطوع",
+        "offer_daywork": "سعر اليوم",
+        "offer_by_others": "بواسطة آخرين",
+        "offer_not_included": "غير مشمول في الإجمالي",
+        "offer_schedule": "جدول الدفعات",
+        "offer_instalment": "الدفعة",
+        "offer_percent": "%",
+        "offer_amount": "الصافي",
+        "offer_gross": "الإجمالي شامل الضريبة",
+        "offer_due": "الاستحقاق",
+        "offer_acceptance": "القبول",
+        "offer_accepted_on": "التاريخ",
+        "offer_signature": "التوقيع والاسم",
+        "offer_number": "رقم العرض",
+        "offer_date": "التاريخ",
+        "offer_valid_until": "صالح حتى",
+        "offer_reference": "مرجعكم",
+        "offer_project": "المشروع",
+        "offer_site": "الموقع",
+        "offer_contact": "جهة الاتصال",
+        "offer_licence": "رقم الترخيص",
+        "offer_subtotal": "المجموع الفرعي {name}",
+        "offer_net_total": "الصافي الإجمالي",
+        "offer_tax_on": "{label} {rate}% على {base}",
+        "offer_exclusions": "الاستثناءات",
+        "offer_assumptions": "الافتراضات",
+        "offer_preliminaries": "الأعمال التمهيدية",
+        "offer_draft": "مسودة",
+        "offer_attn": "عناية",
+        "offer_reverse_charge": "الاحتساب العكسي: الضريبة مستحقة على المستلم",
+        "offer_tax_exempt": "معفى من الضريبة",
+        "offer_signing": "عند التوقيع",
+        "offer_completion": "عند الإنجاز",
+        "offer_days_after": "{days} يومًا بعد {event}",
         "ai_generated": "أنشأه الذكاء الاصطناعي",
         "drawing": "رسم",
         "cost_estimate": "تقدير التكلفة",
@@ -1431,7 +1483,12 @@
         "status_final": "نهائي",
         "status_archived": "مؤرشف",
         "subject": "جدول الكميات",
-        "tax_vat": "ضريبة القيمة المضافة"
+        "tax_vat": "ضريبة القيمة المضافة",
+        "tax_included_in_prices": "{tax} مشمولة في الأسعار",
+        "client": "العميل",
+        "client_address": "عنوان العميل",
+        "project_number": "رقم المشروع",
+        "payment_terms": "شروط الدفع"
       }
     },
     "einvoice_pdf": {
@@ -1549,6 +1606,221 @@
           "Top Risks": "أبرز المخاطر",
           "Site Photos": "صور الموقع",
           "Summary": "الملخص"
+        }
+      }
+    },
+    "site_sensors_pour_record": {
+      "strings": {
+        "title": "سجل الصب",
+        "element": "العنصر",
+        "sensor": "المستشعر",
+        "pour": "مرحلة الصب",
+        "mix": "الخلطة",
+        "cast_at": "تاريخ الصب",
+        "struck_at": "تاريخ فك القوالب",
+        "target": "المقاومة المستهدفة (MPa)",
+        "strength": "المقاومة عند الفك (MPa)",
+        "maturity": "النضج عند الفك",
+        "struck_by": "فكّه",
+        "reason": "سبب الفك دون المقاومة المستهدفة",
+        "no_reason": "فُك عند المقاومة المستهدفة أو أعلى.",
+        "curve": "الحرارة والنضج",
+        "time": "الوقت",
+        "temp": "درجة الحرارة (°C)",
+        "index_c_h": "النضج (°C·h)",
+        "index_h": "العمر المكافئ (h)",
+        "status": "تم الفك",
+        "page": "صفحة {page} من {total}",
+        "generated": "أُنشئ {timestamp}"
+      }
+    },
+    "site_sensors_evidence": {
+      "strings": {
+        "register_title": "دليل المستشعر",
+        "register_filename": "sensor-evidence",
+        "empty_register": "لا قراءات في هذه الفترة.",
+        "device": "الجهاز",
+        "sensor_kind": "النوع",
+        "limit": "الحد",
+        "period_from": "من (UTC)",
+        "period_to": "إلى (UTC)",
+        "reading_count": "القراءات",
+        "peak": "أعلى قيمة",
+        "lowest": "أدنى قيمة",
+        "mean": "المتوسط",
+        "over_limit": "تجاوزات الحد المسجلة",
+        "csv_digest": "رمز سلامة ملف CSV (SHA-256)",
+        "summarised": "ملخصات ساعية لـ {total} قراءة. ملف CSV يحوي كل قراءة.",
+        "col_time": "الوقت (UTC)",
+        "col_value": "القيمة",
+        "col_min": "الأدنى",
+        "col_max": "الأعلى",
+        "col_count": "القراءات"
+      }
+    },
+    "gantt_pdf": {
+      "strings": {
+        "title": "الجدول الزمني (مخطط جانت)",
+        "project": "المشروع",
+        "schedule": "الجدول الزمني",
+        "baseline": "خط الأساس",
+        "no_baseline": "لا يوجد",
+        "exported": "تاريخ التصدير",
+        "data_date": "تاريخ البيانات",
+        "col_wbs": "WBS",
+        "col_activity": "النشاط",
+        "col_start": "البداية",
+        "col_finish": "النهاية",
+        "col_duration": "أيام",
+        "legend_current": "الخطة الحالية",
+        "legend_progress": "التقدم",
+        "legend_critical": "المسار الحرج",
+        "legend_baseline": "خطة الأساس",
+        "legend_actual": "الفعلي",
+        "legend_milestone": "معلم رئيسي",
+        "legend_summary": "ملخص",
+        "week_short": "أ{n}",
+        "quarter_short": "ر{n}",
+        "sheet_of": "الورقة {page} من {total}",
+        "no_activities": "لا يحتوي هذا الجدول الزمني على أنشطة بعد."
+      }
+    },
+    "contracts": {
+      "strings": {
+        "doc_title": "عقد",
+        "col_code": "الرمز",
+        "col_title": "العنوان",
+        "col_type": "نوع العقد",
+        "col_role": "صفة العقد",
+        "col_counterparty": "الطرف المقابل",
+        "col_original_value": "القيمة الأصلية",
+        "col_total_value": "قيمة العقد",
+        "col_retention": "المبالغ المحتجزة",
+        "col_start": "تاريخ البدء",
+        "col_end": "تاريخ الانتهاء",
+        "col_signed": "تاريخ التوقيع",
+        "line_code": "الرمز",
+        "line_description": "الوصف",
+        "line_unit": "الوحدة",
+        "line_quantity": "الكمية",
+        "line_unit_rate": "سعر الوحدة",
+        "lines": "جدول قيم الأعمال",
+        "signer_company": "عن الشركة"
+      },
+      "labels": {
+        "status": {
+          "draft": "مسودة",
+          "active": "ساري",
+          "suspended": "معلّق",
+          "completed": "مكتمل",
+          "terminated": "مُنهى"
+        },
+        "type": {
+          "lump_sum": "مبلغ مقطوع",
+          "gmp": "GMP",
+          "cost_plus": "التكلفة زائد",
+          "tm": "الوقت والمواد",
+          "unit_price": "أسعار الوحدات",
+          "design_build": "التصميم والبناء",
+          "combination": "مختلط",
+          "remeasurement": "إعادة القياس",
+          "framework": "اتفاقية إطارية",
+          "call_off": "أمر توريد عند الطلب"
+        },
+        "party": {
+          "client": "عقد العميل",
+          "subcontractor": "عقد من الباطن"
+        }
+      }
+    },
+    "opening_register": {
+      "strings": {
+        "register_title": "سجل الفتحات",
+        "col_number": "رقم",
+        "col_level": "المستوى",
+        "col_host": "العنصر الحامل",
+        "col_title": "الوصف",
+        "col_system": "النظام",
+        "col_size": "المقاس (مم)",
+        "col_fire": "مقاومة الحريق",
+        "col_seal": "نظام السدّ",
+        "col_decided": "تاريخ القرار",
+        "col_requesting": "التخصص الطالب",
+        "col_host_stable_id": "معرّف العنصر",
+        "col_coordinates": "الإحداثيات (م)",
+        "register_filename": "sijil-alfathat"
+      },
+      "labels": {
+        "status": {
+          "draft": "مسودة",
+          "submitted": "مُرسَل",
+          "under_review": "قيد المراجعة",
+          "approved": "موافق عليه",
+          "approved_with_changes": "موافق عليه مع تعديلات",
+          "rejected": "مرفوض",
+          "built": "منفّذ",
+          "verified": "تم التحقق",
+          "withdrawn": "مسحوب",
+          "resolved": "محلول"
+        },
+        "system": {
+          "duct": "مجرى هواء",
+          "pipe": "أنبوب",
+          "cable_tray": "حامل كابلات",
+          "conduit": "أنبوب حماية",
+          "busbar": "مجرى قضبان توزيع",
+          "sprinkler": "مرشّة",
+          "drainage": "صرف",
+          "gas": "غاز",
+          "other": "أخرى"
+        }
+      }
+    },
+    "issues_register": {
+      "strings": {
+        "register_title": "سجل المشكلات",
+        "col_reference": "المرجع",
+        "col_source": "المصدر",
+        "col_title": "المشكلة",
+        "col_status": "الحالة",
+        "col_priority": "الأولوية",
+        "col_assignee": "المسؤول",
+        "col_company": "الشركة",
+        "col_due": "الاستحقاق",
+        "col_location": "الموقع",
+        "col_revision": "رُفعت في المراجعة",
+        "empty_register": "لا توجد مشكلات مطابقة لهذا السجل.",
+        "register_filename": "sijil-almushkilat"
+      },
+      "labels": {
+        "source": {
+          "punch": "بند قائمة العيوب",
+          "ncr": "NCR",
+          "rfi": "RFI",
+          "clash": "تعارض",
+          "bcf": "موضوع BCF",
+          "inspection": "فحص",
+          "supervision": "ملاحظة إشراف",
+          "task": "مهمة",
+          "defect": "عيب",
+          "commissioning": "التشغيل التجريبي",
+          "neighbour": "شكوى الجيران",
+          "markup": "تعليق توضيحي",
+          "opening": "طلب فتحة",
+          "site_notice": "إشعار الموقع"
+        },
+        "status": {
+          "open": "مفتوح",
+          "in_progress": "قيد التنفيذ",
+          "resolved": "تم الحل",
+          "closed": "مغلق"
+        },
+        "priority": {
+          "critical": "حرج",
+          "high": "عالية",
+          "medium": "متوسطة",
+          "low": "منخفضة",
+          "none": "بلا"
         }
       }
     }
@@ -1978,7 +2250,25 @@
       "notifications.portal.user_invited.title": "تمت دعوة مستخدم إلى البوابة",
       "notifications.portal.user_invited.body": "تمت دعوة {portal_user_email} بصفة {portal_role}.",
       "notifications.portal.message_received.title": "رسالة جديدة في البوابة",
-      "notifications.portal.message_received.body": "أرسل {buyer_name} رسالة."
+      "notifications.portal.message_received.body": "أرسل {buyer_name} رسالة.",
+      "dispatch.notify.plan_title": "Your daily plan is ready",
+      "dispatch.notify.plan_body": "Plan for {day}: {lines} lines.",
+      "notifications.monitoring.alert.title": "تنبيه المراقبة",
+      "notifications.monitoring.action.title": "مستوى إجراء المراقبة",
+      "notifications.monitoring.alarm.title": "إنذار المراقبة",
+      "notifications.monitoring.crossed.body": "النقطة {point}: {displacement} mm، {rate} mm/day.",
+      "notifications.bi.dashboard_snapshot.title": "تم حفظ لقطة اللوحة",
+      "notifications.bi.dashboard_snapshot.body": "لقطة PDF للوحة {dashboard} موجودة في CDE الخاص بالمشروع.",
+      "notification.opening_submitted_title": "طلب فتحة للمراجعة",
+      "notification.opening_submitted_body": "{number} - {title}، الموعد {due_date}",
+      "notification.opening_approved_title": "تمت الموافقة على طلب الفتحة",
+      "notification.opening_approved_with_changes_title": "تمت الموافقة على الفتحة مع تعديلات",
+      "notification.opening_rejected_title": "تم رفض طلب الفتحة",
+      "notification.opening_decided_body": "{number} - {title}",
+      "notifications.issues.assigned.title": "تم إسناد مشكلة إليك",
+      "notifications.issues.assigned.body": "{source}: {title}",
+      "notifications.issues.guest_response.title": "رد خارجي على مشكلة",
+      "notifications.issues.guest_response.body": "قام {guest} ({company}) بالرد على «{title}»."
     },
     "schedule_headers": {
       "headers": {
@@ -2537,5 +2827,122 @@
         "cumulative": "الرصيد التراكمي"
       }
     }
+  },
+  "photos": {
+    "errors": {
+      "not_found": "الصورة غير موجودة",
+      "no_files": "اختر صورة واحدة على الأقل للرفع",
+      "too_many_files": "ارفع {max} صور كحد أقصى في المرة الواحدة",
+      "target_not_found": "لم يتم العثور على السجل المراد ربطه في هذا المشروع",
+      "link_not_found": "هذه الصورة غير مرتبطة بذلك السجل",
+      "album_not_found": "الألبوم غير موجود",
+      "album_name_required": "أدخل اسماً للألبوم",
+      "album_exists": "يوجد ألبوم باسم '{name}' في هذا المشروع بالفعل",
+      "plan_room_unavailable": "دبابيس المخططات تتطلب وحدة Plan Room",
+      "document_not_found": "المخطط غير موجود في هذا المشروع",
+      "compare_same_photo": "اختر صورتين مختلفتين للمقارنة",
+      "compare_not_found": "المقارنة غير موجودة",
+      "suggestion_not_found": "الاقتراح غير موجود",
+      "suggestion_reviewed": "تمت مراجعة هذا الاقتراح بالفعل",
+      "suggestion_invalid": "الاقتراح المعدَّل غير صالح",
+      "bad_source": "مصدر الصورة غير معروف",
+      "bad_device": "تعذرت قراءة بيانات التقاط الجهاز",
+      "target_incomplete": "أدخل نوع السجل ومعرّفه معاً",
+      "rate_limited": "طلبات كثيرة جداً، حاول مجدداً بعد دقيقة",
+      "export_not_found": "التصدير غير موجود",
+      "export_not_ready": "التصدير غير جاهز بعد",
+      "gps_pair": "حدد خط العرض وخط الطول معاً",
+      "bad_ai_kinds": "اختر: تعليق أو وسوم أو تقدم أو خطر",
+      "file_missing": "ملف الصورة غير موجود في التخزين",
+      "walk_not_found": "لم يتم العثور على الجولة الميدانية",
+      "walk_point_not_found": "لم يتم العثور على نقطة التصوير في هذه الجولة",
+      "walk_route_not_found": "لا توجد جولة بهذا المسار في المشروع",
+      "walk_too_many_points": "يمكن أن تحتوي الجولة على {max} نقطة كحد أقصى",
+      "walk_station_taken": "المحطة {station} مستخدمة بالفعل في هذه الجولة",
+      "walk_reorder_mismatch": "يجب أن يتضمن الترتيب الجديد كل نقطة في الجولة مرة واحدة فقط",
+      "issue_module_unavailable": "وحدة هذا النوع من المشكلات غير مثبتة",
+      "walk_without_sheet": "هذه الجولة غير موضوعة على لوحة رسم"
+    },
+    "validation": {
+      "taken_at_missing": "الصورة '{name}' بلا وقت التقاط",
+      "taken_at_missing_fix": "أدخل تاريخ التقاط الصورة أو أعد تصويرها في التطبيق",
+      "taken_at_future": "الصورة '{name}' مؤرخة {taken_at}، أي في المستقبل",
+      "taken_at_before_project": "الصورة '{name}' مؤرخة {taken_at}، أي قبل بدء المشروع بأكثر من سنة",
+      "taken_at_fix": "صحّح تاريخ الالتقاط أو افحص ساعة الكاميرا",
+      "gps_inaccurate": "موقع '{name}' دقيقته {accuracy} م فقط",
+      "gps_off_site": "الصورة '{name}' التُقطت على بعد {distance_km} كم من الموقع",
+      "gps_fix": "افحص الموقع أو أعد التصوير في الموقع مع تفعيل تحديد الموقع",
+      "link_missing": "الصورة '{name}' مرتبطة بـ {kind} لم يعد موجوداً في هذا المشروع",
+      "link_missing_fix": "أزل الربط أو اربط الصورة بالسجل الصحيح",
+      "duplicate": "الصورة '{name}' مؤرشفة {count} مرة أخرى",
+      "duplicate_fix": "احتفظ بنسخة واحدة واربطها حيث تلزم",
+      "evidence_weak": "الصورة '{name}' درجة إثباتها '{grade}'",
+      "evidence_weak_fix": "التقط الصورة في التطبيق مع تفعيل تحديد الموقع",
+      "ai_unreviewed": "اقتراح {kind} من الذكاء الاصطناعي ينتظر المراجعة أكثر من {days} يوماً",
+      "ai_unreviewed_fix": "اقبل الاقتراح أو ارفضه",
+      "hazard_open": "الخطر المقبول '{hazard}' بلا ملاحظة سلامة",
+      "hazard_open_fix": "سجّل ملاحظة سلامة واربط الصورة بها",
+      "file_missing": "ملف الصورة '{name}' مفقود من التخزين",
+      "file_missing_fix": "ارفع الصورة مجدداً أو استعدها من نسخة احتياطية"
+    },
+    "walk_validation": {
+      "point_off_sheet": "النقطة {station} تقع خارج اللوحة",
+      "point_off_sheet_fix": "انقل النقطة إلى الرسم",
+      "heading_missing": "النقطة {station} بلا اتجاه",
+      "heading_missing_fix": "حدد الاتجاه الذي يواجهه مركز البانوراما",
+      "point_not_captured": "النقطة {station} ليس لها صورة بعد",
+      "point_not_captured_fix": "التقط بانوراما عند هذه النقطة",
+      "not_panorama": "الصورة عند النقطة {station} ليست بانوراما 360°",
+      "not_panorama_fix": "التقط صورة 360° أو ضع علامة عليها كبانوراما",
+      "panorama_small": "عرض البانوراما عند النقطة {station} هو {width} بكسل، أقل من {min} بكسل",
+      "panorama_small_fix": "استخدم دقة تصوير أعلى"
+    }
+  },
+  "capital_plan": {
+    "export": {
+      "sheet": "خطة رأسمالية",
+      "col": {
+        "title": "المشروع",
+        "priority": "الأولوية",
+        "status": "الحالة",
+        "total": "إجمالي التكلفة"
+      },
+      "row": {
+        "envelope": "سقف الميزانية",
+        "demand": "الطلب",
+        "gap": "العجز"
+      }
+    }
+  },
+  "monitoring.crossed.fail": "النقطة {id}: الإزاحة {d} مم أو المعدل {r} مم/يوم تجاوزت {level}",
+  "monitoring.crossed.suggestion": "تحقّق من النقطة والمنشأة، ثم أكِّد التنبيه بملاحظة.",
+  "monitoring.level.ok": "OK",
+  "monitoring.level.alert": "تحذير",
+  "monitoring.level.action": "إجراء",
+  "monitoring.level.alarm": "إنذار",
+  "monitoring.risk.title": "نقطة الرصد {id} عند مستوى {level}",
+  "monitoring.risk.description": "الإزاحة {d} مم، والمعدل {r} مم/يوم مقارنةً بـ {profile}. أُنشئت المسودة من الرصد: راجعها وعيّن مسؤولاً.",
+  "monitoring.report.title": "تقرير إنذار الرصد",
+  "monitoring.report.project": "المشروع",
+  "monitoring.report.crs": "نظام الإحداثيات",
+  "monitoring.report.profile": "ملف الحدود",
+  "monitoring.report.generated": "تاريخ الإنشاء",
+  "monitoring.report.point": "النقطة",
+  "monitoring.report.baseline": "خط الأساس (م)",
+  "monitoring.report.latest": "آخر قراءة (م)",
+  "monitoring.report.displacement": "الإزاحة (مم)",
+  "monitoring.report.rate": "المعدل (مم/يوم)",
+  "monitoring.report.level": "المستوى",
+  "monitoring.report.acknowledged": "تم التأكيد",
+  "monitoring.report.counts": "الإنذار: {alarm} · الإجراء: {action} · التحذير: {alert} · OK: {ok}",
+  "monitoring.report.findings": "النتائج",
+  "monitoring.report.no_profile": "لا يوجد ملف، حدد واحداً",
+  "monitoring.report.ack_yes": "نعم",
+  "monitoring.report.ack_no": "لا",
+  "issues_register": {
+    "overdue": "المشكلة '{title}' مفتوحة وكان موعد استحقاقها {due}",
+    "unassigned": "المشكلة '{title}' مفتوحة ولم يتم إسنادها إلى أحد",
+    "stale": "تم رفع المشكلة '{title}' بتاريخ {raised}؛ والمراجعة الحالية هي {current}",
+    "urgent_no_due": "المشكلة العاجلة '{title}' بدون تاريخ استحقاق"
   }
 }

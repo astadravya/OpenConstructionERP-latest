@@ -41,8 +41,8 @@ const SEVERITY_CONFIG: Record<
   { color: string; bg: string; border: string; icon: typeof AlertOctagon; label: string }
 > = {
   blocker: {
-    color: 'text-red-400',
-    bg: 'bg-red-500/10',
+    color: 'text-semantic-error',
+    bg: 'bg-semantic-error/10',
     border: 'border-l-red-500',
     icon: AlertOctagon,
     label: 'BLOCKER',
@@ -55,15 +55,15 @@ const SEVERITY_CONFIG: Record<
     label: 'CRITICAL',
   },
   warning: {
-    color: 'text-yellow-400',
-    bg: 'bg-yellow-500/10',
+    color: 'text-semantic-warning',
+    bg: 'bg-semantic-warning/10',
     border: 'border-l-yellow-500',
     icon: AlertCircle,
     label: 'WARNING',
   },
   suggestion: {
-    color: 'text-gray-400',
-    bg: 'bg-gray-500/10',
+    color: 'text-content-tertiary',
+    bg: 'bg-content-tertiary',
     border: 'border-l-gray-500',
     icon: Info,
     label: 'SUGGESTION',
@@ -93,7 +93,7 @@ export function GapCard({ gap, isExpanded, onToggle, onAction, actionLabel }: Ga
           <div className="flex items-center gap-2 mb-0.5">
             <span
               className={clsx(
-                'text-2xs font-bold uppercase tracking-wider px-1 py-0.5 rounded',
+                'text-2xs font-semibold uppercase tracking-wider px-1 py-0.5 rounded',
                 config?.bg,
                 config?.color
               )}
@@ -141,7 +141,7 @@ export function GapCard({ gap, isExpanded, onToggle, onAction, actionLabel }: Ga
                 e.stopPropagation();
                 onAction();
               }}
-              className="mt-1 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-oe-blue rounded-md hover:bg-oe-blue-dark transition-colors"
+              className="mt-1 inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-oe-blue rounded-lg hover:bg-oe-blue-dark transition-colors"
             >
               <Zap size={12} />
               {actionLabel}

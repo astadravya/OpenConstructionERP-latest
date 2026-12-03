@@ -103,7 +103,7 @@ function kindIcon(item: InboxItem) {
 
 /** Shared styling for the small icon buttons at the end of a row. */
 const ROW_ACTION_CLASS =
-  'shrink-0 rounded-md p-1 text-content-quaternary transition-colors hover:bg-surface-tertiary ' +
+  'shrink-0 rounded-lg p-1 text-content-quaternary transition-colors hover:bg-surface-tertiary ' +
   'hover:text-content-primary focus-visible:outline-none focus-visible:ring-2 ' +
   'focus-visible:ring-oe-blue/40 disabled:pointer-events-none disabled:opacity-40';
 
@@ -191,7 +191,7 @@ function InboxRow({ item }: { item: InboxItem }) {
     <>
       <span
         className={clsx(
-          'shrink-0 h-7 w-7 rounded-md flex items-center justify-center',
+          'shrink-0 h-7 w-7 rounded-lg flex items-center justify-center',
           sevStyle.bg,
         )}
       >
@@ -220,7 +220,7 @@ function InboxRow({ item }: { item: InboxItem }) {
           <div className="mt-0.5 truncate text-2xs text-content-tertiary">{item.project_name}</div>
         )}
       </div>
-      <SevIcon size={13} className={clsx('shrink-0 mt-0.5', sevStyle.color)} aria-hidden />
+      <SevIcon size={14} className={clsx('shrink-0 mt-0.5', sevStyle.color)} aria-hidden />
       {clickable && (
         <ArrowRight
           size={14}
@@ -250,7 +250,7 @@ function InboxRow({ item }: { item: InboxItem }) {
         <button
           type="button"
           onClick={onClick}
-          className="flex min-w-0 flex-1 items-start gap-3 rounded-md px-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue/40"
+          className="flex min-w-0 flex-1 items-start gap-3 rounded-lg px-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue/40"
         >
           {rowBody}
         </button>
@@ -266,7 +266,7 @@ function InboxRow({ item }: { item: InboxItem }) {
           title={acknowledgeLabel}
           className={ROW_ACTION_CLASS}
         >
-          {acknowledged ? <Undo2 size={13} /> : <Check size={13} />}
+          {acknowledged ? <Undo2 size={14} /> : <Check size={14} />}
         </button>
         <button
           type="button"
@@ -276,7 +276,7 @@ function InboxRow({ item }: { item: InboxItem }) {
           title={dismissLabel}
           className={ROW_ACTION_CLASS}
         >
-          <X size={13} />
+          <X size={14} />
         </button>
       </div>
     </div>
@@ -313,8 +313,8 @@ export function InboxPanel({
       {isLoading ? (
         <div className="px-4 py-6 space-y-3" aria-busy="true">
           {[0, 1, 2].map((i) => (
-            <div key={i} className="flex items-start gap-2.5">
-              <div className="h-7 w-7 rounded-md bg-surface-secondary animate-pulse shrink-0" />
+            <div key={i} className="flex items-start gap-2">
+              <div className="h-7 w-7 rounded-lg bg-surface-secondary animate-pulse shrink-0" />
               <div className="flex-1 space-y-1.5">
                 <div className="h-2.5 w-3/4 rounded bg-surface-secondary animate-pulse" />
                 <div className="h-2 w-1/2 rounded bg-surface-secondary animate-pulse" />
@@ -395,13 +395,13 @@ export function InboxPanel({
       <button
         type="button"
         onClick={() => navigate('/inbox')}
-        className="group flex flex-1 items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-surface-secondary lg:flex-none"
+        className="group flex flex-1 items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-surface-secondary lg:flex-none"
       >
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-semantic-warning-bg">
-          <ClipboardCheck size={15} className="text-semantic-warning" />
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-semantic-warning-bg">
+          <ClipboardCheck size={16} className="text-semantic-warning" />
         </span>
         <span className="min-w-0">
-          <span className="block text-lg font-bold leading-none tabular-nums text-content-primary">
+          <span className="block text-lg font-semibold leading-none tabular-nums text-content-primary">
             {approvalsCount}
           </span>
           <span className="mt-0.5 block text-2xs text-content-tertiary">
@@ -412,13 +412,13 @@ export function InboxPanel({
       <button
         type="button"
         onClick={() => navigate('/inbox')}
-        className="group flex flex-1 items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-surface-secondary lg:flex-none"
+        className="group flex flex-1 items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-surface-secondary lg:flex-none"
       >
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-oe-blue-subtle">
-          <Bell size={15} className="text-oe-blue" />
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-oe-blue-subtle">
+          <Bell size={16} className="text-oe-blue" />
         </span>
         <span className="min-w-0">
-          <span className="block text-lg font-bold leading-none tabular-nums text-content-primary">
+          <span className="block text-lg font-semibold leading-none tabular-nums text-content-primary">
             {alertsCount}
           </span>
           <span className="mt-0.5 block text-2xs text-content-tertiary">
@@ -456,7 +456,7 @@ export function InboxPanel({
               className="inline-flex items-center gap-1 text-xs font-medium text-content-secondary hover:text-oe-blue transition-colors"
             >
               {t('inbox.view_all', { defaultValue: 'View all' })}
-              <ArrowRight size={13} />
+              <ArrowRight size={14} />
             </button>
           }
         />

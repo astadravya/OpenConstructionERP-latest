@@ -1,4 +1,11 @@
 {
+  "document_tables.rules.empty_ok": "Tabel {table} memiliki baris.",
+  "document_tables.rules.empty_fail": "Tabel {table} kosong.",
+  "document_tables.rules.no_tables": "Tidak ada tabel yang ditemukan.",
+  "document_tables.rules.numeric_ok": "Setiap kolom angka pada tabel {table} berisi angka.",
+  "document_tables.rules.numeric_fail": "Tabel {table}, kolom {column}: \"{value}\" bukan angka.",
+  "document_tables.rules.header_ok": "Tabel {table} memiliki baris header.",
+  "document_tables.rules.header_fail": "Tabel {table} tidak memiliki baris header; kolomnya diberi nomor.",
   "costs.catalog_name_unavailable": "Nama ini tidak dapat digunakan untuk katalog baru. Pilih nama lain.",
   "app": {
     "name": "OpenConstructionERP",
@@ -1388,6 +1395,49 @@
     },
     "boq_pdf": {
       "strings": {
+        "offer_item": "Item",
+        "offer_description": "Uraian",
+        "offer_qty": "Jml",
+        "offer_unit": "Sat.",
+        "offer_unit_price": "Harga satuan",
+        "offer_total": "Total",
+        "offer_optional": "Opsional",
+        "offer_alternative": "Alternatif untuk {ref}",
+        "offer_provisional": "Jumlah sementara",
+        "offer_lump_sum": "Harga borongan",
+        "offer_daywork": "Tarif harian",
+        "offer_by_others": "oleh pihak lain",
+        "offer_not_included": "Tidak termasuk dalam total",
+        "offer_schedule": "Jadwal pembayaran",
+        "offer_instalment": "Cicilan",
+        "offer_percent": "%",
+        "offer_amount": "Neto",
+        "offer_gross": "Bruto",
+        "offer_due": "Jatuh tempo",
+        "offer_acceptance": "Penerimaan",
+        "offer_accepted_on": "Tanggal",
+        "offer_signature": "Tanda tangan dan nama",
+        "offer_number": "No. penawaran",
+        "offer_date": "Tanggal",
+        "offer_valid_until": "Berlaku sampai",
+        "offer_reference": "Referensi Anda",
+        "offer_project": "Proyek",
+        "offer_site": "Lokasi",
+        "offer_contact": "Narahubung",
+        "offer_licence": "No. izin",
+        "offer_subtotal": "Subtotal {name}",
+        "offer_net_total": "Total neto",
+        "offer_tax_on": "{label} {rate}% atas {base}",
+        "offer_exclusions": "Pengecualian",
+        "offer_assumptions": "Asumsi",
+        "offer_preliminaries": "Pekerjaan persiapan",
+        "offer_draft": "DRAF",
+        "offer_attn": "U.p.",
+        "offer_reverse_charge": "Pembalikan pajak: pajak terutang oleh penerima",
+        "offer_tax_exempt": "Bebas pajak",
+        "offer_signing": "Saat penandatanganan",
+        "offer_completion": "Saat selesai",
+        "offer_days_after": "{days} hari setelah {event}",
         "ai_generated": "Dibuat AI",
         "drawing": "Gambar",
         "cost_estimate": "PERKIRAAN BIAYA",
@@ -1426,7 +1476,12 @@
         "status_final": "Final",
         "status_archived": "Diarsipkan",
         "subject": "Daftar Kuantitas dan Harga (Bill of Quantities)",
-        "tax_vat": "PPN"
+        "tax_vat": "PPN",
+        "tax_included_in_prices": "{tax} termasuk dalam harga",
+        "client": "Klien",
+        "client_address": "Alamat klien",
+        "project_number": "Nomor proyek",
+        "payment_terms": "Ketentuan pembayaran"
       }
     },
     "einvoice_pdf": {
@@ -1597,7 +1652,8 @@
         "no_rejections": "Tidak ada barang yang ditolak.",
         "sig_delivered_by": "Dikirim oleh",
         "counterparty_tax_id": "NPWP",
-        "counterparty_address": "Alamat"
+        "counterparty_address": "Alamat",
+        "delivery_address": "Alamat pengiriman"
       },
       "labels": {
         "po_status": {
@@ -1670,7 +1726,8 @@
         "gross_settled": "Jumlah bruto yang diselesaikan",
         "no_withholding": "Tidak ada yang ditahan dari pembayaran ini.",
         "counterparty_tax_id": "NPWP",
-        "counterparty_address": "Alamat"
+        "counterparty_address": "Alamat",
+        "supply_date": "Tanggal penyerahan"
       },
       "labels": {
         "invoice_status": {
@@ -1689,6 +1746,221 @@
         "payment_status": {
           "completed": "Selesai",
           "refunded": "Dikembalikan"
+        }
+      }
+    },
+    "site_sensors_pour_record": {
+      "strings": {
+        "title": "Catatan pengecoran",
+        "element": "Elemen",
+        "sensor": "Sensor",
+        "pour": "Segmen cor",
+        "mix": "Campuran",
+        "cast_at": "Dicor pada",
+        "struck_at": "Bekisting dibongkar",
+        "target": "Kuat tekan target (MPa)",
+        "strength": "Kuat tekan saat bongkar (MPa)",
+        "maturity": "Kematangan saat bongkar",
+        "struck_by": "Dibongkar oleh",
+        "reason": "Alasan bongkar di bawah target",
+        "no_reason": "Dibongkar pada atau di atas kuat tekan target.",
+        "curve": "Suhu dan kematangan",
+        "time": "Waktu",
+        "temp": "Suhu (°C)",
+        "index_c_h": "Kematangan (°C·jam)",
+        "index_h": "Umur ekuivalen (jam)",
+        "status": "DIBONGKAR",
+        "page": "Halaman {page} dari {total}",
+        "generated": "Dibuat {timestamp}"
+      }
+    },
+    "site_sensors_evidence": {
+      "strings": {
+        "register_title": "Bukti sensor",
+        "register_filename": "sensor-evidence",
+        "empty_register": "Tidak ada pembacaan pada periode ini.",
+        "device": "Perangkat",
+        "sensor_kind": "Jenis",
+        "limit": "Batas",
+        "period_from": "Dari (UTC)",
+        "period_to": "Sampai (UTC)",
+        "reading_count": "Pembacaan",
+        "peak": "Nilai tertinggi",
+        "lowest": "Nilai terendah",
+        "mean": "Nilai rata-rata",
+        "over_limit": "Pelampauan batas tercatat",
+        "csv_digest": "Kode integritas file CSV (SHA-256)",
+        "summarised": "Ringkasan per jam dari {total} pembacaan. File CSV memuat setiap pembacaan.",
+        "col_time": "Waktu (UTC)",
+        "col_value": "Nilai",
+        "col_min": "Terendah",
+        "col_max": "Tertinggi",
+        "col_count": "Pembacaan"
+      }
+    },
+    "gantt_pdf": {
+      "strings": {
+        "title": "Jadwal (diagram Gantt)",
+        "project": "Proyek",
+        "schedule": "Jadwal",
+        "baseline": "Baseline",
+        "no_baseline": "tidak ada",
+        "exported": "Diekspor",
+        "data_date": "Tanggal data",
+        "col_wbs": "WBS",
+        "col_activity": "Aktivitas",
+        "col_start": "Mulai",
+        "col_finish": "Selesai",
+        "col_duration": "Hari",
+        "legend_current": "Rencana saat ini",
+        "legend_progress": "Progres",
+        "legend_critical": "Jalur kritis",
+        "legend_baseline": "Rencana baseline",
+        "legend_actual": "Aktual",
+        "legend_milestone": "Milestone",
+        "legend_summary": "Ringkasan",
+        "week_short": "M{n}",
+        "quarter_short": "K{n}",
+        "sheet_of": "Lembar {page} dari {total}",
+        "no_activities": "Jadwal ini belum memiliki aktivitas."
+      }
+    },
+    "contracts": {
+      "strings": {
+        "doc_title": "Kontrak",
+        "col_code": "Kode",
+        "col_title": "Judul",
+        "col_type": "Jenis kontrak",
+        "col_role": "Posisi kontrak",
+        "col_counterparty": "Pihak lawan",
+        "col_original_value": "Nilai awal",
+        "col_total_value": "Nilai kontrak",
+        "col_retention": "Retensi",
+        "col_start": "Tanggal mulai",
+        "col_end": "Tanggal selesai",
+        "col_signed": "Tanggal penandatanganan",
+        "line_code": "Kode",
+        "line_description": "Uraian",
+        "line_unit": "Satuan",
+        "line_quantity": "Volume",
+        "line_unit_rate": "Harga satuan",
+        "lines": "Rincian nilai pekerjaan",
+        "signer_company": "Untuk perusahaan"
+      },
+      "labels": {
+        "status": {
+          "draft": "Draf",
+          "active": "Aktif",
+          "suspended": "Ditangguhkan",
+          "completed": "Selesai",
+          "terminated": "Diputus"
+        },
+        "type": {
+          "lump_sum": "Harga pasti",
+          "gmp": "GMP",
+          "cost_plus": "Biaya plus",
+          "tm": "Waktu dan material",
+          "unit_price": "Harga satuan",
+          "design_build": "Rancang dan bangun",
+          "combination": "Kombinasi",
+          "remeasurement": "Pengukuran ulang",
+          "framework": "Kontrak payung",
+          "call_off": "Pesanan panggilan"
+        },
+        "party": {
+          "client": "Kontrak dengan pemberi tugas",
+          "subcontractor": "Subkontrak"
+        }
+      }
+    },
+    "opening_register": {
+      "strings": {
+        "register_title": "Daftar Bukaan",
+        "col_number": "No.",
+        "col_level": "Lantai",
+        "col_host": "Elemen induk",
+        "col_title": "Uraian",
+        "col_system": "Sistem",
+        "col_size": "Ukuran (mm)",
+        "col_fire": "Ketahanan api",
+        "col_seal": "Sistem penyekat",
+        "col_decided": "Diputuskan",
+        "col_requesting": "Disiplin peminta",
+        "col_host_stable_id": "ID elemen",
+        "col_coordinates": "Koordinat (m)",
+        "register_filename": "daftar-bukaan"
+      },
+      "labels": {
+        "status": {
+          "draft": "Draf",
+          "submitted": "Diajukan",
+          "under_review": "Ditinjau",
+          "approved": "Disetujui",
+          "approved_with_changes": "Disetujui dengan perubahan",
+          "rejected": "Ditolak",
+          "built": "Dibangun",
+          "verified": "Diverifikasi",
+          "withdrawn": "Ditarik",
+          "resolved": "Selesai"
+        },
+        "system": {
+          "duct": "Saluran udara",
+          "pipe": "Pipa",
+          "cable_tray": "Rak kabel",
+          "conduit": "Konduit",
+          "busbar": "Busbar",
+          "sprinkler": "Sprinkler",
+          "drainage": "Drainase",
+          "gas": "Gas",
+          "other": "Lainnya"
+        }
+      }
+    },
+    "issues_register": {
+      "strings": {
+        "register_title": "Daftar Isu",
+        "col_reference": "Ref.",
+        "col_source": "Sumber",
+        "col_title": "Isu",
+        "col_status": "Kondisi",
+        "col_priority": "Prioritas",
+        "col_assignee": "Penanggung Jawab",
+        "col_company": "Perusahaan",
+        "col_due": "Jatuh Tempo",
+        "col_location": "Lokasi",
+        "col_revision": "Diajukan pada rev.",
+        "empty_register": "Tidak ada isu yang cocok dengan daftar ini.",
+        "register_filename": "daftar-isu"
+      },
+      "labels": {
+        "source": {
+          "punch": "Item punch list",
+          "ncr": "NCR",
+          "rfi": "RFI",
+          "clash": "Benturan",
+          "bcf": "Topik BCF",
+          "inspection": "Inspeksi",
+          "supervision": "Catatan pengawasan",
+          "task": "Tugas",
+          "defect": "Cacat",
+          "commissioning": "Komisioning",
+          "neighbour": "Keluhan tetangga",
+          "markup": "Markup gambar",
+          "opening": "Permintaan bukaan",
+          "site_notice": "Pemberitahuan lokasi"
+        },
+        "status": {
+          "open": "Terbuka",
+          "in_progress": "Sedang dikerjakan",
+          "resolved": "Terselesaikan",
+          "closed": "Ditutup"
+        },
+        "priority": {
+          "critical": "Kritis",
+          "high": "Tinggi",
+          "medium": "Sedang",
+          "low": "Rendah",
+          "none": "Tidak ada"
         }
       }
     }
@@ -1978,7 +2250,25 @@
       "notifications.portal.user_invited.title": "Pengguna portal diundang",
       "notifications.portal.user_invited.body": "{portal_user_email} diundang sebagai {portal_role}.",
       "notifications.portal.message_received.title": "Pesan baru di portal",
-      "notifications.portal.message_received.body": "{buyer_name} mengirim pesan."
+      "notifications.portal.message_received.body": "{buyer_name} mengirim pesan.",
+      "dispatch.notify.plan_title": "Your daily plan is ready",
+      "dispatch.notify.plan_body": "Plan for {day}: {lines} lines.",
+      "notifications.monitoring.alert.title": "Peringatan pemantauan",
+      "notifications.monitoring.action.title": "Tingkat tindakan pemantauan",
+      "notifications.monitoring.alarm.title": "Alarm pemantauan",
+      "notifications.monitoring.crossed.body": "Titik {point}: {displacement} mm, {rate} mm/day.",
+      "notifications.bi.dashboard_snapshot.title": "Snapshot dasbor diarsipkan",
+      "notifications.bi.dashboard_snapshot.body": "Snapshot PDF {dashboard} ada di CDE proyek.",
+      "notification.opening_submitted_title": "Permintaan bukaan untuk ditinjau",
+      "notification.opening_submitted_body": "{number} - {title}, jatuh tempo {due_date}",
+      "notification.opening_approved_title": "Permintaan bukaan disetujui",
+      "notification.opening_approved_with_changes_title": "Bukaan disetujui dengan perubahan",
+      "notification.opening_rejected_title": "Permintaan bukaan ditolak",
+      "notification.opening_decided_body": "{number} - {title}",
+      "notifications.issues.assigned.title": "Sebuah isu ditugaskan kepada Anda",
+      "notifications.issues.assigned.body": "{source}: {title}",
+      "notifications.issues.guest_response.title": "Balasan eksternal pada isu",
+      "notifications.issues.guest_response.body": "{guest} ({company}) membalas di “{title}”."
     },
     "schedule_headers": {
       "headers": {
@@ -2537,5 +2827,122 @@
         "cumulative": "Posisi kumulatif"
       }
     }
+  },
+  "photos": {
+    "errors": {
+      "not_found": "Foto tidak ditemukan",
+      "no_files": "Pilih setidaknya satu foto untuk diunggah",
+      "too_many_files": "Unggah paling banyak {max} foto sekaligus",
+      "target_not_found": "Rekaman yang akan ditautkan tidak ditemukan di proyek ini",
+      "link_not_found": "Foto ini tidak tertaut ke rekaman tersebut",
+      "album_not_found": "Album tidak ditemukan",
+      "album_name_required": "Beri nama album",
+      "album_exists": "Album bernama '{name}' sudah ada di proyek ini",
+      "plan_room_unavailable": "Pin gambar memerlukan modul Plan Room",
+      "document_not_found": "Gambar tidak ditemukan di proyek ini",
+      "compare_same_photo": "Pilih dua foto yang berbeda untuk dibandingkan",
+      "compare_not_found": "Perbandingan tidak ditemukan",
+      "suggestion_not_found": "Saran tidak ditemukan",
+      "suggestion_reviewed": "Saran ini sudah ditinjau",
+      "suggestion_invalid": "Saran yang diedit tidak valid",
+      "bad_source": "Sumber foto tidak dikenal",
+      "bad_device": "Data pengambilan perangkat tidak dapat dibaca",
+      "target_incomplete": "Isi jenis rekaman dan ID rekaman",
+      "rate_limited": "Terlalu banyak permintaan, coba lagi dalam semenit",
+      "export_not_found": "Ekspor tidak ditemukan",
+      "export_not_ready": "Ekspor belum siap",
+      "gps_pair": "Isi lintang dan bujur bersamaan",
+      "bad_ai_kinds": "Pilih keterangan, tag, progres, atau bahaya",
+      "file_missing": "File foto tidak ada di penyimpanan",
+      "walk_not_found": "Inspeksi lapangan tidak ditemukan",
+      "walk_point_not_found": "Titik pengambilan foto tidak ditemukan di inspeksi ini",
+      "walk_route_not_found": "Tidak ada inspeksi dengan rute ini di proyek",
+      "walk_too_many_points": "Satu inspeksi dapat memiliki paling banyak {max} titik",
+      "walk_station_taken": "Stasiun {station} sudah dipakai di inspeksi ini",
+      "walk_reorder_mismatch": "Urutan baru harus memuat setiap titik inspeksi tepat satu kali",
+      "issue_module_unavailable": "Modul untuk jenis masalah ini tidak terpasang",
+      "walk_without_sheet": "Inspeksi ini tidak ditempatkan pada lembar gambar"
+    },
+    "validation": {
+      "taken_at_missing": "Foto '{name}' tidak memiliki waktu pengambilan",
+      "taken_at_missing_fix": "Isi tanggal foto diambil, atau ambil ulang di aplikasi",
+      "taken_at_future": "Foto '{name}' bertanggal {taken_at}, yaitu di masa depan",
+      "taken_at_before_project": "Foto '{name}' bertanggal {taken_at}, lebih dari setahun sebelum proyek dimulai",
+      "taken_at_fix": "Perbaiki tanggal pengambilan atau periksa jam kamera",
+      "gps_inaccurate": "Lokasi '{name}' hanya akurat hingga {accuracy} m",
+      "gps_off_site": "Foto '{name}' diambil {distance_km} km dari lokasi proyek",
+      "gps_fix": "Periksa lokasi atau ambil ulang foto di lokasi proyek dengan layanan lokasi aktif",
+      "link_missing": "Foto '{name}' tertaut ke {kind} yang sudah tidak ada di proyek ini",
+      "link_missing_fix": "Hapus tautan atau tautkan foto ke rekaman yang benar",
+      "duplicate": "Foto '{name}' diarsipkan {count} kali lagi",
+      "duplicate_fix": "Simpan satu salinan dan tautkan di tempat yang diperlukan",
+      "evidence_weak": "Foto '{name}' memiliki tingkat bukti '{grade}'",
+      "evidence_weak_fix": "Ambil foto di aplikasi dengan layanan lokasi aktif",
+      "ai_unreviewed": "Saran {kind} dari AI menunggu tinjauan lebih dari {days} hari",
+      "ai_unreviewed_fix": "Terima atau tolak saran",
+      "hazard_open": "Bahaya yang diterima '{hazard}' belum punya observasi keselamatan",
+      "hazard_open_fix": "Catat observasi keselamatan dan tautkan foto ke sana",
+      "file_missing": "File foto '{name}' tidak ada di penyimpanan",
+      "file_missing_fix": "Unggah ulang foto atau pulihkan dari cadangan"
+    },
+    "walk_validation": {
+      "point_off_sheet": "Titik {station} berada di luar lembar",
+      "point_off_sheet_fix": "Pindahkan titik ke gambar",
+      "heading_missing": "Titik {station} tidak memiliki arah",
+      "heading_missing_fix": "Tetapkan arah yang dihadapi pusat panorama",
+      "point_not_captured": "Titik {station} belum memiliki foto",
+      "point_not_captured_fix": "Ambil panorama di titik ini",
+      "not_panorama": "Foto di titik {station} bukan panorama 360°",
+      "not_panorama_fix": "Ambil foto 360° atau tandai foto sebagai panorama",
+      "panorama_small": "Panorama di titik {station} lebarnya {width} px, kurang dari {min} px",
+      "panorama_small_fix": "Gunakan resolusi pengambilan yang lebih tinggi"
+    }
+  },
+  "capital_plan": {
+    "export": {
+      "sheet": "Rencana modal",
+      "col": {
+        "title": "Proyek",
+        "priority": "Prioritas",
+        "status": "Status",
+        "total": "Total biaya"
+      },
+      "row": {
+        "envelope": "Anggaran",
+        "demand": "Kebutuhan",
+        "gap": "Selisih"
+      }
+    }
+  },
+  "monitoring.crossed.fail": "Titik {id}: pergeseran {d} mm atau laju {r} mm/hari melampaui {level}",
+  "monitoring.crossed.suggestion": "Periksa titik dan strukturnya, lalu konfirmasi peringatan dengan catatan.",
+  "monitoring.level.ok": "OK",
+  "monitoring.level.alert": "Peringatan",
+  "monitoring.level.action": "Tindakan",
+  "monitoring.level.alarm": "Alarm",
+  "monitoring.risk.title": "Titik pemantauan {id} pada {level}",
+  "monitoring.risk.description": "Pergeseran {d} mm, laju {r} mm/hari terhadap {profile}. Draf dibuka oleh pemantauan: tinjau dan tetapkan penanggung jawab.",
+  "monitoring.report.title": "Laporan alarm pemantauan",
+  "monitoring.report.project": "Proyek",
+  "monitoring.report.crs": "Sistem koordinat",
+  "monitoring.report.profile": "Profil ambang batas",
+  "monitoring.report.generated": "Dibuat",
+  "monitoring.report.point": "Titik",
+  "monitoring.report.baseline": "Baseline (m)",
+  "monitoring.report.latest": "Terbaru (m)",
+  "monitoring.report.displacement": "Pergeseran (mm)",
+  "monitoring.report.rate": "Laju (mm/hari)",
+  "monitoring.report.level": "Tingkat",
+  "monitoring.report.acknowledged": "Dikonfirmasi",
+  "monitoring.report.counts": "Alarm: {alarm} · Tindakan: {action} · Peringatan: {alert} · OK: {ok}",
+  "monitoring.report.findings": "Temuan",
+  "monitoring.report.no_profile": "Belum ada profil, atur satu",
+  "monitoring.report.ack_yes": "Ya",
+  "monitoring.report.ack_no": "Tidak",
+  "issues_register": {
+    "overdue": "Isu '{title}' masih terbuka dan jatuh tempo pada {due}",
+    "unassigned": "Isu '{title}' masih terbuka tanpa penanggung jawab",
+    "stale": "Isu '{title}' diajukan pada {raised}; revisi saat ini adalah {current}",
+    "urgent_no_due": "Isu mendesak '{title}' tidak memiliki tanggal jatuh tempo"
   }
 }

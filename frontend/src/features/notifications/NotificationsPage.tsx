@@ -26,7 +26,7 @@ import {
   XCircle,
   AlertTriangle,
   Info,
-  Upload,
+  Download,
   Shield,
   Settings,
   Loader2,
@@ -82,12 +82,12 @@ const ICON_MAP: Record<IconCategory, { icon: typeof CheckCircle2; color: string;
   success: {
     icon: CheckCircle2,
     color: 'text-semantic-success',
-    bg: 'bg-emerald-50 dark:bg-emerald-900/30',
+    bg: 'bg-semantic-success-bg',
   },
-  error: { icon: XCircle, color: 'text-semantic-error', bg: 'bg-rose-50 dark:bg-rose-900/30' },
-  warning: { icon: AlertTriangle, color: 'text-amber-500', bg: 'bg-amber-50 dark:bg-amber-900/30' },
+  error: { icon: XCircle, color: 'text-semantic-error', bg: 'bg-semantic-error-bg' },
+  warning: { icon: AlertTriangle, color: 'text-semantic-warning', bg: 'bg-semantic-warning-bg' },
   info: { icon: Info, color: 'text-oe-blue-text', bg: 'bg-oe-blue-subtle' },
-  import: { icon: Upload, color: 'text-indigo-500', bg: 'bg-indigo-50 dark:bg-indigo-900/30' },
+  import: { icon: Download, color: 'text-indigo-500', bg: 'bg-indigo-50 dark:bg-indigo-900/30' },
   validation: { icon: Shield, color: 'text-purple-500', bg: 'bg-purple-50 dark:bg-purple-900/30' },
   system: { icon: Settings, color: 'text-content-tertiary', bg: 'bg-surface-secondary' },
 };
@@ -377,7 +377,7 @@ export function NotificationsPage() {
           title + icon live in the global top bar, so the page-level chrome
           here is just the counts and the filter. */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5 min-w-0">
+        <div className="flex items-center gap-2 min-w-0">
           {total > 0 && (
             <span className="text-xs text-content-tertiary tabular-nums">
               {total} {t('notifications.total', { defaultValue: 'total' })}
@@ -392,7 +392,7 @@ export function NotificationsPage() {
         <div className="flex items-center gap-2">
           <div className="relative">
             <Filter
-              size={13}
+              size={14}
               className="absolute start-2.5 top-1/2 -translate-y-1/2 text-content-tertiary pointer-events-none"
             />
             <select
@@ -401,7 +401,7 @@ export function NotificationsPage() {
                 setFilter(e.target.value as NotificationFilter);
                 setPage(0);
               }}
-              className="h-9 ps-8 pe-3 text-xs rounded-lg border border-border bg-surface-primary text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue/40"
+              className="oe-select ps-8 pe-3"
             >
               <option value="all">{t('notifications.filter_all', { defaultValue: 'All' })}</option>
               <option value="unread">
@@ -458,7 +458,7 @@ export function NotificationsPage() {
               };
               return (
                 <div key={bucket}>
-                  <div className="sticky top-0 z-10 bg-surface-elevated/95 backdrop-blur px-4 py-1.5 text-[10px] uppercase tracking-wider font-semibold text-content-quaternary border-b border-border-light/60">
+                  <div className="sticky top-0 z-10 bg-surface-elevated/95 backdrop-blur px-4 py-1.5 text-2xs uppercase tracking-wider font-semibold text-content-quaternary border-b border-border-light/60">
                     {bucketLabels[bucket]}
                   </div>
                   <ul role="list" className="divide-y divide-border-light">
@@ -489,7 +489,7 @@ export function NotificationsPage() {
                           <button
                             type="button"
                             onClick={() => handleRowClick(n)}
-                            className="flex items-start gap-3 flex-1 min-w-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue/40 rounded-md -m-1 p-1"
+                            className="flex items-start gap-3 flex-1 min-w-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue/40 rounded-lg -m-1 p-1"
                           >
                             <span
                               className={clsx(
@@ -518,7 +518,7 @@ export function NotificationsPage() {
                               {body && (
                                 <p className="text-xs text-content-secondary mt-0.5">{body}</p>
                               )}
-                              <p className="text-[11px] text-content-quaternary mt-1 tabular-nums">
+                              <p className="text-2xs text-content-quaternary mt-1 tabular-nums">
                                 <DateDisplay value={n.created_at} format="datetime" />
                               </p>
                             </div>
@@ -527,19 +527,19 @@ export function NotificationsPage() {
                             type="button"
                             onClick={() => deleteMutation.mutate(n.id)}
                             className={clsx(
-                              'shrink-0 flex h-7 w-7 items-center justify-center rounded-md',
+                              'shrink-0 flex h-7 w-7 items-center justify-center rounded-lg',
                               'text-content-quaternary',
                               'opacity-0 group-hover:opacity-100 focus:opacity-100',
-                              'hover:bg-rose-50 hover:text-rose-500 dark:hover:bg-rose-900/30',
+                              'hover:bg-semantic-error-bg hover:text-semantic-error',
                               'transition-all',
                             )}
                             title={t('common.delete', { defaultValue: 'Delete' })}
                             aria-label={t('common.delete', { defaultValue: 'Delete' })}
                           >
                             {deleting ? (
-                              <Loader2 size={13} className="animate-spin" />
+                              <Loader2 size={14} className="animate-spin" />
                             ) : (
-                              <Trash2 size={13} />
+                              <Trash2 size={14} />
                             )}
                           </button>
                         </li>
@@ -556,7 +556,7 @@ export function NotificationsPage() {
       {/* Pagination — only visible when there's more than a page of data
           AND the request didn't error. */}
       {totalPages > 1 && (
-        <div className="mt-3 flex items-center justify-between text-xs text-content-tertiary">
+        <div className="flex items-center justify-between text-xs text-content-tertiary">
           <span>
             {t('common.showing_range', {
               defaultValue: 'Showing {{from}}-{{to}} of {{total}}',
@@ -566,27 +566,25 @@ export function NotificationsPage() {
             })}
           </span>
           <div className="flex items-center gap-1">
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="sm"
               onClick={() => setPage((p) => Math.max(0, p - 1))}
               disabled={page === 0}
-              className="h-8 w-8 inline-flex items-center justify-center rounded-md border border-border-light text-content-secondary hover:bg-surface-secondary disabled:opacity-40 disabled:cursor-not-allowed"
               aria-label={t('common.previous', { defaultValue: 'Previous' })}
-            >
-              <ChevronLeft size={14} />
-            </button>
+              icon={<ChevronLeft size={14} />}
+            />
             <span className="px-2 tabular-nums">
               {page + 1} / {totalPages}
             </span>
-            <button
-              type="button"
+            <Button
+              variant="secondary"
+              size="sm"
               onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
               disabled={page >= totalPages - 1}
-              className="h-8 w-8 inline-flex items-center justify-center rounded-md border border-border-light text-content-secondary hover:bg-surface-secondary disabled:opacity-40 disabled:cursor-not-allowed"
               aria-label={t('common.next', { defaultValue: 'Next' })}
-            >
-              <ChevronRight size={14} />
-            </button>
+              icon={<ChevronRight size={14} />}
+            />
           </div>
         </div>
       )}

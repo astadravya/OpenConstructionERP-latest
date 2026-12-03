@@ -47,6 +47,8 @@ from app.modules.contacts.schemas import (
     ContactResponse,
     ContactStatsResponse,
     ContactUpdate,
+    PickableContact,
+    PickableContactsResponse,
 )
 from app.modules.contacts.service import ContactService
 
@@ -170,6 +172,10 @@ async def list_contacts(
         "(e.g. ?tag=paid&tag=de). Each tag is a substring match against the "
         "JSON-serialised metadata column.",
     ),
+    project_id: uuid.UUID | None = Query(
+        default=None,
+        description="Only contacts recorded against this project (metadata.project_id).",
+    ),
     offset: int = Query(default=0, ge=0),
     # Raised cap from 100 → 500 so the shared ``ContactSearchInput``
     # "Select from contacts" browse dropdown (which requests
@@ -197,6 +203,8 @@ async def list_contacts(
     _sort_aliases = {"name": "company_name", "email": "primary_email"}
     resolved_sort = _sort_aliases.get(sort_by, sort_by) if sort_by else None
 
+    if project_id is not None:
+        await verify_project_access(project_id, str(user_id), session)
     owner_filter: str | None = None if await _is_admin(session, user_id) else user_id
     if cursor is not None:
         after = _decode_cursor(cursor)
@@ -206,6 +214,7 @@ async def list_contacts(
             is_active=is_active,
             owner_id=owner_filter,
             tags=tag,
+            project_id=str(project_id) if project_id else None,
             limit=limit,
             after=after,
         )
@@ -222,6 +231,7 @@ async def list_contacts(
         is_active=is_active,
         owner_id=owner_filter,
         tags=tag,
+        project_id=str(project_id) if project_id else None,
         offset=offset,
         limit=limit,
         sort_by=resolved_sort,
@@ -277,6 +287,56 @@ async def search_contacts(
     )
 
 
+@router.get(
+    "/pickable/",
+    response_model=PickableContactsResponse,
+    summary="Contacts for a picker",
+    description="Contacts for choosing an assignee: the caller's own plus those on the roster of any "
+    "project the caller can access (admins: all). With project_id that project's team comes first "
+    "in a separate group. Read-only: editing and deleting stay with the author or an admin.",
+)
+async def pickable_contacts(
+    session: SessionDep,
+    q: str | None = Query(default=None, max_length=200),
+    project_id: uuid.UUID | None = Query(default=None),
+    limit: int = Query(default=200, ge=1, le=500),
+    user_id: CurrentUserId = None,  # type: ignore[assignment]
+    _perm: None = Depends(RequirePermission("contacts.read")),
+    service: ContactService = Depends(_get_service),
+) -> PickableContactsResponse:
+    """List contacts for an assignee picker, project team first."""
+    team_ids: list[uuid.UUID] = []
+    if project_id is not None:
+        await verify_project_access(project_id, str(user_id), session)
+        try:
+            from app.modules.teams.models import RosterMember
+        except ImportError:  # teams module not installed: no team group
+            RosterMember = None  # noqa: N806
+        if RosterMember is not None:
+            rows = await session.execute(
+                select(RosterMember.contact_id).where(
+                    RosterMember.project_id == project_id,
+                    RosterMember.is_active.is_(True),
+                    RosterMember.contact_id.is_not(None),
+                )
+            )
+            team_ids = list({r[0] for r in rows.all()})
+    from app.dependencies import accessible_project_ids
+
+    admin = await _is_admin(session, user_id)
+    team, company = await service.repo.list_pickable(
+        search=q.strip() if q and q.strip() else None,
+        team_contact_ids=team_ids,
+        limit=limit,
+        owner_id=None if admin else user_id,
+        roster_project_ids=None if admin else await accessible_project_ids(session, user_id, live_only=True),
+    )
+    return PickableContactsResponse(
+        team=[PickableContact.model_validate(c) for c in team],
+        company=[PickableContact.model_validate(c) for c in company],
+    )
+
+
 # ── Stats ────────────────────────────────────────────────────────────────────
 
 
@@ -290,6 +350,7 @@ async def search_contacts(
 async def contact_stats(
     session: SessionDep,
     user_id: CurrentUserId = None,  # type: ignore[assignment]
+    project_id: uuid.UUID | None = Query(default=None, description="Only contacts recorded against this project."),
     _perm: None = Depends(RequirePermission("contacts.read")),
     service: ContactService = Depends(_get_service),
 ) -> ContactStatsResponse:
@@ -300,8 +361,10 @@ async def contact_stats(
     Stats are scoped to the caller's own contacts; admins see global
     aggregates.
     """
+    if project_id is not None:
+        await verify_project_access(project_id, str(user_id), session)
     owner_filter: str | None = None if await _is_admin(session, user_id) else user_id
-    raw = await service.get_stats(owner_id=owner_filter)
+    raw = await service.get_stats(owner_id=owner_filter, project_id=str(project_id) if project_id else None)
     return ContactStatsResponse(
         total=raw["total"],
         by_type=raw["by_type"],

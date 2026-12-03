@@ -3,6 +3,7 @@
 """Payment clock module manifest."""
 
 from app.core.module_loader import ModuleManifest
+from app.modules.payment_clock.data_paths import DATA_PATHS
 
 manifest = ModuleManifest(
     name="oe_payment_clock",
@@ -29,6 +30,35 @@ manifest = ModuleManifest(
     # neither of those modules has to be installed for this one to load.
     depends=["oe_projects"],
     optional_depends=["oe_contracts", "oe_subcontractors"],
+    markets=[
+        "AU",
+        "BG",
+        "CA",
+        "CN",
+        "DE",
+        "EG",
+        "ES",
+        "EU",
+        "FR",
+        "GB",
+        "HK",
+        "HU",
+        "IE",
+        "IN",
+        "MY",
+        "NG",
+        "NZ",
+        "PE",
+        "PK",
+        "PL",
+        "RU",
+        "SA",
+        "SG",
+        "TR",
+        "US",
+        "ZA",
+    ],
     auto_install=True,
     enabled=True,
+    data_paths=DATA_PATHS,
 )

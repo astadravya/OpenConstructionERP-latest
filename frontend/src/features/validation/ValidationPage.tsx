@@ -10,7 +10,7 @@ import {
   XCircle,
   ChevronDown,
   ChevronRight,
-  Download,
+  Upload,
 } from 'lucide-react';
 import { Button, Card, EmptyState, Skeleton, Breadcrumb, DismissibleInfo, IntroRichText, ModuleGuideButton } from '@/shared/ui';
 import { PageHeader } from '@/shared/ui/PageHeader';
@@ -30,6 +30,8 @@ import { EstimateAuditPanel } from './EstimateAuditPanel';
 import { SummaryStrip, ValidationResults } from './ValidationResults';
 import { ruleTitle } from './ruleTitles';
 import type { FindingFilter, PositionRef } from './validationFindings';
+import { useMarketScope } from '@/features/market/api';
+import { ruleSetsFromScope } from '@/features/market/logic';
 
 /* ── Types ─────────────────────────────────────────────────────────────── */
 
@@ -151,33 +153,6 @@ interface ValidationReportResponse {
     rule_sets?: string[];
     unsupported_rule_sets?: string[];
   } | null;
-}
-
-/* ── Rule-set resolution ──────────────────────────────────────────────── */
-
-/**
- * Resolve which rule sets a project validates against, from its
- * classification standard. `boq_quality` is universal and always applied;
- * the classification-specific sets are layered on top. This mirrors the
- * engine's registered rule sets and is the exact list sent to /run/.
- */
-function resolveRuleSets(classificationStandard: string | undefined): string[] {
-  const sets = ['boq_quality'];
-  const std = (classificationStandard ?? '').trim().toLowerCase();
-  switch (std) {
-    case 'din276':
-      sets.push('din276', 'gaeb');
-      break;
-    case 'nrm':
-      sets.push('nrm');
-      break;
-    case 'masterformat':
-      sets.push('masterformat');
-      break;
-    default:
-      break;
-  }
-  return sets;
 }
 
 /** Normalise an engine severity/status string to the UI severity union. */
@@ -377,13 +352,13 @@ function SelectDropdown({
   placeholder: string;
 }) {
   return (
-    <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="text-sm font-medium text-content-primary">{label}</label>
+    <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
+      <label htmlFor={id} className="oe-label mb-0 shrink-0 whitespace-nowrap">{label}</label>
       <select
         id={id}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className={`h-10 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm transition-all duration-normal ease-oe focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue hover:border-content-tertiary ${
+        className={`oe-select sm:max-w-xl ${
           !value ? 'text-content-tertiary' : 'text-content-primary'
         }`}
       >
@@ -463,12 +438,11 @@ export function ValidationPage() {
     }
   }, [selectedBoqId, activeBOQId, setActiveBOQ]);
 
-  // Rule sets the engine will apply to this project — derived from its
-  // classification standard. Shown as chips and sent verbatim to /run/.
-  const resolvedRuleSets = useMemo(
-    () => resolveRuleSets(selectedProject?.classification_standard),
-    [selectedProject],
-  );
+  // Rule sets the engine will apply to this project: the server resolves them
+  // from the project's market and classification. Shown as chips and sent
+  // verbatim to /run/.
+  const { data: projectMarket } = useMarketScope(!!selectedProjectId, selectedProjectId || null);
+  const resolvedRuleSets = useMemo(() => ruleSetsFromScope(projectMarket), [projectMarket]);
 
   // Validation report state (from a run, or restored from the latest
   // persisted report for the selected BOQ).
@@ -832,11 +806,11 @@ export function ValidationPage() {
 
       {/* Selector bar — BOQ picker + Run. The project is global (top bar). */}
       {selectedProjectId && (
-        <Card>
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
+        <Card padding="sm">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
             <div className="flex-1">
               {boqsLoading ? (
-                <Skeleton height={40} className="w-full" rounded="md" />
+                <Skeleton height={32} className="w-full" rounded="md" />
               ) : (
                 <SelectDropdown
                   id="validation-boq-select"
@@ -872,7 +846,7 @@ export function ValidationPage() {
               exactly which checks will be applied to this project. Once a
               report exists the summary strip names the sets it ran. */}
           {!report && (
-          <div className="mt-4 flex flex-wrap items-center gap-1.5 border-t border-border-light pt-3">
+          <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-border-light pt-3">
             <span className="text-xs text-content-tertiary">
               {t('validation.will_check_with', { defaultValue: 'Will check with' })}:
             </span>
@@ -1001,7 +975,7 @@ export function ValidationPage() {
             <Button
               variant="secondary"
               size="md"
-              icon={<Download size={16} />}
+              icon={<Upload size={16} />}
               onClick={() => handleExport('xlsx')}
               loading={exportPending === 'xlsx'}
               disabled={exportPending !== null}
@@ -1013,7 +987,7 @@ export function ValidationPage() {
             <Button
               variant="secondary"
               size="md"
-              icon={<Download size={16} />}
+              icon={<Upload size={16} />}
               onClick={() => handleExport('csv')}
               loading={exportPending === 'csv'}
               disabled={exportPending !== null}
@@ -1025,7 +999,7 @@ export function ValidationPage() {
             <Button
               variant="ghost"
               size="md"
-              icon={<Download size={16} />}
+              icon={<Upload size={16} />}
               onClick={handleExportPdf}
               loading={pdfPending}
               disabled={pdfPending}

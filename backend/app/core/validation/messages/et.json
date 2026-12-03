@@ -12,6 +12,10 @@
       "fail": "Prognoos on planeeritud summast kõrgem.",
       "suggestion": "Kontrolli prognoosi allikat; kui ootad kokkuhoidu, sisesta põhjendusega käsitsi prognoos."
     },
+    "forecast_over_target": {
+      "fail": "Prognoos ületab selle kulurea positsioonide sihtkulu.",
+      "suggestion": "Võrrelge tellimusi ja alltöövõtte sihthindadega; kui siht enam ei kehti, sisestage põhjendusega käsitsi prognoos."
+    },
     "partly_awarded": {
       "fail": "Planeeritud summast on hankega kaetud vaid osa; prognoosist võib puududa veel hankimata töö.",
       "suggestion": "Kui sellel real on veel hankimata tööd, sisesta käsitsi prognoos."
@@ -84,9 +88,18 @@
       "fail": "„{markup}” on liigina {category} {percentage}%, väljaspool usutavat vahemikku 0 kuni {ceiling}%",
       "suggestion": "Kontrollige kümnendkohta. Rida hinnastatakse igal juhul täpselt sisestatud väärtuse järgi"
     },
+    "tax_included_and_tax_markup": {
+      "fail": "Eelarve on märgitud maksuga hindades, kuid sellel on ka aktiivne maksulisa «{markup}», mistõttu arvestatakse maksu kaks korda",
+      "suggestion": "Tühistage säte «Maks sisaldub hindades» või desaktiveerige maksulisa"
+    },
     "cumulative_base_is_settled": {
       "fail": "„{markup}” rakendub alusele „{apply_to}”, kuid sellele ei eelne midagi, seega arvutatakse see ainult otsestelt kuludelt",
       "suggestion": "Tõstke see nende ridade järele, millele lisa peab rakenduma, või rakendage otsestele kuludele"
+    },
+    "tender_adjustment_plausible": {
+      "fail": "\"{markup}\" pakub {percentage}% hinnakirja suhtes, mis jääb väljapool mõistlikku ±{band}% vahemikku",
+      "duplicate": "\"{markup}\" on teine pakkumise lisatasu või allahindlus samale tööulatusele kui \"{other}\", seega need liituvad",
+      "suggestion": "Jätke igale arvele või jaotisele üks lisatasu või allahindlus ning kontrollige märki ja komakohta. Rida hinnatakse igal juhul täpselt nii, nagu sisestati"
     }
   },
   "common": {
@@ -242,6 +255,10 @@
       "fail_import": "Import vormingust {format}: positsioon {ordinal}, väli {field} ei jõudnud kohale tervena (fail: {original}, mahutabel: {written})",
       "fail_export": "Eksport vormingusse {format}: positsioon {ordinal}, väli {field} ei jõudnud väljundisse tervena (mahutabel: {original}, fail: {written})",
       "suggestion": "Ava selle faili vahetusaruanne, paranda rida või allikas ja korda vahetust"
+    },
+    "linked_occurrences_agree": {
+      "fail": "Lingitud esinemistel {ordinals} on erinev hind või ühik.",
+      "suggestion": "Avage korduvad read ja linkige esinemised uuesti õigest reast."
     }
   },
   "din276": {
@@ -282,6 +299,22 @@
     "quantity_decimals": {
       "fail": "Rida {ordinal}: kogusel {quantity} on {decimals} komakohta; GAEB X83 tava lubab kuni 3",
       "suggestion": "Ümardage kogus GAEB X83 järgi kuni 3 komakohani"
+    },
+    "provis_without_total": {
+      "fail": "Positsioon {ordinal} on vajaduspõhine positsioon ilma summata: summa {total} kuvatakse, kuid seda ei arvestata üheski kogusummas",
+      "suggestion": "Tellige see eraldi, kui tellija selle välja kutsub; GAEB järgi jääb see pakkumissummast välja"
+    },
+    "ordinal_changed": {
+      "fail": "Positsioon {ordinal}: OZ muudetud lähtefailiga võrreldes ({source}); tellija seob pakkumise OZ järgi",
+      "suggestion": "Taastage algne OZ, et pakkumine ja tellija viited ühtiksid"
+    },
+    "unit_exportable": {
+      "fail": "Positsioon {ordinal}: ühik '{unit}' ei mahu 4-märgilisse GAEB välja QU ja lõigatakse ekspordil",
+      "suggestion": "Kasutage kuni 4-märgilist GAEB ühikukoodi (m, m2, m3, St, h, psch, kg, t)"
+    },
+    "short_text_length": {
+      "fail": "Positsioon {ordinal}: lühitekstis on {length} märki; GAEB-eksport lõikab selle 70-ni",
+      "suggestion": "Lühendage lühitekst 70 märgini ja jätke üksikasjad pikka teksti"
     }
   },
   "nrm": {
@@ -395,7 +428,10 @@
       "suggestion": "Määrake üheksakohaline GB/T 50500 kood (nt 010101001)"
     },
     "valid_code": {
-      "fail": "Vigane GB/T 50500 kood '{code}'; oodatud on 9 või 12 numbrit"
+      "fail": "Vigane GB/T 50500 kood '{code}'; oodatud on 9 või 12 numbrit või lisakood nagu 01B001"
+    },
+    "code_unique": {
+      "fail": "Kirje koodi '{code}' on samas alamprojektis kasutatud mitu korda"
     }
   },
   "cpwd": {
@@ -512,6 +548,10 @@
       "fail": "Töövõtja kasum ja üldkulud on rakendatud {count} real, kokku {total} protsenti, üle ühekordse {limit} protsendi",
       "suggestion": "25 protsenti lisatakse üks kord. Jäta üks rida ja eemalda see täielikult, kui hinnad on avaldatud ühikuhinnad, mis seda juba sisaldavad"
     },
+    "overheads_not_applied_twice": {
+      "fail": "Ehitusmaht on hinnatud avaldatud ühikhindadega, mis sisaldavad juba töövõtja kasumit ja üldkulusid, ometi lisatakse need uuesti ({percent} protsenti)",
+      "suggestion": "Eemaldage sellest kogusearvest kasumi ja üldkulude rida või lülitage seade „Hinnad on avaldatud ühikhinnad“ välja, kui teie hinnad on nende arvestuseta"
+    },
     "unit_matches_poz_definition": {
       "fail": "Poz '{code}' real {ordinal} on mõõdetud ühikus '{unit}', kuid paigaldatud ühikuhinnaraamat määratleb selle ühikus '{book_unit}'",
       "suggestion": "Poz-number on määratletud ühes ühikus. Mõõtke rida raamatu ühikus või nummerdage erinev töö oma kirjena (ÖZEL-1)",
@@ -616,6 +656,15 @@
     "escrow_release_within_progress": {
       "fail": "Eskrokonto {account}: vabastatud {released} ületab piiri {cap} (kinnitatud edenemine {progress}% kogutud rahast)",
       "suggestion": "Peatage edasised vabastamised kuni järgmise edenemistõendini või registreerige tõend, mis edenemist suurendab"
+    },
+    "broker_licence_default_label": "kinnisvaramaakleri litsents",
+    "broker_licence_valid_on_deal_date": {
+      "fail": "Maakleril {broker} ei olnud kuupäeval {date} tehingu {deal} jaoks kehtivat {label}",
+      "suggestion": "Salvestage litsents, mis katab tehingu kuupäeva, või suunake tehing litsentsitud maaklerile"
+    },
+    "broker_licence_expiring_soon": {
+      "fail": "Maakleri {broker} {label} lõpeb {date}, {days} päeva pärast",
+      "suggestion": "Uuendage litsents enne lõppemist ja uuendage litsentsi andmed"
     }
   },
   "schedule_5d": {
@@ -671,6 +720,18 @@
     "dates_match_source": {
       "fail": "{activity} lõpeb {days} päeva kaugusel imporditud faili lõpust ({source}).",
       "suggestion": "Võrdle ümberarvutatud kuupäevi lähtefailiga, seejärel nõustu nendega või taasta allika kuupäevad."
+    },
+    "constraint_date_missing": {
+      "fail": "Tegevusel '{activity}' on piirang {constraint}, kuid piirangu kuupäeva pole, seega piirangut ignoreeritakse.",
+      "suggestion": "Sisestage piirangu kuupäev või eemaldage piirang."
+    },
+    "constraint_conflict": {
+      "fail": "Tegevust '{activity}' piirab {constraint} kuupäevaga {date}, kuid selle eelnevad tegevused võimaldavad seda alles {days} päeva hiljem.",
+      "suggestion": "Nihutage piirangu kuupäeva, lühendage eelnevate tegevuste ahelat või nõustuge negatiivse varuga."
+    },
+    "duration_follows_bill_quantity": {
+      "fail": "{activity} arvestati kogusele {planned}, eelarves on nüüd {current}.",
+      "suggestion": "Salvesta positsioon uuesti, et kestus ümber arvutada, või sisesta kestus käsitsi, et see lukustada."
     }
   },
   "sheet_completeness": {
@@ -772,6 +833,14 @@
       "fail": "Rida {line} ei ole seotud kulureaga, seega ei kuvata selle tellimust eelarve vastu kohustusena",
       "suggestion": "Looge rida BOQ-st või siduge see enne tellimist kulureaga"
     },
+    "requisition_value_band_currency": {
+      "fail": "Rida {line} on hinnatud valuutas {currency}, kuid kinnitamise väärtuspiirid on valuutas {band_currency}, seega ei saa selle väärtus kinnitajaid määrata",
+      "suggestion": "Hinnake rida väärtuspiiride valuutas või viige see eraldi tellimusse"
+    },
+    "requisition_unpriced_under_bands": {
+      "fail": "Rial {line} pole hinda, seega loetakse see nulliks väärtuses, mis määrab selle tellimuse kinnitajad",
+      "suggestion": "Sisestage enne esitamist rea ühikuhind"
+    },
     "requisition_suggested_vendor_in_directory": {
       "fail": "Rida {line} soovitab tarnijat {vendor}, kes ei ole tarnijate registris",
       "suggestion": "Valige soovitatud tarnija tarnijate registrist või eemaldage soovitus"
@@ -831,6 +900,14 @@
     "receipt_inspection_closed": {
       "fail": "Kaubasaadetise vastuvõtu {receipt} sisseveakontroll tellimusel {po} pole veel läbitud",
       "suggestion": "Viige kontroll lõpule või märkige, miks võib materjali eest enne kontrolli maksta"
+    },
+    "po_line_budget_line": {
+      "fail": "Rida {line} ei ole kirjendatud eelarvereale (kulukood ja kuluiik)",
+      "suggestion": "Valige eelarverida, mida see rida seob"
+    },
+    "po_line_budget_type_known": {
+      "fail": "Rida {line} on kirjendatud eelarvereale kategooriaga \"{category}\", mis ei ole kuluiik",
+      "suggestion": "Kirjendage rida eelarvereale tüübiga töö, materjal, masinad, alltöövõtt või muu"
     }
   },
   "subcontract": {
@@ -873,6 +950,68 @@
     "contact_linked": {
       "fail": "Kontaktisik {contact} ei ole seotud kontaktide kataloogiga, seega võib sama isik olla kirjas kaks korda",
       "suggestion": "Lisage kontaktisikule e-posti aadress, et see saaks kataloogiga sobitada"
+    },
+    "change_owner_linked": {
+      "fail": "Alltöövõtu muudatus {code} on back-to-back, kuid ei nimeta tellija lisatööd ega muudatuskorraldust",
+      "suggestion": "Seo edasi antav tellija muudatus või eemalda back-to-back märge"
+    },
+    "change_amount_set": {
+      "fail": "Alltöövõtu muudatusel {code} puudub summa",
+      "suggestion": "Sisesta muudatuse kokkulepitud hind, mahaarvamisel negatiivne"
+    },
+    "change_within_owner_value": {
+      "fail": "Alltöövõtu muudatused objektil {code} kokku {sub_total}, rohkem kui tellija muudatuse väärtus {owner_value}",
+      "suggestion": "Kontrolli alltöövõtja hindu või nõua vahe tellijalt enne kinnitamist"
+    },
+    "change_owner_approved": {
+      "fail": "Alltöövõtu muudatus {code} on back-to-back, kuid tellija muudatus pole veel kinnitatud (olek: {status})",
+      "suggestion": "Oodake tellija kinnitust enne alltöövõtu muudatuse kinnitamist"
+    },
+    "change_time_within_owner": {
+      "fail": "Alltöövõtjate ajamõju muudatusel {code} on kokku {sub_days} päeva, rohkem kui tellija antud {owner_days} päeva",
+      "suggestion": "Kontrollige alltöövõtjate ajanõudeid või taotlege tellijalt vastavat pikendust"
+    },
+    "pay_app_over_complete": {
+      "fail": "Rida {line} jõuab pärast seda perioodi {percent} %-ni plaanitud väärtusest ({completed} / {scheduled})",
+      "suggestion": "Vähendage selle perioodi summat või märkige põhjus, miks arveldatakse üle plaanitud väärtuse"
+    },
+    "pay_app_line_negative": {
+      "fail": "Rea {line} summa oleks seni {completed}, ehk alla nulli"
+    },
+    "pay_app_within_agreement": {
+      "fail": "Maksetaotlused kokku {billed} ületavad lepingu väärtust koos kinnitatud muudatustega ({limit})"
+    },
+    "pay_app_correct": {
+      "suggestion": "Parandage selle maksetaotluse summad või suurendage lepingu väärtust kinnitatud muudatusega"
+    },
+    "required_documents": {
+      "fail": "Nõutav dokument: {document} ({state})",
+      "suggestion": "Lisage dokument, allkirjastatud ja kehtiv, alltöövõtulepingule",
+      "states": {
+        "missing": "puudub",
+        "unsigned": "allkirjastamata",
+        "expired": "aegunud"
+      }
+    },
+    "document_roles": {
+      "terms_and_conditions": "Üldtingimused",
+      "safety_agreement": "Ohutuskokkulepe",
+      "safety_plan": "Ohutuskava",
+      "insurance": "Kindlustus",
+      "method_statement": "Töömeetod",
+      "other": "Muu dokument"
+    },
+    "levies_reconcile": {
+      "fail": "Töö väärtus miinus tasud ja kinnipidamine annab {expected}, kuid makstav summa on {payable}",
+      "suggestion": "Arvutage väljavõte alltöövõtu tingimustest uuesti, selle asemel et summasid käsitsi muuta."
+    },
+    "payment_discount_reconciles": {
+      "fail": "Kassasoodustus on {discount}, kuid kokkulepitud määr makstavast summast annab {expected}",
+      "suggestion": "Arvutage soodustus kokkulepitud määrast ja makstavast summast uuesti."
+    },
+    "agreement_budget_line": {
+      "fail": "Leping ei ole kirjendatud teadaoleva kuluiigiga eelarvereale",
+      "suggestion": "Valige eelarverida, mida see alltöövõtt seob"
     }
   },
   "submittal": {
@@ -985,7 +1124,26 @@
     "baseline_not_found": "Alusplaani ei leitud",
     "fx_rate_set_locked": "Kuupäeva {date} EKP kursid on lukustatud, seega ei kirjutanud värskendus neid üle. Avage esmalt selle kursikomplekti lukustus, kui see peab võtma uue avaldatud väärtuse.",
     "boq_locked": "Mahuloend on lukustatud ja seda ei saa muuta. Muudatusteks looge revisjon.",
-    "boq_link_owner_locked": "Koodi '{code}' määrab lukustatud mahuloendi '{bill}' rida ja sellega sidumine muudaks seda mahuloendit. Avage kõigepealt selle mahuloendi lukustus või sisestage rida uue koodiga."
+    "boq_link_owner_locked": "Koodi '{code}' määrab lukustatud mahuloendi '{bill}' rida ja sellega sidumine muudaks seda mahuloendit. Avage kõigepealt selle mahuloendi lukustus või sisestage rida uue koodiga.",
+    "boq_budget_nothing_budgetable": "Mahuloendist ei leitud eelarvestatavaid positsioone.",
+    "boq_fix_position_id_required": "Selle parandus jaoks on vaja position_id",
+    "boq_fix_duplicates_required": "'duplicate_position_ids' peab olema mittetühi loend",
+    "boq_budget_requires_lock": "Mahuloend tuleb enne eelarve loomist lukustada. Lukustage esmalt hinnang.",
+    "boq_not_locked": "Mahuloend ei ole lukustatud.",
+    "boq_fix_unit_required": "Vajalik on mittetühi parameeter 'unit'",
+    "project_access_denied": "Teil puudub juurdepääs sellele projektile",
+    "boq_costmodel_budget_failed": "Kulumudeli eelarveridade loomine ebaõnnestus. Kulumudeli moodul ei pruugi olla saadaval.",
+    "boq_unlock_role": "Mahuloendi saab avada ainult administraator või juht.",
+    "boq_bulk_all_failed": "Kõik {count} kirjet ebaõnnestusid valideerimisel. Esimene viga: {error}",
+    "boq_position_not_in_boq": "Positsiooni {position_id} ei leitud mahuloendist {boq_id}",
+    "boq_already_locked": "Mahuloend on juba lukustatud.",
+    "boq_budget_failed": "Eelarveridade loomine ebaõnnestus. Rahanduse moodul ei pruugi olla saadaval.",
+    "boq_bulk_items_required": "Loend 'items' on kohustuslik ega tohi olla tühi",
+    "boq_classification_unavailable": "Klassifitseerimisteenus ei ole saadaval",
+    "boq_budget_no_positions": "Mahuloendis pole positsioone: pole mida eelarvestada.",
+    "boq_fix_unit_rate_required": "Vajalik on mittenegatiivne parameeter 'unit_rate'",
+    "levy_code_taken": "Selle koodiga tasu on kataloogis juba olemas.",
+    "role_required": "See toiming nõuab rolli {role} või kõrgemat"
   },
   "variations": {
     "boq_lines_are_traced": {
@@ -1111,6 +1269,10 @@
       "norm_collapsed": "Rida {ordinal}: ressursiread kaotasid katalooginormi ja sisaldavad selle asemel rea kogust, seega ühikuhinda neist uuesti ei tuletatud",
       "whole_position_quantities": "Rida {ordinal}: ressursiread sisaldavad kogu rea koguseid ühikupõhiste normide asemel, seega ühikuhinda neist uuesti ei tuletatud",
       "suggestion": "Vaadake analüüs üle; tuletage rida uuesti kataloogireast ressursinormide ülevaatuse kaudu või parandage read käsitsi"
+    },
+    "aligned_rate_kept": {
+      "fail": "Positsioon {ordinal}: ressursihinnad viidi hinnakirjaga vastavusse, kuid ühikuhind jäeti alles, sest ressursiread ei suuda seda uuesti tuletada",
+      "suggestion": "Kontrollige positsiooni ressursiridu ja määrake ühikuhind käsitsi või parandage kalkulatsioon ja arvutage hinnad uuesti."
     }
   },
   "poland": {
@@ -1365,6 +1527,20 @@
     "manual_ref_without_revision": {
       "fail": "Positsioon {ordinal}: joonis {drawing} on sisestatud ilma revisjonita",
       "suggestion": "Lisage joonise revisjon, mille järgi kogus hinnastati"
+    },
+    "carried_unconfirmed": {
+      "fail": "Positsioon {ordinal}: {count} mõõtmist kanti üle varasemast joonise redaktsioonist ja neid pole veel kinnitatud",
+      "suggestion": "Kontrollige iga ülekantud mõõtmist uuel redaktsioonil ja kinnitage see või mõõtke uuesti"
+    },
+    "low_confidence_pending": {
+      "fail": "Positsioon {ordinal}: {count} üle toodud mõõtmist paigutati uuele redaktsioonile madala usaldusväärsusega ja need ootavad ülevaatust",
+      "suggestion": "Avage üle toodud mõõtmiste ülevaatus, kontrollige uuel lehel iga madala usaldusväärsusega mõõtmist ning kinnitage see või mõõtke uuesti"
+    }
+  },
+  "field_diary": {
+    "offline_op_fresh": {
+      "fail": "See kanne on {days} päeva vana, üle seadmest sünkroonimise {limit} päeva piiri",
+      "suggestion": "Sisesta see rakenduses uuesti võrgus olles, et sellel oleks tänane kuupäev"
     }
   },
   "offline_sync": {
@@ -1428,6 +1604,1557 @@
     "forecast_missing": {
       "fail": "{project} on aktiivne, kuid sellel ei ole lepingut, arvet, tellimust, allhanget ega plaani, mille põhjal rahavoogu prognoosida.",
       "suggestion": "Sisestage kliendileping koos maksegraafikuga või planeeritud rahavoog kulumudelis."
+    }
+  },
+  "peru": {
+    "igv_line_present": {
+      "fail": "Eelarves puudub IGV rida",
+      "suggestion": "Lisage IGV eraldi reana vahesumma järele, 18-protsendilise määraga (16 protsenti IGV pluss 2 protsenti munitsipaalne edendusmaks)"
+    },
+    "igv_rate_18": {
+      "fail": "IGV rida arvestab {percent} protsenti, mitte seadusest tuleneva 18 protsenti",
+      "suggestion": "Seadke IGV rida 18 protsendile või kinnitage lepingus, et tööd on maksuvabad või maksustatud teisiti"
+    },
+    "gastos_generales_utilidad_stated": {
+      "fail": "Eelarves ei ole neid ridu eraldi: {missing}",
+      "suggestion": "Lisage gastos generales ja utilidad eraldi ridadena otsekulude ja IGV vahele, nagu riigihange need esitab"
+    },
+    "partida_numbering": {
+      "fail": "Positsioon {ordinal} ei ole nummerdatud partidana (kaks numbrit tasemel, näiteks 03.02 või 03.02.01)",
+      "suggestion": "Nummerdage iga hinnastatud rida peatüki ja punkti järgi, nagu Peruu presupuesto oma partidasid loetleb, näiteks 03.02"
+    }
+  },
+  "bid_leveling": {
+    "plug_share": {
+      "fail": "{bidder}: täiendatud maht on {plug_total} tasandatud kogusummast {leveled_total} ({share}%, piir {threshold}%)",
+      "suggestion": "Palu pakkujal puuduvad read hinnastada, enne kui tasandatud kogusummale loodad"
+    },
+    "gaps_plugged": {
+      "fail": "{bidder}: {count} puuduval või välistatud real puudub täiendusväärtus (plug)",
+      "suggestion": "Määra iga lünga jaoks plug eelarve hinnast, teistest pakkumistest või käsitsi väärtusest"
+    },
+    "award_leveled": {
+      "fail": "Paketti {package} antakse ilma arvutatud pakkumuste tasandamiseta",
+      "suggestion": "Arvuta tasandus, et puuduv maht oleks enne hankeotsust hinnastatud"
+    },
+    "linked_tender_awarded": {
+      "fail": "Pakett {package} on seotud peamise lepingu hankega {tender} ja seda pole veel välja antud, seega sellel hankel pole lepingut",
+      "suggestion": "Andke pakett välja (see loob lepingu) või eraldage hange, et see koostaks oma lepingu"
+    }
+  },
+  "bid_outcome": {
+    "winner_recorded": {
+      "fail": "Kaotatud pakkumisel {bid} puudub võitja hind",
+      "suggestion": "Sisestage võitja hind, et vahet mõõta"
+    },
+    "won_matches_price": {
+      "fail": "Võidetud pakkumine {bid}: võitja hind {winning} erineb meie hinnast {ours}",
+      "suggestion": "Võidetud pakkumisel on võitja hind meie enda hind; parandage üks neist"
+    },
+    "second_above_winner": {
+      "fail": "Pakkumine {bid}: teine hind {second} on võitja hinnast {winning} madalam",
+      "suggestion": "Teine hind ei saa olla võitja omast madalam; kontrollige mõlemat"
+    },
+    "competitors_recorded": {
+      "fail": "Otsustatud pakkumisel {bid} puudub konkurentide arv",
+      "suggestion": "Sisestage, mitu teist pakkujat osales"
+    },
+    "lost_reason_recorded": {
+      "fail": "Kaotatud pakkumisel {bid} puudub põhjus",
+      "suggestion": "Valige peamine põhjus, et järgmine pakkumine saaks sellest õppida"
+    }
+  },
+  "bid_no_bid": {
+    "weights_sum_100": {
+      "fail": "Kaalude summa on {total}, mitte 100."
+    },
+    "all_criteria_rated": {
+      "fail": "Kriteeriumi {criterion} pole hinnatud."
+    },
+    "override_has_reason": {
+      "fail": "Otsus erineb soovitusest; esitage põhjus."
+    },
+    "low_rating_has_note": {
+      "fail": "Kriteeriumi {criterion} hinne on 1 ilma märkuseta."
+    },
+    "criteria": {
+      "capacity": "Võimsus",
+      "client": "Klient",
+      "competition": "Konkurents",
+      "margin": "Marginaal",
+      "risk": "Riskid"
+    }
+  },
+  "sheet_intake": {
+    "number_present": {
+      "fail": "Lehel {page} puudub loetav joonise number",
+      "suggestion": "Sisestage joonise number tiitliplokist; ilma selleta ei saa joonist varasematele redaktsioonidele asetada"
+    },
+    "number_unique_in_set": {
+      "fail": "Joonis {sheet} redaktsioon {revision} esineb lehtedel {first_page} ja {page} samas üleslaadimises",
+      "suggestion": "Kontrollige mõlema lehe tiitliplokke ja parandage ühe numbrit või redaktsiooni"
+    },
+    "revision_not_lower": {
+      "fail": "Joonis {sheet} on redaktsioonil {revision}, kuid praegune joonis on juba redaktsioonil {current_revision}",
+      "suggestion": "Kinnitage lugemine ainult siis, kui tegu on tõesti hilisema väljaandega; vastasel juhul parandage redaktsioon või jätke joonis kõrvale"
+    },
+    "low_confidence_unconfirmed": {
+      "fail": "Joonis {sheet} loeti usaldusväärsusega {confidence} ja see ei ole kinnitatud",
+      "suggestion": "Võrrelge välju tiitliplokiga ning kinnitage või parandage need"
+    }
+  },
+  "boq_roundtrip": {
+    "formula_in_id": {
+      "fail": "Rida {row}: positsiooni ID lahter algab valemimärgiga ja seda ei imporditud",
+      "suggestion": "Jätke positsiooni ID veerg eksporditud kujule või tühjendage lahter uue positsiooni lisamiseks"
+    },
+    "unknown_id": {
+      "fail": "Rida {row}: positsiooni ID ei kuulu sellesse mahuloendisse, seega käsitleti rida uue positsioonina",
+      "suggestion": "Eksportige mahuloend enne muutmist uuesti või tühjendage positsiooni ID lahter, kui rida peab olema uus"
+    },
+    "duplicate_id": {
+      "fail": "Rida {row}: positsiooni ID-d kasutab varasem rida, seega käsitleti seda rida uue positsioonina",
+      "suggestion": "Tühjendage kopeeritud ridade positsiooni ID või kustutage koopiad"
+    },
+    "stale_row": {
+      "fail": "Rida {row}: positsiooni {ordinal} muudeti rakenduses pärast selle lehe eksporti",
+      "suggestion": "Hoidke rakenduse väärtus või valige selle rea jaoks Exceli väärtus, et see üle kirjutada"
+    },
+    "locked_boq": {
+      "fail": "See mahuloend on lukustatud, seega ei saa Exceli muudatusi rakendada",
+      "suggestion": "Avage esmalt mahuloend või salvestage leht hilisemaks"
+    }
+  },
+  "boq_risk": {
+    "contingency_stale": {
+      "suggestion": "Käivitage kuluriski analüüs uuesti ja rakendage reserv uuesti või jätke rida alles ning märkige põhjus",
+      "fail": "Reservirida \"{markup}\" rakendati tasemel P{percentile} kuupäeval {applied_at}, kuid selle allikas ({source}) on sestpeale muutunud"
+    },
+    "contingency_below_p50": {
+      "suggestion": "Käivitage kuluriski analüüs uuesti ja rakendage reserv uuesti või jätke rida alles ning märkige põhjus",
+      "fail": "Riskireserv \"{markup}\" on {amount}, vähem kui praegune P50 hinnang {p50}"
+    },
+    "source": {
+      "positions": "mahuloendi ridade summad",
+      "register": "riskiregister"
+    },
+    "contingency_double_count": {
+      "suggestion": "Lülitage üks kahest reast välja või märkige, miks mõlemat vaja on",
+      "fail": "Reservirida \"{markup}\" on aktiivne riskireservi \"{risk_markup}\" kõrval; sama ebakindlus võib olla reserveeritud kaks korda"
+    }
+  },
+  "field_productivity": {
+    "hours_without_progress": {
+      "fail": "Positsioonil {ref} on perioodil {date_from} kuni {date_to} kirjendatud {hours} h, kuid mõõdetud edenemist pole",
+      "suggestion": "Registreerige positsioonile mõõtmine või edenemine või viige tunnid positsioonile, millel tegelikult töötati"
+    },
+    "factor_implausible": {
+      "fail": "Positsiooni {ref} tootlikkusetegur {factor} jääb usutavast vahemikust {low} kuni {high} välja",
+      "suggestion": "Kontrollige kirjendatud tunde, paigaldatud kogust ja hinnangunormi ühikut"
+    }
+  },
+  "workforce": {
+    "activity_labour_without_trade": {
+      "fail": "Tegevus {activity} ({project}) koormab tööjõudu, kuid ei nimeta ametit, seega ei saa selle vajadust kellegagi sobitada",
+      "suggestion": "Määrake tegevuse tööjõuressursile amet"
+    }
+  },
+  "doc_assistant": {
+    "citations_present": {
+      "fail": "Salvestatud vastus ei viita ühelegi projekti dokumendile, seega pole seda midagi toetamas.",
+      "suggestion": "Küsige uuesti, kuni vastus viitab dokumendile, või märkige tekst oma märkmeks."
+    }
+  },
+  "ai_agent_drafts": {
+    "review_overdue": {
+      "fail": "Agendi mustand '{title}' on ülevaatust oodanud {days} päeva (piir {limit}).",
+      "suggestion": "Nõustuge mustandiga või lükake see tagasi või lülitage agent välja, kui selle mustandeid ei kasutata."
+    }
+  },
+  "geo_hub_survey": {
+    "captured_on_not_future": {
+      "suggestion": "Sisestage päev, millal ehitusplatsi kohal lennati.",
+      "fail": "Jäädvustuskuupäev {captured_on} on tulevikus."
+    },
+    "observation_requires_activity_in_project": {
+      "suggestion": "Valige tegevus selle projekti ajakavast.",
+      "fail": "Tegevus ei kuulu sellesse projekti."
+    },
+    "georeferenced": {
+      "suggestion": "Eksportige ortofoto GeoTIFF-ina koos koordinaatsüsteemiga.",
+      "fail": "Ortofotol puudub koordinaatsüsteem või piirid, seega ei saa seda gloobusele paigutada."
+    },
+    "gsd_reasonable": {
+      "suggestion": "Lendage madalamalt või eksportige täieraldusega, et koguseid kontrollida.",
+      "fail": "Maapinnalahutus on {gsd_cm} cm piksli kohta, liiga jäme koguste kontrollimiseks."
+    },
+    "observed_pct_range": {
+      "suggestion": "Sisestage protsent vahemikus 0 kuni 100.",
+      "fail": "Täheldatud edenemine {observed_pct} jääb vahemikust 0 kuni 100 välja."
+    },
+    "captured_on_in_project_window": {
+      "suggestion": "Kontrollige lennukuupäeva või projekti algus- ja lõppkuupäevi.",
+      "fail": "Jäädvustuskuupäev {captured_on} jääb projekti kuupäevadest üle 30 päeva välja."
+    },
+    "bbox_intersects_anchor": {
+      "suggestion": "Kontrollige ekspordi koordinaatsüsteemi või projekti ankrupunkti.",
+      "fail": "Ortofoto asub projekti ankrupunktist {distance_km} km kaugusel."
+    }
+  },
+  "budget_ledger": {
+    "net_zero": {
+      "fail": "Selle ümbertõstmise kanded peavad kahel või enamal erineval kuluridadal andma summaks nulli (vahe: {difference}).",
+      "suggestion": "Võta sama summa ühelt kuluridalt maha ja lisa teisele."
+    },
+    "below_committed": {
+      "fail": "Reale {line} jääks eelarve {budget}, mis on väiksem kui sellele juba seotud {committed}.",
+      "suggestion": "Tõsta väiksem summa ümber või vabasta kõigepealt kuluridalt kohustused."
+    },
+    "approved_immutable": {
+      "fail": "{code} on otsustatud ning seda ei saa enam muuta ega kustutada.",
+      "suggestion": "Sisesta uus ümbertõstmine või eelarve muudatus, mis seda parandab."
+    }
+  },
+  "schedule": {
+    "4d": {
+      "cost_coverage_low": {
+        "fail": "Ainult {coverage}% eelarvest asub ülesannetega seotud elementidel (piir {limit}%); ülejäänut ei saa mudeli kõrval näidata.",
+        "suggestion": "Siduge rohkem elemente kuludega koormatud ülesannetega või kontrollige EAC sidumisreegleid."
+      }
+    }
+  },
+  "money": {
+    "total_matches_lines": {
+      "fail": "Kogusumma {label} {stated} ei vasta ridade summale {expected}.",
+      "suggestion": "Arvutage kogusumma ridadest uuesti või parandage vigane rida."
+    },
+    "value_in_range": {
+      "fail": "Välja {field} väärtus {value} on lubatud vahemikust {low} kuni {high} väljas.",
+      "suggestion": "Kontrollige arvu ja ühikut; tavaliselt on põhjus valesse kohta sattunud koma."
+    },
+    "currency_present": {
+      "fail": "Valuutat pole märgitud.",
+      "suggestion": "Määrake kirje valuuta enne, kui summadele loodate."
+    },
+    "currency_consistent": {
+      "fail": "Kirje segab valuutasid ({currencies}).",
+      "suggestion": "Kasutage kõikjal ühte valuutat või teisendage summad enne."
+    },
+    "reference_present": {
+      "fail": "Kohustuslik viide {field} puudub.",
+      "suggestion": "Siduge kirje projekti, lepingu või osapoolega."
+    },
+    "status_transition": {
+      "fail": "Olekut ei saa muuta olekust {from_status} olekusse {to_status}.",
+      "suggestion": "Järgige töövoo järjekorda; avage kirje enne uuesti, kui see peab tagasi minema."
+    },
+    "dates_ordered": {
+      "fail": "Kuupäevad {earlier} ja {later} on valesti järjestatud või perioodist väljas.",
+      "suggestion": "Parandage kuupäevad nii, et varasem tuleb esimesena ja iga kirje jääb perioodi sisse."
+    }
+  },
+  "quality": {
+    "field_required_for_state": {
+      "fail": "Olek on {state}, kuid {field} puudub.",
+      "suggestion": "Täitke puuduv väli või viige kirje tagasi varasemasse olekusse."
+    },
+    "overdue": {
+      "fail": "Endiselt {status}, kuigi tähtaeg oli {date}.",
+      "suggestion": "Viige lõpule või planeerige ümber, või sulgege põhjendusega."
+    },
+    "result_contradicts_checklist": {
+      "fail": "Tulemus on {result}, kuid {count} kontrollnimekirja punkti ei vastanud nõuetele.",
+      "suggestion": "Parandage tulemus või vaadake läbi mittevastavad punktid."
+    }
+  },
+  "cost_rules": {
+    "duplicate_line": {
+      "fail": "{label} on loetletud mitu korda ja seetõttu loetakse see kaks korda.",
+      "suggestion": "Jätke üks rida koos liidetud kogustega või eemaldage duplikaat."
+    },
+    "burden_high": {
+      "fail": "Protsentuaalsed lisakulud on kokku {percent} % põhipalgast, mis ületab tavapärast {limit} %.",
+      "suggestion": "Kontrollige sotsiaalmaksu, kindlustuse ja puhkusetasu ridu nihkunud koma või kaks korda arvestatud lisa suhtes."
+    },
+    "empty_assembly": {
+      "fail": "Koondhinnal {code} puuduvad komponendid või hind on null, mistõttu positsioon hinnataks nulliks.",
+      "suggestion": "Lisage hinnaga komponendid enne, kui koondhinda eelarves kasutate."
+    },
+    "unit_mismatch": {
+      "fail": "Ühik {unit} ei sobi sellele mõõtmisele: kaugus pikkusühikutes, pind pindalaühikutes, arv tükkides.",
+      "suggestion": "Parandage ühik või märgise tüüp enne, kui kogus eelarvesse jõuab."
+    },
+    "link_without_measurement": {
+      "fail": "Sellel märgisel pole mõõdetud väärtust, seega pole kogust, mida positsiooniga siduda.",
+      "suggestion": "Mõõtke element kauguse, pinna või arvu märgisega ja siduge see seejärel."
+    },
+    "scale_unit_not_length": {
+      "fail": "Mõõtkava on kalibreeritud ühikus {unit}, mis ei ole pikkus.",
+      "suggestion": "Kalibreerige tuntud vahemaa järgi, näiteks meetrites."
+    },
+    "measurement_without_scale": {
+      "fail": "Sellel lehel pole kalibreeritud mõõtkava, seega pole mõõdetud väärtus usaldusväärne.",
+      "suggestion": "Kalibreerige lehe mõõtkava tuntud vahemaa järgi."
+    },
+    "unallocated_share": {
+      "fail": "{share} % otsekuludest ({count} positsiooni) ei ole kasutatavat NRM 1 elementi.",
+      "suggestion": "Seostage need positsioonid NRM 1 elemendiga, et elemendipõhine jaotus oleks täielik."
+    },
+    "gifa_missing": {
+      "fail": "Brutopinda pole märgitud, seega ei saa kulu m2 kohta näidata.",
+      "suggestion": "Sisestage pind projektile või selle vaate jaoks."
+    },
+    "markup_load": {
+      "fail": "Juurdehindlused on kokku {percent} % otsekuludest.",
+      "suggestion": "Kontrollige üldkulu, kasumi, riski ja hinnatõusu ridu summana sisestatud või kaks korda arvestatud protsendi suhtes."
+    }
+  },
+  "control": {
+    "date_invalid": {
+      "fail": "Kuupäeva {value} väljal {field} kalendris ei ole.",
+      "suggestion": "Sisestage olemasolev kalendrikuupäev."
+    },
+    "checklist_open": {
+      "fail": "Kontrollnimekirja punkte on lahti {count} / {total}.",
+      "suggestion": "Märkige avatud punktid tehtuks või eemaldage need enne ülesande lõpetamist."
+    },
+    "decision_unrecorded": {
+      "fail": "Otsuseülesanne on lõpetatud, kuid otsust pole kirja pandud.",
+      "suggestion": "Kirjutage otsus tulemusse, et ehitusplatsi meeskond saaks selle järgi tegutseda."
+    },
+    "owner_missing": {
+      "fail": "Vastutajat pole määratud.",
+      "suggestion": "Määrake vastutaja või kontakt enne töö algust."
+    },
+    "high_risk_unmitigated": {
+      "fail": "Riskitasemega {risk_level} muudatust ei saa heaks kiita ilma riski leevendava meetmeta.",
+      "suggestion": "Kirjutage meede mõjurealt üles ja kiitke seejärel muudatus heaks."
+    },
+    "decline_reason_missing": {
+      "fail": "Muudatus on tagasi lükatud põhjendamata.",
+      "suggestion": "Kirjutage üles, miks see tagasi lükati, et algataja ja auditijälg saaksid seda jälgida."
+    },
+    "mitigation_missing": {
+      "fail": "Riski olek on {status}, kuid leevendusstrateegiat ega -tegevust pole kirja pandud.",
+      "suggestion": "Kirjeldage leevendust enne, kui viite riski sellesse olekusse."
+    },
+    "response_exceeds_exposure": {
+      "fail": "Reageerimise kulu {response} on suurem kui kogu mõju {impact}.",
+      "suggestion": "Kontrollige mõlemat summat või võtke risk vastu, selle asemel et kulutada selle käsitlemisele rohkem, kui see võib maksta."
+    },
+    "closed_unaddressed": {
+      "fail": "Raskusastmega {level} risk on suletud, ilma et seda oleks leevendatud või see oleks aset leidnud.",
+      "suggestion": "Leevendage see esmalt või märkige, miks see enam ei kehti."
+    },
+    "progress_regression": {
+      "fail": "Näit {new} % on väiksem kui eelmine näit {previous} %.",
+      "suggestion": "Kui tegemist on parandusega, märkige põhjus; muidu kontrollige kannet."
+    },
+    "completion_unevidenced": {
+      "fail": "Teatatud on 100 % ilma foto või märkuseta tõendina.",
+      "suggestion": "Lisage foto või märkus, et valmimist saaks kontrollida."
+    },
+    "geo_incomplete": {
+      "fail": "Antud on ainult laius- või ainult pikkuskraad.",
+      "suggestion": "Andke mõlemad koordinaadid või jätke asukoht tühjaks."
+    },
+    "plan_order": {
+      "fail": "Perioodi {period} kavandatud {pct} % on vastuolus perioodi {other} kavandatud {other_pct} %-ga; kumulatiivne kava ei lange kunagi.",
+      "suggestion": "Parandage kavandatud protsendid nii, et need kasvaksid perioodist perioodi."
+    },
+    "location_hierarchy": {
+      "fail": "{kind} ei saa asuda objekti {parent_kind} ({ref}) all; hierarhia on ehitusplats > hoone > korrus > tsoon, ruum või teljeruudustiku ala.",
+      "suggestion": "Valige kõrgema liigiga ülemelement või muutke selle asukoha liiki."
+    },
+    "location_polygon": {
+      "fail": "Asukoha {ref} kontuuril on {points} kasutatavat punkti; kontuur vajab vähemalt 3 punkti lehe piires (0 kuni 1).",
+      "suggestion": "Joonistage kontuur lehele uuesti vähemalt kolme nurgaga."
+    },
+    "location_code_taken": {
+      "fail": "Kood {code} on selle projekti teises asukohas juba kasutusel.",
+      "suggestion": "Valige projektis unikaalne kood."
+    },
+    "zone_progress_regression": {
+      "fail": "{ref} langeb {previous}%-lt {new}%-ni; tsooni edenemine tavaliselt ainult kasvab.",
+      "suggestion": "Kontrollige näitu või märkige, miks tööd eemaldati või tehti uuesti."
+    },
+    "zone_progress_unevidenced": {
+      "fail": "Asukohal {ref} pole tõendina fotot ega märkust ning see projekt nõuab edenemise kohta tõendeid.",
+      "suggestion": "Lisage foto või märkus selle kohta, mida ehitusplatsil kontrolliti."
+    }
+  },
+  "transmittals": {
+    "unique_item_numbers": {
+      "fail": "Reanumbrid {numbers} esinevad selles edastuslehes mitu korda."
+    },
+    "item_identifies_document": {
+      "fail": "Rida {numbers} ei nimeta dokumenti, redaktsiooni ega kirjeldust."
+    },
+    "recipient_identified": {
+      "fail": "{count} adressaadil puudub organisatsioon, kasutaja, nimi või e-posti aadress."
+    },
+    "action_needs_deadline": {
+      "fail": "{count} adressaadilt oodatakse tegevust, kuid vastamistähtaega pole määratud."
+    },
+    "suggestion": "Nummerdage read uuesti, nimetage iga saadetav dokument ja adressaat ning määrake enne väljastamist vastamistähtaeg."
+  },
+  "correspondence": {
+    "received_not_before_sent": {
+      "fail": "Kiri on registreeritud saabunuks {received}, enne saatmist {sent}."
+    },
+    "response_deadline_after_notice": {
+      "fail": "Vastus on tähtajaga {due}, enne kirja kuupäeva {start}."
+    },
+    "notice_cites_clause": {
+      "fail": "Teade ei viita lepingu punktile ega pruugi seetõttu lepingujärgse teatena kehtida."
+    },
+    "suggestion": "Parandage kuupäevad ja nimetage lepingu punkt, mille alusel teade antakse."
+  },
+  "temporary_works": {
+    "checker_missing": {
+      "fail": "Kategooria {category} projekt nõuab määratud sõltumatut kontrollijat, enne kui see märgitakse kontrollituks."
+    },
+    "checker_is_designer": {
+      "fail": "Kontrollija {name} on ühtlasi projekteerija; kategooria 2 või 3 projekt nõuab sõltumatut kontrolli."
+    },
+    "coordinator_assigned": {
+      "fail": "Ajutiste konstruktsioonide koordinaatorit pole määratud, kuigi element on koormamiseks kinnitatud või kasutuses."
+    },
+    "strike_before_load": {
+      "fail": "Lahtikäärimise kuupäev {strike} on enne koormamise kuupäeva {load}."
+    },
+    "design_due_after_load": {
+      "fail": "Projekt on tähtajaga {due}, pärast nõutavat koormamise kuupäeva {load}."
+    },
+    "valid_to_before_from": {
+      "fail": "Luba aegub {end}, enne algust {start}."
+    },
+    "closed_before_issued": {
+      "fail": "Luba on suletud {closed}, enne väljaandmist {issued}."
+    },
+    "design_check_not_accepted": {
+      "fail": "Kehtiv koormusluba nõuab registreeritud, vastuvõetud projektikontrolli."
+    },
+    "inspection_not_passed": {
+      "fail": "Kehtiv koormusluba nõuab registreeritud, läbitud ülevaatust."
+    },
+    "suggestion": "Määrake sõltumatu kontrollija ja koordinaator, parandage kuupäevad ning registreerige projektikontroll ja ülevaatus enne koormamise lubamist."
+  },
+  "commissioning": {
+    "issue_closed_has_resolution": {
+      "fail": "Puudus on suletud ilma registreeritud lahenduseta."
+    },
+    "tests_complete_requires_passed_tests": {
+      "fail": "Katseid ei saa lõpetatuks märkida, kuni funktsionaalkatsed on avatud või kriitiline puudus on lahendamata."
+    },
+    "prefunctional_failed": {
+      "fail": "Selle süsteemi {count} eelkontrolli ei läbitud."
+    },
+    "prefunctional_open": {
+      "fail": "Selle süsteemi {count} eelkontrolli on veel avatud."
+    },
+    "failed_test_needs_note": {
+      "fail": "Läbikukkunud katsel puudub märkus tuvastatu kohta."
+    },
+    "suggestion": "Registreerige lahendus või tähelepanek ning lõpetage eelkontrollid ja funktsionaalkatsed enne sulgemist."
+  },
+  "site": {
+    "future_date": "Kuupäev {field} ({value}) on tulevikus.",
+    "contradiction": "{field} ({value}) on vastuolus väljaga {other_field} ({other_value}).",
+    "required_when": "Väli {field} tuleb täita, kui {other_field} on {other_value}.",
+    "limit_exceeded": "{field} ({value}) ületab piirmäära {limit}, mille määrab {limit_field}.",
+    "suggestion": "Kontrollige kirjet ja parandage enne salvestamist vigane väärtus või kuupäev."
+  },
+  "site_records": {
+    "dates_not_ordered": {
+      "fail": "Lõpp {end} ei ole alguse {start} järel.",
+      "suggestion": "Parandage kuupäevad nii, et lõpp oleks pärast algust."
+    },
+    "period_outside_stay": {
+      "fail": "Arveldusperiood {start} kuni {end} jääb väljapoole viibimist {stay_start} kuni {stay_end}.",
+      "suggestion": "Võrrelge arveldusperioodi broneeringu kuupäevadega."
+    },
+    "currency_missing": {
+      "fail": "Summa {amount} on antud ilma valuutata.",
+      "suggestion": "Määrake valuuta kirjel, toa hinnal või projektil."
+    },
+    "capacity_exceeded": {
+      "fail": "Toad annavad kokku {total} voodikohta, rohkem kui nimivõimsus {capacity}.",
+      "suggestion": "Suurendage nimivõimsust või vaadake üle tubade mahutavus."
+    },
+    "camp_room_charged": {
+      "fail": "Töölisalevi toal {label} on hind {rate}.",
+      "suggestion": "Alevi majutus on tavaliselt brigaadile tasuta; kinnitage, et hind on kavatsetud."
+    },
+    "nothing_recorded": {
+      "fail": "Olek on {state}, kuid aruandes pole töid, viivitusi, märkmeid ega tööjõudu.",
+      "suggestion": "Kirjeldage päeva enne esitamist või jätke aruanne mustandiks."
+    },
+    "delay_unexplained": {
+      "fail": "Viivitustunde {hours} on kirjendatud ilma põhjuseta.",
+      "suggestion": "Kirjeldage viivituse põhjust, nt ilm, hiline tarne või juurdepääs."
+    },
+    "date_in_future": {
+      "fail": "Kirje kuupäev on {date}, mis pole veel saabunud.",
+      "suggestion": "Parandage kuupäev või sisestage kirje pärast päeva lõppu."
+    },
+    "hours_exceed_day": {
+      "fail": "{item}: {hours} tundi inimese või masina kohta päevas, rohkem kui ööpäeva 24 tundi.",
+      "suggestion": "Kontrollige, kas brigaadi kogusumma on sisestatud tundidena inimese kohta või on ühik vale."
+    },
+    "hours_without_crew": {
+      "fail": "Tööd on kirjendatud {hours} tundi, kuid töötajate arv on null.",
+      "suggestion": "Sisestage, kui palju inimesi objektil oli."
+    },
+    "incident_undescribed": {
+      "fail": "Juhtum on kirjendatud ilma kirjelduseta.",
+      "suggestion": "Kirjeldage, mis juhtus, kes olid kaasatud ja mida tehti."
+    },
+    "delay_undescribed": {
+      "fail": "Viivitus {hours} h on kirjendatud ilma põhjuseta.",
+      "suggestion": "Lisage viivituse põhjus."
+    },
+    "hours_exceed_window": {
+      "fail": "{hours} tundi on kirjendatud vaid {span} tunni aknasse.",
+      "suggestion": "Parandage tunnid või algus- ja lõppaeg."
+    },
+    "crew_without_record": {
+      "fail": "Objektil oli {headcount} liikmeline brigaad, kuid tööd, kontrolli ega viivitust pole kirjendatud.",
+      "suggestion": "Lisage, mida brigaad tegi, või viivitus, mis töö peatas."
+    }
+  },
+  "framework_agreement": {
+    "item_not_in_agreement": {
+      "fail": "Rida {code} ei ole lepingu {agreement} aktiivne positsioon; lisage see lisatööna.",
+      "suggestion": "Eemaldage rida tellimusest ja lisage töö tellimusele lisatööna."
+    },
+    "rate_deviates": {
+      "fail": "Rea {code} hind {rate} erineb lepingu hinnast {expected}.",
+      "suggestion": "Tellimuse hinnad tulevad raamlepingust; hinnastage rida uuesti hinnakirja järgi."
+    },
+    "order_outside_validity": {
+      "fail": "Tellimuse kuupäev {date} jääb lepingu kehtivusajast {from} kuni {to} välja.",
+      "suggestion": "Dateerige tellimus kehtivusaja sisse või pikendage kõigepealt lepingut."
+    },
+    "rate_period_gap": {
+      "fail": "Ükski hinnaperiood ei kata kuupäeva {date}.",
+      "suggestion": "Lisage vahekaardil Hinnad ja indekseerimine periood, mis katab selle kuupäeva."
+    },
+    "escalation_unresolved": {
+      "fail": "Indeksil {series} puudub väärtus perioodile {period}; hinda ei saa korrigeerida.",
+      "suggestion": "Sisestage selle kuu indeksiväärtus hinnaindeksisse ja hinnastage tellimus uuesti."
+    },
+    "cap_exceeded": {
+      "fail": "See tellimus viib lepingu summani {total} piirmäära {cap} juures; vaba ruumi jääk {headroom}.",
+      "suggestion": "Vähendage tellimust jäägini või esitage see põhjendatud erandiga."
+    },
+    "cap_threshold": {
+      "fail": "Lepingu kasutus on jõudnud {pct} %-ni piirmäärast.",
+      "suggestion": "Teavitage klienti varakult, et järgleping saaks valmistada."
+    },
+    "item_max_qty": {
+      "fail": "Positsioon {code}: tellitud on seni {qty}, mis ületab märgitud maksimumi {max}.",
+      "suggestion": "Kokku leppige lisakogus kliendiga enne järgmist tellimust."
+    },
+    "min_at_risk": {
+      "fail": "Jäänud on {days} päeva ja tellitud on {pct} % garanteeritud miinimumist.",
+      "suggestion": "Tooge puudujääk kliendi ette, kuni tellimiseks veel aega on."
+    },
+    "currency_mismatch": {
+      "fail": "Tellimuse valuuta {cur} erineb lepingu valuutast {agr}.",
+      "suggestion": "Tellimused hinnastatakse lepingu valuutas."
+    },
+    "adjustment_unknown": {
+      "fail": "Tingimusel {tag} puudub selle lepingu korrigeerimine.",
+      "suggestion": "Lisage korrigeerimine vahekaardil Tingimused või eemaldage tingimus tellimusest."
+    },
+    "direct_claim": {
+      "fail": "Nõuded esitatakse tellimuste alusel, mitte raamlepingu alusel.",
+      "suggestion": "Avage tellimus, mille alusel töö tehti, ja esitage nõue seal."
+    },
+    "duplicate_item": {
+      "fail": "Positsiooni kood {code} esineb hinnaperioodis {period} kaks korda.",
+      "suggestion": "Jätke hinnakirja salvestamisel igale positsioonikoodile üks rida."
+    },
+    "measured_over_ordered": {
+      "fail": "Mõõdetud {m} ületab tellitud {o} real {code}; kaaluge lisatööd.",
+      "suggestion": "Esitage lisakogus tellimuse muudatusena."
+    },
+    "term_over_legal_max": {
+      "fail": "Kestus {years} aastat ületab {source} (pakett) piiri {max} aastat.",
+      "suggestion": "Kontrollige kestust kliendiga; piiri esitab pakett, kuid seda ei rakendata."
+    }
+  },
+  "estimate_archive": {
+    "arc_hash_mismatch": {
+      "fail": "Sõrmejälg ei klapi: kirje annab {actual}, pitser näitab {sealed}. Pidage kirjet muudetuks."
+    },
+    "arc_total_mismatch": {
+      "fail": "Pitseeritud summa {seal} erineb lepingust {award} summa {diff} võrra."
+    },
+    "arc_no_breakdown": {
+      "fail": "{n} positsioonil puudub ressursside jaotus; nende hindu ei saa hiljem jälgida."
+    },
+    "arc_no_markups": {
+      "fail": "Eelarves pole pitseeritavaid juurdehindlusi."
+    },
+    "arc_sealed_after_signing": {
+      "fail": "Pitseeritud {days} päeva pärast lepingu allkirjastamist."
+    },
+    "arc_no_receipt": {
+      "fail": "Vastaspool pole sõrmejälge veel kinnitanud."
+    },
+    "arc_open_not_closed": {
+      "fail": "Avamine {id} on olnud avatud {days} päeva ilma protokollita."
+    },
+    "arc_open_no_reason": {
+      "fail": "Avamine vajab põhjust ja viidet."
+    },
+    "arc_open_one_party": {
+      "fail": "Märgitud on ainult üks pool; kirjutage, miks teine puudub."
+    },
+    "var_basis_no_seal": {
+      "fail": "Positsioon {code} on hinnatud algse aluse järgi, kuid pitseeritud eelarvet pole."
+    },
+    "var_basis_deviation": {
+      "fail": "Positsioon {code}: {field} muudeti {old} väärtuseks {new} ilma märkuseta."
+    },
+    "var_new_resource_no_evidence": {
+      "fail": "Uuel ressursil {res} puudub hinnakuupäev ja pakkumise viide."
+    },
+    "var_markup_not_sealed": {
+      "fail": "Positsioon {code} rakendab juurdehindlust {m}, mida pitseris pole."
+    },
+    "var_abnormal_carried_rate": {
+      "fail": "Ülekantud kulu {c} erineb võrdlusväärtusest {pct} %."
+    },
+    "arc_mutation_refused": {
+      "fail": "Pitseeritud eelarvet ei saa muuta ega kustutada. Pitseerige uus versioon, mis selle asendab."
+    },
+    "contents_locked": "Sisu jääb pitseerituks, kuni algab ametlik avamine.",
+    "market_off": "Pitseeritud eelarved ei kuulu selle projekti turuprofiili.",
+    "contract_required": "Enne hinnangu pitseerimist lepingu aluseks on vaja kliendilepingut."
+  },
+  "boq_revision": {
+    "superseded_still_editable": {
+      "fail": "Revisjon {label} on endiselt muudetav, kuigi pärast seda on loodud {later}; siin tehtud muudatused üle ei kandu",
+      "suggestion": "Lukusta {label} või jätka tööd uusimas revisjonis"
+    }
+  },
+  "schedule_baseline": {
+    "single_approved": {
+      "fail": "Sellel ajakaval on rohkem kui üks kinnitatud baasplaan ({baselines}).",
+      "suggestion": "Kinnitage baasplaan, mis peab kehtima; ühe kinnitamine tühistab teiste kinnituse."
+    }
+  },
+  "project_catalogue": {
+    "unit_present": {
+      "fail": "Hinnal {code} puudub ühik.",
+      "suggestion": "Sisestage ühik, mille kohta hind kehtib, näiteks m2, m3 või h."
+    },
+    "duplicate_code": {
+      "fail": "Koodi {code} kasutab selles projektis rohkem kui üks hind.",
+      "suggestion": "Jätke ühe koodi kohta üks hind või andke variandile oma kood."
+    },
+    "currency_differs": {
+      "fail": "Hind {code} on valuutas {currency}, kuid projekt arvestatakse valuutas {project_currency}.",
+      "suggestion": "Arvestage hind ümber projekti valuutasse või kinnitage, et võõrvaluuta on taotluslik."
+    },
+    "override_far": {
+      "fail": "Koodi {code} kohalik hind erineb lähtehinnast {source_rate} {percent} %.",
+      "suggestion": "Kontrollige, kas koma on nihkunud, või märkige, miks projekt vajab teist hinda."
+    },
+    "source_changed": {
+      "fail": "Koodi {code} lähtehind on pärast projekti kopeerimist muutunud {old} pealt {new} peale.",
+      "suggestion": "Võtke üle uus lähtehind või jätke teadlikult kohalik hind."
+    }
+  },
+  "schedule_mspdi_import": {
+    "task_dates": {
+      "missing_dates": "Tööl {ref} \"{name}\" puudub algus- või lõppkuupäev.",
+      "finish_before_start": "Töö {ref} \"{name}\" lõpeb ({finish}) enne algust ({start}).",
+      "suggestion": "Parandage kuupäevad lähtegraafikus ja eksportige see uuesti. Importimisel kuupäevi kunagi ei oletata."
+    },
+    "unique_ids": {
+      "duplicate_uid": "Töö ID {ref} esineb mitu korda; alles jäetakse ainult esimene töö.",
+      "suggestion": "Andke lähtegraafikus igale tööle kordumatu ID."
+    },
+    "links_resolve": {
+      "dangling_link": "Töö {ref} \"{name}\": eelnevat tööd {predecessor} failis pole, seos jäetakse vahele.",
+      "duplicate_link": "Töö {ref} \"{name}\": teine seos eelkäijast {predecessor} jäetakse vahele, paari kohta jääb üks seos.",
+      "self_link": "Töö {ref} \"{name}\" on seotud iseendaga, seos jäetakse vahele.",
+      "unknown_link_type": "Töö {ref} \"{name}\": seose tüüp {type} on tundmatu ja seda loetakse lõpp-algus seoseks.",
+      "suggestion": "Kontrollige lähtegraafiku loogilisi seoseid."
+    },
+    "values_in_range": {
+      "percent_out_of_range": "Töö {ref} \"{name}\": valmidus {value}% on väljaspool vahemikku 0-100 ja seda piiratakse.",
+      "outline_gap": "Töö {ref} \"{name}\" jätab struktuuritaseme vahele ({level}); see paigutatakse lähima ülemise koondtöö alla.",
+      "suggestion": "Kontrollige valmidusprotsenti ja taandeid lähtegraafikus."
+    },
+    "calendar_work_days": {
+      "calendar_no_work_days": "Kalendris {calendar} pole ühtegi tööpäeva.",
+      "suggestion": "Märkige lähtegraafikus selle kalendri tööpäevad."
+    }
+  },
+  "schedule_pdf_import": {
+    "no_text_layer": {
+      "fail": "PDF-il puudub tekstikiht, seega tabelit ei saa lugeda.",
+      "suggestion": "Eksportige ajakava MS Project XML-, XER- või Excel-vormingusse ja importige see fail."
+    },
+    "dates_parsed": {
+      "fail": "Rida {row}: algus või lõpp ei ole kuupäev.",
+      "suggestion": "Kontrollige kuupäevaveerge ja järjekorda päev/kuu või parandage kuupäev allikas."
+    },
+    "finish_before_start": {
+      "fail": "Rida {row}: lõpp on enne algust.",
+      "suggestion": "Parandage kuupäevad lähteajakavas."
+    },
+    "duration_mismatch": {
+      "fail": "Rida {row}: trükitud kestus erineb alguse ja lõpu vahelistest tööpäevadest.",
+      "suggestion": "Kuupäevad säilivad; kontrollige kestuse veergu ja projekti kalendrit."
+    },
+    "unique_ids": {
+      "fail": "Rida {row}: tegevuse ID-d kasutab teine rida.",
+      "suggestion": "Andke lähteajakavas igale tegevusele unikaalne ID."
+    },
+    "links_resolve": {
+      "fail": "Rida {row}: eelnev tegevus ei ole tabeli tegevus.",
+      "suggestion": "Kontrollige eelnevate veergu; lahendamata seosed jäetakse vahele."
+    }
+  },
+  "commercial_control": {
+    "ok": "Kontrollitud, märkusi pole",
+    "cvr": {
+      "target_rate_basis": {
+        "fail": "{missing} {total}-st hinnatud positsioonist ei ole sihthinda ja need on eelarvestatud müügihinnaga (nt {sample})",
+        "suggestion": "Sisestage nendele positsioonidele sihtkulu, et eelarve oleks kulu, mille järgi objekti hinnatakse"
+      },
+      "unmapped_cost": {
+        "fail": "{kind} {label}: puudub WBS ja kulukood, kohustus {committed}, tegelik {actual}",
+        "suggestion": "Siduge tellimuse rida, alltöövõtt või arve WBS-elemendiga, et CVR saaks selle paigutada"
+      },
+      "wbs_rollup_reconciles": {
+        "fail": "WBS {label}: {field} on {total}, kuid oma read ja alamelemendid annavad {parts}",
+        "suggestion": "Värskenda aruannet kulustruktuurist või kontrolli ridu, mis on seotud projektivälise WBS-elemendiga"
+      }
+    },
+    "procurement": {
+      "line_over_committed": {
+        "fail": "Positsioon {ordinal} on ülekohustatud: tellitud {committed_qty} / {budget_qty}, {committed_value} eelarve {budget_value} vastu",
+        "suggestion": "Kontrollige topelttellimust või registreerige muudatus või eelarve ümberpaigutus enne uute kohustuste võtmist"
+      }
+    },
+    "approval_routes": {
+      "bands_contiguous": {
+        "gap": {
+          "fail": "Summad {low} kuni {high} ei jõua ühegi kinnitajani (samm {step})",
+          "suggestion": "Laiendage naabervahemikku või lisage samm, et igal summal oleks kinnitaja"
+        },
+        "overlap": {
+          "fail": "Samm {step} kattub madalama vahemikuga {low} kuni {high}; neid summasid allkirjastavad mõlemad kinnitajad",
+          "suggestion": "Alustage iga vahemikku sealt, kus eelmine lõpeb, kui just mõlemad ei pea allkirjastama"
+        },
+        "empty": {
+          "fail": "Sammul {step} on vahemik {low} kuni {high}, kuhu ei mahu ühtki summat",
+          "suggestion": "Seadke miinimum alla maksimumi või jätke maksimum tühjaks, kui ülempiiri pole"
+        }
+      }
+    },
+    "valuation": {
+      "assessed_within_submitted": {
+        "fail": "Rida {line}: hinnatud kogus {assessed} ületab esitatud {submitted}",
+        "suggestion": "Hinnake kõige rohkem esitatut ja registreerige lisatööd muudatusena"
+      },
+      "certified_within_assessed": {
+        "fail": "Rida {line}: sertifitseeritud kogus {certified} ületab hinnatud {assessed}",
+        "suggestion": "Sertifitseerige kõige rohkem hinnatut või hinnake rida esmalt uuesti"
+      },
+      "cumulative_not_decreasing": {
+        "fail": "Rida {line}: kumulatiivne {cumulative} on eelmisest {prior} väiksem ja märkus puudub",
+        "suggestion": "Lisage märkus, mis selgitab ümbermõõtmist või parandust"
+      }
+    }
+  },
+  "norm_base": {
+    "code_present": {
+      "fail": "Real {ordinal} ei ole normi koodi ({base}). Normipõhises eelarves viitab iga rida normile.",
+      "suggestion": "Sisestage normi kood rea klassifikaatorisse {classification}."
+    },
+    "code_shape": {
+      "fail": "Rea {ordinal} kood „{code}” ei ole {base} kood. Oodatakse koodi nagu {example}."
+    },
+    "legacy_prefix": {
+      "fail": "Rea {ordinal} kood „{code}” kasutab kehtetut eesliidet {old}. Kehtiv kood on {new}."
+    },
+    "resource_breakdown": {
+      "fail": "Normireal {code} pole töötunde või keskmist palgajärku.",
+      "suggestion": "Lisage tööjõuressurss tundidega ühiku kohta ja normi keskmine palgajärk."
+    },
+    "grade_range": {
+      "fail": "Rea {ordinal} palgajärk {grade} on väljaspool vahemikku {min}–{max} või mitte sammuga {step}."
+    }
+  },
+  "public_funding": {
+    "markup_cap": {
+      "fail": "{funding}: {markup} on {percent} %, ülempiir on {cap} % otsestest kuludest ({source}).",
+      "suggestion": "Vähendage juurdehindlust ülempiirini või märkige rahastus erarahaks, kui tööd ei maksta avalikest vahenditest."
+    },
+    "investor_exact": {
+      "fail": "Tellija eelarve, {funding}: {markup} peab olema täpselt {cap} % ({source})."
+    },
+    "material_price_evidence": {
+      "fail": "{funding}: rea {ordinal} materjalil {material} on {count}/{required} hinnapakkumist ja hinnaanalüüs puudub.",
+      "suggestion": "Salvestage materjali tarnijapakkumised või lisage hinnaanalüüsi aruanne."
+    }
+  },
+  "vat_rate": {
+    "standard_rate": {
+      "fail": "{markup} on {percent} %; käibemaksu tavamäär riigis {country} on {rate} %.",
+      "suggestion": "Seadke maksurida tavamäärale või märkige eelarvesse, miks kehtib muu määr või vabastus."
+    }
+  },
+  "survey": {
+    "no_crs": {
+      "fail": "Punktikogul {name} puudub koordinaatsüsteem: määrake EPSG või kohalik võrk enne mahtude või katastriüksuste arvutamist.",
+      "suggestion": "Määrake projekti koordinaatsüsteem ja seejärel süsteem, milles see fail mõõdeti."
+    },
+    "crs_unconfirmed": {
+      "fail": "Koordinaatsüsteem tuvastati automaatselt (usaldusväärsus {confidence}); kinnitage enne kasutamist.",
+      "suggestion": "Avage projekti koordinaatsüsteemi määramine ja kinnitage leitud süsteem või valige muu."
+    },
+    "duplicate_point": {
+      "fail": "Korduv punkti tunnus {point_id} erinevate koordinaatidega.",
+      "suggestion": "Jätke üks mõõtmine: kustutage vale mõõtmisega punktikogu ja importige see uuesti."
+    },
+    "traverse_misclosure": {
+      "fail": "Polügoonkäik {name} sulgub 1:{r}, alla profiili miinimumi 1:{min}.",
+      "suggestion": "Kontrollige külgi jämeda vea suhtes, mõõtke nõrgim külg uuesti või kinnitage profiili väärtus."
+    },
+    "level_misclosure": {
+      "fail": "Nivelleerimise sulgemisviga {f} mm ületab k·√km, kui k = {k} mm.",
+      "suggestion": "Korrake nivelleerimist või kontrollige kasutatud reeperite kõrgusi."
+    },
+    "cogo_parallel": {
+      "fail": "Sirged on paralleelsed: lõikepunkti pole.",
+      "suggestion": "Kontrollige direktsiooninurki või valige kaks lõikuvat sirget."
+    },
+    "cogo_two_solutions": {
+      "fail": "Kauguste järgi lõikamisel on kaks lahendit; valige üks.",
+      "suggestion": "Jätke punkt baasjoone õigele poolele."
+    },
+    "angular_misclosure": {
+      "fail": "Nurga sulgemisviga {a}\" ületab {k}\" × √{n}.",
+      "suggestion": "Kontrollige nurki jämevigade suhtes, mõõtke need uuesti või kinnitage täpsusklass."
+    },
+    "level_arithmetic": {
+      "fail": "Nivelleerimisraamat {name}: aritmeetiline kontroll ebaõnnestus, ΣT − ΣE = {d}, kuid viimane kõrgus − esimene = {r}.",
+      "suggestion": "Kontrollige lugemeid ja iga rea arvutust."
+    },
+    "geoid_missing": {
+      "fail": "Kõrgussüsteem {v} vajab geoidivõrku {g}, mis pole paigaldatud; kõrgused jäävad mõõdetuks.",
+      "suggestion": "Paluge administraatoril paigaldada võrgufail PROJ-i andmekausta või jätke mõõdetud kõrgused."
+    },
+    "legacy_grid": {
+      "fail": "Süsteem {epsg} on riigis {country} vana süsteem; põhisüsteem on {p}.",
+      "suggestion": "Jätke see, kui joonised seda kasutavad; uus töö tehakse tavaliselt põhisüsteemis."
+    },
+    "local_grid_points": {
+      "fail": "Kohalik võrk vajab vähemalt 2 ühist punkti.",
+      "suggestion": "Lisage punkte, mis on teada nii objekti kui ka riiklikus võrgus."
+    },
+    "local_grid_residual": {
+      "fail": "Jääkviga {r} mm punktis {id} üle {t} mm.",
+      "suggestion": "Kontrollige punkti mõlemas loendis või kasutage seda ainult kontrollpunktina."
+    },
+    "local_grid_scale": {
+      "fail": "Mõõtkava {s} ppm erineb 1-st rohkem kui {t} ppm; kontrollige ühikuid (jalad või meetrid).",
+      "suggestion": "Veenduge, et mõlemad koordinaadiloendid kasutavad sama ühikut."
+    },
+    "ground_grid": {
+      "fail": "Mahamärkimislehe kaugused on tasandil; maastiku ja tasandi erinevus {d} m kohta on {mm} mm.",
+      "suggestion": "Objektil mõõdetud kaugused on maastikul: jagage tasandikaugused kombineeritud mõõtkavateguriga."
+    },
+    "gsi_unit": {
+      "fail": "GSI-sõnal {wi} on tundmatu ühikukood {u}.",
+      "suggestion": "Eksportige fail uuesti meetrites või jalgades."
+    },
+    "foot_definition": {
+      "fail": "Fail on jalgades, projekt meetrites; valige jala määratlus.",
+      "suggestion": "Valige rahvusvaheline jalg (0,3048 m) või USA maamõõdujalg (1200/3937 m)."
+    },
+    "raw_skipped": {
+      "fail": "Jäeti vahele {n} töötlemata vaatlust ilma redutseeritud koordinaatideta.",
+      "suggestion": "Redutseerige vaatlused kontrolleris ja eksportige koordinaadid."
+    },
+    "export_crs": {
+      "fail": "Ekspordi koordinaatsüsteem {a} erineb projekti süsteemist {b}; koordinaadid teisendati.",
+      "suggestion": "Veenduge, et vastuvõttev tarkvara ootab ekspordi süsteemi."
+    },
+    "control_check": {
+      "fail": "Alusvõrgu punkt {id}: kontrollmõõtmine erineb {r} mm, rohkem kui {t} mm tolerants.",
+      "suggestion": "Mõõda punkt uuesti; kui see on liikunud, ära maha märgi sellest enne, kui see on taastatud."
+    },
+    "lsq_global_test": {
+      "fail": "Tasanduse globaaltest on läbimata: sigma0 {s}, parandite kaalutud ruutude summa {v} jääb vahemikust [{lo}, {hi}] välja.",
+      "suggestion": "Võrrelge a priori standardhälbeid kasutatud instrumendiga ja otsige seejärel jämedat viga märgitud mõõtmisest."
+    },
+    "lsq_outlier": {
+      "fail": "Mõõtmise {obs} standardiseeritud parand on {w}, üle kriitilise väärtuse 3,29.",
+      "suggestion": "Kontrollige mõõtmise kirjet või mõõtke uuesti enne tasanduse aktsepteerimist."
+    },
+    "code_unknown": {
+      "fail": "Koodi {code} ei ole koodiraamatus ({count} punkti).",
+      "suggestion": "Lisage kood raamatusse või parandage punktide koodid."
+    },
+    "string_short": {
+      "fail": "Stringil {name} on ainult üks punkt, seega joont ei joonistata.",
+      "suggestion": "Kodeerige stringi teine punkt või parandage stringi number."
+    },
+    "string_short_closed": {
+      "fail": "String {name} on suletud, kuid sisaldab vaid {count} punkti.",
+      "suggestion": "Suletud string vajab vähemalt kolme punkti."
+    },
+    "ring_open": {
+      "fail": "Joonistatud hulknurgal on vähem kui kolm erinevat tippu.",
+      "suggestion": "Lisage tippe või kustutage hulknurk."
+    },
+    "ring_crosses": {
+      "fail": "Joonistatud hulknurk lõikab ennast kohas E {e}, N {n}.",
+      "suggestion": "Liigutage või kustutage tipp, et servad enam ei ristuks."
+    },
+    "code_duplicate": {
+      "fail": "Koodiraamatus on kood {code} mitu korda.",
+      "suggestion": "Jätke igale koodile üks kirje."
+    }
+  },
+  "volumes": {
+    "no_overlap": {
+      "fail": "Pinnad kattuvad vaid {p} % alast: maht on mõttetu.",
+      "suggestion": "Kontrollige, et mõlemad pinnad oleksid samas koordinaatsüsteemis ja kataksid sama maastikku."
+    },
+    "low_coverage": {
+      "fail": "Vaid {c} % alast on andmed mõlemas pinnas (miinimum {min} %).",
+      "suggestion": "Lisage punkte, kus pind puudub, või kitsendage piiri kaetud alale."
+    },
+    "coarse_scan": {
+      "fail": "Selle mahu aluseks on jäme skaneering (LOA10) ilma põhjuseta.",
+      "suggestion": "Kasutage geodeetilise täpsusega skaneeringut või kirjutage, miks see skaneering sobib."
+    },
+    "bank_volume": {
+      "fail": "Kogus on tihe maht (pinnases); kobestusteguri ei rakendata.",
+      "suggestion": "Saatke kobestatud kaevis, kui kuluarvestuse rida mõõdetakse kobedana."
+    },
+    "no_ground_class": {
+      "fail": "Punktipilves pole maapinnapunkte (klass 2); pinna {code} jaoks kasutati kõiki punkte.",
+      "suggestion": "Klassifitseeri punktipilv skaneerimistarkvaras või kontrolli, et taimestik ja masinad pole pinnas."
+    },
+    "breakline_missed": {
+      "fail": "Pinna {code} {n} murdejoone lõiku ei õnnestunud säilitada kolmnurkade servadena.",
+      "suggestion": "Kontrolli, et murdejooned ei lõikuks ja jääksid pinna sisse."
+    },
+    "no_factors": {
+      "fail": "Materjalil {material} pole kobestus- ja tihendustegureid: näidatakse ainult looduslikus olekus mahte.",
+      "suggestion": "Sisesta materjali tegurid geotehnilisest aruandest."
+    },
+    "pad_ring_open": {
+      "fail": "Platvormi {name} kontuur ei ole suletud pindalaga rõngas.",
+      "suggestion": "Joonistage vähemalt kolm nurka ja sulgege rõngas."
+    },
+    "pad_self_intersects": {
+      "fail": "Platvormi {name} kontuur lõikub iseendaga {n} korda.",
+      "suggestion": "Liigutage nurki nii, et küljed ei lõikuks."
+    },
+    "pad_no_level": {
+      "fail": "Platvormil {name} puudub kõrgus.",
+      "suggestion": "Sisestage platvormi projektkõrgus meetrites."
+    },
+    "pad_batter_open": {
+      "fail": "Platvormi {name} {n} nõlvanurka ei ulatunud maapinnani.",
+      "suggestion": "Laiendage maapinda platvormi ümber või vähendage nõlva."
+    }
+  },
+  "setting_out": {
+    "stake_off": {
+      "fail": "Mahamärkimise punkt {id} kaldub {d} mm, tolerants {t} mm",
+      "suggestion": "Märgi punkt uuesti maha ja salvesta mõõtmine või loo NCR-i mustand."
+    },
+    "record_untraceable": {
+      "fail": "Mahamärkimise kirjel {id} puudub instrument või lähtepunktid.",
+      "suggestion": "Sisesta instrument ja lähtepunktid, millele jaam seati."
+    },
+    "sheet": {
+      "title": "Mahamärkimise leht",
+      "project": "Projekt",
+      "crs": "Koordinaatsüsteem",
+      "request": "Taotlus",
+      "tolerance": "Tolerants",
+      "element": "Ehituselement",
+      "generated": "Loodud",
+      "point": "Punkt",
+      "design_e": "Projekt E",
+      "design_n": "Projekt N",
+      "design_z": "Projekt Z",
+      "measured_e": "Mõõdetud E",
+      "measured_n": "Mõõdetud N",
+      "verdict": "Tulemus",
+      "by": "Mõõtja",
+      "verdict_pass": "Sobib",
+      "verdict_fail": "Ei sobi",
+      "verdict_open": "Avatud",
+      "verdict_no_tolerance": "Profiil puudub",
+      "counts": "Sobib: {passed} · Ei sobi: {failed} · Avatud: {open}",
+      "findings": "Leiud",
+      "no_profile": "Profiil puudub, määra see",
+      "d": "d (mm)",
+      "dz": "dZ (mm)",
+      "scale": "Tasand / maastik",
+      "scale_line": "KMT {csf} (k {k}, h {h} m): {grid} m tasandil = {ground} m maastikul"
+    },
+    "profile_uncovered": {
+      "fail": "Pikiprofiil ei kata piketti {c}.",
+      "suggestion": "Pikendage profiili või piirake mahamärkimise loend selle ulatusega."
+    },
+    "spiral_skipped": {
+      "fail": "Klotoidi parameeter puudub; element {n} jäeti vahele.",
+      "suggestion": "Eksportige telg uuesti klotoidi pikkuse ja mõlema raadiusega."
+    },
+    "stake_unresolved": {
+      "fail": "Mahamärkimise punkt {id} on tolerantsist väljas ja sellel pole ei NCR-i ega aktsepteeritud hälvet.",
+      "suggestion": "Looge NCR-i mustand või aktsepteerige hälve koos põhjendusega."
+    },
+    "radius_below_min": {
+      "fail": "Raadius {r} m punktis {ip} on väiksem kui kiiruse {v} km/h miinimum {rmin} m.",
+      "suggestion": "Suurendage raadiust või vähendage projektkiirust ja märkige põhjus."
+    },
+    "curves_overlap": {
+      "fail": "Kõverad {a} ja {b} kattuvad: neil on vaja {need} m {have} m pikkusest sirgest.",
+      "suggestion": "Vähendage üht raadiust või nihutage murdepunkti."
+    }
+  },
+  "land_parcels": {
+    "area_mismatch": {
+      "fail": "Üksus {id}: arvutatud pindala {a} m2 erineb registripindalast {l} m2 rohkem kui lubatud ({t}).",
+      "suggestion": "Kontrolli piiripunkte registriväljavõtte vastu või märgi, miks pindalad erinevad."
+    },
+    "ring_invalid": {
+      "fail": "Üksus {id}: piir pole suletud või lõikab iseennast.",
+      "suggestion": "Paranda piiripunktid nii, et need käiksid üksusest ühe korra ümber ilma ristumata."
+    },
+    "zone_not_acquired": {
+      "fail": "Tööala kattub veel omandamata üksusega {id} ({area} m2).",
+      "suggestion": "Omanda üksus või lepi juurdepääs kokku enne tööde algust või nihuta tööala."
+    },
+    "overlap": {
+      "fail": "Üksused {a} ja {b} kattuvad {area} m2 ulatuses.",
+      "suggestion": "Paranda ühine piir nii, et mõlemad üksused kasutaksid samu punkte."
+    },
+    "gap": {
+      "fail": "{gap} m vahe üksuste {a} ja {b} vahel.",
+      "suggestion": "Lase mõlemal üksusel kasutada samu piiripunkte või kinnita, et riba kuulub teisele üksusele."
+    },
+    "id_format": {
+      "fail": "Tunnus {id} ei vasta vormingule {label} (näiteks {example}).",
+      "suggestion": "Kopeeri tunnus täpselt nii, nagu register selle kirjutab."
+    },
+    "pdf": {
+      "title": "Katastriüksuste loend",
+      "project": "Projekt",
+      "crs": "Koordinaatsüsteem",
+      "method": "Meetod",
+      "method_value": "Pindala piirikoordinaatidest (Gaussi valem), ümardatud {decimals} kümnendkohani, m2",
+      "printed": "Prindis",
+      "legal": "Registripindala (m2)",
+      "computed": "Arvutatud (m2)",
+      "diff": "Vahe (m2)",
+      "status": "Olek",
+      "rights": "Õigused",
+      "cost": "Maksumus",
+      "findings": "Leiud",
+      "total": "Kokku, üksusi {count}",
+      "acquired_of": "Omandatud {acquired} / {total}",
+      "findings_title": "Leiud",
+      "no_findings": "Leide pole.",
+      "disclaimer": "Omanikud ja õigused on näidatud nii, nagu need on selles projektis kirjas. Loend ei ole õiguslik arvamus ega registriväljavõte.",
+      "status_needed": "Vajalik",
+      "status_negotiating": "Läbirääkimised",
+      "status_acquired": "Omandatud",
+      "status_expropriation": "Võõrandamine"
+    },
+    "subdivision_area": {
+      "fail": "Osade pindalad {a} + {b} erinevad algkinnistust {p} (vahe {d} m²).",
+      "suggestion": "Kontrollige jagamisjoont: osad peavad kokku andma algkinnistu."
+    },
+    "corner_rpp": {
+      "fail": "Piiripunkti {id} täpsus {r} m ületab {limit} m.",
+      "suggestion": "Mõõtke punkt uuesti või kontrollige sellele määratud täpsusklassi."
+    },
+    "setback": {
+      "fail": "Ehitisealune pind {f} on {d} m kaugusel piirist {b}; nõutav kaugus {s} m.",
+      "suggestion": "Kontrollige ehitisealuse pinna asukohta nõutava kauguse suhtes."
+    }
+  },
+  "monitoring": {
+    "crossed": {
+      "fail": "Punkt {id}: nihe {d} mm või kiirus {r} mm/day ületas taseme {level}",
+      "suggestion": "Kontrollige punkti ja konstruktsiooni ning kinnitage seejärel hoiatus märkusega."
+    },
+    "level": {
+      "ok": "Normaalne",
+      "alert": "Hoiatus",
+      "action": "Meetmed",
+      "alarm": "Alarmtase"
+    },
+    "risk": {
+      "title": "Jälgimispunkt {id} tasemel {level}",
+      "description": "Nihe {d} mm, kiirus {r} mm/day võrreldes profiiliga {profile}. Mustandi avas jälgimine: vaadake see üle ja määrake vastutaja."
+    },
+    "report": {
+      "title": "Jälgimise alarmiaruanne",
+      "project": "Projekt",
+      "crs": "Koordinaatsüsteem",
+      "profile": "Piirväärtuste profiil",
+      "generated": "Loodud",
+      "point": "Punkt",
+      "baseline": "Lähteväärtus (m)",
+      "latest": "Viimane (m)",
+      "displacement": "Nihe (mm)",
+      "rate": "Kiirus (mm/day)",
+      "level": "Tase",
+      "acknowledged": "Kinnitatud",
+      "counts": "Alarmtase: {alarm} · Meetmed: {action} · Hoiatus: {alert} · Normaalne: {ok}",
+      "findings": "Leiud",
+      "no_profile": "Profiil puudub, määrake see",
+      "ack_yes": "Jah",
+      "ack_no": "Ei"
+    },
+    "forecast": {
+      "fail": "Prognoosi järgi jõuab punkt {id} tasemele {level} {d} päeva pärast.",
+      "suggestion": "Planeerige lisamõõtmine ja vaadake trend üle enne läve saavutamist."
+    }
+  },
+  "stockpiles": {
+    "density_assumed": {
+      "fail": "Tihedus on eeldatud, mitte mõõdetud: tonnid on sama usaldusväärsed kui see hinnang.",
+      "suggestion": "Kaaluge proov või võtke tihedus tarnija saatelehtedelt."
+    },
+    "variance_high": {
+      "fail": "Mõõdistus erineb raamatupidamuslikust jäägist {v} %, ületades {t} % tolerantsi.",
+      "suggestion": "Kontrollige tihedust ja aluspinda, seejärel tehke korrektuuriettepanek ja kinnitage see, kui vahe on tõeline."
+    }
+  },
+  "mine_survey": {
+    "compliance_outside": {
+      "fail": "Perioodi täitmine {c} % jääb vahemikust {lo}-{hi} % välja.",
+      "suggestion": "Kontrollige plaani ja mõõdistust ning selgitage erinevust perioodi märkuses enne nõuet."
+    },
+    "truck_differs": {
+      "fail": "Veokite loenduse tonnid erinevad mõõdistuse tonnidest {v} %, mis ületab kontrollpiiri {t} %.",
+      "suggestion": "Kontrollige koormat ühe sõidu kohta ja tihedust ning võrrelge kaht pinda uuesti."
+    },
+    "material_unassigned": {
+      "fail": "Materjali polügoonid katavad ainult {p} % üksusest; ülejäänul pole tihedust ega tonne."
+    },
+    "overbreak": {
+      "fail": "Käigu üleväljamine {o} % ({n} profiili alla projekti) ületab {t} % kontrollpiiri."
+    },
+    "profile_outside": {
+      "fail": "Profiil piketil {c} m asub käigu projekteeritud piketaažist väljas."
+    },
+    "hole_collar": {
+      "fail": "Puurauk {id}: suue on projektist {v} m kaugusel, üle {t} m tolerantsi."
+    },
+    "hole_depth": {
+      "fail": "Puurauk {id}: sügavus erineb projektist {v} m, üle {t} m tolerantsi."
+    }
+  },
+  "hongkong": {
+    "sopo_applicability": {
+      "fail": "Lepingule kehtib Cap. 652 (Security of Payment): vastus 30 päeva, makse 60 päeva jooksul nõudest"
+    },
+    "sopo_private_scope_check": {
+      "fail": "Eraleping kuulub Cap. 652 alla ainult uue hoone või Building Authority heakskiitu vajavate tööde puhul: kinnitage ulatus"
+    },
+    "sopo_response_late": {
+      "fail": "{date} ei esitatud maksevastust: nõutud summa on vaidlusalune ja võib minna adjudikatsiooni"
+    },
+    "sopo_payment_term_exceeds_60": {
+      "fail": "Maksetähtaeg {n} päeva ületab Cap. 652 lubatud 60 päeva"
+    },
+    "sopo_response_term_exceeds_30": {
+      "fail": "Vastamistähtaeg {n} päeva ületab Cap. 652 lubatud 30 päeva"
+    },
+    "sopo_adjudication_window": {
+      "fail": "Tekkis maksevaidlus: esitage adjudikatsiooniteade {date}"
+    },
+    "contract_pay_when_paid": {
+      "fail": "Pay-when-paid-tingimus: Cap. 652 muudab tingimusliku makse täitmatuks"
+    },
+    "levy_missing": {
+      "fail": "Tööd ületavad HK$3,000,000, kuid eelarves puudub CIC-tasu (0,5%) või CWR-tasu (0,03%)"
+    },
+    "levy_below_threshold": {
+      "fail": "Tööd on kuni HK$3,000,000: CIC- ega CWR-tasu ei maksta"
+    },
+    "tax_nonzero": {
+      "fail": "Arvestatakse käibemaksu või GST rida, kuid Hongkongis sellist maksu pole: määrake null"
+    },
+    "retention_over_limit": {
+      "fail": "Kinnipeetud summa {x} ületab lepingu piiri {limit}"
+    },
+    "pc_sum_no_attendance": {
+      "fail": "Prime cost summal puuduvad kasumi ja teeninduse read"
+    },
+    "index_attribution": {
+      "fail": "ArchSD hinnaindeksil puudub allikaviide: märkige Architectural Services Department"
+    }
+  },
+  "tender": {
+    "recipient_outside_radius": {
+      "fail": "Ettevõte asub objektist {distance} km kaugusel, väljaspool otsinguraadiust {radius} km",
+      "suggestion": "Jätke ettevõte alles, kui see teenindab seda piirkonda, või suurendage raadiust."
+    }
+  },
+  "de": {
+    "payment_discount_unagreed": {
+      "fail": "Kassasoodustust {discount} kasutati, kuid lepingus pole seda kokku lepitud (VOB/B 16 (5) 2)",
+      "suggestion": "Märkige soodustuse määr ja päevad alltöövõtulepingusse või makske ilma soodustuseta."
+    },
+    "retention_over_vob_cap": {
+      "fail": "Kinnipidamine {rate}% makse kohta ületab {maximum}% (VOB/B 17 (6) 1)",
+      "suggestion": "Vähendage makse kohta kinnipidamist VOB/B maksimumini."
+    }
+  },
+  "bundle": {
+    "project_share_missing": {
+      "fail": "Real {code} pole projekti {project} osa; kulu ei saa jagada.",
+      "suggestion": "Sisesta projekti kogus või 0, kui see reast midagi ei võta."
+    },
+    "share_sum_mismatch": {
+      "fail": "Rea {code} osade summa on {sum}, rea kogus on {qty}.",
+      "suggestion": "Paranda osad või kogus, et need täpselt klapiks."
+    },
+    "share_cost_line_missing": {
+      "fail": "Projekti {project} osal real {code} pole kulurida; see ei ilmu kuluaruandesse.",
+      "suggestion": "Vali projekti kulurida sellele osale."
+    },
+    "entity_missing": {
+      "fail": "Projektil {project} pole juriidilist isikut; leping ei saa ostjat nimetada.",
+      "suggestion": "Seo projekt projekti seadetes kontserni ettevõttega."
+    },
+    "project_over_budget": {
+      "fail": "{project}: tellimus {net} ületab eelarvet {budget} summa {delta} võrra.",
+      "suggestion": "Kontrolli projekti eelarvet või lepi ületus kokku enne tellimist."
+    },
+    "award_split_unreconciled": {
+      "fail": "Projektide osade summa on {sum}, tellimus on {total}.",
+      "suggestion": "Arvuta jaotus uuesti; ümardussent läheb suurimale projektile."
+    },
+    "calloff_project_not_in_bundle": {
+      "fail": "Projekt {project} ei kuulu sellesse koondhankesse.",
+      "suggestion": "Esita tellimusi ainult koondhanke projektidele."
+    },
+    "calloff_over_share": {
+      "fail": "{project} on tellinud {used} / {share} {unit} real {code}.",
+      "suggestion": "Suurenda projekti osa või lepi lisakogus enne kokku."
+    },
+    "bidder_blocked": {
+      "fail": "{vendor} on alltöövõtjate registris blokeeritud ja talle ei saa tellimust anda.",
+      "suggestion": "Eemalda blokeering registris või vali teine ettevõte."
+    }
+  },
+  "gaeb_exchange": {
+    "item_description_not_empty": {
+      "fail": "Positsioonil {ordinal} puudub tekst",
+      "suggestion": "Lisage positsioonile lühitekst; vastuvõtja loeb hankedokumenti selle järgi"
+    },
+    "unit_specified_per_item": {
+      "fail": "Positsioonil {ordinal} puudub ühik",
+      "suggestion": "Määrake positsiooni ühik (m, m2, m3, tk, ...)"
+    },
+    "quantity_present_x83": {
+      "fail": "Positsioonil {ordinal} puudub kogus",
+      "suggestion": "Sisestage kogus, mida pakkujatel palutakse hinnata"
+    },
+    "unit_price_present_x84": {
+      "fail": "Positsioonil {ordinal} puudub ühikuhind",
+      "suggestion": "Hinnake iga positsioon enne faili väljasaatmist"
+    },
+    "total_price_calculated_correctly": {
+      "fail": "Positsioon {ordinal}: kogusumma {total} ei ole kogus × ühikuhind ({expected})",
+      "suggestion": "Arvutage positsiooni kogusumma uuesti"
+    },
+    "lv_numbering_consistent": {
+      "fail": "Positsiooni number {ordinal} on kasutusel rohkem kui üks kord",
+      "suggestion": "Andke igale positsioonile oma number"
+    },
+    "oz_format_valid": {
+      "fail": "Positsiooni number '{ordinal}' ei vasta GAEB positsiooninumbri nõuetele",
+      "suggestion": "Kasutage kuni viit taset, igas kuni 14 tähte või numbrit, nt 01.02.0030"
+    },
+    "currency_element_present": {
+      "fail": "Vahetusfailis ei ole märgitud valuutat",
+      "suggestion": "Määrake projekti valuuta, et fail seda märgiks"
+    },
+    "xml_schema_valid": {
+      "fail": "Fail ei ole kehtiv GAEB DA XML 3.3 ({reason})",
+      "suggestion": "Eksportige fail saatvast programmist uuesti formaadis GAEB DA XML 3.3"
+    },
+    "phase_structure_valid": {
+      "fail": "Fail {phase} ei vasta oma faasi struktuurile: {problems}",
+      "suggestion": "Kontrollige, et fail on õige faasi oma ja on täielik"
+    },
+    "bidder_info_present_x84": {
+      "fail": "Failis ei ole nimetatud pakkujat",
+      "suggestion": "Sisestage faili pakkuja andmetesse ettevõtte nimi"
+    }
+  },
+  "pointcloud": {
+    "out_of_tolerance": {
+      "fail": "{share} % skaneerimispunktidest pinna {surface} kohal on väljaspool tolerantsi ±{tol} mm; piir on {limit} %.",
+      "suggestion": "Avage soojuskaart, kontrollige objektil punaseid ja siniseid alasid ning parandage või mõõtke need uuesti enne koguse kasutamist."
+    },
+    "low_coverage": {
+      "fail": "Skaneering katab {share} % projektpinnast {surface}; oodatakse vähemalt {floor} %.",
+      "suggestion": "Skaneerige puuduvad alad või lugege statistikat ainult skaneeritud osa kohta."
+    },
+    "no_overlap": {
+      "fail": "Ükski skaneerimispunkt ei asu projektpinna {surface} kohal.",
+      "suggestion": "Kontrollige, et skaneering ja projekt on samas koordinaatsüsteemis ning valitud on õige pind."
+    }
+  },
+  "pointcloud_report": {
+    "title": "Skaneering vs projekt",
+    "scan": "Skaneering",
+    "design": "Projektpind",
+    "tolerance": "Tolerants",
+    "points": "Punkte võrreldud / loetud",
+    "mean": "Keskmine hälve",
+    "rms": "Ruutkeskmine",
+    "p95": "Absoluutse hälbe P95",
+    "within": "Tolerantsi piires",
+    "high": "Projektist kõrgemal",
+    "low": "Projektist madalamal",
+    "coverage": "Kaetud projektpindala",
+    "findings": "Leiud",
+    "map": "Hälbekaart (halvim lahter ploki kohta)"
+  },
+  "design": {
+    "estimate_unpriced": {
+      "fail": "Positsioonil '{position}' puudub ühikuhind, seega projekti kalkulatsioon jätab selle välja.",
+      "suggestion": "Sisestage ühikuhind või valige positsioonile kuluartikkel."
+    },
+    "revision_awaiting_decision": {
+      "fail": "Mudeli redaktsioon {number} on {days} päeva vastuvõttu oodanud.",
+      "suggestion": "Võtke redaktsioon vastu või lükake see tagasi, et kalkulatsioon järgiks praegust mudelit."
+    },
+    "estimate_quantity_missing": {
+      "fail": "Positsioonil '{position}' puudub mudelist saadud kogus või osal selle elementidest puudub mõõdetud kogus.",
+      "suggestion": "Kontrollige, et valitud elementidel on mõõdetud kogus, või sisestage kogus käsitsi."
+    },
+    "brief_plausible": {
+      "unknown_type": "Hoone tüüp '{value}' ei ole teada.",
+      "gfa_invalid": "Brutopind peab olema positiivne arv.",
+      "storeys_invalid": "Korruste arv peab olema täisarv vähemalt 1.",
+      "storeys_over_type_max": "Seda hoonetüüpi kavandatakse kuni {max} korrusega.",
+      "quality_invalid": "Kvaliteet peab olema säästlik, tavaline või kõrge.",
+      "height_over_limit": "Korrused ulatuvad {height} m-ni, üle kõrguspiirangu {limit} m.",
+      "clear_height_below_minimum": "Puhaskõrgus {clear} m on alla riigi miinimumi {minimum} m.",
+      "storey_too_small": "Iga korrus oleks {footprint} m2, alla miinimumi {minimum} m2.",
+      "footprint_over_plot": "Ehitisealune pind {footprint} m2 on suurem kui krunt {plot} m2.",
+      "fx_invalid": "Vahetuskurss peab olema positiivne arv.",
+      "source_missing": "Ükski allikas ei anna selle hoonetüübi jaoks väärtust '{field}'; sisestage see lähteülesandes.",
+      "wwr_invalid": "Akende osakaal peab olema vahemikus 0 kuni 1.",
+      "value_invalid": "'{field}' peab olema positiivne arv usutavas vahemikus."
+    }
+  },
+  "bim_link": {
+    "elements_unlinked": {
+      "fail": "Mudel {model}: {count} tüüpi {element_type} elementi ei ole seotud ühegi eelarve positsiooniga.",
+      "suggestion": "Seo elemendid BIM-vaaturis või anna positsioonile ühik, mida mudel mõõdab (m, m2, m3, kg, tk)."
+    },
+    "position_no_elements": {
+      "fail": "Positsioon {ordinal} on seotud mudeliga {model}, kuid ükski selle mudeli element pole sellega seotud.",
+      "suggestion": "Seo elemendid BIM-vaaturis või anna positsioonile ühik, mida mudel mõõdab (m, m2, m3, kg, tk)."
+    },
+    "unit_no_quantity": {
+      "fail": "Positsioon {ordinal} ühikus {unit} ei saa kogust oma {count} seotud elemendilt: mudelil pole neile selle mõõtme väärtust.",
+      "suggestion": "Seo elemendid BIM-vaaturis või anna positsioonile ühik, mida mudel mõõdab (m, m2, m3, kg, tk)."
+    },
+    "suggestion": "Seo elemendid BIM-vaaturis või anna positsioonile ühik, mida mudel mõõdab (m, m2, m3, kg, tk)."
+  },
+  "cost_types": {
+    "position_unsplit": {
+      "fail": "{line} ei oma ressursse, seega läks kogu eelarve reale Muu",
+      "suggestion": "Lisage positsiooni ressursid või viige summa õigele kuluiigile"
+    },
+    "resources_unpriced": {
+      "fail": "Real {line} on ressursid, mille hind on määratud valuutas, millel puudub vahetuskurss projekti valuutasse, seetõttu ei osalenud need jaotuses: {resources}",
+      "suggestion": "Lisage vahetuskurss projekti valuutaseadete alt ja seejärel genereerige eelarve uuesti"
+    },
+    "unknown_type": {
+      "fail": "{line} kategooria on \"{category}\", mis ei ole kuluiik",
+      "suggestion": "Määrake reale töö, materjal, masinad, alltöövõtt või muu"
+    }
+  },
+  "invoice_posting": {
+    "within_commitment": {
+      "fail": "Arve {invoice} ületab kohustusel {commitment} veel avatud summat {remaining} {excess} võrra",
+      "suggestion": "Kinnitage kohustust suurendav muudatustellimus või parandage arve summat"
+    },
+    "commitment_currency": {
+      "fail": "Arve {invoice} on valuutas {invoice_currency}, kuid {commitment} on valuutas {commitment_currency}",
+      "suggestion": "Sisestage arve selle tellimuse või alltöövõtu valuutas"
+    },
+    "commitment_retention": {
+      "fail": "Arve {invoice} peab kinni {retention}, vähem kui kohustusel {commitment} kokku lepitud kinnipidamine {expected} ({percent}%)",
+      "suggestion": "Pidage kinni kokkulepitud summa või märkige, miks see ei kehti"
+    },
+    "duplicate_number": {
+      "fail": "Selle tarnija arve number {invoice} on juba sisestatud",
+      "fail_other_project": "Selle tarnija arve number {invoice} on juba sisestatud teises projektis",
+      "suggestion": "Avage varasem arve; tühistage see, kui tegemist on sama dokumendiga"
+    },
+    "possible_duplicate": {
+      "fail": "Arvel {invoice} on sama tarnija, summa ({amount}) ja kuupäev ({on}) kui arvel {other}",
+      "suggestion": "Kontrollige, et sama arvet ei ole teise numbriga kaks korda sisestatud"
+    },
+    "payment_date_before_invoice": {
+      "fail": "Makse on kavandatud kuupäevaks {scheduled}, enne arve kuupäeva {invoice_date}",
+      "suggestion": "Kavandage makse arve kuupäevale või hiljemaks"
+    },
+    "unallocated_change_order": {
+      "fail": "Muudatused, mida {commitment} juures ei arvestata enne jaotamist: {count}",
+      "suggestion": "Jaota see muudatus: sisestage iga puudutatud tellimuse või alltöövõtu osa"
+    },
+    "po_line_within_balance": {
+      "fail": "Arve {invoice} rida {line} ületab järelejäänud saldot {balance} summa {excess} võrra",
+      "suggestion": "Kinnitage ületust kattev muudatus või parandage rea summat"
+    }
+  },
+  "invoice_release": {
+    "overdue_unreleased": {
+      "fail": "Arve {invoice} tuli tasuda {scheduled} ja seda pole raamatupidamisse edastatud",
+      "suggestion": "Lisage see kannete eksporti või muutke kavandatud maksekuupäeva"
+    }
+  },
+  "co_allocation": {
+    "sum": {
+      "fail": "Muudatuse {code} jaotus annab {allocated}, mitte selle summa {amount}",
+      "suggestion": "Parandage jaotust, et see annaks muudatuse summa"
+    },
+    "missing": {
+      "fail": "Muudatus {code} puudutab kohustusi: {count} ja pole jaotatud",
+      "suggestion": "Jaota see muudatus: sisestage summa iga tellimuse või alltöövõtu kohta"
+    }
+  },
+  "boq_quantity_link": {
+    "inherit_missing_variables": {
+      "fail": "Positsioon {ordinal}: {left_out} elemendil {total}-st ülemises jaotises puudub {variables}, seega jäetakse need kogusest välja",
+      "suggestion": "Lisage omadus mudeli elementidele või määrake muutujale positsiooni valemis fikseeritud väärtus"
+    },
+    "inherit_ancestor_without_elements": {
+      "fail": "Positsioon {ordinal} võtab koguse ülemisest jaotisest, kuid ükski selle kohal olev jaotis pole enam mudeli elementidega seotud",
+      "suggestion": "Siduge jaotis uuesti mudeli elementidega või andke positsioonile oma elemendid või käsitsi sisestatud kogus"
+    }
+  },
+  "project_skills": {
+    "examples_agree": {
+      "fail": "Reegli {skill} näide {value} on reegliga vastuolus.",
+      "suggestion": "Parandage näide või reegel {skill}, et need ühtiksid."
+    },
+    "template_unverified": {
+      "fail": "Reegel {skill} pärineb mallist, mida pole kehtiva väljaandega võrreldud.",
+      "suggestion": "Kontrollige reeglit {skill} kehtiva standardi järgi ja salvestage kinnitamiseks."
+    }
+  },
+  "issue_anchors": {
+    "sheet_missing": {
+      "fail": "Lehte {document}, millele see probleem on kinnitatud, ei ole enam olemas.",
+      "suggestion": "Kinnitage probleem lehele, mis on projektis endiselt olemas, või eemaldage tihvt."
+    },
+    "version_missing": {
+      "fail": "Lehe versioon {version}, millele see probleem on kinnitatud, on kustutatud.",
+      "suggestion": "Kinnitage probleem lehe praegusele versioonile."
+    },
+    "model_missing": {
+      "fail": "Mudelit {model}, millele see probleem on kinnitatud, ei ole enam olemas.",
+      "suggestion": "Kinnitage probleem sellise mudeli elementidele, mis on projektis endiselt olemas."
+    },
+    "elements_missing": {
+      "fail": "{count} kinnitatud elementi ei ole mudelis, esimene {first}.",
+      "suggestion": "Valige elemendid praeguses mudelis uuesti ja kinnitage probleem uuesti."
+    },
+    "sheet_superseded": {
+      "fail": "Probleem on kinnitatud asendatud lehe redaktsioonile (red. {revision}).",
+      "suggestion": "Kontrollige tihvti praegusel redaktsioonil; see kantakse automaatselt üle."
+    }
+  },
+  "bi_dashboards": {
+    "widget_type_unknown": {
+      "fail": "Vidina tüüp {widget_type} ei ole registreeritud.",
+      "suggestion": "Vali registreeritud vidina tüüp või lülita sisse seda pakkuv moodul."
+    },
+    "widget_kpi_unknown": {
+      "fail": "Vidin loeb KPI-d {kpi_code}, mis ei ole defineeritud.",
+      "suggestion": "Vali olemasolev KPI või defineeri see kohandatud KPI-na."
+    }
+  },
+  "openings": {
+    "size_missing": {
+      "fail": "Avaval puuduvad mõõdud: kujuga {shape} ava vajab enne saatmist mõõte.",
+      "suggestion": "Sisestage ristkülikukujulise ava laius ja kõrgus või ümara ava läbimõõt."
+    },
+    "size_implausible": {
+      "fail": "Ava mõõt {value} {unit} on väljaspool usutavat vahemikku.",
+      "suggestion": "Kontrollige ühikut ja väärtust; avad sisestatakse millimeetrites."
+    },
+    "host_thickness_implausible": {
+      "fail": "Paksus {value} {unit} ei ole usutav seinale, plaadile ega talale.",
+      "suggestion": "Kontrollige kandvat elementi ja selle paksust või sisestage paksus käsitsi."
+    },
+    "beam_depth_ratio": {
+      "fail": "{size} mm ava nõrgestab üle {ratio} % {depth} mm kõrgusest talast.",
+      "suggestion": "Paluge konstruktoril tala kontrollida või nihutage või vähendage ava."
+    },
+    "fire_rating_missing": {
+      "fail": "Kandval elemendil on tulepüsivus ({rating}), kuid ava jaoks seda märgitud pole.",
+      "suggestion": "Sisestage tulepüsivus, mida läbiviigu tihend peab säilitama."
+    },
+    "firestop_missing": {
+      "fail": "Kandval elemendil on tulepüsivus ({rating}), kuid tuletõket pole ette nähtud.",
+      "suggestion": "Märkige, et ava vajab tuletõket, ja nimetage süsteem."
+    }
+  },
+  "norms_registry": {
+    "superseded_selected": {
+      "fail": "{document} on projektis märgitud kohaldatavaks, kuid see ei kehti enam (asendaja: {successor}).",
+      "suggestion": "Valige projekti normiseadetes kehtiv väljaanne või märkige, miks vanem väljaanne endiselt kehtib."
+    },
+    "superseded_reference": {
+      "fail": "Tüübi {record} kirje viitab punktile {citation} normist, mis enam ei kehti (asendaja: {successor}).",
+      "suggestion": "Kontrollige punkti kehtivas väljaandes ja uuendage viidet."
+    },
+    "unverified_reference": {
+      "fail": "{citation} pärineb näidisandmetest, mida pole veel avaldatud tekstiga võrreldud.",
+      "suggestion": "Enne neile tuginemist kontrollige numbrit ja pealkirja ametliku väljaande järgi."
+    },
+    "effective_dates": {
+      "fail": "{document} lõpetab kehtimise {end}, enne kehtima hakkamist {start}.",
+      "suggestion": "Parandage dokumendi kehtivuskuupäevad."
+    }
+  },
+  "cde_naming": {
+    "name_matches_mask": {
+      "fail": "{name} ei vasta nimetamise maskile (väljad: {fields}). Soovitatav nimi: {suggestion}.",
+      "suggestion": "Nimetage fail soovitatud nime järgi ümber või parandage loetletud väljad."
+    },
+    "mask_configured": {
+      "fail": "Projektil puudub dokumentide nimetamise mask, seega failinimesid ei kontrollita.",
+      "suggestion": "Valige CDE seadetes nimetamise eelseade ja määrake režiimiks hoiatus või blokeerimine."
+    },
+    "originator_matches_org": {
+      "fail": "Konteineril {name} on algataja kood {originator}, kuid see kuulub organisatsioonile {org_code}.",
+      "suggestion": "Määrake algataja väljale omanikuorganisatsiooni kood või teisaldage konteiner õigesse organisatsiooni."
     }
   }
 }

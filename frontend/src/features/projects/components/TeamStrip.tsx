@@ -23,6 +23,8 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Plus, X, Trash2, UserPlus } from 'lucide-react';
 import { apiGet, apiPost, apiDelete } from '@/shared/lib/api';
 import { UserSearchInput } from '@/shared/ui/UserSearchInput';
+import { useDismiss } from '@/shared/hooks/useDismiss';
+import { useRoleReason } from '@/shared/lib/permissionReason';
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -123,14 +125,15 @@ function MemberListModal({
   canRemove,
 }: MemberListModalProps) {
   const { t } = useTranslation();
+  const dismiss = useDismiss({ onClose });
   return (
-    <div
+    <div {...dismiss}
       role="dialog"
       aria-modal="true"
       aria-label={t('projects.team.modal_members_title', {
         defaultValue: 'Project members',
       })}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
+      className="fixed inset-0 z-modal flex items-center justify-center bg-black/40"
       onClick={onClose}
     >
       <div
@@ -138,7 +141,7 @@ function MemberListModal({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-border-light px-4 py-3">
-          <h2 className="text-base font-semibold text-content-primary">
+          <h2 className="oe-section-title">
             {t('projects.team.modal_members_title', {
               defaultValue: 'Project members',
             })}
@@ -148,7 +151,7 @@ function MemberListModal({
             className="text-content-tertiary hover:text-content-primary"
             aria-label={t('common.close', { defaultValue: 'Close' })}
           >
-            <X size={18} />
+            <X size={20} />
           </button>
         </div>
         <ul className="overflow-y-auto divide-y divide-border-light">
@@ -222,14 +225,15 @@ function AddMemberModal({
     [userId, role, onSubmit],
   );
 
+  const dismissB = useDismiss({ onClose });
   return (
-    <div
+    <div {...dismissB}
       role="dialog"
       aria-modal="true"
       aria-label={t('projects.team.modal_add_title', {
         defaultValue: 'Add member',
       })}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
+      className="fixed inset-0 z-modal flex items-center justify-center bg-black/40"
       onClick={onClose}
       data-testid="team-strip-add-modal"
     >
@@ -239,7 +243,7 @@ function AddMemberModal({
         onSubmit={handleSubmit}
       >
         <div className="flex items-center justify-between border-b border-border-light px-4 py-3">
-          <h2 className="text-base font-semibold text-content-primary">
+          <h2 className="oe-section-title">
             {t('projects.team.modal_add_title', {
               defaultValue: 'Add member',
             })}
@@ -250,12 +254,12 @@ function AddMemberModal({
             className="text-content-tertiary hover:text-content-primary"
             aria-label={t('common.close', { defaultValue: 'Close' })}
           >
-            <X size={18} />
+            <X size={20} />
           </button>
         </div>
         <div className="px-4 py-4 space-y-4">
           <div>
-            <label className="block text-xs font-medium text-content-secondary mb-1.5">
+            <label className="oe-label">
               {t('projects.team.user_label', { defaultValue: 'User' })}
             </label>
             <UserSearchInput
@@ -270,7 +274,7 @@ function AddMemberModal({
           <div>
             <label
               htmlFor="team-strip-role-select"
-              className="block text-xs font-medium text-content-secondary mb-1.5"
+              className="oe-label"
             >
               {t('projects.team.role_label', { defaultValue: 'Role' })}
             </label>
@@ -278,7 +282,7 @@ function AddMemberModal({
               id="team-strip-role-select"
               value={role}
               onChange={(e) => setRole(e.target.value)}
-              className="h-10 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue"
+              className="oe-select oe-input-lg"
             >
               {ROLE_CHOICES.map((r) => (
                 <option key={r} value={r}>
@@ -341,6 +345,7 @@ export function TeamStrip({
   canManage = true,
   initialMembers,
 }: TeamStripProps) {
+  const canManageReason = useRoleReason(canManage, 'manager');
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [listOpen, setListOpen] = useState(false);
@@ -443,35 +448,36 @@ export function TeamStrip({
         )}
         {/* Render the manage shortcut even when the strip is empty so the
             owner can always invite the first member. */}
-        {canManage && (
-          <>
-            <button
+        <>
+          <button disabled={!canManage}
+            type="button"
+            onClick={() => setAddOpen(true)}
+            className="ml-1 inline-flex items-center justify-center h-8 w-8 rounded-full border border-dashed border-border text-content-tertiary hover:text-oe-blue hover:border-oe-blue transition-colors"
+            data-testid="team-strip-add-button"
+            aria-label={t('projects.team.add_member', {
+              defaultValue: 'Add member',
+            })}
+            title={
+              canManageReason ??
+              t('projects.team.add_member', {
+                defaultValue: 'Add member',
+              })
+            }
+          >
+            <Plus size={16} />
+          </button>
+          {members.length > 0 && (
+            <button disabled={!canManage} title={canManageReason}
               type="button"
-              onClick={() => setAddOpen(true)}
-              className="ml-1 inline-flex items-center justify-center h-8 w-8 rounded-full border border-dashed border-border text-content-tertiary hover:text-oe-blue hover:border-oe-blue transition-colors"
-              data-testid="team-strip-add-button"
-              aria-label={t('projects.team.add_member', {
-                defaultValue: 'Add member',
-              })}
-              title={t('projects.team.add_member', {
-                defaultValue: 'Add member',
-              })}
+              onClick={() => setListOpen(true)}
+              className="text-xs text-content-tertiary hover:text-content-primary inline-flex items-center gap-1"
+              data-testid="team-strip-manage"
             >
-              <Plus size={16} />
+              <UserPlus size={12} />
+              {t('projects.team.manage', { defaultValue: 'Manage' })}
             </button>
-            {members.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setListOpen(true)}
-                className="text-xs text-content-tertiary hover:text-content-primary inline-flex items-center gap-1"
-                data-testid="team-strip-manage"
-              >
-                <UserPlus size={12} />
-                {t('projects.team.manage', { defaultValue: 'Manage' })}
-              </button>
-            )}
-          </>
-        )}
+          )}
+        </>
       </div>
 
       {listOpen && (

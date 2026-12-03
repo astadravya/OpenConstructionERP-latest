@@ -12,7 +12,7 @@
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { FileSpreadsheet, Upload } from 'lucide-react';
+import { FileSpreadsheet, Download } from 'lucide-react';
 
 import { Button, Card } from '@/shared/ui';
 import { useHasPermission } from '@/shared/lib/permissionGates';
@@ -55,7 +55,7 @@ export function SpreadsheetImportEntry({ projectId, schedule, variant }: Spreads
           title={canImport ? undefined : t('errors.forbidden', { defaultValue: "You don't have permission to perform this action." })}
           className="group flex flex-col items-center gap-3 rounded-xl border-2 border-dashed border-border-light bg-surface-secondary/30 p-6 transition-all hover:border-oe-blue/50 hover:bg-oe-blue-subtle/30 disabled:cursor-not-allowed disabled:opacity-60"
         >
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 transition-transform group-hover:scale-110 dark:bg-emerald-950/30 dark:text-emerald-400">
+          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-semantic-success-bg text-semantic-success transition-transform group-hover:scale-110">
             <FileSpreadsheet size={24} />
           </div>
           <div>
@@ -79,7 +79,7 @@ export function SpreadsheetImportEntry({ projectId, schedule, variant }: Spreads
       <Card padding="md">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
-            <h3 className="flex items-center gap-2 text-sm font-semibold text-content-primary">
+            <h3 className="oe-card-title flex items-center gap-2">
               <FileSpreadsheet size={16} className="text-content-secondary" />
               {t('schedule.tabular_import.card_title', { defaultValue: 'Import from Excel or CSV' })}
             </h3>
@@ -89,7 +89,7 @@ export function SpreadsheetImportEntry({ projectId, schedule, variant }: Spreads
               })}
             </p>
           </div>
-          <Button variant="secondary" icon={<Upload size={16} />} onClick={() => setOpen(true)} disabled={!canImport}>
+          <Button variant="secondary" icon={<Download size={16} />} onClick={() => setOpen(true)} disabled={!canImport}>
             {t('schedule.tabular_import.open', { defaultValue: 'Import spreadsheet' })}
           </Button>
         </div>

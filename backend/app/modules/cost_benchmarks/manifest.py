@@ -3,11 +3,12 @@
 """Cost​‌‍⁠​‌‍⁠​‌‍⁠​‌‍⁠ benchmarks module manifest."""
 
 from app.core.module_loader import ModuleManifest
+from app.modules.cost_benchmarks.data_paths import DATA_PATHS
 
 manifest = ModuleManifest(
     name="oe_cost_benchmarks",
     version="1.0.0",
-    display_name="Cost Benchmarks",
+    display_name="Past project benchmarks",
     description=(
         "Benchmarks from the company's own completed projects: final cost per m2 GFA and per "
         "functional unit and by element group (DIN 276, NRM 1, MasterFormat, Uniformat), normalised "
@@ -22,4 +23,5 @@ manifest = ModuleManifest(
     optional_depends=[],
     auto_install=True,
     enabled=True,
+    data_paths=DATA_PATHS,
 )

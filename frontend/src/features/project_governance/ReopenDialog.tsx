@@ -81,7 +81,7 @@ export function ReopenDialog({
     >
       <div className="space-y-4">
         {serverError && (
-          <div role="alert" className="rounded-md border border-semantic-error/30 bg-semantic-error-bg p-3 text-sm text-content-primary">
+          <div role="alert" className="rounded-xl border border-semantic-error/30 bg-semantic-error-bg p-3 text-sm text-content-primary">
             {serverError}
           </div>
         )}
@@ -105,7 +105,7 @@ export function ReopenDialog({
           <textarea
             id="reopen-rationale"
             rows={3}
-            className="w-full rounded-md border border-border-light bg-surface-primary px-2.5 py-1.5 text-sm text-content-primary focus:border-oe-blue focus:outline-none"
+            className="oe-textarea"
             value={rationale}
             onChange={(e) => setRationale(e.target.value)}
             placeholder={t('governance.project.reopen.rationale_placeholder', {
@@ -119,7 +119,7 @@ export function ReopenDialog({
           )}
         </div>
 
-        <div className="rounded-lg border border-border bg-surface-elevated shadow-sm p-3 text-sm" data-testid="reopen-rewind" data-rewind={rewind ? 'forced' : 'none'}>
+        <div className="rounded-xl border border-border-light bg-surface-elevated p-3 text-sm" data-testid="reopen-rewind" data-rewind={rewind ? 'forced' : 'none'}>
           <p className="font-medium text-content-primary">
             {rewind
               ? t('governance.project.reopen.rewind_forced', {

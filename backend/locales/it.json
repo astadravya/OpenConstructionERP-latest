@@ -1,4 +1,11 @@
 {
+  "document_tables.rules.empty_ok": "La tabella {table} contiene righe.",
+  "document_tables.rules.empty_fail": "La tabella {table} è vuota.",
+  "document_tables.rules.no_tables": "Non sono state trovate tabelle.",
+  "document_tables.rules.numeric_ok": "Ogni colonna numerica della tabella {table} contiene numeri.",
+  "document_tables.rules.numeric_fail": "Tabella {table}, colonna {column}: \"{value}\" non è un numero.",
+  "document_tables.rules.header_ok": "La tabella {table} ha una riga di intestazione.",
+  "document_tables.rules.header_fail": "La tabella {table} non ha una riga di intestazione; le sue colonne sono numerate.",
   "costs.catalog_name_unavailable": "Questo nome non può essere usato per un nuovo catalogo. Scegli un altro nome.",
   "app": {
     "name": "OpenConstructionERP",
@@ -1388,6 +1395,49 @@
     },
     "boq_pdf": {
       "strings": {
+        "offer_item": "Voce",
+        "offer_description": "Descrizione",
+        "offer_qty": "Q.tà",
+        "offer_unit": "U.m.",
+        "offer_unit_price": "Prezzo unitario",
+        "offer_total": "Totale",
+        "offer_optional": "Opzionale",
+        "offer_alternative": "Alternativa a {ref}",
+        "offer_provisional": "Somma provvisoria",
+        "offer_lump_sum": "A corpo",
+        "offer_daywork": "Tariffa giornaliera",
+        "offer_by_others": "a cura di terzi",
+        "offer_not_included": "Non incluso nel totale",
+        "offer_schedule": "Piano di pagamento",
+        "offer_instalment": "Rata",
+        "offer_percent": "%",
+        "offer_amount": "Netto",
+        "offer_gross": "Lordo",
+        "offer_due": "Scadenza",
+        "offer_acceptance": "Accettazione",
+        "offer_accepted_on": "Data",
+        "offer_signature": "Firma e nome",
+        "offer_number": "N. offerta",
+        "offer_date": "Data",
+        "offer_valid_until": "Valida fino al",
+        "offer_reference": "Vostro riferimento",
+        "offer_project": "Progetto",
+        "offer_site": "Cantiere",
+        "offer_contact": "Referente",
+        "offer_licence": "N. licenza",
+        "offer_subtotal": "Subtotale {name}",
+        "offer_net_total": "Totale netto",
+        "offer_tax_on": "{label} {rate}% su {base}",
+        "offer_exclusions": "Esclusioni",
+        "offer_assumptions": "Ipotesi",
+        "offer_preliminaries": "Opere preliminari",
+        "offer_draft": "BOZZA",
+        "offer_attn": "Att.ne",
+        "offer_reverse_charge": "Inversione contabile: l'imposta è dovuta dal destinatario",
+        "offer_tax_exempt": "Esente da imposta",
+        "offer_signing": "Alla firma",
+        "offer_completion": "A fine lavori",
+        "offer_days_after": "{days} giorni dopo {event}",
         "ai_generated": "Generato dall'IA",
         "drawing": "Disegno",
         "cost_estimate": "COMPUTO METRICO ESTIMATIVO",
@@ -1426,7 +1476,12 @@
         "status_final": "Definitivo",
         "status_archived": "Archiviato",
         "subject": "Computo metrico estimativo",
-        "tax_vat": "IVA"
+        "tax_vat": "IVA",
+        "tax_included_in_prices": "{tax} inclusa nei prezzi",
+        "client": "Cliente",
+        "client_address": "Indirizzo del cliente",
+        "project_number": "Numero di progetto",
+        "payment_terms": "Condizioni di pagamento"
       }
     },
     "einvoice_pdf": {
@@ -1597,7 +1652,8 @@
         "no_rejections": "Nessun articolo respinto.",
         "sig_delivered_by": "Consegnato da",
         "counterparty_tax_id": "Codice fiscale / P.IVA",
-        "counterparty_address": "Indirizzo"
+        "counterparty_address": "Indirizzo",
+        "delivery_address": "Indirizzo di consegna"
       },
       "labels": {
         "po_status": {
@@ -1670,7 +1726,8 @@
         "gross_settled": "Importo lordo saldato",
         "no_withholding": "Nessuna ritenuta trattenuta su questo pagamento.",
         "counterparty_tax_id": "Codice fiscale / P.IVA",
-        "counterparty_address": "Indirizzo"
+        "counterparty_address": "Indirizzo",
+        "supply_date": "Data di fornitura"
       },
       "labels": {
         "invoice_status": {
@@ -1689,6 +1746,221 @@
         "payment_status": {
           "completed": "Completato",
           "refunded": "Rimborsato"
+        }
+      }
+    },
+    "site_sensors_pour_record": {
+      "strings": {
+        "title": "Verbale di getto",
+        "element": "Elemento",
+        "sensor": "Sensore",
+        "pour": "Getto",
+        "mix": "Miscela",
+        "cast_at": "Gettato il",
+        "struck_at": "Disarmato il",
+        "target": "Resistenza obiettivo (MPa)",
+        "strength": "Resistenza al disarmo (MPa)",
+        "maturity": "Maturità al disarmo",
+        "struck_by": "Disarmato da",
+        "reason": "Motivo del disarmo sotto la resistenza obiettivo",
+        "no_reason": "Disarmato alla resistenza obiettivo o superiore.",
+        "curve": "Temperatura e maturità",
+        "time": "Ora",
+        "temp": "Temperatura (°C)",
+        "index_c_h": "Maturità (°C·h)",
+        "index_h": "Età equivalente (h)",
+        "status": "DISARMATO",
+        "page": "Pagina {page} di {total}",
+        "generated": "Generato {timestamp}"
+      }
+    },
+    "site_sensors_evidence": {
+      "strings": {
+        "register_title": "Prova del sensore",
+        "register_filename": "evidenze-sensori",
+        "empty_register": "Nessuna lettura nel periodo.",
+        "device": "Dispositivo",
+        "sensor_kind": "Tipo",
+        "limit": "Limite",
+        "period_from": "Da (UTC)",
+        "period_to": "A (UTC)",
+        "reading_count": "Letture",
+        "peak": "Valore massimo",
+        "lowest": "Valore minimo",
+        "mean": "Valore medio",
+        "over_limit": "Superamenti segnalati",
+        "csv_digest": "Codice di integrità del CSV (SHA-256)",
+        "summarised": "Riepiloghi orari di {total} letture. Il CSV contiene ogni lettura.",
+        "col_time": "Ora (UTC)",
+        "col_value": "Valore",
+        "col_min": "Min.",
+        "col_max": "Max.",
+        "col_count": "Letture"
+      }
+    },
+    "gantt_pdf": {
+      "strings": {
+        "title": "Cronoprogramma (diagramma di Gantt)",
+        "project": "Progetto",
+        "schedule": "Cronoprogramma",
+        "baseline": "Baseline",
+        "no_baseline": "nessuna",
+        "exported": "Esportato",
+        "data_date": "Data di stato",
+        "col_wbs": "WBS",
+        "col_activity": "Attività",
+        "col_start": "Inizio",
+        "col_finish": "Fine",
+        "col_duration": "Giorni",
+        "legend_current": "Piano attuale",
+        "legend_progress": "Avanzamento",
+        "legend_critical": "Percorso critico",
+        "legend_baseline": "Piano di riferimento",
+        "legend_actual": "Effettivo",
+        "legend_milestone": "Milestone",
+        "legend_summary": "Riepilogo",
+        "week_short": "S{n}",
+        "quarter_short": "T{n}",
+        "sheet_of": "Foglio {page} di {total}",
+        "no_activities": "Questo cronoprogramma non ha ancora attività."
+      }
+    },
+    "contracts": {
+      "strings": {
+        "doc_title": "Contratto",
+        "col_code": "Codice",
+        "col_title": "Titolo",
+        "col_type": "Tipo di contratto",
+        "col_role": "Parte del contratto",
+        "col_counterparty": "Controparte",
+        "col_original_value": "Valore originario",
+        "col_total_value": "Valore contrattuale",
+        "col_retention": "Ritenuta a garanzia",
+        "col_start": "Data di inizio",
+        "col_end": "Data di fine",
+        "col_signed": "Data di firma",
+        "line_code": "Codice",
+        "line_description": "Descrizione",
+        "line_unit": "Unità",
+        "line_quantity": "Quantità",
+        "line_unit_rate": "Prezzo unitario",
+        "lines": "Quadro dei valori",
+        "signer_company": "Per la società"
+      },
+      "labels": {
+        "status": {
+          "draft": "Bozza",
+          "active": "Attivo",
+          "suspended": "Sospeso",
+          "completed": "Completato",
+          "terminated": "Risolto"
+        },
+        "type": {
+          "lump_sum": "A corpo",
+          "gmp": "GMP",
+          "cost_plus": "Costo più compenso",
+          "tm": "In economia",
+          "unit_price": "A misura",
+          "design_build": "Progettazione e costruzione",
+          "combination": "Misto",
+          "remeasurement": "Rimisurazione",
+          "framework": "Accordo quadro",
+          "call_off": "Ordine attuativo"
+        },
+        "party": {
+          "client": "Contratto con il committente",
+          "subcontractor": "Subappalto"
+        }
+      }
+    },
+    "opening_register": {
+      "strings": {
+        "register_title": "Registro dei fori",
+        "col_number": "N.",
+        "col_level": "Piano",
+        "col_host": "Elemento ospitante",
+        "col_title": "Descrizione",
+        "col_system": "Impianto",
+        "col_size": "Dimensioni (mm)",
+        "col_fire": "Resistenza al fuoco",
+        "col_seal": "Sistema di sigillatura",
+        "col_decided": "Deciso",
+        "col_requesting": "Disciplina richiedente",
+        "col_host_stable_id": "ID elemento",
+        "col_coordinates": "Coordinate (m)",
+        "register_filename": "registro-fori"
+      },
+      "labels": {
+        "status": {
+          "draft": "Bozza",
+          "submitted": "Inviata",
+          "under_review": "In esame",
+          "approved": "Approvata",
+          "approved_with_changes": "Approvata con modifiche",
+          "rejected": "Respinta",
+          "built": "Realizzato",
+          "verified": "Verificato",
+          "withdrawn": "Ritirata",
+          "resolved": "Risolta"
+        },
+        "system": {
+          "duct": "Canale",
+          "pipe": "Tubo",
+          "cable_tray": "Passerella portacavi",
+          "conduit": "Tubo protettivo",
+          "busbar": "Condotto sbarre",
+          "sprinkler": "Sprinkler",
+          "drainage": "Scarico",
+          "gas": "Gas",
+          "other": "Altro"
+        }
+      }
+    },
+    "issues_register": {
+      "strings": {
+        "register_title": "Registro delle segnalazioni",
+        "col_reference": "Rif.",
+        "col_source": "Origine",
+        "col_title": "Segnalazione",
+        "col_status": "Stato",
+        "col_priority": "Priorità",
+        "col_assignee": "Assegnatario",
+        "col_company": "Azienda",
+        "col_due": "Scadenza",
+        "col_location": "Ubicazione",
+        "col_revision": "Aperta alla rev.",
+        "empty_register": "Nessuna segnalazione corrisponde a questo registro.",
+        "register_filename": "registro-segnalazioni"
+      },
+      "labels": {
+        "source": {
+          "punch": "Voce di punch list",
+          "ncr": "NCR",
+          "rfi": "RFI",
+          "clash": "Interferenza",
+          "bcf": "Argomento BCF",
+          "inspection": "Ispezione",
+          "supervision": "Osservazione di supervisione",
+          "task": "Attività",
+          "defect": "Difetto",
+          "commissioning": "Messa in servizio",
+          "neighbour": "Reclamo del vicinato",
+          "markup": "Annotazione",
+          "opening": "Richiesta di apertura",
+          "site_notice": "Avviso di cantiere"
+        },
+        "status": {
+          "open": "Aperta",
+          "in_progress": "In corso",
+          "resolved": "Risolta",
+          "closed": "Chiusa"
+        },
+        "priority": {
+          "critical": "Critica",
+          "high": "Alta",
+          "medium": "Media",
+          "low": "Bassa",
+          "none": "Nessuna"
         }
       }
     }
@@ -1978,7 +2250,25 @@
       "notifications.portal.user_invited.title": "Utente del portale invitato",
       "notifications.portal.user_invited.body": "{portal_user_email} invitato con il ruolo {portal_role}.",
       "notifications.portal.message_received.title": "Nuovo messaggio nel portale",
-      "notifications.portal.message_received.body": "{buyer_name} ha inviato un messaggio."
+      "notifications.portal.message_received.body": "{buyer_name} ha inviato un messaggio.",
+      "dispatch.notify.plan_title": "Your daily plan is ready",
+      "dispatch.notify.plan_body": "Plan for {day}: {lines} lines.",
+      "notifications.monitoring.alert.title": "Avviso di monitoraggio",
+      "notifications.monitoring.action.title": "Livello di azione del monitoraggio",
+      "notifications.monitoring.alarm.title": "Allarme di monitoraggio",
+      "notifications.monitoring.crossed.body": "Punto {point}: {displacement} mm, {rate} mm/day.",
+      "notifications.bi.dashboard_snapshot.title": "Istantanea della dashboard archiviata",
+      "notifications.bi.dashboard_snapshot.body": "Un'istantanea PDF di {dashboard} è nel CDE del progetto.",
+      "notification.opening_submitted_title": "Richiesta di foro da esaminare",
+      "notification.opening_submitted_body": "{number} - {title}, scadenza {due_date}",
+      "notification.opening_approved_title": "Richiesta di foro approvata",
+      "notification.opening_approved_with_changes_title": "Foro approvato con modifiche",
+      "notification.opening_rejected_title": "Richiesta di foro respinta",
+      "notification.opening_decided_body": "{number} - {title}",
+      "notifications.issues.assigned.title": "Un problema le è stato assegnato",
+      "notifications.issues.assigned.body": "{source}: {title}",
+      "notifications.issues.guest_response.title": "Risposta esterna su un problema",
+      "notifications.issues.guest_response.body": "{guest} ({company}) ha risposto su «{title}»."
     },
     "schedule_headers": {
       "headers": {
@@ -2505,5 +2795,122 @@
         "cumulative": "Posizione cumulata"
       }
     }
+  },
+  "photos": {
+    "errors": {
+      "not_found": "Foto non trovata",
+      "no_files": "Scegli almeno una foto da caricare",
+      "too_many_files": "Carica al massimo {max} foto per volta",
+      "target_not_found": "Il record da collegare non è stato trovato in questo progetto",
+      "link_not_found": "Questa foto non è collegata a quel record",
+      "album_not_found": "Album non trovato",
+      "album_name_required": "Dai un nome all'album",
+      "album_exists": "In questo progetto esiste già un album chiamato '{name}'",
+      "plan_room_unavailable": "I segnaposto sui disegni richiedono il modulo Plan Room",
+      "document_not_found": "Disegno non trovato in questo progetto",
+      "compare_same_photo": "Scegli due foto diverse da confrontare",
+      "compare_not_found": "Confronto non trovato",
+      "suggestion_not_found": "Suggerimento non trovato",
+      "suggestion_reviewed": "Questo suggerimento è già stato esaminato",
+      "suggestion_invalid": "Il suggerimento modificato non è valido",
+      "bad_source": "Origine della foto sconosciuta",
+      "bad_device": "Impossibile leggere i dati di scatto del dispositivo",
+      "target_incomplete": "Indica sia il tipo sia l'id del record",
+      "rate_limited": "Troppe richieste, riprova tra un minuto",
+      "export_not_found": "Esportazione non trovata",
+      "export_not_ready": "L'esportazione non è ancora pronta",
+      "gps_pair": "Indica insieme latitudine e longitudine",
+      "bad_ai_kinds": "Scegli didascalia, tag, avanzamento lavori o pericolo",
+      "file_missing": "Il file della foto non è presente nell'archivio",
+      "walk_not_found": "Sopralluogo non trovato",
+      "walk_point_not_found": "Punto di ripresa non trovato in questo sopralluogo",
+      "walk_route_not_found": "Nel progetto non esiste un sopralluogo con questo percorso",
+      "walk_too_many_points": "Un sopralluogo può avere al massimo {max} punti",
+      "walk_station_taken": "La stazione {station} è già usata in questo sopralluogo",
+      "walk_reorder_mismatch": "Il nuovo ordine deve elencare ogni punto del sopralluogo esattamente una volta",
+      "issue_module_unavailable": "Il modulo per questo tipo di problema non è installato",
+      "walk_without_sheet": "Questo sopralluogo non è posizionato su una tavola"
+    },
+    "validation": {
+      "taken_at_missing": "La foto '{name}' non ha l'ora di scatto",
+      "taken_at_missing_fix": "Inserisci la data di scatto oppure rifai la foto nell'app",
+      "taken_at_future": "La foto '{name}' è datata {taken_at}, cioè nel futuro",
+      "taken_at_before_project": "La foto '{name}' è datata {taken_at}, più di un anno prima dell'inizio del progetto",
+      "taken_at_fix": "Correggi la data di scatto o controlla l'orologio della fotocamera",
+      "gps_inaccurate": "La posizione di '{name}' è precisa solo a {accuracy} m",
+      "gps_off_site": "La foto '{name}' è stata scattata a {distance_km} km dal cantiere",
+      "gps_fix": "Controlla la posizione o rifai la foto in cantiere con la geolocalizzazione attiva",
+      "link_missing": "La foto '{name}' è collegata a un elemento ({kind}) che non esiste più in questo progetto",
+      "link_missing_fix": "Rimuovi il collegamento o collega la foto al record giusto",
+      "duplicate": "La foto '{name}' è archiviata altre {count} volte",
+      "duplicate_fix": "Tieni una copia e collegala dove serve",
+      "evidence_weak": "La foto '{name}' ha grado di evidenza '{grade}'",
+      "evidence_weak_fix": "Scatta la foto nell'app con la geolocalizzazione attiva",
+      "ai_unreviewed": "Un suggerimento IA ({kind}) attende revisione da più di {days} giorni",
+      "ai_unreviewed_fix": "Accetta o rifiuta il suggerimento",
+      "hazard_open": "Il pericolo accettato '{hazard}' non ha un'osservazione sulla sicurezza",
+      "hazard_open_fix": "Registra un'osservazione sulla sicurezza e collega la foto",
+      "file_missing": "Il file della foto '{name}' manca nell'archivio",
+      "file_missing_fix": "Carica di nuovo la foto o ripristinala da un backup"
+    },
+    "walk_validation": {
+      "point_off_sheet": "Il punto {station} è fuori dalla tavola",
+      "point_off_sheet_fix": "Sposta il punto sul disegno",
+      "heading_missing": "Il punto {station} non ha orientamento",
+      "heading_missing_fix": "Imposta la direzione del centro del panorama",
+      "point_not_captured": "Il punto {station} non ha ancora una foto",
+      "point_not_captured_fix": "Scatta un panorama in questo punto",
+      "not_panorama": "La foto del punto {station} non è un panorama a 360°",
+      "not_panorama_fix": "Scatta una foto a 360° o segna la foto come panorama",
+      "panorama_small": "Il panorama del punto {station} è largo {width} px, meno di {min} px",
+      "panorama_small_fix": "Usa una risoluzione di ripresa più alta"
+    }
+  },
+  "capital_plan": {
+    "export": {
+      "sheet": "Piano investimenti",
+      "col": {
+        "title": "Progetto",
+        "priority": "Priorità",
+        "status": "Stato",
+        "total": "Costo totale"
+      },
+      "row": {
+        "envelope": "Budget",
+        "demand": "Fabbisogno",
+        "gap": "Divario"
+      }
+    }
+  },
+  "monitoring.crossed.fail": "Punto {id}: spostamento {d} mm o velocità {r} mm/giorno ha superato il livello {level}",
+  "monitoring.crossed.suggestion": "Verifica il punto e la struttura, poi conferma l'avviso con una nota.",
+  "monitoring.level.ok": "OK",
+  "monitoring.level.alert": "Allerta",
+  "monitoring.level.action": "Intervento",
+  "monitoring.level.alarm": "Allarme",
+  "monitoring.risk.title": "Punto di monitoraggio {id} al livello {level}",
+  "monitoring.risk.description": "Spostamento {d} mm, velocità {r} mm/giorno rispetto a {profile}. Bozza aperta dal monitoraggio: verificala e indica un responsabile.",
+  "monitoring.report.title": "Rapporto allarmi di monitoraggio",
+  "monitoring.report.project": "Progetto",
+  "monitoring.report.crs": "Sistema di coordinate",
+  "monitoring.report.profile": "Profilo di soglia",
+  "monitoring.report.generated": "Generato",
+  "monitoring.report.point": "Punto",
+  "monitoring.report.baseline": "Riferimento (m)",
+  "monitoring.report.latest": "Ultimo valore (m)",
+  "monitoring.report.displacement": "Spostamento (mm)",
+  "monitoring.report.rate": "Velocità (mm/giorno)",
+  "monitoring.report.level": "Livello",
+  "monitoring.report.acknowledged": "Confermato",
+  "monitoring.report.counts": "Allarme: {alarm} · Intervento: {action} · Allerta: {alert} · OK: {ok}",
+  "monitoring.report.findings": "Risultanze",
+  "monitoring.report.no_profile": "Nessun profilo, impostane uno",
+  "monitoring.report.ack_yes": "Sì",
+  "monitoring.report.ack_no": "No",
+  "issues_register": {
+    "overdue": "La segnalazione '{title}' è aperta e scadeva il {due}",
+    "unassigned": "La segnalazione '{title}' è aperta e non è assegnata a nessuno",
+    "stale": "La segnalazione '{title}' è stata aperta il {raised}; la revisione attuale è {current}",
+    "urgent_no_due": "La segnalazione urgente '{title}' non ha una scadenza"
   }
 }

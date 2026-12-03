@@ -19,7 +19,7 @@
 
 import { BRAND, brandWebsiteLabel } from '@/config/brand';
 import { useEffect, useState, type FormEvent } from 'react';
-import { useParams } from 'react-router-dom';
+import { Navigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   AlertTriangle,
@@ -31,8 +31,8 @@ import {
   ShieldX,
 } from 'lucide-react';
 import { Logo } from '@/shared/ui';
-import { accessShareLink, fetchShareLinkInfo } from './api';
-import type { ShareLinkPublicInfo } from './types';
+import { accessFolderShare, accessShareLink, fetchShareLinkInfo } from './api';
+import type { FolderShareListing, ShareLinkPublicInfo } from './types';
 
 type FetchState =
   | { kind: 'loading' }
@@ -49,6 +49,15 @@ export function SharePage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [downloadUrl, setDownloadUrl] = useState<string | null>(null);
+  const [folder, setFolder] = useState<FolderShareListing | null>(null);
+  const isFolder = state.kind === 'open' && state.info.scope === 'folder';
+  const resolved = !!downloadUrl || !!folder;
+
+  // One call unlocks either a single file or a folder listing.
+  const unlock = async (pw: string | undefined) => {
+    if (isFolder) setFolder(await accessFolderShare(token!, pw));
+    else setDownloadUrl((await accessShareLink(token!, pw)).download_url);
+  };
 
   // 1. Initial probe.
   useEffect(() => {
@@ -79,12 +88,11 @@ export function SharePage() {
   useEffect(() => {
     if (state.kind !== 'open') return;
     if (state.info.requires_password) return;
-    if (!token || downloadUrl) return;
+    if (!token || resolved) return;
     let cancelled = false;
     (async () => {
       try {
-        const res = await accessShareLink(token, undefined);
-        if (!cancelled) setDownloadUrl(res.download_url);
+        if (!cancelled) await unlock(undefined);
       } catch (e) {
         if (!cancelled) setError((e as Error).message);
       }
@@ -92,7 +100,8 @@ export function SharePage() {
     return () => {
       cancelled = true;
     };
-  }, [state, token, downloadUrl]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state, token, resolved]);
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -100,8 +109,7 @@ export function SharePage() {
     setError(null);
     setSubmitting(true);
     try {
-      const res = await accessShareLink(token, password);
-      setDownloadUrl(res.download_url);
+      await unlock(password);
     } catch (e) {
       const msg = (e as Error).message;
       if (msg === 'UNAUTHORIZED') {
@@ -116,6 +124,10 @@ export function SharePage() {
     } finally {
       setSubmitting(false);
     }
+  }
+
+  if (state.kind === 'open' && state.info.scope === 'issue_set') {
+    return <Navigate to={`/share/issues/${token}`} replace />;
   }
 
   return (
@@ -159,7 +171,7 @@ export function SharePage() {
                 strokeWidth={1.5}
                 className="mx-auto text-semantic-error"
               />
-              <h2 className="text-sm font-semibold text-content-primary">
+              <h2 className="oe-card-title">
                 {t('share.page.not_found_title', {
                   defaultValue: 'Link not found',
                 })}
@@ -176,14 +188,14 @@ export function SharePage() {
           {state.kind === 'expired' && (
             <div
               data-testid="share-expired"
-              className="rounded-lg border border-amber-300/40 bg-amber-50 dark:bg-amber-900/20 p-4 text-center space-y-2"
+              className="rounded-lg border border-semantic-warning/30 bg-semantic-warning-bg p-4 text-center space-y-2"
             >
               <Clock
                 size={28}
                 strokeWidth={1.5}
-                className="mx-auto text-amber-600 dark:text-amber-400"
+                className="mx-auto text-semantic-warning"
               />
-              <h2 className="text-sm font-semibold text-content-primary">
+              <h2 className="oe-card-title">
                 {t('share.page.expired_title', {
                   defaultValue: 'This link has expired',
                 })}
@@ -201,13 +213,15 @@ export function SharePage() {
             <>
               <div className="flex items-start gap-3 rounded-lg bg-surface-secondary/40 border border-border-light p-3">
                 <FileText
-                  size={18}
+                  size={20}
                   strokeWidth={1.75}
                   className="text-oe-blue shrink-0 mt-0.5"
                 />
                 <div className="min-w-0">
                   <p className="text-2xs uppercase tracking-wide text-content-tertiary">
-                    {t('share.page.filename_label', { defaultValue: 'File' })}
+                    {isFolder
+                      ? t('share.page.folder_label', { defaultValue: 'Folder' })
+                      : t('share.page.filename_label', { defaultValue: 'File' })}
                   </p>
                   <p
                     className="text-sm font-medium text-content-primary truncate"
@@ -219,14 +233,14 @@ export function SharePage() {
                 </div>
               </div>
 
-              {state.info.requires_password && !downloadUrl && (
+              {state.info.requires_password && !resolved && (
                 <form onSubmit={handleSubmit} className="space-y-3">
                   <div>
                     <label
                       htmlFor="share-password"
-                      className="block text-2xs font-medium uppercase tracking-wider text-content-tertiary mb-1.5"
+                      className="oe-overline block mb-1.5"
                     >
-                      <Lock size={11} className="inline-block me-1 -mt-0.5" />
+                      <Lock size={12} className="inline-block me-1 -mt-0.5" />
                       {t('share.page.password_prompt', {
                         defaultValue: 'Enter the password to download.',
                       })}
@@ -242,14 +256,14 @@ export function SharePage() {
                       })}
                       autoFocus
                       autoComplete="off"
-                      className="w-full h-10 px-3 rounded-lg border border-border-light bg-surface-primary text-sm text-content-primary placeholder:text-content-quaternary focus:outline-none focus:ring-2 focus:ring-oe-blue/50"
+                      className="w-full oe-input oe-input-lg"
                     />
                   </div>
                   {error && (
                     <div
                       data-testid="share-error"
                       role="alert"
-                      className="flex items-start gap-2 p-2.5 rounded-lg bg-semantic-error/10 text-semantic-error text-xs"
+                      className="flex items-start gap-2 p-2 rounded-lg bg-semantic-error/10 text-semantic-error text-xs"
                     >
                       <AlertTriangle size={14} className="shrink-0 mt-0.5" />
                       <p>{error}</p>
@@ -293,12 +307,37 @@ export function SharePage() {
                 </div>
               )}
 
+              {folder && (
+                <ul className="divide-y divide-border-light rounded-lg border border-border-light" data-testid="share-folder-files">
+                  {folder.files.length === 0 && (
+                    <li className="p-3 text-xs text-content-tertiary">
+                      {t('share.page.folder_empty', { defaultValue: 'This folder has no files yet.' })}
+                    </li>
+                  )}
+                  {folder.files.map((f) => (
+                    <li key={f.id} className="flex items-center gap-2 p-2 text-sm">
+                      <FileText size={14} className="shrink-0 text-content-tertiary" />
+                      <span className="min-w-0 flex-1 truncate" title={f.name}>
+                        {f.name}
+                      </span>
+                      <a
+                        href={f.download_url}
+                        className="inline-flex items-center gap-1 text-xs text-oe-blue"
+                      >
+                        <Download size={12} />
+                        {t('share.page.download', { defaultValue: 'Download file' })}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
               {/* Auto-resolved (no password) but the API errored */}
-              {!state.info.requires_password && !downloadUrl && error && (
+              {!state.info.requires_password && !resolved && error && (
                 <div
                   data-testid="share-error"
                   role="alert"
-                  className="flex items-start gap-2 p-2.5 rounded-lg bg-semantic-error/10 text-semantic-error text-xs"
+                  className="flex items-start gap-2 p-2 rounded-lg bg-semantic-error/10 text-semantic-error text-xs"
                 >
                   <AlertTriangle size={14} className="shrink-0 mt-0.5" />
                   <p>{error}</p>

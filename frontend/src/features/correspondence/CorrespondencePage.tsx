@@ -49,6 +49,7 @@ import {
   ModuleGuideButton,
   CollapsibleSection,
 } from '@/shared/ui';
+import { RequiresProject } from '@/shared/auth/RequiresProject';
 import { ContactSearchInput } from '@/shared/ui/ContactSearchInput';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { RegisterExportButton, RecordPdfButton } from '@/shared/ui/RegisterExport';
@@ -58,6 +59,7 @@ import { apiGet, type Page } from '@/shared/lib/api';
 import { fetchProjectList } from '@/shared/lib/projectList';
 import { useToastStore } from '@/stores/useToastStore';
 import { useProjectContextStore } from '@/stores/useProjectContextStore';
+import { useResolvedProjectId } from '@/shared/hooks/useActiveProjectId';
 import {
   fetchCorrespondence,
   createCorrespondence,
@@ -154,9 +156,9 @@ const DIRECTION_CARD_CONFIG: Record<
   },
   outgoing: {
     icon: ArrowUpRight,
-    color: 'text-green-600 dark:text-green-400',
+    color: 'text-semantic-success',
     selectedColor:
-      'text-green-600 bg-green-50 border-green-300 ring-2 ring-green-200 dark:text-green-400 dark:bg-green-950/30 dark:border-green-700 dark:ring-green-800',
+      'text-semantic-success bg-semantic-success-bg border-semantic-success/30 ring-2 ring-semantic-success/30',
     description: 'Sent to external party',
   },
 };
@@ -164,15 +166,15 @@ const DIRECTION_CARD_CONFIG: Record<
 const TYPE_BADGE_COLORS: Record<CorrespondenceType, string> = {
   letter: 'text-purple-600 bg-purple-50 border-purple-200 dark:text-purple-400 dark:bg-purple-950/30 dark:border-purple-800',
   email: 'text-blue-600 bg-blue-50 border-blue-200 dark:text-blue-400 dark:bg-blue-950/30 dark:border-blue-800',
-  notice: 'text-amber-600 bg-amber-50 border-amber-200 dark:text-amber-400 dark:bg-amber-950/30 dark:border-amber-800',
-  memo: 'text-gray-600 bg-gray-50 border-gray-200 dark:text-gray-400 dark:bg-gray-800/50 dark:border-gray-700',
+  notice: 'text-semantic-warning bg-semantic-warning-bg border-semantic-warning/30',
+  memo: 'text-content-secondary bg-surface-secondary border-border-light',
   report: 'text-teal-600 bg-teal-50 border-teal-200 dark:text-teal-400 dark:bg-teal-950/30 dark:border-teal-800',
 };
 
 const inputCls =
   'h-10 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue';
 const textareaCls =
-  'w-full rounded-lg border border-border bg-surface-primary px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue resize-none';
+  'oe-textarea w-full resize-none';
 
 /* ── Contact party deep links (CONN-21) ───────────────────────────────── */
 
@@ -680,8 +682,7 @@ function CreateCorrespondenceModal({
             })}
             className={clsx(
               inputCls,
-              subjectError && 'border-semantic-error focus:ring-red-300 focus:border-semantic-error',
-            )}
+            )} aria-invalid={!!(subjectError)}
           />
         </WideModalField>
       </WideModalSection>
@@ -967,7 +968,7 @@ function CreateCorrespondenceModal({
                       onChange={() => toggleDocument(doc.id)}
                       className="shrink-0 accent-oe-blue"
                     />
-                    <FileText size={13} className="shrink-0 text-content-tertiary" />
+                    <FileText size={14} className="shrink-0 text-content-tertiary" />
                     <span className="truncate">{doc.name}</span>
                   </label>
                 );
@@ -1070,9 +1071,9 @@ const CorrespondenceRow = React.memo(function CorrespondenceRow({
           className="shrink-0"
         >
           {item.direction === 'incoming' ? (
-            <ArrowDownLeft size={11} className="mr-1" />
+            <ArrowDownLeft size={12} className="mr-1" />
           ) : (
-            <ArrowUpRight size={11} className="mr-1" />
+            <ArrowUpRight size={12} className="mr-1" />
           )}
           {t(`correspondence.dir_${item.direction}`, {
             defaultValue: item.direction === 'incoming' ? 'Incoming' : 'Outgoing',
@@ -1097,14 +1098,14 @@ const CorrespondenceRow = React.memo(function CorrespondenceRow({
           (item.status === 'open' || item.status === 'awaiting_response') &&
           (item.is_overdue ? (
             <Badge variant="error" size="sm" className="shrink-0">
-              <AlertTriangle size={11} className="mr-1" />
+              <AlertTriangle size={12} className="mr-1" />
               {t('correspondence.overdue', { defaultValue: 'Overdue' })}
             </Badge>
           ) : (
             typeof item.days_until_due === 'number' &&
             item.days_until_due <= 7 && (
               <Badge variant="warning" size="sm" className="shrink-0 hidden md:inline-flex">
-                <Clock size={11} className="mr-1" />
+                <Clock size={12} className="mr-1" />
                 {item.days_until_due <= 0
                   ? t('correspondence.due_today', { defaultValue: 'Due today' })
                   : t('correspondence.due_in_days', {
@@ -1214,7 +1215,7 @@ const CorrespondenceRow = React.memo(function CorrespondenceRow({
 
           {item.notes && (
             <div className="rounded-lg bg-surface-secondary p-3">
-              <p className="text-xs text-content-tertiary mb-1 font-medium uppercase tracking-wide">
+              <p className="oe-overline mb-1">
                 {t('correspondence.label_notes', { defaultValue: 'Notes' })}
               </p>
               <p className="text-sm text-content-primary whitespace-pre-wrap">{item.notes}</p>
@@ -1227,12 +1228,12 @@ const CorrespondenceRow = React.memo(function CorrespondenceRow({
             item.linked_rfi_id) && (
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="inline-flex items-center gap-1 text-2xs uppercase tracking-wide text-content-tertiary">
-                <Link2 size={11} />
+                <Link2 size={12} />
                 {t('correspondence.label_linked', { defaultValue: 'Linked' })}
               </span>
               {(item.linked_document_ids ?? []).length > 0 && (
                 <Badge variant="neutral" size="sm">
-                  <FileText size={11} className="mr-1" />
+                  <FileText size={12} className="mr-1" />
                   {t('correspondence.linked_docs', {
                     defaultValue: '{{count}} document(s)',
                     count: (item.linked_document_ids ?? []).length,
@@ -1245,7 +1246,7 @@ const CorrespondenceRow = React.memo(function CorrespondenceRow({
                   onClick={(e) => e.stopPropagation()}
                   className="inline-flex items-center gap-1 rounded-full bg-oe-blue/10 px-2 py-0.5 text-xs font-medium text-oe-blue hover:bg-oe-blue/20 transition-colors"
                 >
-                  <Send size={11} />
+                  <Send size={12} />
                   {t('correspondence.linked_transmittal', {
                     defaultValue: 'View transmittal',
                   })}
@@ -1257,7 +1258,7 @@ const CorrespondenceRow = React.memo(function CorrespondenceRow({
                   onClick={(e) => e.stopPropagation()}
                   className="inline-flex items-center gap-1 rounded-full bg-oe-blue/10 px-2 py-0.5 text-xs font-medium text-oe-blue hover:bg-oe-blue/20 transition-colors"
                 >
-                  <HelpCircle size={11} />
+                  <HelpCircle size={12} />
                   {t('correspondence.linked_rfi', { defaultValue: 'View RFI' })}
                 </Link>
               )}
@@ -1268,7 +1269,7 @@ const CorrespondenceRow = React.memo(function CorrespondenceRow({
               row links to the authenticated download endpoint. */}
           <div className="space-y-1.5">
             <span className="inline-flex items-center gap-1 text-2xs uppercase tracking-wide text-content-tertiary">
-              <Paperclip size={11} />
+              <Paperclip size={12} />
               {t('correspondence.label_attachments', { defaultValue: 'Attachments' })}
             </span>
             {attachments.length > 0 ? (
@@ -1310,9 +1311,9 @@ const CorrespondenceRow = React.memo(function CorrespondenceRow({
               disabled={uploading}
               icon={
                 uploading ? (
-                  <Loader2 size={13} className="animate-spin" />
+                  <Loader2 size={14} className="animate-spin" />
                 ) : (
-                  <Upload size={13} />
+                  <Upload size={14} />
                 )
               }
               onClick={(e) => {
@@ -1338,7 +1339,7 @@ const CorrespondenceRow = React.memo(function CorrespondenceRow({
             <Button
               variant="secondary"
               size="sm"
-              icon={<ListTodo size={13} />}
+              icon={<ListTodo size={14} />}
               onClick={(e) => {
                 e.stopPropagation();
                 onCreateTask(item);
@@ -1353,7 +1354,7 @@ const CorrespondenceRow = React.memo(function CorrespondenceRow({
             <Button
               variant="secondary"
               size="sm"
-              icon={<Pencil size={13} />}
+              icon={<Pencil size={14} />}
               onClick={(e) => {
                 e.stopPropagation();
                 onEdit(item);
@@ -1365,8 +1366,8 @@ const CorrespondenceRow = React.memo(function CorrespondenceRow({
             <Button
               variant="secondary"
               size="sm"
-              className="text-semantic-error hover:bg-red-50 dark:hover:bg-red-950/30"
-              icon={<Trash2 size={13} />}
+              className="text-semantic-error hover:bg-semantic-error-bg"
+              icon={<Trash2 size={14} />}
               onClick={(e) => {
                 e.stopPropagation();
                 onDelete(item);
@@ -1399,7 +1400,7 @@ function ConnectorCard({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-border-light bg-surface-primary p-3 transition-colors hover:border-border-medium">
+    <div className="flex flex-col gap-2 rounded-xl border border-border-light bg-surface-primary p-3 transition-colors hover:border-border-medium">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <Icon size={16} className="shrink-0 text-content-tertiary" />
@@ -1416,26 +1417,13 @@ function ConnectorCard({
         </Badge>
       </div>
       <p className="text-xs text-content-tertiary leading-relaxed">{description}</p>
-      <div className="mt-1">
-        {status === 'available' ? (
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={onSetup}
-          >
+      {status === 'available' && (
+        <div className="mt-1">
+          <Button variant="secondary" size="sm" onClick={onSetup}>
             {t('correspondence.setup_integration', { defaultValue: 'Set Up in Integrations' })}
           </Button>
-        ) : (
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled
-            className="opacity-50 cursor-not-allowed"
-          >
-            {t('correspondence.connector_coming_soon', { defaultValue: 'Coming Soon' })}
-          </Button>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -1495,7 +1483,7 @@ function HowCorrespondenceWorks() {
   return (
     <CollapsibleSection
       storageKey="correspondence.how"
-      icon={<Network size={15} className="text-oe-blue" />}
+      icon={<Network size={16} className="text-oe-blue" />}
       title={t('correspondence.how_title', { defaultValue: 'How correspondence fits together' })}
     >
       <p className="text-xs text-content-tertiary">
@@ -1505,7 +1493,7 @@ function HowCorrespondenceWorks() {
         })}
       </p>
 
-      <ol className="mt-3 flex flex-col gap-2 lg:flex-row lg:items-stretch">
+      <ol className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 2xl:flex 2xl:flex-row 2xl:items-stretch">
         {steps.map((s, i) => (
           <React.Fragment key={s.title}>
             <li className="flex-1 rounded-lg border border-border-light bg-surface-primary p-3">
@@ -1520,7 +1508,7 @@ function HowCorrespondenceWorks() {
             {i < steps.length - 1 && (
               <li
                 aria-hidden="true"
-                className="hidden shrink-0 items-center self-center text-content-quaternary lg:flex"
+                className="hidden shrink-0 items-center self-center text-content-quaternary 2xl:flex"
               >
                 <ArrowRight size={16} />
               </li>
@@ -1571,13 +1559,13 @@ export function CorrespondencePage() {
   const { confirm, ...confirmProps } = useConfirm();
 
   // Data
-  const { data: projects = [] } = useQuery({
+  const { data: projects = [], isSuccess: projectsLoaded } = useQuery({
     queryKey: ['projects'],
     queryFn: () => fetchProjectList<Project[]>(),
     staleTime: 5 * 60_000,
   });
 
-  const projectId = routeProjectId || activeProjectId || projects[0]?.id || '';
+  const projectId = useResolvedProjectId(projects, projectsLoaded);
   // Genuinely-selected project (route param or shared context) — used for
   // the breadcrumb so the trail never shows a first-project guess.
   const selectedProjectId = routeProjectId || activeProjectId || '';
@@ -1637,7 +1625,7 @@ export function CorrespondencePage() {
   // ── Module Insights ──────────────────────────────────────────────────
   // Built off the already-loaded register rows; until the register has some
   // the panel draws nothing rather than inventing entries to fill it.
-  const insights = useModuleInsights('correspondence', { defaultOpen: true });
+  const insights = useModuleInsights('correspondence');
   const { datasets: insightDatasets, builtins: insightBuiltins } = useMemo(
     () => buildCorrespondenceInsights(items, '', t),
     [items, t],
@@ -1894,18 +1882,13 @@ export function CorrespondencePage() {
 
       <HowCorrespondenceWorks />
 
-      {/* No-project warning */}
-      {!projectId && (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-300">
-          {t('common.select_project_hint', { defaultValue: 'Select a project from the header to get started.' })}
-        </div>
-      )}
+      {!projectId && <RequiresProject>{null}</RequiresProject>}
 
       {/* Connectors — inbound auto-import (IMAP / webhook ingestion) is not
           built yet; the integrations module only dispatches OUTBOUND
           webhooks. Marked "Coming Soon" so the cards don't promise a flow
           that doesn't exist. Entries are logged manually today. */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <ConnectorCard
           name={t('correspondence.connector_email', { defaultValue: 'Email (IMAP/SMTP)' })}
           status="coming_soon"
@@ -1939,7 +1922,7 @@ export function CorrespondencePage() {
               defaultValue: 'Search correspondence...',
             })}
             aria-label={t('correspondence.search_placeholder', { defaultValue: 'Search correspondence...' })}
-            className={inputCls + ' pl-9'}
+            className={inputCls.replace('h-10', 'h-8') + ' pl-9'}
           />
         </div>
 
@@ -1951,7 +1934,7 @@ export function CorrespondencePage() {
               setDirectionFilter(e.target.value as CorrespondenceDirection | '')
             }
             aria-label={t('correspondence.filter_all_dir', { defaultValue: 'All Directions' })}
-            className="h-10 appearance-none rounded-lg border border-border bg-surface-primary ps-3 pe-9 text-sm text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue sm:w-36"
+            className="oe-select ps-3 sm:w-36"
           >
             <option value="">
               {t('correspondence.filter_all_dir', { defaultValue: 'All Directions' })}
@@ -1974,7 +1957,7 @@ export function CorrespondencePage() {
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value as CorrespondenceType | '')}
             aria-label={t('correspondence.filter_all_type', { defaultValue: 'All Types' })}
-            className="h-10 appearance-none rounded-lg border border-border bg-surface-primary ps-3 pe-9 text-sm text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue sm:w-36"
+            className="oe-select ps-3 sm:w-36"
           >
             <option value="">
               {t('correspondence.filter_all_type', { defaultValue: 'All Types' })}
@@ -1996,7 +1979,7 @@ export function CorrespondencePage() {
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as CorrespondenceStatus | '')}
             aria-label={t('correspondence.filter_all_status', { defaultValue: 'All Statuses' })}
-            className="h-10 appearance-none rounded-lg border border-border bg-surface-primary ps-3 pe-9 text-sm text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue sm:w-40"
+            className="oe-select ps-3 sm:w-40"
           >
             <option value="">
               {t('correspondence.filter_all_status', { defaultValue: 'All Statuses' })}
@@ -2059,7 +2042,7 @@ export function CorrespondencePage() {
             {page && <TruncationNotice page={page} className="-mt-2 mb-3" />}
             <Card padding="none" className="overflow-x-auto">
               {/* Table header */}
-              <div className="flex items-center gap-3 px-4 py-2.5 border-b border-border-light bg-surface-secondary/30 text-2xs font-medium text-content-tertiary uppercase tracking-wider min-w-[640px]">
+              <div className="oe-overline flex items-center gap-3 px-4 py-2.5 border-b border-border-light bg-surface-secondary/30 min-w-[640px]">
                 <span className="w-5" />
                 <span className="w-20">#</span>
                 <span className="flex-1">

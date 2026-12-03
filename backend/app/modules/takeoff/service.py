@@ -1510,6 +1510,15 @@ class TakeoffService:
         self.measurement_repo = MeasurementRepository(session)
         self.plan_read_repo = AiTakeoffRunRepository(session)
 
+    async def _release_connection(self) -> None:
+        """Commit the open transaction so no DB connection is held while a slow parse runs.
+
+        A parse can take minutes; a connection checked out for that long gets
+        closed by the server or pool, and the INSERT afterwards fails.
+        """
+        if self.session.in_transaction():
+            await self.session.commit()
+
     async def upload_document(
         self,
         *,
@@ -1616,6 +1625,7 @@ class TakeoffService:
         parse_degraded = False
         parse_truncated = False
         parse_reader_error: str | None = None
+        await self._release_connection()
         parsed = await _parse_pdf_isolated(file_path, filename=filename)
         if parsed is None:
             # The isolated parser could not complete (timeout / crash / OOM /
@@ -1809,6 +1819,8 @@ class TakeoffService:
         project_uuid = uuid.UUID(source_project_id)
         existing = await self.repo.get_by_source_document_id(source_document_id, project_id=project_uuid)
         if existing is not None:
+            if (existing.metadata_ or {}).get("parse_degraded"):
+                return await self._reparse_degraded(existing)
             return existing
         try:
             return await self.upload_document(
@@ -1833,6 +1845,43 @@ class TakeoffService:
             if existing is not None:
                 return existing
             raise
+
+    async def _reparse_degraded(self, doc: TakeoffDocument) -> TakeoffDocument:
+        """Parse a document again whose first parse timed out or crashed.
+
+        Without this a from-source open reused the empty row forever: zero pages,
+        every page request refused, and no way for the user to retry. The row is
+        updated in place so measurements already filed against it stay attached.
+        A second failure leaves the row as it was.
+        """
+        doc_id, file_path, filename = doc.id, Path(str(doc.file_path)), doc.filename
+        await self._release_connection()
+        parsed = await _parse_pdf_isolated(file_path, filename=filename)
+        if parsed is None or not parsed[0]:
+            return doc
+        page_count, page_data, parse_truncated, _reader_error = parsed
+        full_text = "\n\n".join(p["text"] for p in page_data if p.get("text"))
+        pages_without_text = [
+            int(p.get("page", idx + 1))
+            for idx, p in enumerate(page_data)
+            if not (p.get("has_text") if "has_text" in p else bool(str(p.get("text", "")).strip()))
+        ]
+        metadata = {k: v for k, v in (doc.metadata_ or {}).items() if k != "parse_degraded"}
+        metadata["pages_without_text"] = len(pages_without_text)
+        metadata["pages_without_text_list"] = pages_without_text
+        if parse_truncated:
+            metadata["parse_truncated"] = True
+            metadata["parse_page_limit"] = _parse_max_pages()
+        await self.repo.update_fields(
+            doc_id,
+            pages=page_count,
+            page_data=page_data,
+            extracted_text=full_text,
+            status="needs_ocr" if page_data and not full_text.strip() else "uploaded",
+            metadata_=metadata,
+        )
+        logger.info("takeoff: re-parsed degraded document %s (%d pages)", doc_id, page_count)
+        return await self.repo.get_by_id(doc_id) or doc
 
     async def get_document(self, doc_id: str) -> TakeoffDocument | None:
         return await self.repo.get_by_id(uuid.UUID(doc_id))
@@ -1994,9 +2043,13 @@ class TakeoffService:
         }
 
     async def delete_document(self, doc_id: str) -> None:
-        """Delete a takeoff document and its stored PDF file."""
+        """Delete a takeoff document and the PDF file it owns.
+
+        A document opened from Project Files borrows that document's file, so
+        only the takeoff row goes; unlinking the file deleted the user's drawing.
+        """
         doc = await self.repo.get_by_id(uuid.UUID(doc_id))
-        if doc is not None and doc.file_path:
+        if doc is not None and doc.file_path and not doc.source_document_id:
             try:
                 file_path = Path(doc.file_path)
                 if file_path.exists():
@@ -3495,6 +3548,18 @@ class TakeoffService:
                 }
             )
 
+        # Carry-over state per row, and the per-position quantity delta an estimator reads first.
+        from app.modules.takeoff.carry_over import NEEDS_REVIEW, carry_status, position_deltas  # noqa: PLC0415
+
+        by_id = {str(m.id): m for m in (*from_measurements, *to_measurements)}
+        for row in rows:
+            m = by_id.get(row["measurement_id"])
+            row["carry_status"], row["scale_check"] = carry_status(m) if m is not None else (None, None)
+            row["is_deduction"] = bool(getattr(m, "is_deduction", False))
+            row["review_status"] = getattr(m, "review_status", None) or "confirmed"
+        position_ids = {row["linked_boq_position_id"] for row in rows if row.get("linked_boq_position_id")}
+        position_info = await self._positions_for_compare(position_ids)
+
         def _tally(diff_rows: list[dict[str, Any]]) -> dict[str, int]:
             tally = {"added": 0, "removed": 0, "modified": 0, "unchanged": 0}
             for row in diff_rows:
@@ -3527,6 +3592,8 @@ class TakeoffService:
             "truncated": truncated,
             "truncation_limit": MAX_COMPARE_MEASUREMENTS if truncated else None,
             "collapsed_duplicate_keys": collapsed,
+            "carried_needs_review": sum(1 for row in rows if row.get("carry_status") == NEEDS_REVIEW),
+            "position_deltas": position_deltas(rows, position_info),
         }
 
         return {
@@ -3535,6 +3602,30 @@ class TakeoffService:
             "to_document_id": to_document_id,
             "measurement_rows": rows,
             "summary": summary,
+        }
+
+    async def _positions_for_compare(self, position_ids: set[str]) -> dict[str, dict[str, Any]]:
+        """Ordinal, description, unit and current quantity of the BOQ positions a compare touches."""
+        from sqlalchemy import select  # noqa: PLC0415
+
+        from app.modules.boq.models import Position  # noqa: PLC0415 - avoid import cycle
+
+        ids: list[uuid.UUID] = []
+        for raw in position_ids:
+            try:
+                ids.append(uuid.UUID(str(raw)))
+            except ValueError:
+                continue
+        if not ids:
+            return {}
+        rows = await self.session.execute(
+            select(Position.id, Position.ordinal, Position.description, Position.unit, Position.quantity).where(
+                Position.id.in_(ids)
+            )
+        )
+        return {
+            str(pid): {"ordinal": ordinal, "description": description, "unit": unit, "quantity": str(quantity)}
+            for pid, ordinal, description, unit, quantity in rows.all()
         }
 
     async def _resolve_position_rate(
@@ -4213,9 +4304,9 @@ class TakeoffService:
         }
 
 
-# Conservative pre-flight token estimate for one 2000px page vision call
-# (image tokens + the capped output). Used only by the pre-flight cost gate;
-# the real token count from the provider replaces it after the call.
-_PLAN_READ_PREFLIGHT_TOKENS = 4000
 # Output is geometry and short labels, not prose - a small cap keeps cost down.
-_PLAN_READ_MAX_TOKENS = 2048
+_PLAN_READ_MAX_TOKENS = 4096
+# Conservative pre-flight token estimate for one 2000px page vision call: the
+# image and prompt (about 2,800 tokens) plus the full output cap. Used only by
+# the pre-flight cost gate; the provider's real count replaces it after the call.
+_PLAN_READ_PREFLIGHT_TOKENS = 2800 + _PLAN_READ_MAX_TOKENS

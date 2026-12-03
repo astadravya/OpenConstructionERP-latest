@@ -25,8 +25,9 @@ import {
   type PaymentTerms,
   type PaymentTermsBody,
 } from './paymentsApi';
+import { useRoleReason } from '@/shared/lib/permissionReason';
 
-const INPUT = 'h-8 w-full rounded-lg border border-border bg-surface-primary px-2.5 text-sm disabled:opacity-60';
+const INPUT = 'w-full';
 
 function bodyOf(terms: PaymentTerms): PaymentTermsBody {
   const { contract_id: _c, terms_set: _s, currency: _cur, ...body } = terms;
@@ -109,6 +110,7 @@ export function TermsDrawer({
   canEdit: boolean;
   onClose: () => void;
 }) {
+  const canEditReason = useRoleReason(canEdit, 'editor');
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const addToast = useToastStore((s) => s.addToast);
@@ -181,7 +183,7 @@ export function TermsDrawer({
           )}
 
           <section className="space-y-3">
-            <h3 className="text-sm font-semibold text-content-primary">
+            <h3 className="oe-card-title">
               {t('cost_control.pay.terms_invoicing', { defaultValue: 'Invoicing' })}
             </h3>
             <Field
@@ -198,7 +200,7 @@ export function TermsDrawer({
               }
             >
               <select
-                className={INPUT}
+                className={`oe-select ${INPUT}`}
                 value={form.invoice_mode}
                 disabled={disabled}
                 onChange={(e) => set('invoice_mode', e.target.value as PaymentTermsBody['invoice_mode'])}
@@ -214,7 +216,7 @@ export function TermsDrawer({
             <div className="grid grid-cols-2 gap-3">
               <Field label={t('cost_control.pay.terms_interim_due', { defaultValue: 'Interim invoice due after (days)' })}>
                 <input
-                  className={INPUT}
+                  className={`oe-input ${INPUT}`}
                   inputMode="numeric"
                   value={form.interim_due_days ?? ''}
                   disabled={disabled}
@@ -223,7 +225,7 @@ export function TermsDrawer({
               </Field>
               <Field label={t('cost_control.pay.terms_final_due', { defaultValue: 'Final invoice due after (days)' })}>
                 <input
-                  className={INPUT}
+                  className={`oe-input ${INPUT}`}
                   inputMode="numeric"
                   value={form.final_due_days ?? ''}
                   disabled={disabled}
@@ -234,13 +236,13 @@ export function TermsDrawer({
           </section>
 
           <section className="space-y-3">
-            <h3 className="text-sm font-semibold text-content-primary">
+            <h3 className="oe-card-title">
               {t('cost_control.pay.terms_retention', { defaultValue: 'Retention on interim invoices' })}
             </h3>
             <div className="grid grid-cols-2 gap-3">
               <Field label={t('cost_control.pay.terms_retention_percent', { defaultValue: 'Rate (%)' })}>
                 <input
-                  className={INPUT}
+                  className={`oe-input ${INPUT}`}
                   inputMode="decimal"
                   value={form.retention_percent}
                   disabled={disabled}
@@ -250,7 +252,7 @@ export function TermsDrawer({
               </Field>
               <Field label={t('cost_control.pay.terms_retention_basis', { defaultValue: 'Taken on' })}>
                 <select
-                  className={INPUT}
+                  className={`oe-select ${INPUT}`}
                   value={form.retention_basis}
                   disabled={disabled}
                   onChange={(e) => set('retention_basis', e.target.value as PaymentTermsBody['retention_basis'])}
@@ -264,7 +266,7 @@ export function TermsDrawer({
             </div>
             <Field label={t('cost_control.pay.terms_retention_event', { defaultValue: 'Paid back at' })}>
               <select
-                className={INPUT}
+                className={`oe-select ${INPUT}`}
                 value={form.retention_release_event}
                 disabled={disabled}
                 onChange={(e) => set('retention_release_event', e.target.value)}
@@ -293,7 +295,7 @@ export function TermsDrawer({
               <div className="grid grid-cols-2 gap-3 ps-7">
                 <Field label={t('cost_control.pay.terms_retention_percent', { defaultValue: 'Rate (%)' })}>
                   <input
-                    className={INPUT}
+                    className={`oe-input ${INPUT}`}
                     inputMode="decimal"
                     value={form.warranty_percent}
                     disabled={disabled}
@@ -302,7 +304,7 @@ export function TermsDrawer({
                 </Field>
                 <Field label={t('cost_control.pay.terms_warranty_months', { defaultValue: 'Defects period (months)' })}>
                   <input
-                    className={INPUT}
+                    className={`oe-input ${INPUT}`}
                     inputMode="numeric"
                     value={form.warranty_period_months ?? ''}
                     disabled={disabled}
@@ -312,7 +314,7 @@ export function TermsDrawer({
                 <div className="col-span-2">
                   <Field label={t('cost_control.pay.terms_retention_event', { defaultValue: 'Paid back at' })}>
                     <select
-                      className={INPUT}
+                      className={`oe-select ${INPUT}`}
                       value={form.warranty_release_event}
                       disabled={disabled}
                       onChange={(e) => set('warranty_release_event', e.target.value)}
@@ -344,7 +346,7 @@ export function TermsDrawer({
               <div className="grid grid-cols-3 gap-3 ps-7">
                 <Field label={t('cost_control.pay.terms_retention_percent', { defaultValue: 'Rate (%)' })}>
                   <input
-                    className={INPUT}
+                    className={`oe-input ${INPUT}`}
                     inputMode="decimal"
                     value={form.discount_percent}
                     disabled={disabled}
@@ -353,7 +355,7 @@ export function TermsDrawer({
                 </Field>
                 <Field label={t('cost_control.pay.terms_discount_days', { defaultValue: 'Within (days)' })}>
                   <input
-                    className={INPUT}
+                    className={`oe-input ${INPUT}`}
                     inputMode="numeric"
                     value={form.discount_days}
                     disabled={disabled}
@@ -362,7 +364,7 @@ export function TermsDrawer({
                 </Field>
                 <Field label={t('cost_control.pay.terms_discount_scope', { defaultValue: 'On' })}>
                   <select
-                    className={INPUT}
+                    className={`oe-select ${INPUT}`}
                     value={form.discount_applies_to}
                     disabled={disabled}
                     onChange={(e) =>
@@ -400,7 +402,7 @@ export function TermsDrawer({
                   })}
                 >
                   <input
-                    className={INPUT}
+                    className={`oe-input ${INPUT}`}
                     inputMode="decimal"
                     value={form.rounding_step}
                     disabled={disabled}
@@ -417,11 +419,9 @@ export function TermsDrawer({
                 ? t('cost_control.pay.cancel', { defaultValue: 'Cancel' })
                 : t('cost_control.pay.close', { defaultValue: 'Close' })}
             </Button>
-            {canEdit && (
-              <Button type="submit" variant="primary" size="sm" loading={save.isPending} data-testid="terms-save">
-                {t('cost_control.pay.terms_save', { defaultValue: 'Save terms' })}
-              </Button>
-            )}
+            <Button disabledReason={canEditReason} type="submit" variant="primary" size="sm" loading={save.isPending} data-testid="terms-save">
+              {t('cost_control.pay.terms_save', { defaultValue: 'Save terms' })}
+            </Button>
           </div>
         </form>
       )}

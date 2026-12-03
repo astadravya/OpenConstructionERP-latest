@@ -80,6 +80,7 @@ import { usePreferencesStore } from '@/stores/usePreferencesStore';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useProjectContextStore } from '@/stores/useProjectContextStore';
 import { getErrorMessage, ApiError } from '@/shared/lib/api';
+import { useRoleReason } from '@/shared/lib/permissionReason';
 import { EditBuyerModal } from './EditBuyerModal';
 import { BuyerAccessLinkPanel } from '@/features/buyer-portal/BuyerAccessLinkPanel';
 import { DocumentPreviewModal } from './DocumentPreviewModal';
@@ -309,9 +310,7 @@ const WARRANTY_VARIANT: Record<WarrantyStatus, 'neutral' | 'blue' | 'success' | 
 };
 
 const inputCls =
-  'h-9 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue';
-const inputErrCls =
-  'h-9 w-full rounded-lg border border-semantic-error bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-semantic-error/30';
+  'oe-input';
 
 const ISO_CURRENCY_RE = /^[A-Z]{3}$/;
 
@@ -715,7 +714,7 @@ export function PropertyDevPage() {
                 >
                   <h3
                     id={`propdev-group-${g.id}`}
-                    className="px-1 pb-1.5 text-2xs font-semibold uppercase tracking-[0.08em] text-content-tertiary"
+                    className="oe-overline px-1 pb-1.5"
                   >
                     {g.label}
                   </h3>
@@ -772,7 +771,7 @@ export function PropertyDevPage() {
                           />
                           <span
                             className={clsx(
-                              'text-[10px] leading-tight font-medium line-clamp-2 px-1',
+                              'text-2xs leading-tight font-medium line-clamp-2 px-1',
                               active ? 'text-white' : 'text-content-secondary group-hover:text-content-primary',
                             )}
                           >
@@ -795,7 +794,7 @@ export function PropertyDevPage() {
           <select
             value={selectedDevId}
             onChange={(e) => setSelectedDevId(e.target.value)}
-            className={clsx(inputCls, 'max-w-[320px]')}
+            className={clsx('oe-select', 'max-w-[320px]')}
           >
             {developments.map((d) => (
               <option key={d.id} value={d.id}>
@@ -830,19 +829,19 @@ export function PropertyDevPage() {
                   `/property-dev/developments/${selectedDevId}/geo?development=${encodeURIComponent(selectedDevId)}`,
                 )
               }
-              className="inline-flex items-center gap-1.5 rounded-md border border-border-light bg-surface-primary px-2.5 py-1.5 text-xs font-medium text-content-secondary hover:bg-surface-secondary hover:text-oe-blue focus:outline-none focus:ring-2 focus:ring-oe-blue/40"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border-light bg-surface-primary px-2.5 py-1.5 text-xs font-medium text-content-secondary hover:bg-surface-secondary hover:text-oe-blue focus:outline-none focus:ring-2 focus:ring-oe-blue/40"
               title={t('geo_hub.view_on_map', { defaultValue: 'View on map' })}
               aria-label={t('geo_hub.view_on_map', { defaultValue: 'View on map' })}
               data-testid="propdev-view-on-map"
             >
-              <Globe2 size={13} />
+              <Globe2 size={14} />
               {t('geo_hub.view_on_map', { defaultValue: 'View on map' })}
             </button>
           )}
           {selectedDevId && (
             <Link
               to={`/property-dev/developments/${selectedDevId}/inventory-map`}
-              className="inline-flex items-center gap-1.5 rounded-md border border-border-light bg-surface-primary px-2.5 py-1.5 text-xs font-medium text-content-secondary hover:bg-surface-secondary hover:text-oe-blue focus:outline-none focus:ring-2 focus:ring-oe-blue/40"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border-light bg-surface-primary px-2.5 py-1.5 text-xs font-medium text-content-secondary hover:bg-surface-secondary hover:text-oe-blue focus:outline-none focus:ring-2 focus:ring-oe-blue/40"
               title={t('propdev.inventory_map.cta', {
                 defaultValue: 'Inventory Map',
               })}
@@ -851,7 +850,7 @@ export function PropertyDevPage() {
               })}
               data-testid="propdev-inventory-map-link"
             >
-              <LayoutGrid size={13} />
+              <LayoutGrid size={14} />
               {t('propdev.inventory_map.cta', {
                 defaultValue: 'Inventory Map',
               })}
@@ -863,7 +862,7 @@ export function PropertyDevPage() {
             // from. It carries no sidebar row for the same reason they do not.
             <Link
               to={`/property-dev/developments/${selectedDevId}/compliance`}
-              className="inline-flex items-center gap-1.5 rounded-md border border-border-light bg-surface-primary px-2.5 py-1.5 text-xs font-medium text-content-secondary hover:bg-surface-secondary hover:text-oe-blue focus:outline-none focus:ring-2 focus:ring-oe-blue/40"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border-light bg-surface-primary px-2.5 py-1.5 text-xs font-medium text-content-secondary hover:bg-surface-secondary hover:text-oe-blue focus:outline-none focus:ring-2 focus:ring-oe-blue/40"
               title={t('propdev.compliance.title', {
                 defaultValue: 'Compliance dashboard',
               })}
@@ -872,7 +871,7 @@ export function PropertyDevPage() {
               })}
               data-testid="propdev-compliance-link"
             >
-              <ShieldCheck size={13} />
+              <ShieldCheck size={14} />
               {t('propdev.compliance.title', {
                 defaultValue: 'Compliance dashboard',
               })}
@@ -1226,26 +1225,25 @@ function BuyersTab({
 
       <Card padding="none">
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-surface-secondary text-content-tertiary text-xs uppercase tracking-wide sticky top-0">
+          <table className="oe-table">
+            <thead className="sticky top-0">
               <tr>
-                <th className="px-4 py-2.5 text-left">
+                <th>
                   {t('propdev.buyer', { defaultValue: 'Buyer' })}
                 </th>
-                <th className="px-4 py-2.5 text-left">
+                <th>
                   {t('propdev.email', { defaultValue: 'Email' })}
                 </th>
-                <th className="px-4 py-2.5 text-left">
+                <th>
                   {t('propdev.plot', { defaultValue: 'Plot' })}
                 </th>
-                <th className="px-4 py-2.5 text-left">
+                <th>
                   {t('propdev.stage', { defaultValue: 'Stage' })}
                 </th>
-                <th className="px-4 py-2.5 text-right">
+                <th className="text-right">
                   {t('propdev.contract_value', { defaultValue: 'Contract' })}
                 </th>
                 <th
-                  className="px-4 py-2.5 text-left"
                   aria-sort="ascending"
                 >
                   {t('propdev.freeze_deadline', { defaultValue: 'Freeze' })}
@@ -1257,7 +1255,7 @@ function BuyersTab({
                 <tr>
                   <td
                     colSpan={6}
-                    className="px-4 py-8 text-center text-sm text-content-tertiary"
+                    className="text-center text-content-tertiary"
                   >
                     {t('propdev.no_buyers_for_stage', {
                       defaultValue: 'No buyers in this stage.',
@@ -1285,7 +1283,7 @@ function BuyersTab({
                       })}
                       className="border-t border-border-light hover:bg-surface-secondary cursor-pointer focus:bg-surface-secondary focus:outline-none focus:ring-1 focus:ring-oe-blue/40"
                     >
-                      <td className="px-4 py-2 font-medium">
+                      <td>
                         <span className="inline-flex items-center gap-1.5">
                           {b.full_name || '—'}
                           {b.contact_id && (
@@ -1299,15 +1297,15 @@ function BuyersTab({
                                 defaultValue: 'Linked to Contacts',
                               })}
                             >
-                              <UserCircle2 size={11} aria-hidden="true" />
+                              <UserCircle2 size={12} aria-hidden="true" />
                             </span>
                           )}
                         </span>
                       </td>
-                      <td className="px-4 py-2 text-xs text-content-secondary">
+                      <td className="text-content-secondary">
                         {b.email}
                       </td>
-                      <td className="px-4 py-2 text-xs">
+                      <td>
                         {plot ? (
                           <span className="inline-flex items-center gap-1 font-mono text-content-secondary">
                             {plot.plot_number}
@@ -1316,7 +1314,7 @@ function BuyersTab({
                           <span className="text-content-tertiary">—</span>
                         )}
                       </td>
-                      <td className="px-4 py-2">
+                      <td>
                         <Badge variant={BUYER_VARIANT[b.status]} dot>
                           {t(`propdev.stage_${b.status}`, {
                             defaultValue:
@@ -1325,23 +1323,23 @@ function BuyersTab({
                           })}
                         </Badge>
                       </td>
-                      <td className="px-4 py-2 text-right">
+                      <td className="text-right">
                         <MoneyDisplay
                           amount={toNumber(b.contract_value)}
                           currency={b.currency || undefined}
                         />
                       </td>
-                      <td className="px-4 py-2 text-xs">
+                      <td>
                         {b.freeze_deadline ? (
                           <span
                             className={clsx(
                               'inline-flex items-center gap-1',
                               days != null && days < 7
-                                ? 'text-rose-600 font-medium'
+                                ? 'text-semantic-error font-medium'
                                 : 'text-content-secondary',
                             )}
                           >
-                            <Clock size={11} aria-hidden="true" />
+                            <Clock size={12} aria-hidden="true" />
                             {days != null ? (
                               days > 0 ? (
                                 t('propdev.in_days', {
@@ -1545,7 +1543,7 @@ function LeadsTab({
                 e.target.value ? (e.target.value as LeadSource) : null,
               )
             }
-            className={clsx(inputCls, 'h-7 py-0 text-xs w-auto')}
+            className={clsx('oe-select', 'oe-input-sm w-auto')}
           >
             <option value="">
               {t('propdev.all_sources', { defaultValue: 'All sources' })}
@@ -1563,25 +1561,25 @@ function LeadsTab({
 
       <Card padding="none">
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-surface-secondary text-content-tertiary text-xs uppercase tracking-wide sticky top-0">
+          <table className="oe-table">
+            <thead className="sticky top-0">
               <tr>
-                <th className="px-4 py-2.5 text-left">
+                <th>
                   {t('propdev.lead_name', { defaultValue: 'Lead' })}
                 </th>
-                <th className="px-4 py-2.5 text-left">
+                <th>
                   {t('propdev.email', { defaultValue: 'Email' })}
                 </th>
-                <th className="px-4 py-2.5 text-left">
+                <th>
                   {t('propdev.lead_source', { defaultValue: 'Source' })}
                 </th>
-                <th className="px-4 py-2.5 text-left">
+                <th>
                   {t('propdev.lead_score', { defaultValue: 'Score' })}
                 </th>
-                <th className="px-4 py-2.5 text-left">
+                <th>
                   {t('propdev.status', { defaultValue: 'Status' })}
                 </th>
-                <th className="px-4 py-2.5 text-right">
+                <th className="text-right">
                   {t('propdev.actions', { defaultValue: 'Actions' })}
                 </th>
               </tr>
@@ -1591,7 +1589,7 @@ function LeadsTab({
                 <tr>
                   <td
                     colSpan={6}
-                    className="px-4 py-8 text-center text-sm text-content-tertiary"
+                    className="text-center text-content-tertiary"
                   >
                     {t('propdev.no_leads_for_filter', {
                       defaultValue: 'No leads match the current filter.',
@@ -1621,7 +1619,7 @@ function LeadsTab({
                       })}
                       className="border-t border-border-light hover:bg-surface-secondary cursor-pointer focus:bg-surface-secondary focus:outline-none focus:ring-1 focus:ring-oe-blue/40"
                     >
-                      <td className="px-4 py-2 font-medium">
+                      <td>
                         <span className="inline-flex items-center gap-1.5">
                           {l.full_name || '—'}
                           {l.contact_id && (
@@ -1635,28 +1633,28 @@ function LeadsTab({
                                 defaultValue: 'Linked to Contacts',
                               })}
                             >
-                              <UserCircle2 size={11} aria-hidden="true" />
+                              <UserCircle2 size={12} aria-hidden="true" />
                             </span>
                           )}
                         </span>
                       </td>
-                      <td className="px-4 py-2 text-xs text-content-secondary">
+                      <td className="text-content-secondary">
                         {l.email || '—'}
                       </td>
-                      <td className="px-4 py-2 text-xs text-content-secondary">
+                      <td className="text-content-secondary">
                         {t(`propdev.lead_source_${l.source}`, {
                           defaultValue: LEAD_SOURCE_LABELS[l.source] ?? l.source.replace(/_/g, ' '),
                         })}
                       </td>
-                      <td className="px-4 py-2 text-xs font-mono tabular-nums">
+                      <td className="font-mono tabular-nums">
                         {fmtFixed(toNumber(l.lead_score), 0)}
                       </td>
-                      <td className="px-4 py-2">
+                      <td>
                         <Badge variant={LEAD_VARIANT[l.status]} dot>
                           {leadStatusLabel(l.status, t)}
                         </Badge>
                       </td>
-                      <td className="px-4 py-2 text-right">
+                      <td className="text-right">
                         {convertible && (
                           <button
                             type="button"
@@ -1667,7 +1665,7 @@ function LeadsTab({
                               e.stopPropagation();
                               onConvert(l);
                             }}
-                            className="inline-flex items-center gap-1 rounded-md border border-oe-blue/40 bg-oe-blue/5 px-2 py-1 text-xs font-medium text-oe-blue hover:bg-oe-blue/10 focus:outline-none focus:ring-2 focus:ring-oe-blue/40"
+                            className="inline-flex items-center gap-1 rounded-lg border border-oe-blue/40 bg-oe-blue/5 px-2 py-1 text-xs font-medium text-oe-blue hover:bg-oe-blue/10 focus:outline-none focus:ring-2 focus:ring-oe-blue/40"
                             data-testid="convert-lead-btn"
                             title={t('propdev.convert_lead_hint', {
                               defaultValue:
@@ -1733,6 +1731,8 @@ function LeadDetailDrawer({
     const normalized = userRole.toLowerCase();
     return ROLES_WITH_LEAD_DELETE.includes(normalized);
   }, [userRole]);
+  const editReason = useRoleReason(canEdit, 'editor');
+  const deleteReason = useRoleReason(canDelete, 'manager');
 
   const leadFromList = leads.find((l) => l.id === leadId);
   // Deep links (e.g. /property-dev?tab=leads&leadId=… from a Contact's
@@ -1850,24 +1850,24 @@ function LeadDetailDrawer({
         <button
           type="button"
           onClick={() => onConvert(lead)}
-          className="inline-flex items-center gap-1 rounded-md border border-oe-blue/40 bg-oe-blue/5 px-2 py-1 text-xs font-medium text-oe-blue hover:bg-oe-blue/10"
+          className="inline-flex items-center gap-1 rounded-lg border border-oe-blue/40 bg-oe-blue/5 px-2 py-1 text-xs font-medium text-oe-blue hover:bg-oe-blue/10"
           data-testid="drawer-convert-lead-btn"
         >
           <ArrowRightCircle size={12} />
           {t('propdev.convert', { defaultValue: 'Convert' })}
         </button>
       )}
-      {canDelete && (
-        <button
-          type="button"
-          onClick={() => setConfirmDelete(true)}
-          className="inline-flex items-center gap-1 rounded-md border border-rose-200 px-2 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50"
-          data-testid="delete-lead-btn"
-        >
-          <Trash2 size={12} />
-          {t('common.delete', { defaultValue: 'Delete' })}
-        </button>
-      )}
+      <button
+        type="button"
+        onClick={() => setConfirmDelete(true)}
+        disabled={!canDelete}
+        title={deleteReason}
+        className="inline-flex items-center gap-1 rounded-lg border border-semantic-error/30 px-2 py-1 text-xs font-medium text-semantic-error hover:bg-semantic-error-bg disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
+        data-testid="delete-lead-btn"
+      >
+        <Trash2 size={12} />
+        {t('common.delete', { defaultValue: 'Delete' })}
+      </button>
     </div>
   );
 
@@ -1903,6 +1903,7 @@ function LeadDetailDrawer({
               className={inputCls}
               value={form.full_name}
               disabled={!canEdit}
+              title={editReason}
               onChange={(e) => setForm({ ...form, full_name: e.target.value })}
             />
           </label>
@@ -1915,6 +1916,7 @@ function LeadDetailDrawer({
               className={inputCls}
               value={form.email}
               disabled={!canEdit}
+              title={editReason}
               onChange={(e) => setForm({ ...form, email: e.target.value })}
             />
           </label>
@@ -1926,6 +1928,7 @@ function LeadDetailDrawer({
               className={inputCls}
               value={form.phone}
               disabled={!canEdit}
+              title={editReason}
               onChange={(e) => setForm({ ...form, phone: e.target.value })}
             />
           </label>
@@ -1934,9 +1937,10 @@ function LeadDetailDrawer({
               {t('propdev.lead_source', { defaultValue: 'Source' })}
             </span>
             <select
-              className={inputCls}
+              className="oe-select"
               value={form.source}
               disabled={!canEdit}
+              title={editReason}
               onChange={(e) =>
                 setForm({ ...form, source: e.target.value as LeadSource })
               }
@@ -1964,7 +1968,7 @@ function LeadDetailDrawer({
               onChange={(e) =>
                 setForm({ ...form, lead_score: e.target.value })
               }
-              title={t('propdev.lead_score_hint', {
+              title={editReason ?? t('propdev.lead_score_hint', {
                 defaultValue:
                   'Your qualification confidence - 0 = cold, 50 = warm, 100 = hot. Drives the Leads list sort order.',
               })}
@@ -1980,9 +1984,10 @@ function LeadDetailDrawer({
               {t('propdev.status', { defaultValue: 'Status' })}
             </span>
             <select
-              className={inputCls}
+              className="oe-select"
               value={form.status}
               disabled={!canEdit}
+              title={editReason}
               onChange={(e) =>
                 setForm({ ...form, status: e.target.value as LeadStatus })
               }
@@ -2004,26 +2009,26 @@ function LeadDetailDrawer({
           </span>
           <textarea
             rows={4}
-            className={clsx(inputCls, 'h-auto py-2')}
+            className="oe-textarea"
             value={form.notes}
             disabled={!canEdit}
+            title={editReason}
             onChange={(e) => setForm({ ...form, notes: e.target.value })}
           />
         </label>
 
-        {canEdit && (
-          <div className="flex justify-end">
-            <Button
-              variant="primary"
-              icon={updateMut.isPending ? <Loader2 size={14} /> : <Check size={14} />}
-              loading={updateMut.isPending}
-              onClick={() => updateMut.mutate()}
-              data-testid="save-lead-btn"
-            >
-              {t('common.save', { defaultValue: 'Save changes' })}
-            </Button>
-          </div>
-        )}
+        <div className="flex justify-end">
+          <Button
+            variant="primary"
+            icon={updateMut.isPending ? <Loader2 size={14} /> : <Check size={14} />}
+            loading={updateMut.isPending}
+            disabledReason={editReason}
+            onClick={() => updateMut.mutate()}
+            data-testid="save-lead-btn"
+          >
+            {t('common.save', { defaultValue: 'Save changes' })}
+          </Button>
+        </div>
 
         {lead.converted_to_buyer_id && (
           <Card padding="sm">
@@ -2101,7 +2106,7 @@ function LinkedContactCard({
 
   return (
     <Card padding="sm">
-      <div className="flex items-start gap-2.5">
+      <div className="flex items-start gap-2">
         <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-oe-blue/10 text-oe-blue shrink-0">
           <UserCircle2 size={16} aria-hidden="true" />
         </div>
@@ -2119,7 +2124,7 @@ function LinkedContactCard({
               {t('propdev.open_in_contacts', {
                 defaultValue: 'Open in Contacts',
               })}
-              <ArrowRight size={11} aria-hidden="true" />
+              <ArrowRight size={12} aria-hidden="true" />
             </Link>
           </div>
           <p className="text-sm font-medium truncate">{displayName}</p>
@@ -2277,7 +2282,7 @@ function ConvertLeadModal({
             span={2}
           >
             <select
-              className={inputCls}
+              className="oe-select"
               value={form.plot_id}
               onChange={(e) => setForm({ ...form, plot_id: e.target.value })}
               data-testid="convert-lead-plot"
@@ -2317,11 +2322,8 @@ function ConvertLeadModal({
             }
           >
             <input
-              className={
-                form.currency && !ISO_CURRENCY_RE.test(form.currency)
-                  ? inputErrCls
-                  : inputCls
-              }
+              className={inputCls}
+ aria-invalid={!!(form.currency && !ISO_CURRENCY_RE.test(form.currency))}
               value={form.currency}
               maxLength={3}
               onChange={(e) =>
@@ -2560,7 +2562,7 @@ function ReservationsTab({
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value as ReservationStatus | '')}
-          className={clsx(inputCls, 'max-w-[200px]')}
+          className={clsx('oe-select', 'max-w-[200px]')}
         >
           <option value="">{t('propdev.all_statuses', { defaultValue: 'All statuses' })}</option>
           {RESERVATION_STATUS_OPTIONS.map((s) => (
@@ -2601,16 +2603,16 @@ function ReservationsTab({
       ) : (
         <Card padding="none">
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-surface-secondary text-content-secondary">
+            <table className="oe-table">
+              <thead>
                 <tr>
-                  <th className="px-3 py-2 text-left font-medium">{t('propdev.reservation_number', { defaultValue: 'No.' })}</th>
-                  <th className="px-3 py-2 text-left font-medium">{t('propdev.plot', { defaultValue: 'Plot' })}</th>
-                  <th className="px-3 py-2 text-left font-medium">{t('propdev.buyer', { defaultValue: 'Buyer' })}</th>
-                  <th className="px-3 py-2 text-right font-medium">{t('propdev.deposit', { defaultValue: 'Deposit' })}</th>
-                  <th className="px-3 py-2 text-left font-medium">{t('propdev.expires_at', { defaultValue: 'Expires' })}</th>
-                  <th className="px-3 py-2 text-left font-medium">{t('common.status', { defaultValue: 'Status' })}</th>
-                  <th className="px-3 py-2 text-right font-medium">{t('common.actions', { defaultValue: 'Actions' })}</th>
+                  <th>{t('propdev.reservation_number', { defaultValue: 'No.' })}</th>
+                  <th>{t('propdev.plot', { defaultValue: 'Plot' })}</th>
+                  <th>{t('propdev.buyer', { defaultValue: 'Buyer' })}</th>
+                  <th className="text-right">{t('propdev.deposit', { defaultValue: 'Deposit' })}</th>
+                  <th>{t('propdev.expires_at', { defaultValue: 'Expires' })}</th>
+                  <th>{t('common.status', { defaultValue: 'Status' })}</th>
+                  <th className="text-right">{t('common.actions', { defaultValue: 'Actions' })}</th>
                 </tr>
               </thead>
               <tbody>
@@ -2619,18 +2621,18 @@ function ReservationsTab({
                   const buyer = r.buyer_id ? buyers.find((b) => b.id === r.buyer_id) : null;
                   const isActive = r.status === 'active';
                   return (
-                    <tr key={r.id} className="border-t border-border-light">
-                      <td className="px-3 py-2 font-mono text-xs">{r.reservation_number}</td>
-                      <td className="px-3 py-2">{plot?.plot_number ?? '—'}</td>
-                      <td className="px-3 py-2">{buyer?.full_name ?? buyer?.email ?? '—'}</td>
-                      <td className="px-3 py-2 text-right">
+                    <tr key={r.id}>
+                      <td className="font-mono">{r.reservation_number}</td>
+                      <td>{plot?.plot_number ?? '—'}</td>
+                      <td>{buyer?.full_name ?? buyer?.email ?? '—'}</td>
+                      <td className="text-right">
                         <MoneyDisplay amount={toNumber(r.deposit_amount)} currency={r.currency || undefined} />
                       </td>
-                      <td className="px-3 py-2">{r.expires_at ? <DateDisplay value={r.expires_at} /> : '—'}</td>
-                      <td className="px-3 py-2">
+                      <td>{r.expires_at ? <DateDisplay value={r.expires_at} /> : '—'}</td>
+                      <td>
                         <Badge variant={RESERVATION_VARIANT[r.status]} dot>{t(`propdev.reservation.status.${r.status}`, { defaultValue: RESERVATION_STATUS_LABELS[r.status] ?? r.status })}</Badge>
                       </td>
-                      <td className="px-3 py-2">
+                      <td>
                         <div className="flex items-center justify-end gap-1">
                           <button
                             type="button"
@@ -2646,7 +2648,7 @@ function ReservationsTab({
                               <button
                                 type="button"
                                 onClick={() => setConvertId(r.id)}
-                                className="inline-flex items-center gap-1 rounded border border-oe-blue/40 bg-oe-blue/5 px-2 py-1 text-[11px] font-medium text-oe-blue hover:bg-oe-blue/10"
+                                className="inline-flex items-center gap-1 rounded border border-oe-blue/40 bg-oe-blue/5 px-2 py-1 text-2xs font-medium text-oe-blue hover:bg-oe-blue/10"
                                 title={t('propdev.convert_to_spa', { defaultValue: 'Convert to SPA' })}
                               >
                                 <ArrowRightCircle size={12} />
@@ -2656,7 +2658,7 @@ function ReservationsTab({
                                 type="button"
                                 disabled={expireMut.isPending}
                                 onClick={() => expireMut.mutate(r.id)}
-                                className="rounded p-1 text-content-secondary hover:bg-amber-100 hover:text-amber-700"
+                                className="rounded p-1 text-content-secondary hover:bg-semantic-warning-bg hover:text-semantic-warning"
                                 title={t('propdev.expire', { defaultValue: 'Expire now' })}
                                 aria-label={t('propdev.expire', { defaultValue: 'Expire now' })}
                               >
@@ -2676,7 +2678,7 @@ function ReservationsTab({
                                   if (!ok) return;
                                   cancelMut.mutate(r.id);
                                 }}
-                                className="rounded p-1 text-content-secondary hover:bg-rose-100 hover:text-rose-700"
+                                className="rounded p-1 text-content-secondary hover:bg-semantic-error-bg hover:text-semantic-error"
                                 title={t('propdev.cancel', { defaultValue: 'Cancel' })}
                                 aria-label={t('propdev.cancel', { defaultValue: 'Cancel' })}
                               >
@@ -2804,7 +2806,7 @@ function CreateReservationModal({
           <select
             value={form.plot_id}
             onChange={(e) => setForm({ ...form, plot_id: e.target.value })}
-            className={inputCls}
+            className="oe-select"
           >
             {availablePlots.length === 0 && (
               <option value="" disabled>
@@ -2822,7 +2824,7 @@ function CreateReservationModal({
           <select
             value={form.buyer_id}
             onChange={(e) => setForm({ ...form, buyer_id: e.target.value })}
-            className={inputCls}
+            className="oe-select"
           >
             <option value="">{t('propdev.no_buyer', { defaultValue: 'No buyer yet' })}</option>
             {buyers.map((b) => (
@@ -2973,11 +2975,8 @@ function ConvertReservationModal({
                   .slice(0, 3),
               })
             }
-            className={
-              form.currency && !ISO_CURRENCY_RE.test(form.currency)
-                ? inputErrCls
-                : inputCls
-            }
+            className={inputCls}
+ aria-invalid={!!(form.currency && !ISO_CURRENCY_RE.test(form.currency))}
             maxLength={3}
           />
         </WideModalField>
@@ -3116,7 +3115,7 @@ function SpaTab({
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value as SpaStatus | '')}
-          className={clsx(inputCls, 'max-w-[220px]')}
+          className={clsx('oe-select', 'max-w-[220px]')}
         >
           <option value="">{t('propdev.all_statuses', { defaultValue: 'All statuses' })}</option>
           {SPA_STATUS_OPTIONS.map((s) => (
@@ -3206,15 +3205,15 @@ function SpaTab({
       ) : (
         <Card padding="none">
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-surface-secondary text-content-secondary">
+            <table className="oe-table">
+              <thead>
                 <tr>
-                  <th className="px-3 py-2 text-left font-medium">{t('propdev.contract_number', { defaultValue: 'No.' })}</th>
-                  <th className="px-3 py-2 text-left font-medium">{t('propdev.plot', { defaultValue: 'Plot' })}</th>
-                  <th className="px-3 py-2 text-left font-medium">{t('propdev.signed', { defaultValue: 'Signed' })}</th>
-                  <th className="px-3 py-2 text-right font-medium">{t('propdev.total_value', { defaultValue: 'Total' })}</th>
-                  <th className="px-3 py-2 text-left font-medium">{t('common.status', { defaultValue: 'Status' })}</th>
-                  <th className="px-3 py-2 text-right font-medium">{t('common.actions', { defaultValue: 'Actions' })}</th>
+                  <th>{t('propdev.contract_number', { defaultValue: 'No.' })}</th>
+                  <th>{t('propdev.plot', { defaultValue: 'Plot' })}</th>
+                  <th>{t('propdev.signed', { defaultValue: 'Signed' })}</th>
+                  <th className="text-right">{t('propdev.total_value', { defaultValue: 'Total' })}</th>
+                  <th>{t('common.status', { defaultValue: 'Status' })}</th>
+                  <th className="text-right">{t('common.actions', { defaultValue: 'Actions' })}</th>
                 </tr>
               </thead>
               <tbody>
@@ -3226,19 +3225,19 @@ function SpaTab({
                   return (
                     <tr
                       key={s.id}
-                      className="border-t border-border-light cursor-pointer hover:bg-surface-secondary/30"
+                      className="cursor-pointer"
                       onClick={() => setActiveSpaId(s.id)}
                     >
-                      <td className="px-3 py-2 font-mono text-xs">{s.contract_number}</td>
-                      <td className="px-3 py-2">{plot?.plot_number ?? '—'}</td>
-                      <td className="px-3 py-2">{s.signing_date ? <DateDisplay value={s.signing_date} /> : '—'}</td>
-                      <td className="px-3 py-2 text-right">
+                      <td className="font-mono">{s.contract_number}</td>
+                      <td>{plot?.plot_number ?? '—'}</td>
+                      <td>{s.signing_date ? <DateDisplay value={s.signing_date} /> : '—'}</td>
+                      <td className="text-right">
                         <MoneyDisplay amount={toNumber(s.total_value)} currency={s.currency || undefined} />
                       </td>
-                      <td className="px-3 py-2">
+                      <td>
                         <Badge variant={SPA_VARIANT[s.status]} dot>{t(`propdev.spa.status.${s.status}`, { defaultValue: SPA_STATUS_LABELS[s.status] ?? s.status })}</Badge>
                       </td>
-                      <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
+                      <td onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center justify-end gap-1">
                           <button
                             type="button"
@@ -3254,7 +3253,7 @@ function SpaTab({
                               type="button"
                               disabled={sendMut.isPending}
                               onClick={() => sendMut.mutate(s.id)}
-                              className="rounded p-1 text-content-secondary hover:bg-amber-100 hover:text-amber-700"
+                              className="rounded p-1 text-content-secondary hover:bg-semantic-warning-bg hover:text-semantic-warning"
                               title={t('propdev.send_for_signature', { defaultValue: 'Send for signature' })}
                               aria-label={t('propdev.send_for_signature', { defaultValue: 'Send for signature' })}
                             >
@@ -3266,7 +3265,7 @@ function SpaTab({
                               type="button"
                               disabled={signMut.isPending}
                               onClick={() => signMut.mutate(s.id)}
-                              className="rounded p-1 text-content-secondary hover:bg-emerald-100 hover:text-emerald-700"
+                              className="rounded p-1 text-content-secondary hover:bg-semantic-success-bg hover:text-semantic-success"
                               title={t('propdev.sign', { defaultValue: 'Sign / countersign' })}
                               aria-label={t('propdev.sign', { defaultValue: 'Sign / countersign' })}
                             >
@@ -3287,7 +3286,7 @@ function SpaTab({
                                 if (!ok) return;
                                 voidMut.mutate(s.id);
                               }}
-                              className="rounded p-1 text-content-secondary hover:bg-rose-100 hover:text-rose-700"
+                              className="rounded p-1 text-content-secondary hover:bg-semantic-error-bg hover:text-semantic-error"
                               title={t('propdev.void', { defaultValue: 'Void' })}
                               aria-label={t('propdev.void', { defaultValue: 'Void' })}
                             >
@@ -3565,36 +3564,36 @@ function InstalmentsTable({
   return (
     <>
       <div className="overflow-x-auto rounded border border-border-light">
-        <table className="w-full text-xs">
-          <thead className="bg-surface-secondary text-content-secondary">
+        <table className="oe-table-compact">
+          <thead>
             <tr>
-              <th className="px-2 py-1.5 text-left font-medium">#</th>
-              <th className="px-2 py-1.5 text-left font-medium">{t('propdev.milestone', { defaultValue: 'Milestone' })}</th>
-              <th className="px-2 py-1.5 text-left font-medium">{t('propdev.due', { defaultValue: 'Due' })}</th>
-              <th className="px-2 py-1.5 text-right font-medium">{t('propdev.amount', { defaultValue: 'Amount' })}</th>
-              <th className="px-2 py-1.5 text-right font-medium">{t('propdev.paid', { defaultValue: 'Paid' })}</th>
-              <th className="px-2 py-1.5 text-left font-medium">{t('common.status', { defaultValue: 'Status' })}</th>
-              <th className="px-2 py-1.5 text-right font-medium">{t('common.actions', { defaultValue: 'Actions' })}</th>
+              <th>#</th>
+              <th>{t('propdev.milestone', { defaultValue: 'Milestone' })}</th>
+              <th>{t('propdev.due', { defaultValue: 'Due' })}</th>
+              <th className="text-right">{t('propdev.amount', { defaultValue: 'Amount' })}</th>
+              <th className="text-right">{t('propdev.paid', { defaultValue: 'Paid' })}</th>
+              <th>{t('common.status', { defaultValue: 'Status' })}</th>
+              <th className="text-right">{t('common.actions', { defaultValue: 'Actions' })}</th>
             </tr>
           </thead>
           <tbody>
             {instalments.map((ins) => {
               const open = !['paid', 'waived', 'cancelled'].includes(ins.status);
               return (
-                <tr key={ins.id} className="border-t border-border-light">
-                  <td className="px-2 py-1.5 font-mono">{ins.sequence}</td>
-                  <td className="px-2 py-1.5">{ins.milestone_label}</td>
-                  <td className="px-2 py-1.5">{ins.due_date ? <DateDisplay value={ins.due_date} /> : '—'}</td>
-                  <td className="px-2 py-1.5 text-right">
+                <tr key={ins.id}>
+                  <td className="font-mono">{ins.sequence}</td>
+                  <td>{ins.milestone_label}</td>
+                  <td>{ins.due_date ? <DateDisplay value={ins.due_date} /> : '—'}</td>
+                  <td className="text-right">
                     <MoneyDisplay amount={toNumber(ins.amount)} currency={currency || undefined} />
                   </td>
-                  <td className="px-2 py-1.5 text-right">
+                  <td className="text-right">
                     <MoneyDisplay amount={toNumber(ins.amount_paid)} currency={currency || undefined} />
                   </td>
-                  <td className="px-2 py-1.5">
+                  <td>
                     <Badge variant={INSTALMENT_VARIANT[ins.status]}>{t(`propdev.instalment.status.${ins.status}`, { defaultValue: INSTALMENT_STATUS_LABELS[ins.status] ?? ins.status })}</Badge>
                   </td>
-                  <td className="px-2 py-1.5">
+                  <td>
                     <div className="flex items-center justify-end gap-0.5">
                       <button
                         type="button"
@@ -3610,7 +3609,7 @@ function InstalmentsTable({
                           <button
                             type="button"
                             onClick={() => setPayingId(ins.id)}
-                            className="inline-flex items-center gap-1 rounded border border-emerald-300 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-800 hover:bg-emerald-100"
+                            className="inline-flex items-center gap-1 rounded border border-semantic-success/30 bg-semantic-success-bg px-1.5 py-0.5 text-2xs font-medium text-semantic-success hover:bg-semantic-success-bg"
                             title={t('propdev.mark_paid', { defaultValue: 'Mark paid' })}
                           >
                             <DollarSign size={10} />
@@ -3620,7 +3619,7 @@ function InstalmentsTable({
                             type="button"
                             disabled={demandMut.isPending}
                             onClick={() => demandMut.mutate(ins.id)}
-                            className="rounded p-1 text-content-secondary hover:bg-amber-100 hover:text-amber-700"
+                            className="rounded p-1 text-content-secondary hover:bg-semantic-warning-bg hover:text-semantic-warning"
                             title={t('propdev.send_demand', { defaultValue: 'Send demand' })}
                             aria-label={t('propdev.send_demand', { defaultValue: 'Send demand' })}
                           >
@@ -3639,7 +3638,7 @@ function InstalmentsTable({
                               if (!ok) return;
                               waiveMut.mutate(ins.id);
                             }}
-                            className="rounded p-1 text-content-secondary hover:bg-amber-100 hover:text-amber-700"
+                            className="rounded p-1 text-content-secondary hover:bg-semantic-warning-bg hover:text-semantic-warning"
                             title={t('propdev.waive', { defaultValue: 'Waive' })}
                             aria-label={t('propdev.waive', { defaultValue: 'Waive' })}
                           >
@@ -3745,7 +3744,7 @@ function MarkPaidModal({
             onChange={(e) => setForm({ ...form, amount: e.target.value })}
             className={inputCls}
           />
-          <p className="mt-1 text-[11px] text-content-tertiary">
+          <p className="mt-1 text-2xs text-content-tertiary">
             {t('propdev.outstanding', { defaultValue: 'Outstanding' })}:{' '}
             <MoneyDisplay amount={outstanding} currency={currency || undefined} />
           </p>
@@ -3841,7 +3840,7 @@ function GenerateScheduleModal({
       }
     >
       {blockedByActive && (
-        <div className="mx-5 mt-3 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+        <div className="mx-5 mt-3 rounded border border-semantic-warning/30 bg-semantic-warning-bg px-3 py-2 text-xs text-semantic-warning">
           {t('propdev.suspend_first', {
             defaultValue: 'This contract already has an active schedule. Suspend it before generating a new one.',
           })}
@@ -3874,7 +3873,7 @@ function GenerateScheduleModal({
                   <div>
                     <p className="font-medium">{tmpl.label}</p>
                     <p className="text-xs text-content-secondary">{tmpl.description}</p>
-                    <p className="mt-1 text-[10px] text-content-tertiary">
+                    <p className="mt-1 text-2xs text-content-tertiary">
                       {tmpl.milestone_count} × {tmpl.splits.join(' / ')}%
                     </p>
                   </div>
@@ -4018,7 +4017,7 @@ function PaymentScheduleTab({
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value as PaymentScheduleStatus | '')}
-          className={clsx(inputCls, 'max-w-[200px]')}
+          className={clsx('oe-select', 'max-w-[200px]')}
         >
           <option value="">{t('propdev.all_statuses', { defaultValue: 'All statuses' })}</option>
           {SCHEDULE_STATUS_OPTIONS.map((s) => (
@@ -4082,16 +4081,16 @@ function PaymentScheduleTab({
                   key={s.id}
                   type="button"
                   onClick={() => setGenerateForSpa(s)}
-                  className="inline-flex items-center gap-1.5 rounded border border-oe-blue/40 bg-oe-blue/5 px-2 py-1 text-[11px] font-medium text-oe-blue hover:bg-oe-blue/10"
+                  className="inline-flex items-center gap-1.5 rounded border border-oe-blue/40 bg-oe-blue/5 px-2 py-1 text-2xs font-medium text-oe-blue hover:bg-oe-blue/10"
                 >
-                  <Receipt size={11} />
+                  <Receipt size={12} />
                   {s.contract_number}
                   {plot?.plot_number ? ` · ${plot.plot_number}` : ''}
                 </button>
               );
             })}
             {spasWithoutSchedule.length > 12 && (
-              <span className="text-[11px] text-content-tertiary self-center">
+              <span className="text-2xs text-content-tertiary self-center">
                 {t('propdev.and_n_more', {
                   defaultValue: '… and {{n}} more',
                   n: spasWithoutSchedule.length - 12,
@@ -4147,15 +4146,15 @@ function PaymentScheduleTab({
       ) : (
         <Card padding="none">
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-surface-secondary text-content-secondary">
+            <table className="oe-table">
+              <thead>
                 <tr>
-                  <th className="px-3 py-2 text-left font-medium">{t('propdev.contract_number', { defaultValue: 'SPA' })}</th>
-                  <th className="px-3 py-2 text-left font-medium">{t('propdev.plot', { defaultValue: 'Plot' })}</th>
-                  <th className="px-3 py-2 text-right font-medium">{t('propdev.total', { defaultValue: 'Total' })}</th>
-                  <th className="px-3 py-2 text-right font-medium">{t('propdev.late_fee_pct_short', { defaultValue: 'Late %' })}</th>
-                  <th className="px-3 py-2 text-left font-medium">{t('common.status', { defaultValue: 'Status' })}</th>
-                  <th className="px-3 py-2 text-right font-medium">{t('common.actions', { defaultValue: 'Actions' })}</th>
+                  <th>{t('propdev.contract_number', { defaultValue: 'SPA' })}</th>
+                  <th>{t('propdev.plot', { defaultValue: 'Plot' })}</th>
+                  <th className="text-right">{t('propdev.total', { defaultValue: 'Total' })}</th>
+                  <th className="text-right">{t('propdev.late_fee_pct_short', { defaultValue: 'Late %' })}</th>
+                  <th>{t('common.status', { defaultValue: 'Status' })}</th>
+                  <th className="text-right">{t('common.actions', { defaultValue: 'Actions' })}</th>
                 </tr>
               </thead>
               <tbody>
@@ -4163,17 +4162,17 @@ function PaymentScheduleTab({
                   const spa = spas.find((s) => s.id === sch.sales_contract_id);
                   const plot = spa ? plots.find((p) => p.id === spa.plot_id) : null;
                   return (
-                    <tr key={sch.id} className="border-t border-border-light">
-                      <td className="px-3 py-2 font-mono text-xs">{spa?.contract_number ?? sch.sales_contract_id.slice(0, 8)}</td>
-                      <td className="px-3 py-2">{plot?.plot_number ?? '—'}</td>
-                      <td className="px-3 py-2 text-right">
+                    <tr key={sch.id}>
+                      <td className="font-mono">{spa?.contract_number ?? sch.sales_contract_id.slice(0, 8)}</td>
+                      <td>{plot?.plot_number ?? '—'}</td>
+                      <td className="text-right">
                         <MoneyDisplay amount={toNumber(sch.total_amount)} currency={sch.currency || undefined} />
                       </td>
-                      <td className="px-3 py-2 text-right text-xs">{String(sch.late_fee_pct)}%</td>
-                      <td className="px-3 py-2">
+                      <td className="text-right">{String(sch.late_fee_pct)}%</td>
+                      <td>
                         <Badge variant={SCHEDULE_VARIANT[sch.status]} dot>{t(`propdev.payment_schedule.status.${sch.status}`, { defaultValue: SCHEDULE_STATUS_LABELS[sch.status] ?? sch.status })}</Badge>
                       </td>
-                      <td className="px-3 py-2">
+                      <td>
                         <div className="flex items-center justify-end gap-1">
                           <button
                             type="button"
@@ -4190,7 +4189,7 @@ function PaymentScheduleTab({
                               type="button"
                               disabled={suspendMut.isPending}
                               onClick={() => suspendMut.mutate(sch.id)}
-                              className="rounded p-1 text-content-secondary hover:bg-amber-100 hover:text-amber-700"
+                              className="rounded p-1 text-content-secondary hover:bg-semantic-warning-bg hover:text-semantic-warning"
                               title={t('propdev.suspend', { defaultValue: 'Suspend' })}
                               aria-label={t('propdev.suspend', { defaultValue: 'Suspend' })}
                             >
@@ -4202,7 +4201,7 @@ function PaymentScheduleTab({
                               type="button"
                               disabled={activateMut.isPending}
                               onClick={() => activateMut.mutate(sch.id)}
-                              className="rounded p-1 text-content-secondary hover:bg-emerald-100 hover:text-emerald-700"
+                              className="rounded p-1 text-content-secondary hover:bg-semantic-success-bg hover:text-semantic-success"
                               title={t('propdev.activate', { defaultValue: 'Activate' })}
                               aria-label={t('propdev.activate', { defaultValue: 'Activate' })}
                             >
@@ -4427,7 +4426,7 @@ function HandoverPlotRow({ plot, buyer }: { plot: Plot; buyer: Buyer | undefined
                 </span>
               )}
               {h.snag_count_at_handover > 0 && (
-                <span className="text-amber-600">
+                <span className="text-semantic-warning">
                   · {h.snag_count_at_handover} {t('propdev.snags', { defaultValue: 'snags' })}
                 </span>
               )}
@@ -4557,7 +4556,7 @@ function HandoverPlotRow({ plot, buyer }: { plot: Plot; buyer: Buyer | undefined
               <textarea
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                className={inputCls}
+                className="oe-textarea"
                 rows={3}
               />
             </WideModalField>
@@ -4772,7 +4771,7 @@ function CompleteHandoverModal({
           <textarea
             value={form.notes}
             onChange={(e) => setForm({ ...form, notes: e.target.value })}
-            className={inputCls}
+            className="oe-textarea"
             rows={3}
           />
         </WideModalField>
@@ -4916,7 +4915,7 @@ function WarrantyTab({
             <select
               value={filterBuyerId}
               onChange={(e) => setFilterBuyerId(e.target.value)}
-              className={clsx(inputCls, 'max-w-[260px]')}
+              className={clsx('oe-select', 'max-w-[260px]')}
             >
               <option value="">
                 {t('propdev.warranty.filter_all_buyers', {
@@ -4937,7 +4936,7 @@ function WarrantyTab({
             <select
               value={filterStatus}
               onChange={(e) => setFilterStatus(e.target.value)}
-              className={clsx(inputCls, 'max-w-[180px]')}
+              className={clsx('oe-select', 'max-w-[180px]')}
             >
               <option value="">{t('propdev.warranty.filter_all', { defaultValue: 'All' })}</option>
               <option value="raised">{t('propdev.warranty.status_raised', { defaultValue: 'Raised' })}</option>
@@ -4957,7 +4956,7 @@ function WarrantyTab({
               <select
                 value={filterSeverity}
                 onChange={(e) => setFilterSeverity(e.target.value)}
-                className={clsx(inputCls, 'max-w-[160px]')}
+                className={clsx('oe-select', 'max-w-[160px]')}
               >
                 <option value="">{t('propdev.warranty.filter_all', { defaultValue: 'All' })}</option>
                 <option value="minor">{t('propdev.warranty.severity_minor', { defaultValue: 'Minor' })}</option>
@@ -4997,17 +4996,17 @@ function WarrantyTab({
       ) : (
         <Card padding="none">
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-surface-secondary text-content-tertiary text-xs uppercase tracking-wide">
+            <table className="oe-table">
+              <thead>
                 <tr>
-                  <th className="px-4 py-2.5 text-left">{t('propdev.plot', { defaultValue: 'Plot' })}</th>
-                  <th className="px-4 py-2.5 text-left">{t('propdev.warranty.buyer', { defaultValue: 'Buyer' })}</th>
-                  <th className="px-4 py-2.5 text-left">{t('propdev.category', { defaultValue: 'Category' })}</th>
-                  <th className="px-4 py-2.5 text-left">{t('propdev.warranty.severity', { defaultValue: 'Severity' })}</th>
-                  <th className="px-4 py-2.5 text-left">{t('propdev.description', { defaultValue: 'Description' })}</th>
-                  <th className="px-4 py-2.5 text-left">{t('propdev.status', { defaultValue: 'Status' })}</th>
-                  <th className="px-4 py-2.5 text-left">{t('propdev.warranty.in_warranty', { defaultValue: 'In warranty' })}</th>
-                  <th className="px-4 py-2.5 text-right">{t('common.actions', { defaultValue: 'Actions' })}</th>
+                  <th>{t('propdev.plot', { defaultValue: 'Plot' })}</th>
+                  <th>{t('propdev.warranty.buyer', { defaultValue: 'Buyer' })}</th>
+                  <th>{t('propdev.category', { defaultValue: 'Category' })}</th>
+                  <th>{t('propdev.warranty.severity', { defaultValue: 'Severity' })}</th>
+                  <th>{t('propdev.description', { defaultValue: 'Description' })}</th>
+                  <th>{t('propdev.status', { defaultValue: 'Status' })}</th>
+                  <th>{t('propdev.warranty.in_warranty', { defaultValue: 'In warranty' })}</th>
+                  <th className="text-right">{t('common.actions', { defaultValue: 'Actions' })}</th>
                 </tr>
               </thead>
               <tbody>
@@ -5015,15 +5014,15 @@ function WarrantyTab({
                   const plot = plotMap.get(c.plot_id);
                   const buyer = buyerMap.get(c.buyer_id);
                   return (
-                    <tr key={c.id} className="border-t border-border-light">
-                      <td className="px-4 py-2 text-xs">{plot?.plot_number ?? '—'}</td>
-                      <td className="px-4 py-2 text-xs">{buyer?.full_name ?? '—'}</td>
-                      <td className="px-4 py-2 text-xs">
+                    <tr key={c.id}>
+                      <td>{plot?.plot_number ?? '—'}</td>
+                      <td>{buyer?.full_name ?? '—'}</td>
+                      <td>
                         {t(`propdev.warranty.cat_${c.category}`, {
                           defaultValue: c.category,
                         })}
                       </td>
-                      <td className="px-4 py-2 text-xs">
+                      <td>
                         <Badge
                           variant={
                             c.severity === 'critical'
@@ -5039,17 +5038,17 @@ function WarrantyTab({
                           })}
                         </Badge>
                       </td>
-                      <td className="px-4 py-2 max-w-[320px] truncate" title={c.description}>
+                      <td className="max-w-[320px] truncate" title={c.description}>
                         {c.description}
                       </td>
-                      <td className="px-4 py-2">
+                      <td>
                         <Badge variant={WARRANTY_VARIANT[c.status]} dot>
                           {t(`propdev.warranty.status_${c.status}`, {
                             defaultValue: c.status,
                           })}
                         </Badge>
                       </td>
-                      <td className="px-4 py-2 text-xs">
+                      <td>
                         {c.is_in_warranty ? (
                           <Badge variant="success" dot>
                             {t('propdev.warranty.in_warranty_yes', { defaultValue: 'Yes' })}
@@ -5058,7 +5057,7 @@ function WarrantyTab({
                           <span className="text-content-tertiary">—</span>
                         )}
                       </td>
-                      <td className="px-4 py-2 text-right">
+                      <td className="text-right">
                         <div className="inline-flex gap-1 items-center">
                           <Button
                             variant="ghost"
@@ -5195,7 +5194,7 @@ function CreateWarrantyClaimModal({
             onChange={(e) =>
               setForm((f) => ({ ...f, buyer_id: e.target.value, plot_id: '' }))
             }
-            className={clsx(inputCls, 'w-full')}
+            className="oe-select"
           >
             {buyers.map((b) => (
               <option key={b.id} value={b.id}>
@@ -5211,7 +5210,7 @@ function CreateWarrantyClaimModal({
           <select
             value={form.plot_id}
             onChange={(e) => setForm((f) => ({ ...f, plot_id: e.target.value }))}
-            className={clsx(inputCls, 'w-full')}
+            className="oe-select"
           >
             <option value="">
               {t('propdev.warranty.pick_plot', { defaultValue: 'Pick a plot…' })}
@@ -5236,7 +5235,7 @@ function CreateWarrantyClaimModal({
                   category: e.target.value as WarrantyCategory,
                 }))
               }
-              className={clsx(inputCls, 'w-full')}
+              className="oe-select"
             >
               <option value="defect">{t('propdev.warranty.cat_defect', { defaultValue: 'Defect' })}</option>
               <option value="structural">{t('propdev.warranty.cat_structural', { defaultValue: 'Structural' })}</option>
@@ -5257,7 +5256,7 @@ function CreateWarrantyClaimModal({
                   severity: e.target.value as WarrantySeverity,
                 }))
               }
-              className={clsx(inputCls, 'w-full')}
+              className="oe-select"
             >
               <option value="minor">{t('propdev.warranty.severity_minor', { defaultValue: 'Minor' })}</option>
               <option value="major">{t('propdev.warranty.severity_major', { defaultValue: 'Major' })}</option>
@@ -5275,7 +5274,7 @@ function CreateWarrantyClaimModal({
               setForm((f) => ({ ...f, description: e.target.value }))
             }
             rows={4}
-            className={clsx(inputCls, 'w-full')}
+            className="oe-textarea"
             placeholder={t('propdev.warranty.describe', {
               defaultValue: 'Describe the defect, observed symptoms, location…',
             })}
@@ -5291,7 +5290,7 @@ function CreateWarrantyClaimModal({
             onChange={(e) =>
               setForm((f) => ({ ...f, sla_deadline: e.target.value }))
             }
-            className={clsx(inputCls, 'w-full max-w-[220px]')}
+            className={clsx(inputCls, 'max-w-[220px]')}
           />
         </label>
         <div className="flex justify-end gap-2 pt-2">
@@ -5356,6 +5355,8 @@ function PlotDetailDrawer({
     const n = userRole.toLowerCase();
     return ROLES_WITH_OWNER_SCOPED_DELETE.includes(n);
   }, [userRole]);
+  const editReason = useRoleReason(canEdit, 'editor');
+  const deleteReason = useRoleReason(canDelete, 'manager');
 
   const dq = useDisplayQuantity();
   const plot = plots.find((p) => p.id === plotId);
@@ -5391,22 +5392,22 @@ function PlotDetailDrawer({
   });
 
   const transitions = plot ? PLOT_STATUS_TRANSITIONS[plot.status] : [];
-  const canChangeStatus = canEdit && transitions.length > 0;
+  const canChangeStatus = transitions.length > 0;
 
-  const headerActions = (plot && (canEdit || canDelete)) ? (
+  const headerActions = plot ? (
     <div className="inline-flex items-center gap-1">
-      {canEdit && (
-        <button
-          type="button"
-          onClick={() => setEditOpen(true)}
-          className="inline-flex items-center gap-1 rounded-md border border-border-light px-2 py-1 text-xs font-medium text-content-secondary hover:bg-surface-secondary hover:text-content-primary"
-          data-testid="open-edit-plot"
-        >
-          <Pencil size={12} />
-          {t('common.edit', { defaultValue: 'Edit' })}
-        </button>
-      )}
-      {canDelete && plot.status !== 'sold' && plot.status !== 'handed_over' && (
+      <button
+        type="button"
+        onClick={() => setEditOpen(true)}
+        disabled={!canEdit}
+        title={editReason}
+        className="inline-flex items-center gap-1 rounded-lg border border-border-light px-2 py-1 text-xs font-medium text-content-secondary hover:bg-surface-secondary hover:text-content-primary disabled:cursor-not-allowed disabled:opacity-50"
+        data-testid="open-edit-plot"
+      >
+        <Pencil size={12} />
+        {t('common.edit', { defaultValue: 'Edit' })}
+      </button>
+      {plot.status !== 'sold' && plot.status !== 'handed_over' && (
         <button
           type="button"
           onClick={async () => {
@@ -5424,8 +5425,9 @@ function PlotDetailDrawer({
             if (!ok) return;
             deleteMu.mutate();
           }}
-          className="inline-flex items-center gap-1 rounded-md border border-rose-200 px-2 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50"
-          disabled={deleteMu.isPending}
+          className="inline-flex items-center gap-1 rounded-lg border border-semantic-error/30 px-2 py-1 text-xs font-medium text-semantic-error hover:bg-semantic-error-bg disabled:cursor-not-allowed disabled:opacity-50"
+          disabled={deleteMu.isPending || !canDelete}
+          title={deleteReason}
           data-testid="delete-plot"
         >
           <Trash2 size={12} />
@@ -5466,17 +5468,19 @@ function PlotDetailDrawer({
                   <button
                     type="button"
                     onClick={() => setStatusMenuOpen((v) => !v)}
-                    className="inline-flex items-center gap-1 rounded-md focus:outline-none focus:ring-2 focus:ring-oe-blue/40"
+                    className="inline-flex items-center gap-1 rounded-lg focus:outline-none focus:ring-2 focus:ring-oe-blue/40"
                     aria-haspopup="menu"
                     aria-expanded={statusMenuOpen}
+                    disabled={!canEdit}
+                    title={editReason}
                     data-testid="plot-status-pill"
                   >
                     <Badge variant={PLOT_STATUS_VARIANT[plot.status]} dot>{t(`propdev.plot.status.${plot.status}`, { defaultValue: PLOT_STATUS_LABELS[plot.status] ?? plot.status })}</Badge>
                     <ChevronDown size={12} className="text-content-tertiary" />
                   </button>
                   {statusMenuOpen && (
-                    <div role="menu" className="absolute left-0 z-10 mt-1 min-w-[200px] rounded-md border border-border-light bg-surface-primary shadow-lg">
-                      <div className="border-b border-border-light px-3 py-1.5 text-[10px] uppercase tracking-wide text-content-tertiary">
+                    <div role="menu" className="absolute left-0 z-10 mt-1 min-w-[200px] rounded-lg border border-border-light bg-surface-primary shadow-lg">
+                      <div className="border-b border-border-light px-3 py-1.5 text-2xs uppercase tracking-wide text-content-tertiary">
                         {t('propdev.move_to', { defaultValue: 'Move to' })}
                       </div>
                       {transitions.map((next) => (
@@ -5549,7 +5553,7 @@ function PlotDetailDrawer({
                       <Globe2 size={12} className="text-content-tertiary group-hover:text-oe-blue" />
                       <span>{t('propdev.view_plot_on_map', { defaultValue: 'Plot {{n}} on map', n: plot.plot_number })}</span>
                     </span>
-                    <ArrowRight size={11} className="text-content-tertiary group-hover:text-oe-blue" />
+                    <ArrowRight size={12} className="text-content-tertiary group-hover:text-oe-blue" />
                   </Link>
                 </li>
                 <li>
@@ -5561,7 +5565,7 @@ function PlotDetailDrawer({
                       <FileSignature size={12} className="text-content-tertiary group-hover:text-oe-blue" />
                       <span>{t('propdev.view_contracts', { defaultValue: 'Sales contracts' })}</span>
                     </span>
-                    <ArrowRight size={11} className="text-content-tertiary group-hover:text-oe-blue" />
+                    <ArrowRight size={12} className="text-content-tertiary group-hover:text-oe-blue" />
                   </Link>
                 </li>
               </ul>
@@ -5614,20 +5618,20 @@ function PlotHandoverSummary({ plotId }: { plotId: string }) {
         {t('propdev.handover_state', { defaultValue: 'Handover state' })}
       </p>
       <div className="grid grid-cols-3 gap-2 text-xs">
-        <div className="rounded-md border border-border-light bg-surface-primary px-2 py-1.5 text-center">
-          <p className="text-[10px] uppercase tracking-wide text-content-tertiary">
+        <div className="rounded-lg border border-border-light bg-surface-primary px-2 py-1.5 text-center">
+          <p className="text-2xs uppercase tracking-wide text-content-tertiary">
             {t('propdev.scheduled', { defaultValue: 'Scheduled' })}
           </p>
           <p className="text-lg font-semibold tabular-nums">{scheduled}</p>
         </div>
-        <div className="rounded-md border border-border-light bg-surface-primary px-2 py-1.5 text-center">
-          <p className="text-[10px] uppercase tracking-wide text-content-tertiary">
+        <div className="rounded-lg border border-border-light bg-surface-primary px-2 py-1.5 text-center">
+          <p className="text-2xs uppercase tracking-wide text-content-tertiary">
             {t('propdev.completed', { defaultValue: 'Completed' })}
           </p>
           <p className="text-lg font-semibold tabular-nums">{completed}</p>
         </div>
-        <div className="rounded-md border border-border-light bg-surface-primary px-2 py-1.5 text-center">
-          <p className="text-[10px] uppercase tracking-wide text-content-tertiary">
+        <div className="rounded-lg border border-border-light bg-surface-primary px-2 py-1.5 text-center">
+          <p className="text-2xs uppercase tracking-wide text-content-tertiary">
             {t('propdev.warranty_open_label', {
               defaultValue: 'Warranty open',
             })}
@@ -5635,7 +5639,7 @@ function PlotHandoverSummary({ plotId }: { plotId: string }) {
           <p
             className={
               'text-lg font-semibold tabular-nums ' +
-              (openClaims > 0 ? 'text-rose-700' : '')
+              (openClaims > 0 ? 'text-semantic-error' : '')
             }
           >
             {openClaims}
@@ -5742,7 +5746,7 @@ function EditPlotModal({
           <select
             value={form.house_type_id}
             onChange={(e) => setForm((s) => ({ ...s, house_type_id: e.target.value }))}
-            className={inputCls}
+            className="oe-select"
           >
             <option value="">— {t('common.none', { defaultValue: 'None' })} —</option>
             {houseTypes.map((h) => (
@@ -5786,13 +5790,13 @@ function EditPlotModal({
           <input type="number" value={form.parking_spaces} onChange={(e) => setForm((s) => ({ ...s, parking_spaces: e.target.value }))} className={inputCls} min={0} max={20} />
         </WideModalField>
         <WideModalField label={t('propdev.plot.orientation', { defaultValue: 'Orientation' })}>
-          <select value={form.orientation} onChange={(e) => setForm((s) => ({ ...s, orientation: e.target.value }))} className={inputCls}>
+          <select value={form.orientation} onChange={(e) => setForm((s) => ({ ...s, orientation: e.target.value }))} className="oe-select">
             <option value="">— {t('common.none', { defaultValue: 'None' })} —</option>
             {PLOT_ORIENTATIONS.map((o) => (<option key={o} value={o}>{o}</option>))}
           </select>
         </WideModalField>
         <WideModalField label={t('propdev.plot.view_type', { defaultValue: 'View type' })}>
-          <select value={form.view_type} onChange={(e) => setForm((s) => ({ ...s, view_type: e.target.value }))} className={inputCls}>
+          <select value={form.view_type} onChange={(e) => setForm((s) => ({ ...s, view_type: e.target.value }))} className="oe-select">
             <option value="">— {t('common.none', { defaultValue: 'None' })} —</option>
             {PLOT_VIEW_TYPES.map((v) => (
               <option key={v} value={v}>
@@ -5910,6 +5914,8 @@ export function BuyerDetailDrawer({
     const normalized = userRole.toLowerCase();
     return ROLES_WITH_OWNER_SCOPED_DELETE.includes(normalized);
   }, [userRole]);
+  const editReason = useRoleReason(canEdit, 'editor');
+  const deleteReason = useRoleReason(canDelete, 'manager');
   const [editOpen, setEditOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -5973,45 +5979,48 @@ export function BuyerDetailDrawer({
   // phase so it wins the race for the keystroke.
   const headerActions = (
     <div className="flex items-center gap-1">
-      {canEdit && (
-        <button
-          type="button"
-          onClick={() => setEditOpen(true)}
-          className="inline-flex items-center gap-1 rounded-md border border-border-light px-2 py-1 text-xs font-medium text-content-secondary hover:bg-surface-secondary hover:text-content-primary"
-          data-testid="open-edit-buyer"
-        >
-          <Pencil size={12} />
-          {t('propdev.edit_buyer', { defaultValue: 'Edit' })}
-        </button>
-      )}
-      {canEdit &&
-        buyer &&
+      <button
+        type="button"
+        onClick={() => setEditOpen(true)}
+        disabled={!canEdit}
+        title={editReason}
+        className="inline-flex items-center gap-1 rounded-lg border border-border-light px-2 py-1 text-xs font-medium text-content-secondary hover:bg-surface-secondary hover:text-content-primary disabled:cursor-not-allowed disabled:opacity-50"
+        data-testid="open-edit-buyer"
+      >
+        <Pencil size={12} />
+        {t('propdev.edit_buyer', { defaultValue: 'Edit' })}
+      </button>
+      {buyer &&
         buyer.status !== 'cancelled' &&
         buyer.status !== 'completed' && (
           <button
             type="button"
             onClick={() => setConfirmCancel(true)}
-            className="inline-flex items-center gap-1 rounded-md border border-border-light px-2 py-1 text-xs font-medium text-amber-700 hover:bg-amber-50 hover:border-amber-300"
+            className="inline-flex items-center gap-1 rounded-lg border border-border-light px-2 py-1 text-xs font-medium text-semantic-warning hover:bg-semantic-warning-bg hover:border-semantic-warning/30"
             data-testid="cancel-buyer-btn"
-            title={t('propdev.cancel_buyer_hint', {
-              defaultValue: 'Cancel buyer and compute deposit forfeiture',
-            })}
+            disabled={!canEdit}
+            title={
+              editReason ??
+              t('propdev.cancel_buyer_hint', {
+                defaultValue: 'Cancel buyer and compute deposit forfeiture',
+              })
+            }
           >
             <XCircle size={12} />
             {t('propdev.cancel_buyer', { defaultValue: 'Cancel' })}
           </button>
         )}
-      {canDelete && (
-        <button
-          type="button"
-          onClick={() => setConfirmDelete(true)}
-          className="inline-flex items-center gap-1 rounded-md border border-rose-200 px-2 py-1 text-xs font-medium text-rose-700 hover:bg-rose-50"
-          data-testid="delete-buyer-btn"
-        >
-          <Trash2 size={12} />
-          {t('common.delete', { defaultValue: 'Delete' })}
-        </button>
-      )}
+      <button
+        type="button"
+        onClick={() => setConfirmDelete(true)}
+        disabled={!canDelete}
+        title={deleteReason}
+        className="inline-flex items-center gap-1 rounded-lg border border-semantic-error/30 px-2 py-1 text-xs font-medium text-semantic-error hover:bg-semantic-error-bg disabled:cursor-not-allowed disabled:opacity-50"
+        data-testid="delete-buyer-btn"
+      >
+        <Trash2 size={12} />
+        {t('common.delete', { defaultValue: 'Delete' })}
+      </button>
     </div>
   );
   return (
@@ -6108,15 +6117,15 @@ export function BuyerDetailDrawer({
                 <div className={clsx(
                   'rounded-lg px-3 py-2 text-center',
                   freezeDays < 0
-                    ? 'bg-rose-100 text-rose-800'
+                    ? 'bg-semantic-error-bg text-semantic-error'
                     : freezeDays < 7
-                      ? 'bg-amber-100 text-amber-800'
-                      : 'bg-sky-100 text-sky-800',
+                      ? 'bg-semantic-warning-bg text-semantic-warning'
+                      : 'bg-semantic-info-bg text-semantic-info',
                 )}>
                   <p className="text-2xl font-semibold leading-none">
                     {Math.abs(freezeDays)}
                   </p>
-                  <p className="mt-0.5 text-[10px] uppercase tracking-wide">
+                  <p className="mt-0.5 text-2xs uppercase tracking-wide">
                     {freezeDays < 0
                       ? t('propdev.days_overdue', { defaultValue: 'days overdue' })
                       : t('propdev.days_left', { defaultValue: 'days left' })}
@@ -6185,7 +6194,7 @@ export function BuyerDetailDrawer({
                       </span>
                     </span>
                     <ArrowRight
-                      size={11}
+                      size={12}
                       className="text-content-tertiary group-hover:text-oe-blue"
                     />
                   </Link>
@@ -6214,7 +6223,7 @@ export function BuyerDetailDrawer({
                     </span>
                   </span>
                   <ArrowRight
-                    size={11}
+                    size={12}
                     className="text-content-tertiary group-hover:text-oe-blue"
                   />
                 </Link>
@@ -6240,7 +6249,7 @@ export function BuyerDetailDrawer({
                     </span>
                   </span>
                   <ArrowRight
-                    size={11}
+                    size={12}
                     className="text-content-tertiary group-hover:text-oe-blue"
                   />
                 </Link>
@@ -6274,7 +6283,7 @@ export function BuyerDetailDrawer({
                     </span>
                   </span>
                   <ArrowRight
-                    size={11}
+                    size={12}
                     className="text-content-tertiary group-hover:text-oe-blue"
                   />
                 </Link>
@@ -6311,7 +6320,7 @@ function StageProgress({ current }: { current: BuyerStatus }) {
   };
   if (current === 'cancelled') {
     return (
-      <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-center text-sm text-rose-800">
+      <div className="rounded-lg border border-semantic-error/30 bg-semantic-error-bg p-3 text-center text-sm text-semantic-error">
         {labels.cancelled}
       </div>
     );
@@ -6334,7 +6343,7 @@ function StageProgress({ current }: { current: BuyerStatus }) {
                 {reached ? <Check size={12} /> : i + 1}
               </div>
               <span className={clsx(
-                'mt-1 text-[10px] uppercase tracking-wide truncate max-w-full',
+                'mt-1 text-2xs uppercase tracking-wide truncate max-w-full',
                 active ? 'text-content-primary font-medium' : 'text-content-tertiary',
               )}>
                 {labels[s]}
@@ -6963,7 +6972,7 @@ function CreateModal({
                   source: e.target.value as LeadSource,
                 })
               }
-              className={inputCls}
+              className="oe-select"
             >
               {LEAD_SOURCES.map((src) => (
                 <option key={src} value={src}>
@@ -7002,7 +7011,7 @@ function CreateModal({
               onChange={(e) =>
                 setLeadForm({ ...leadForm, notes: e.target.value })
               }
-              className={clsx(inputCls, 'h-auto py-2')}
+              className="oe-textarea"
             />
           </WideModalField>
           <div className="sm:col-span-2">
@@ -7033,7 +7042,7 @@ function SyncToContactsToggle({
 }) {
   const { t } = useTranslation();
   return (
-    <label className="flex items-start gap-2.5 rounded-md border border-border-light bg-surface-secondary/60 p-2.5 cursor-pointer hover:bg-surface-secondary">
+    <label className="flex items-start gap-2 rounded-xl border border-border-light bg-surface-secondary/60 p-3 cursor-pointer hover:bg-surface-secondary">
       <input
         type="checkbox"
         checked={checked}
@@ -7043,12 +7052,12 @@ function SyncToContactsToggle({
       />
       <div className="min-w-0">
         <p className="text-xs font-medium text-content-primary inline-flex items-center gap-1.5">
-          <LinkIcon size={11} aria-hidden="true" />
+          <LinkIcon size={12} aria-hidden="true" />
           {t('propdev.sync_to_contacts', {
             defaultValue: 'Sync to Contacts directory',
           })}
         </p>
-        <p className="text-[11px] text-content-tertiary mt-0.5 leading-snug">
+        <p className="text-2xs text-content-tertiary mt-0.5 leading-snug">
           {t('propdev.sync_to_contacts_hint', {
             defaultValue:
               'Mirrors this entry into the Contacts module. If a contact with the same email already exists it is linked, otherwise a new contact is created and tagged.',
@@ -7139,7 +7148,7 @@ function DevelopmentFormBody({
   if (!activeProjectId) {
     return (
       <div
-        className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-3 text-xs text-amber-900"
+        className="rounded-lg border border-semantic-warning/30 bg-semantic-warning-bg px-3 py-3 text-xs text-semantic-warning"
         role="alert"
       >
         {t('propdev.select_project_first', {
@@ -7202,7 +7211,7 @@ function DevelopmentFormBody({
           <select
             value={devForm.dev_type}
             onChange={(e) => set('dev_type', e.target.value as DevelopmentType)}
-            className={inputCls}
+            className="oe-select"
           >
             {DEV_TYPES.map((dt) => (
               <option key={dt} value={dt}>
@@ -7223,7 +7232,7 @@ function DevelopmentFormBody({
             onChange={(e) =>
               set('sales_phase', e.target.value as Development['sales_phase'])
             }
-            className={inputCls}
+            className="oe-select"
           >
             {DEV_SALES_PHASES.map((p) => (
               <option key={p} value={p}>
@@ -7241,7 +7250,7 @@ function DevelopmentFormBody({
           <textarea
             value={devForm.description}
             onChange={(e) => set('description', e.target.value)}
-            className={`${inputCls} h-20 py-2`}
+            className="oe-textarea h-20"
             rows={3}
           />
         </WideModalField>
@@ -7750,7 +7759,7 @@ function PlotFormBody({
         </div>
       ) : (
         <div
-          className="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900"
+          className="mb-4 rounded-lg border border-semantic-warning/30 bg-semantic-warning-bg px-3 py-2 text-xs text-semantic-warning"
           role="alert"
         >
           {t('propdev.select_development_first', {
@@ -7781,7 +7790,7 @@ function PlotFormBody({
           <select
             value={plotForm.status}
             onChange={(e) => set('status', e.target.value as PlotStatus)}
-            className={inputCls}
+            className="oe-select"
           >
             {PLOT_STATUSES.map((s) => (
               <option key={s} value={s}>
@@ -7796,7 +7805,7 @@ function PlotFormBody({
           <select
             value={plotForm.house_type_id}
             onChange={(e) => set('house_type_id', e.target.value)}
-            className={inputCls}
+            className="oe-select"
           >
             <option value="">— {t('common.none', { defaultValue: 'None' })} —</option>
             {houseTypes.map((h) => (
@@ -7821,7 +7830,7 @@ function PlotFormBody({
               <select
                 value={catalogueCountry}
                 onChange={(e) => setCatalogueCountry(e.target.value)}
-                className={clsx(inputCls, 'max-w-[200px]')}
+                className={clsx('oe-select', 'max-w-[200px]')}
                 aria-label={t('property_dev.house_type.country_label', {
                   defaultValue: 'Country',
                 })}
@@ -7835,7 +7844,7 @@ function PlotFormBody({
               <select
                 value={plotForm.house_type_label}
                 onChange={(e) => set('house_type_label', e.target.value)}
-                className={clsx(inputCls, 'min-w-[200px] flex-1')}
+                className={clsx('oe-select', 'min-w-[200px] flex-1')}
               >
                 <option value="">
                   — {t('property_dev.house_type.none', { defaultValue: 'None' })} —
@@ -8095,7 +8104,7 @@ function PlotFormBody({
           <select
             value={plotForm.orientation}
             onChange={(e) => set('orientation', e.target.value)}
-            className={inputCls}
+            className="oe-select"
           >
             <option value="">— {t('common.none', { defaultValue: 'None' })} —</option>
             {PLOT_ORIENTATIONS.map((o) => (
@@ -8111,7 +8120,7 @@ function PlotFormBody({
           <select
             value={plotForm.view_type}
             onChange={(e) => set('view_type', e.target.value)}
-            className={inputCls}
+            className="oe-select"
           >
             <option value="">— {t('common.none', { defaultValue: 'None' })} —</option>
             {PLOT_VIEW_TYPES.map((v) => (
