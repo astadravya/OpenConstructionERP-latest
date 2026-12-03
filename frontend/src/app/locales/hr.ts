@@ -3,6 +3,11 @@
 
 const resource = {
   "translation": {
+    "brand.contact_title": "Kontakt",
+    "brand.legal_title": "Pravne napomene",
+    "brand.license_text": "Puni tekst licence",
+    "brand.source_code": "Izvorni kôd",
+    "brand.source_code_of_version": "Izvorni kôd ove verzije",
     "bid_management.scope_cost_line": "Stavka troška {{line}}, iz troškovnika",
     "changeorders.cost_line": "Stavka troška",
     "changeorders.cost_line_inherit": "Preuzmi iz stavke troškovnika ili iz ugovora",

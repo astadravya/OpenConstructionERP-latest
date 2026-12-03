@@ -3,6 +3,11 @@
 
 const resource = {
   "translation": {
+    "brand.contact_title": "Kontak",
+    "brand.legal_title": "Mga legal na abiso",
+    "brand.license_text": "Buong teksto ng lisensya",
+    "brand.source_code": "Source code",
+    "brand.source_code_of_version": "Source code ng bersyong ito",
     "bid_management.scope_cost_line": "Linya ng gastos {{line}}, mula sa BOQ",
     "changeorders.cost_line": "Linya ng gastos",
     "changeorders.cost_line_inherit": "Kunin mula sa posisyon sa BOQ o sa kontrata",

@@ -3,6 +3,11 @@
 
 const resource = {
   "translation": {
+    "brand.contact_title": "Contact",
+    "brand.legal_title": "Mentions légales",
+    "brand.license_text": "Texte complet de la licence",
+    "brand.source_code": "Code source",
+    "brand.source_code_of_version": "Code source de cette version",
     "bid_management.scope_cost_line": "Ligne de coût {{line}}, reprise du devis quantitatif",
     "changeorders.cost_line": "Ligne de coût",
     "changeorders.cost_line_inherit": "La reprendre de la position du devis ou du contrat",

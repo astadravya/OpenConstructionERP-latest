@@ -3,6 +3,11 @@
 
 const resource = {
   "translation": {
+    "brand.contact_title": "Kontak",
+    "brand.legal_title": "Pemberitahuan hukum",
+    "brand.license_text": "Teks lisensi lengkap",
+    "brand.source_code": "Kode sumber",
+    "brand.source_code_of_version": "Kode sumber versi ini",
     "bid_management.scope_cost_line": "Baris biaya {{line}}, dari daftar kuantitas",
     "changeorders.cost_line": "Baris biaya",
     "changeorders.cost_line_inherit": "Ambil dari posisi daftar kuantitas atau kontrak",

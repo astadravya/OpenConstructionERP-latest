@@ -3,6 +3,11 @@
 
 const resource = {
   "translation": {
+    "brand.contact_title": "יצירת קשר",
+    "brand.legal_title": "הודעות משפטיות",
+    "brand.license_text": "הנוסח המלא של הרישיון",
+    "brand.source_code": "קוד מקור",
+    "brand.source_code_of_version": "קוד המקור של גרסה זו",
     "bid_management.scope_cost_line": "שורת עלות {{line}}, מכתב הכמויות",
     "changeorders.cost_line": "שורת עלות",
     "changeorders.cost_line_inherit": "לקחת מסעיף כתב הכמויות או מהחוזה",

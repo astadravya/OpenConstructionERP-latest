@@ -3,6 +3,11 @@
 
 const resource = {
   "translation": {
+    "brand.contact_title": "Contacto",
+    "brand.legal_title": "Avisos legais",
+    "brand.license_text": "Texto completo da licença",
+    "brand.source_code": "Código-fonte",
+    "brand.source_code_of_version": "Código-fonte desta versão",
     "bid_management.scope_cost_line": "Linha de custo {{line}}, do mapa de quantidades",
     "changeorders.cost_line": "Linha de custo",
     "changeorders.cost_line_inherit": "Usar a da posição do mapa de quantidades ou a do contrato",

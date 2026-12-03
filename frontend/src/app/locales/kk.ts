@@ -3,6 +3,11 @@
 
 const resource = {
   "translation": {
+    "brand.contact_title": "Байланыс",
+    "brand.legal_title": "Құқықтық ескертулер",
+    "brand.license_text": "Лицензияның толық мәтіні",
+    "brand.source_code": "Бастапқы код",
+    "brand.source_code_of_version": "Осы нұсқаның бастапқы коды",
     "bid_management.scope_cost_line": "{{line}} шығын жолы, көлемдер ведомосінен",
     "changeorders.cost_line": "Шығын жолы",
     "changeorders.cost_line_inherit": "Көлемдер ведомосінің жолынан немесе шарттан алу",

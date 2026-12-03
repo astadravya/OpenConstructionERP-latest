@@ -3,6 +3,11 @@
 
 const resource = {
   "translation": {
+    "brand.contact_title": "Aloqa",
+    "brand.legal_title": "Huquqiy bildirishnomalar",
+    "brand.license_text": "Litsenziyaning toʻliq matni",
+    "brand.source_code": "Manba kodi",
+    "brand.source_code_of_version": "Ushbu versiyaning manba kodi",
     "bid_management.scope_cost_line": "Xarajat qatori {{line}}, hajmlar jadvalidan",
     "changeorders.cost_line": "Xarajat qatori",
     "changeorders.cost_line_inherit": "Hajmlar jadvalidagi pozitsiyadan yoki shartnomadan oling",

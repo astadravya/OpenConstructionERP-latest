@@ -3,6 +3,11 @@
 
 const resource = {
   "translation": {
+    "brand.contact_title": "İletişim",
+    "brand.legal_title": "Yasal bildirimler",
+    "brand.license_text": "Lisansın tam metni",
+    "brand.source_code": "Kaynak kodu",
+    "brand.source_code_of_version": "Bu sürümün kaynak kodu",
     "bid_management.scope_cost_line": "Maliyet kalemi {{line}}, keşif özetinden",
     "changeorders.cost_line": "Maliyet kalemi",
     "changeorders.cost_line_inherit": "Keşif özeti kaleminden veya sözleşmeden al",

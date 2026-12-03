@@ -3,6 +3,11 @@
 
 const resource = {
   "translation": {
+    "brand.contact_title": "Kapcsolat",
+    "brand.legal_title": "Jogi nyilatkozatok",
+    "brand.license_text": "A licenc teljes szövege",
+    "brand.source_code": "Forráskód",
+    "brand.source_code_of_version": "Ennek a verziónak a forráskódja",
     "bid_management.scope_cost_line": "{{line}} költségsor, a tételes költségvetésből",
     "changeorders.cost_line": "Költségsor",
     "changeorders.cost_line_inherit": "Átvétel a költségvetési tételből vagy a szerződésből",

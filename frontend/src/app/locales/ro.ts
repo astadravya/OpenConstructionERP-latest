@@ -3,6 +3,11 @@
 
 const resource = {
   "translation": {
+    "brand.contact_title": "Contact",
+    "brand.legal_title": "Mențiuni legale",
+    "brand.license_text": "Textul complet al licenței",
+    "brand.source_code": "Cod sursă",
+    "brand.source_code_of_version": "Codul sursă al acestei versiuni",
     "bid_management.scope_cost_line": "Articol de cost {{line}}, din lista de cantități",
     "changeorders.cost_line": "Articol de cost",
     "changeorders.cost_line_inherit": "Preia din poziția listei de cantități sau din contract",

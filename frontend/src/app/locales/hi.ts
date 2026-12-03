@@ -3,6 +3,11 @@
 
 const resource = {
   "translation": {
+    "brand.contact_title": "संपर्क",
+    "brand.legal_title": "कानूनी सूचनाएँ",
+    "brand.license_text": "लाइसेंस का पूरा पाठ",
+    "brand.source_code": "सोर्स कोड",
+    "brand.source_code_of_version": "इस संस्करण का सोर्स कोड",
     "bid_management.scope_cost_line": "लागत पंक्ति {{line}}, मात्रा विवरण से",
     "changeorders.cost_line": "लागत पंक्ति",
     "changeorders.cost_line_inherit": "मात्रा विवरण की मद या अनुबंध से लें",

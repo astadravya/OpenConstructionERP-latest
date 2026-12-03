@@ -3,6 +3,11 @@
 
 const resource = {
   "translation": {
+    "brand.contact_title": "연락처",
+    "brand.legal_title": "법적 고지",
+    "brand.license_text": "라이선스 전문",
+    "brand.source_code": "소스 코드",
+    "brand.source_code_of_version": "이 버전의 소스 코드",
     "bid_management.scope_cost_line": "원가 항목 {{line}}, 내역서 기준",
     "changeorders.cost_line": "원가 항목",
     "changeorders.cost_line_inherit": "내역서 항목이나 계약에서 가져오기",
