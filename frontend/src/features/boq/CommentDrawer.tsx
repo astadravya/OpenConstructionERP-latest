@@ -155,7 +155,7 @@ export function CommentDrawer({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end" onClick={onClose}>
+    <div className="fixed inset-0 z-dropdown flex justify-end" onClick={onClose}>
       {/* Backdrop */}
       <div className="absolute inset-0 bg-black/20 backdrop-blur-[2px]" />
 
@@ -170,11 +170,11 @@ export function CommentDrawer({
       >
         {/* ── Header ─────────────────────────────────────────────────── */}
         <div className="flex items-start gap-3 px-5 py-4 border-b border-border-light shrink-0">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-100 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400 shrink-0">
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-semantic-warning-bg text-semantic-warning shrink-0">
             <MessageSquare size={17} />
           </div>
           <div className="flex-1 min-w-0">
-            <h2 className="text-sm font-semibold text-content-primary">
+            <h2 className="oe-card-title">
               {t('comments.title', { defaultValue: 'Comments' })}
             </h2>
             <p className="text-xs text-content-tertiary truncate mt-0.5">
@@ -214,7 +214,7 @@ export function CommentDrawer({
                   {/* Author row */}
                   <div className="flex items-center gap-2 mb-1.5">
                     <span
-                      className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold text-white shrink-0 ${
+                      className={`flex h-5 w-5 items-center justify-center rounded-full text-2xs font-semibold text-white shrink-0 ${
                         isOwn ? 'bg-oe-blue' : 'bg-content-tertiary'
                       }`}
                     >
@@ -223,7 +223,7 @@ export function CommentDrawer({
                     <span className="text-xs font-medium text-content-primary">
                       {authorDisplay(comment.author)}
                     </span>
-                    <span className="flex items-center gap-0.5 text-[10px] text-content-quaternary ml-auto">
+                    <span className="flex items-center gap-0.5 text-2xs text-content-quaternary ml-auto">
                       <Clock size={9} />
                       {formatRelativeTime(comment.created_at, t)}
                     </span>
@@ -237,7 +237,7 @@ export function CommentDrawer({
                         aria-label={t('comments.delete', { defaultValue: 'Delete comment' })}
                         title={t('comments.delete', { defaultValue: 'Delete comment' })}
                       >
-                        <Trash2 size={11} />
+                        <Trash2 size={12} />
                       </button>
                     )}
                   </div>
@@ -262,10 +262,7 @@ export function CommentDrawer({
               rows={2}
               aria-label={t('comments.input_placeholder', { defaultValue: 'Write a comment... (Enter to send)' })}
               placeholder={t('comments.input_placeholder', { defaultValue: 'Write a comment... (Enter to send)' })}
-              className="flex-1 rounded-lg border border-border-light bg-surface-primary px-3 py-2
-                         text-xs text-content-primary placeholder:text-content-quaternary
-                         focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue
-                         resize-none"
+              className="oe-textarea flex-1 resize-none"
             />
             <button
               onClick={handleSubmit}
@@ -281,7 +278,7 @@ export function CommentDrawer({
               <Send size={14} />
             </button>
           </div>
-          <p className="text-[10px] text-content-quaternary mt-1.5">
+          <p className="text-2xs text-content-quaternary mt-1.5">
             {t('comments.shortcut_hint', { defaultValue: 'Enter to send · Shift+Enter for new line · Esc to close' })}
           </p>
         </div>

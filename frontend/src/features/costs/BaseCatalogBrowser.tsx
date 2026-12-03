@@ -89,6 +89,9 @@ interface BaseCatalogBrowserProps {
    *  hides the market cards: loading one as a plain base would install the
    *  home language instead of the card's. */
   onReprice?: (variant: BaseVariant) => void;
+  /** False for roles that may not install a market: the cards stay listed, the
+   *  install control is disabled with a caption saying who can use it. */
+  canReprice?: boolean;
   /** This browser's cached market token per base_region (e.g.
    *  { ZH_CHINA: 'GB_LONDON_en' }). The server's stored state in
    *  `catalog.base_states` wins wherever it knows one; this fills in only for a
@@ -134,13 +137,13 @@ function DepthMeter({ positions }: { positions: number }) {
           <span
             key={i}
             aria-hidden
-            className={`h-3 w-[5px] rounded-[2px] transition-colors duration-normal ease-oe ${
+            className={`h-3 w-[5px] rounded-xs transition-colors duration-normal ease-oe ${
               i < level ? 'bg-oe-blue' : 'bg-border-light'
             }`}
           />
         ))}
       </div>
-      <span className="text-[10px] font-medium uppercase tracking-wide text-content-quaternary">
+      <span className="oe-overline">
         {t('costs.base_depth', { defaultValue: 'Depth' })}
       </span>
     </div>
@@ -165,6 +168,7 @@ interface CardProps {
    *  when already loaded, switch the active market). Distinct from onSetActive,
    *  which stays for the global family's set-active-database. */
   onReprice?: (variant: BaseVariant) => void;
+  canReprice?: boolean;
   /** Home card of a base priced into a market: offer the way back. */
   onRestoreHome?: (variant: BaseVariant) => void;
   /** Home card of a base whose last market switch has not finished. */
@@ -186,6 +190,7 @@ function BaseVariantCard({
   onSelect,
   onSetActive,
   onReprice,
+  canReprice = true,
   onRestoreHome,
   unfinishedSwitch = false,
   elapsedSeconds,
@@ -196,6 +201,9 @@ function BaseVariantCard({
   // reprice handler is wired (the import page); on surfaces without it, market
   // variants fall back to the standard "load this base" action below.
   const isMarket = variant.market_catalog !== '' && !!onReprice;
+  const lockedTitle = canReprice
+    ? undefined
+    : t('costs.base_market_editors_only', { defaultValue: 'Only editors can install a market variant' });
 
   const border = selected
     ? 'border-oe-blue/60 bg-oe-blue-subtle/25 ring-1 ring-oe-blue/30'
@@ -218,7 +226,7 @@ function BaseVariantCard({
       data-testid="base-variant-card"
     >
       {/* Header: flag + title + top-right status badge */}
-      <div className="flex items-start gap-2.5">
+      <div className="flex items-start gap-2">
         <CountryFlag code={variant.flag} size={30} className="mt-0.5 shrink-0 rounded shadow-xs border border-black/5" />
         <div className="min-w-0 flex-1">
           <div className="truncate text-sm font-semibold text-content-primary" title={title}>
@@ -231,7 +239,7 @@ function BaseVariantCard({
         </div>
         {loaded && (
           <span
-            className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
+            className={`shrink-0 rounded-full px-2 py-0.5 text-2xs font-semibold uppercase tracking-wide ${
               active ? 'bg-oe-blue/15 text-oe-blue' : 'bg-semantic-success/15 text-semantic-success'
             }`}
           >
@@ -241,7 +249,7 @@ function BaseVariantCard({
           </span>
         )}
         {!loaded && variant.bundled && (
-          <span className="shrink-0 rounded-full bg-surface-secondary px-2 py-0.5 text-[10px] font-medium text-content-tertiary">
+          <span className="shrink-0 rounded-full bg-surface-secondary px-2 py-0.5 text-2xs font-medium text-content-tertiary">
             {t('costs.base_included', { defaultValue: 'Included' })}
           </span>
         )}
@@ -251,7 +259,7 @@ function BaseVariantCard({
           file holds the base in it (Turkiye has no English text), say which
           language the work items will really be in. */}
       {variant.text_lang_code && variant.text_lang_code !== variant.lang_code && (
-        <div className="mt-1.5 text-[11px] font-medium text-semantic-warning" data-testid="base-text-lang-note">
+        <div className="mt-1.5 text-2xs font-medium text-semantic-warning" data-testid="base-text-lang-note">
           {t('costs.base_text_only_in', {
             defaultValue: 'Work items in {{language}} only',
             language: languageName(variant.text_lang_code, i18n.language),
@@ -260,7 +268,7 @@ function BaseVariantCard({
       )}
 
       {unfinishedSwitch && (
-        <div className="mt-1.5 text-[11px] font-medium text-semantic-warning" data-testid="base-switch-unfinished">
+        <div className="mt-1.5 text-2xs font-medium text-semantic-warning" data-testid="base-switch-unfinished">
           {t('costs.base_market_unfinished', {
             defaultValue: 'A market switch of this base has not finished',
           })}
@@ -270,19 +278,19 @@ function BaseVariantCard({
       {/* Count + currency + coefficient marker */}
       <div className="mt-2.5 flex items-end justify-between gap-2">
         <div>
-          <div className="text-lg font-bold leading-none tabular-nums text-content-primary">
+          <div className="text-lg font-semibold leading-none tabular-nums text-content-primary">
             {positionsLabel(shownPositions)}
           </div>
-          <div className="text-[11px] text-content-tertiary">
+          <div className="text-2xs text-content-tertiary">
             {t('costs.base_positions', { defaultValue: 'positions' })}
           </div>
         </div>
         <div className="flex flex-col items-end gap-1">
-          <span className="rounded bg-surface-secondary px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-content-secondary">
+          <span className="rounded bg-surface-secondary px-1.5 py-0.5 text-2xs font-medium tabular-nums text-content-secondary">
             {variant.currency}
           </span>
           {variant.coefficient && (
-            <span className="text-[10px] text-content-quaternary">
+            <span className="text-2xs text-content-quaternary">
               {t('costs.base_coefficient', { defaultValue: 'coefficient base' })}
             </span>
           )}
@@ -292,24 +300,30 @@ function BaseVariantCard({
       {/* Action */}
       {mode === 'load' && (
         <div className="mt-3">
+          {isMarket && !canReprice && !loading && !(loaded && active) && (
+            <div className="mb-1.5 text-2xs text-content-tertiary" data-testid="base-market-locked-note">
+              {lockedTitle}
+            </div>
+          )}
           {isMarket ? (
             // National market card: not loaded -> load + price into; loaded but
             // not the active market -> switch; loaded + active -> a badge.
             loading ? (
               <div className="flex w-full items-center justify-center gap-2 rounded-lg bg-oe-blue/10 px-2.5 py-1.5 text-xs font-medium text-oe-blue">
-                <Loader2 size={13} className="animate-spin" />
+                <Loader2 size={14} className="animate-spin" />
                 {t('costs.base_loading', { defaultValue: 'Loading' })}
                 {typeof elapsedSeconds === 'number' && elapsedSeconds > 0 ? ` ${elapsedSeconds}s` : ''}
               </div>
             ) : loaded && active ? (
               <div className="flex w-full items-center justify-center gap-1.5 rounded-lg bg-oe-blue/10 px-2.5 py-1.5 text-xs font-semibold text-oe-blue">
-                <Check size={13} />
+                <Check size={14} />
                 {t('costs.base_market_active', { defaultValue: 'Active market' })}
               </div>
             ) : loaded ? (
               <button
                 type="button"
-                disabled={disabled}
+                disabled={disabled || !canReprice}
+                title={lockedTitle}
                 onClick={() => onReprice?.(variant)}
                 className={`${ACTION_SECONDARY_CLASS} disabled:opacity-50`}
               >
@@ -318,11 +332,12 @@ function BaseVariantCard({
             ) : (
               <button
                 type="button"
-                disabled={disabled}
+                disabled={disabled || !canReprice}
+                title={lockedTitle}
                 onClick={() => onReprice?.(variant)}
-                className={ACTION_PRIMARY_CLASS}
+                className={`${ACTION_PRIMARY_CLASS} disabled:opacity-50`}
               >
-                <Download size={13} />
+                <Download size={14} />
                 {t('costs.base_market_load', { defaultValue: 'Price into {{market}}', market: variant.market })}
               </button>
             )
@@ -339,7 +354,7 @@ function BaseVariantCard({
             </button>
           ) : loading ? (
             <div className="flex w-full items-center justify-center gap-2 rounded-lg bg-oe-blue/10 px-2.5 py-1.5 text-xs font-medium text-oe-blue">
-              <Loader2 size={13} className="animate-spin" />
+              <Loader2 size={14} className="animate-spin" />
               {t('costs.base_loading', { defaultValue: 'Loading' })}
               {typeof elapsedSeconds === 'number' && elapsedSeconds > 0 ? ` ${elapsedSeconds}s` : ''}
             </div>
@@ -350,7 +365,7 @@ function BaseVariantCard({
               onClick={() => onLoad?.(variant)}
               className={ACTION_PRIMARY_CLASS}
             >
-              <Download size={13} />
+              <Download size={14} />
               {variant.bundled
                 ? t('costs.base_load', { defaultValue: 'Load' })
                 : t('costs.base_download', { defaultValue: 'Download' })}
@@ -369,7 +384,7 @@ function BaseVariantCard({
               className={`mt-1.5 flex items-center justify-center gap-1.5 ${ACTION_SECONDARY_CLASS} disabled:opacity-50`}
               data-testid="base-restore-home"
             >
-              {loading ? <Loader2 size={13} className="animate-spin" /> : <RotateCcw size={13} />}
+              {loading ? <Loader2 size={14} className="animate-spin" /> : <RotateCcw size={14} />}
               {t('costs.base_restore_home', { defaultValue: 'Return to home market' })}
             </button>
           )}
@@ -378,7 +393,7 @@ function BaseVariantCard({
 
       {mode === 'select' && selected && (
         <div className="mt-3 flex items-center justify-center gap-1.5 rounded-lg bg-oe-blue/10 px-2.5 py-1.5 text-xs font-semibold text-oe-blue">
-          <Check size={13} />
+          <Check size={14} />
           {t('costs.base_selected', { defaultValue: 'Selected' })}
         </div>
       )}
@@ -397,6 +412,7 @@ export function BaseCatalogBrowser({
   onSelect,
   onSetActive,
   onReprice,
+  canReprice = true,
   activeMarkets,
   onRestoreHome,
   elapsedSeconds,
@@ -507,6 +523,7 @@ export function BaseCatalogBrowser({
       onSelect={onSelect}
       onSetActive={onSetActive}
       onReprice={onReprice}
+      canReprice={canReprice}
       onRestoreHome={onRestoreHome && offersReturnHome(variant) ? onRestoreHome : undefined}
       unfinishedSwitch={
         variant.market_catalog === '' && catalog.base_states?.[variant.base_region]?.market_state === 'switching'
@@ -520,7 +537,7 @@ export function BaseCatalogBrowser({
       {/* Search + summary */}
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <div className="relative min-w-[200px] flex-1">
-          <Search size={15} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-content-quaternary" />
+          <Search size={16} className="pointer-events-none absolute start-3 top-1/2 -translate-y-1/2 text-content-quaternary" />
           <input
             type="search"
             value={query}
@@ -615,11 +632,11 @@ export function BaseCatalogBrowser({
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-sm font-semibold text-content-primary">{family.name}</span>
-                    <span className="rounded bg-surface-secondary px-1.5 py-0.5 text-[10px] font-medium text-content-secondary">
+                    <span className="rounded bg-surface-secondary px-1.5 py-0.5 text-2xs font-medium text-content-secondary">
                       {family.norm_system}
                     </span>
                     {multiMarket && (
-                      <span className="rounded bg-oe-blue/10 px-1.5 py-0.5 text-[10px] font-medium text-oe-blue">
+                      <span className="rounded bg-oe-blue/10 px-1.5 py-0.5 text-2xs font-medium text-oe-blue">
                         {t('costs.base_family_markets', {
                           defaultValue: '{{count}} markets',
                           count: family.market_count,
@@ -628,7 +645,7 @@ export function BaseCatalogBrowser({
                     )}
                     {coefficient && (
                       <span
-                        className="rounded bg-surface-secondary px-1.5 py-0.5 text-[10px] font-medium text-content-tertiary"
+                        className="rounded bg-surface-secondary px-1.5 py-0.5 text-2xs font-medium text-content-tertiary"
                         title={t('costs.base_coefficient_hint', {
                           defaultValue: 'Priced through a resource price sheet rather than by resource code',
                         })}
@@ -637,7 +654,7 @@ export function BaseCatalogBrowser({
                       </span>
                     )}
                     {loadedInFamily > 0 && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-semantic-success/15 px-1.5 py-0.5 text-[10px] font-semibold text-semantic-success">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-semantic-success/15 px-1.5 py-0.5 text-2xs font-semibold text-semantic-success">
                         <Check size={10} />
                         {t('costs.base_family_loaded_count', {
                           defaultValue: '{{count}} loaded',
@@ -646,7 +663,7 @@ export function BaseCatalogBrowser({
                       </span>
                     )}
                     {activeVariant && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-oe-blue/15 px-1.5 py-0.5 text-[10px] font-semibold text-oe-blue">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-oe-blue/15 px-1.5 py-0.5 text-2xs font-semibold text-oe-blue">
                         <Check size={10} />
                         {t('costs.base_family_active', {
                           defaultValue: 'Active: {{market}}',
@@ -659,7 +676,7 @@ export function BaseCatalogBrowser({
                     {t(`costs.base_family_desc.${family.key}`, { defaultValue: family.description })}
                   </div>
                   {family.attribution && (
-                    <div className="truncate text-[11px] text-content-tertiary" data-testid="base-family-attribution">
+                    <div className="truncate text-2xs text-content-tertiary" data-testid="base-family-attribution">
                       {t('costs.base_source_attribution', {
                         defaultValue: 'Source: {{attribution}}, {{licence}}',
                         attribution: family.attribution,
@@ -669,10 +686,10 @@ export function BaseCatalogBrowser({
                   )}
                 </div>
                 <div className="hidden shrink-0 text-right sm:block">
-                  <div className="text-sm font-bold tabular-nums text-content-primary">
+                  <div className="text-sm font-semibold tabular-nums text-content-primary">
                     {positionsLabel(family.positions)}
                   </div>
-                  <div className="text-[11px] text-content-tertiary">
+                  <div className="text-2xs text-content-tertiary">
                     {t('costs.base_positions', { defaultValue: 'positions' })}
                   </div>
                 </div>
@@ -697,9 +714,9 @@ export function BaseCatalogBrowser({
                 // dialog the way a page-level `isolate` would
                 // (modal_relative_isolate_trap). The grid takes `relative` of its
                 // own so it paints above the absolutely-positioned backdrop.
-                <div className="relative mt-2.5 overflow-hidden rounded-xl border border-border-light/70 bg-surface-secondary/30 p-2.5">
+                <div className="relative mt-2.5 overflow-hidden rounded-xl border border-border-light/70 bg-surface-secondary/30 p-3">
                   <CountryFlagBackdrop code={flagCode} variant="panel" />
-                  <div className="relative grid grid-cols-1 gap-2.5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+                  <div className="relative grid grid-cols-1 gap-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
                     {variants.map((v) => renderCard(v, v.market, v.language))}
                   </div>
                 </div>

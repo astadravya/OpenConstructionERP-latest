@@ -42,6 +42,7 @@ import {
   type PaymentApplication,
 } from './api';
 import { PayAppLinesDialog } from './PayAppLinesDialog';
+import { PayAppStatementDialog } from './PayAppStatementDialog';
 import { describeComplianceReasons } from './complianceReasons';
 import {
   HakedisDialog,
@@ -125,6 +126,7 @@ export function PaymentApprovalActions({
   const [reason, setReason] = useState('');
   const [dialog, setDialog] = useState<'view' | 'approve' | null>(null);
   const [certificateOpen, setCertificateOpen] = useState(false);
+  const [statementOpen, setStatementOpen] = useState(false);
   const hakedisSource: HakedisSource = { kind: 'sub_payment_application', id: payment.id };
 
   const may = (step: Step) => rank >= REQUIRED_RANK[step];
@@ -210,6 +212,16 @@ export function PaymentApprovalActions({
       >
         {t('subcontractors.pay_app_lines', { defaultValue: 'Lines' })}
       </Button>
+      <Button
+        variant="ghost"
+        size="sm"
+        icon={<FileText size={12} />}
+        onClick={() => setStatementOpen(true)}
+        data-testid="pay-app-statement-open"
+      >
+        {t('subcontractors.statement.open', { defaultValue: 'Statement' })}
+      </Button>
+      {statementOpen && <PayAppStatementDialog payment={payment} onClose={() => setStatementOpen(false)} />}
       {hakedisAvailable && (
         <Button
           variant="ghost"
@@ -259,7 +271,7 @@ export function PaymentApprovalActions({
           value={reason}
           onChange={(e) => setReason(e.target.value)}
           maxLength={255}
-          className="h-7 w-40 rounded-md border border-border-light bg-surface-primary px-2 text-xs"
+          className="oe-input oe-input-sm w-40"
           aria-label={t('subcontractors.pay_app_reject_reason', { defaultValue: 'Reason for rejecting' })}
           placeholder={t('subcontractors.pay_app_reject_reason', { defaultValue: 'Reason for rejecting' })}
           disabled={busy}

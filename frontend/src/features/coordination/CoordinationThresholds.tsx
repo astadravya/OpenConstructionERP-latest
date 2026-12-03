@@ -108,25 +108,25 @@ export function ThresholdAlertBanner({
 
   const palette = {
     emerald: {
-      ring: 'ring-emerald-400/20',
-      bg: 'from-emerald-50 to-teal-50/40 dark:from-emerald-500/10 dark:to-teal-500/5',
-      icon: 'text-emerald-600 dark:text-emerald-400',
+      ring: 'border-semantic-success/30',
+      bg: 'bg-semantic-success-bg',
+      icon: 'text-semantic-success',
       Icon: CheckCircle2,
       title: t('coordination.health_ok_title', { defaultValue: 'All clear' }),
     },
     amber: {
-      ring: 'ring-amber-400/20',
-      bg: 'from-amber-50 to-orange-50/40 dark:from-amber-500/10 dark:to-orange-500/5',
-      icon: 'text-amber-600 dark:text-amber-400',
+      ring: 'border-semantic-warning/30',
+      bg: 'bg-semantic-warning-bg',
+      icon: 'text-semantic-warning',
       Icon: Activity,
       title: t('coordination.health_attention_title', {
         defaultValue: 'Coordination in progress',
       }),
     },
     rose: {
-      ring: 'ring-rose-400/30',
-      bg: 'from-rose-50 to-orange-50/50 dark:from-rose-500/10 dark:to-orange-500/5',
-      icon: 'text-rose-600 dark:text-rose-400',
+      ring: 'border-semantic-error/30',
+      bg: 'bg-semantic-error-bg',
+      icon: 'text-semantic-error',
       Icon: AlertTriangle,
       title: t('coordination.health_alert_title', {
         defaultValue: 'Attention required',
@@ -159,16 +159,16 @@ export function ThresholdAlertBanner({
   return (
     <div
       data-testid="coordination-health-banner"
-      className={`relative overflow-hidden rounded-2xl border border-white/40 bg-gradient-to-br ${palette.bg} ring-1 ${palette.ring} px-5 py-4 backdrop-blur-xl dark:border-white/5`}
+      className={`relative overflow-hidden rounded-xl border ${palette.ring} ${palette.bg} px-4 py-3`}
     >
       <div className="flex items-start gap-3">
         <div
-          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white/70 backdrop-blur dark:bg-slate-900/60 ${palette.icon}`}
+          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-surface-elevated ${palette.icon}`}
         >
-          <Icon size={20} />
+          <Icon size={16} />
         </div>
         <div className="min-w-0 flex-1">
-          <h3 className="text-sm font-semibold text-content-primary">
+          <h3 className="oe-card-title">
             {palette.title}
           </h3>
           <p className="text-xs text-content-secondary">{subtitle}</p>
@@ -180,8 +180,8 @@ export function ThresholdAlertBanner({
                   data-testid={`coordination-alert-${a.metric}`}
                   className={
                     a.level === 'error'
-                      ? 'inline-flex items-center gap-1 rounded-full bg-rose-100 px-2.5 py-0.5 text-[11px] font-medium text-rose-800 dark:bg-rose-500/15 dark:text-rose-200'
-                      : 'inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-medium text-amber-800 dark:bg-amber-500/15 dark:text-amber-200'
+                      ? 'inline-flex items-center gap-1 rounded-full bg-semantic-error-bg px-2.5 py-0.5 text-2xs font-medium text-semantic-error'
+                      : 'inline-flex items-center gap-1 rounded-full bg-semantic-warning-bg px-2.5 py-0.5 text-2xs font-medium text-semantic-warning'
                   }
                   title={a.message}
                 >
@@ -394,7 +394,7 @@ export function ThresholdEditorModal({
                     value={d.warn}
                     disabled={!d.enabled}
                     onChange={(e) => setField(r.metric, { warn: e.target.value })}
-                    className="h-9 rounded-lg border border-border bg-surface px-3 text-sm text-content-primary focus:border-oe-blue focus:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue disabled:opacity-50"
+                    className="oe-input bg-surface"
                   />
                 </WideModalField>
                 <WideModalField
@@ -409,7 +409,7 @@ export function ThresholdEditorModal({
                     value={d.error}
                     disabled={!d.enabled}
                     onChange={(e) => setField(r.metric, { error: e.target.value })}
-                    className="h-9 rounded-lg border border-border bg-surface px-3 text-sm text-content-primary focus:border-oe-blue focus:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue disabled:opacity-50"
+                    className="oe-input bg-surface"
                   />
                 </WideModalField>
               </div>

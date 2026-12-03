@@ -51,7 +51,6 @@ import {
   Copy,
   Crop,
   Crosshair,
-  Download,
   Eye,
   EyeOff,
   Gauge,
@@ -80,6 +79,7 @@ import {
   Triangle,
   Undo2,
   X,
+  Upload,
 } from 'lucide-react';
 import { useThemeStore } from '@/stores/useThemeStore';
 import { useProjectContextStore } from '@/stores/useProjectContextStore';
@@ -406,15 +406,15 @@ function ToolbarButton({
       >
         <Icon size={17} />
         {badge != null && badge > 0 && (
-          <span className="absolute -right-1 -top-1 inline-flex min-w-[1rem] items-center justify-center rounded-full bg-oe-blue px-1 text-[10px] font-semibold leading-none text-white ring-2 ring-surface-primary">
+          <span className="absolute -right-1 -top-1 inline-flex min-w-[1rem] items-center justify-center rounded-full bg-oe-blue px-1 text-2xs font-semibold leading-none text-white ring-2 ring-surface-primary">
             {badge}
           </span>
         )}
       </button>
-      <span className="pointer-events-none absolute left-1/2 top-full z-40 mt-2 hidden -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-md bg-content-primary px-2 py-1 text-2xs font-medium text-surface-primary shadow-lg group-hover:flex">
+      <span className="pointer-events-none absolute left-1/2 top-full z-tooltip mt-2 hidden -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-lg bg-content-primary px-2 py-1 text-2xs font-medium text-surface-primary shadow-lg group-hover:flex">
         {label}
         {shortcut && (
-          <kbd className="rounded border border-surface-primary/30 px-1 font-sans text-[10px] font-semibold uppercase leading-tight">
+          <kbd className="rounded border border-surface-primary/30 px-1 font-sans text-2xs font-semibold uppercase leading-tight">
             {shortcut}
           </kbd>
         )}
@@ -432,9 +432,11 @@ interface PointCloudViewerProps {
   scanId: string;
   /** Display label for the header, e.g. the scan source / format. */
   scanLabel?: string;
+  /** Load the points from another OEPC endpoint (a deviation heatmap) and show its colours. */
+  pointsPath?: string;
 }
 
-export function PointCloudViewer({ scanId, scanLabel }: PointCloudViewerProps) {
+export function PointCloudViewer({ scanId, scanLabel, pointsPath }: PointCloudViewerProps) {
   const { t } = useTranslation();
   const resolvedTheme = useThemeStore((s) => s.resolved);
   // Quantity hand-off targets the active project's BOQ (mirrors the DWG
@@ -750,6 +752,7 @@ export function PointCloudViewer({ scanId, scanLabel }: PointCloudViewerProps) {
 
     fetchScanPoints(scanId, {
       maxPoints,
+      path: pointsPath,
       signal: controller.signal,
       onProgress: (loaded) => {
         if (!cancelled) setProgressBytes(loaded);
@@ -760,6 +763,7 @@ export function PointCloudViewer({ scanId, scanLabel }: PointCloudViewerProps) {
         const parsed = parseOepc(buffer);
         setCloud(parsed);
         setColorMode((prev) => {
+          if (pointsPath && parsed.rgb) return 'rgb';
           // Keep a still-valid user choice; otherwise pick the richest channel.
           if (prev === 'rgb' && parsed.rgb) return prev;
           if (prev === 'intensity' && parsed.intensity) return prev;
@@ -791,7 +795,7 @@ export function PointCloudViewer({ scanId, scanLabel }: PointCloudViewerProps) {
       cancelled = true;
       controller.abort();
     };
-  }, [scanId, maxPoints, reloadNonce]);
+  }, [scanId, maxPoints, reloadNonce, pointsPath]);
 
   // ── Rebuild the Points object when a new cloud lands ─────────────────────
   useEffect(() => {
@@ -2020,16 +2024,16 @@ export function PointCloudViewer({ scanId, scanLabel }: PointCloudViewerProps) {
                 onClick={() => setPanelOpen(false)}
                 aria-label={t('pointcloud.panel_hide', { defaultValue: 'Hide panel' })}
                 title={t('pointcloud.panel_hide', { defaultValue: 'Hide panel' })}
-                className="inline-flex h-6 w-6 items-center justify-center rounded-md text-content-tertiary transition-colors hover:bg-surface-tertiary hover:text-content-primary"
+                className="inline-flex h-6 w-6 items-center justify-center rounded-lg text-content-tertiary transition-colors hover:bg-surface-tertiary hover:text-content-primary"
                 data-testid="pointcloud-panel-close"
               >
-                <PanelRightClose size={15} />
+                <PanelRightClose size={16} />
               </button>
             </div>
             <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-3">
               {/* ── Display settings ─────────────────────────────────────── */}
               <section className="space-y-3" data-testid="pointcloud-display-section">
-                <h4 className="flex items-center gap-1.5 text-2xs font-semibold uppercase tracking-wider text-content-tertiary">
+                <h4 className="oe-overline flex items-center gap-1.5">
                   <Palette size={12} />
                   {t('pointcloud.group_display', { defaultValue: 'Display' })}
                 </h4>
@@ -2037,13 +2041,13 @@ export function PointCloudViewer({ scanId, scanLabel }: PointCloudViewerProps) {
           <div>
             <label
               htmlFor="pointcloud-color-mode"
-            className="mb-1 block text-2xs font-semibold uppercase tracking-wider text-content-tertiary"
+            className="oe-overline mb-1 block"
           >
             {t('pointcloud.viewer_color_mode', { defaultValue: 'Color by' })}
           </label>
           <select
             id="pointcloud-color-mode"
-            className="rounded-lg border border-border-light bg-surface-secondary px-2.5 py-1.5 text-sm text-content-primary focus:outline-none focus:ring-1 focus:ring-oe-blue"
+            className="oe-select"
             value={colorMode}
             onChange={(e) => setColorMode(e.target.value as ColorMode)}
             disabled={phase !== 'ready'}
@@ -2060,13 +2064,13 @@ export function PointCloudViewer({ scanId, scanLabel }: PointCloudViewerProps) {
         <div>
           <label
             htmlFor="pointcloud-density"
-            className="mb-1 block text-2xs font-semibold uppercase tracking-wider text-content-tertiary"
+            className="oe-overline mb-1 block"
           >
             {t('pointcloud.viewer_density', { defaultValue: 'Density' })}
           </label>
           <select
             id="pointcloud-density"
-            className="rounded-lg border border-border-light bg-surface-secondary px-2.5 py-1.5 text-sm text-content-primary focus:outline-none focus:ring-1 focus:ring-oe-blue"
+            className="oe-select"
             value={maxPoints}
             onChange={(e) => setMaxPoints(Number(e.target.value))}
             disabled={phase !== 'ready'}
@@ -2083,7 +2087,7 @@ export function PointCloudViewer({ scanId, scanLabel }: PointCloudViewerProps) {
         <div className="min-w-[150px]">
           <label
             htmlFor="pointcloud-point-size"
-            className="mb-1 block text-2xs font-semibold uppercase tracking-wider text-content-tertiary"
+            className="oe-overline mb-1 block"
           >
             {t('pointcloud.viewer_point_size', { defaultValue: 'Point size' })}
           </label>
@@ -2104,9 +2108,9 @@ export function PointCloudViewer({ scanId, scanLabel }: PointCloudViewerProps) {
         <div className="min-w-[140px]">
           <label
             htmlFor="pointcloud-draw-density"
-            className="mb-1 flex items-center gap-1 text-2xs font-semibold uppercase tracking-wider text-content-tertiary"
+            className="oe-overline mb-1"
           >
-            <Gauge size={11} />
+            <Gauge size={12} />
             {t('pointcloud.viewer_draw_density', { defaultValue: 'Draw density' })}
             <span className="font-normal normal-case text-content-quaternary">
               {Math.round(drawFraction * 100)}%
@@ -2132,14 +2136,14 @@ export function PointCloudViewer({ scanId, scanLabel }: PointCloudViewerProps) {
         <div>
           <label
             htmlFor="pointcloud-bg-mode"
-            className="mb-1 flex items-center gap-1 text-2xs font-semibold uppercase tracking-wider text-content-tertiary"
+            className="oe-overline mb-1"
           >
-            <Palette size={11} />
+            <Palette size={12} />
             {t('pointcloud.viewer_background', { defaultValue: 'Background' })}
           </label>
           <select
             id="pointcloud-bg-mode"
-            className="rounded-lg border border-border-light bg-surface-secondary px-2.5 py-1.5 text-sm text-content-primary focus:outline-none focus:ring-1 focus:ring-oe-blue"
+            className="oe-select"
             value={bgMode}
             onChange={(e) => setBgMode(e.target.value as BgMode)}
             disabled={toolsDisabled}
@@ -2218,7 +2222,7 @@ export function PointCloudViewer({ scanId, scanLabel }: PointCloudViewerProps) {
           <div className="min-w-[160px] flex-1">
             <label
               htmlFor="pointcloud-slice-min"
-              className="mb-1 block text-2xs font-semibold uppercase tracking-wider text-content-tertiary"
+              className="oe-overline mb-1 block"
             >
               {t('pointcloud.slice_min_height', { defaultValue: 'Min height' })}
               <span className="ml-1 font-normal normal-case text-content-quaternary">
@@ -2240,7 +2244,7 @@ export function PointCloudViewer({ scanId, scanLabel }: PointCloudViewerProps) {
           <div className="min-w-[160px] flex-1">
             <label
               htmlFor="pointcloud-slice-max"
-              className="mb-1 block text-2xs font-semibold uppercase tracking-wider text-content-tertiary"
+              className="oe-overline mb-1 block"
             >
               {t('pointcloud.slice_max_height', { defaultValue: 'Max height' })}
               <span className="ml-1 font-normal normal-case text-content-quaternary">
@@ -2332,7 +2336,7 @@ export function PointCloudViewer({ scanId, scanLabel }: PointCloudViewerProps) {
                 className="inline-flex items-center gap-1 text-xs text-content-tertiary hover:text-oe-blue disabled:cursor-not-allowed disabled:opacity-40"
                 data-testid="pointcloud-measure-export"
               >
-                <Download size={12} />
+                <Upload size={12} />
                 {t('pointcloud.export_csv', { defaultValue: 'Export CSV' })}
               </button>
               <button
@@ -2438,7 +2442,7 @@ export function PointCloudViewer({ scanId, scanLabel }: PointCloudViewerProps) {
                   className="inline-flex items-center gap-1 text-xs text-content-tertiary hover:text-oe-blue disabled:cursor-not-allowed disabled:opacity-40"
                   data-testid="pointcloud-area-export"
                 >
-                  <Download size={12} />
+                  <Upload size={12} />
                   {t('pointcloud.export_csv', { defaultValue: 'Export CSV' })}
                 </button>
                 <button
@@ -2464,7 +2468,7 @@ export function PointCloudViewer({ scanId, scanLabel }: PointCloudViewerProps) {
                 <div>
                   <label
                     htmlFor="pointcloud-volume-ref"
-                    className="mb-1 block text-2xs font-medium text-content-tertiary"
+                    className="oe-label"
                   >
                     {t('pointcloud.volume_ref', { defaultValue: 'Reference height (m)' })}
                   </label>
@@ -2477,14 +2481,14 @@ export function PointCloudViewer({ scanId, scanLabel }: PointCloudViewerProps) {
                       const v = Number(e.target.value);
                       if (Number.isFinite(v)) setVolumeRefY(v);
                     }}
-                    className="w-24 rounded border border-border-light bg-surface-secondary px-2 py-1 text-xs tabular-nums text-content-primary"
+                    className="w-24 oe-input oe-input-sm tabular-nums"
                     data-testid="pointcloud-volume-ref"
                   />
                 </div>
                 <div>
                   <label
                     htmlFor="pointcloud-volume-cell"
-                    className="mb-1 block text-2xs font-medium text-content-tertiary"
+                    className="oe-label"
                   >
                     {t('pointcloud.volume_cell', { defaultValue: 'Cell size (m)' })}
                   </label>
@@ -2498,7 +2502,7 @@ export function PointCloudViewer({ scanId, scanLabel }: PointCloudViewerProps) {
                       const v = Number(e.target.value);
                       if (Number.isFinite(v) && v > 0) setVolumeCell(v);
                     }}
-                    className="w-24 rounded border border-border-light bg-surface-secondary px-2 py-1 text-xs tabular-nums text-content-primary"
+                    className="w-24 oe-input oe-input-sm tabular-nums"
                     data-testid="pointcloud-volume-cell"
                   />
                 </div>
@@ -2632,7 +2636,7 @@ export function PointCloudViewer({ scanId, scanLabel }: PointCloudViewerProps) {
                   className="inline-flex items-center gap-1 text-xs text-content-tertiary hover:text-oe-blue"
                   data-testid="pointcloud-annotate-export"
                 >
-                  <Download size={12} />
+                  <Upload size={12} />
                   {t('pointcloud.export_csv', { defaultValue: 'Export CSV' })}
                 </button>
                 <button
@@ -2661,7 +2665,7 @@ export function PointCloudViewer({ scanId, scanLabel }: PointCloudViewerProps) {
                     placeholder={t('pointcloud.annotate_note_placeholder', {
                       defaultValue: 'Add a note (e.g. crack, spall, RFI)',
                     })}
-                    className="min-w-0 flex-1 rounded border border-border-light bg-surface-secondary px-2 py-1 text-xs text-content-primary placeholder-content-quaternary focus:outline-none focus:ring-1 focus:ring-oe-blue"
+                    className="min-w-0 flex-1 oe-input oe-input-sm"
                     data-testid="pointcloud-annotation-note"
                   />
                   <span className="hidden shrink-0 text-2xs tabular-nums text-content-quaternary sm:inline">
@@ -2833,7 +2837,7 @@ export function PointCloudViewer({ scanId, scanLabel }: PointCloudViewerProps) {
                       value={g.name}
                       onChange={(e) => renameGroup(g.id, e.target.value)}
                       aria-label={t('pointcloud.group_name_label', { defaultValue: 'Group name' })}
-                      className="min-w-[7rem] max-w-[12rem] flex-1 rounded border border-border-light bg-surface-secondary px-2 py-1 text-xs text-content-primary focus:outline-none focus:ring-1 focus:ring-oe-blue"
+                      className="min-w-[7rem] max-w-[12rem] flex-1 oe-input oe-input-sm"
                       data-testid="pointcloud-group-name"
                     />
                     <span className="shrink-0 text-2xs tabular-nums text-content-tertiary">
@@ -2862,7 +2866,7 @@ export function PointCloudViewer({ scanId, scanLabel }: PointCloudViewerProps) {
                         }`}
                         data-testid="pointcloud-group-isolate"
                       >
-                        {isolated ? <EyeOff size={13} /> : <Eye size={13} />}
+                        {isolated ? <EyeOff size={14} /> : <Eye size={14} />}
                       </button>
                       <button
                         type="button"
@@ -2874,7 +2878,7 @@ export function PointCloudViewer({ scanId, scanLabel }: PointCloudViewerProps) {
                         className="inline-flex items-center justify-center rounded-lg border border-border-light bg-surface-secondary p-1.5 text-content-tertiary transition-colors hover:border-oe-blue/40 hover:bg-oe-blue/10 hover:text-oe-blue disabled:cursor-not-allowed disabled:opacity-40"
                         data-testid="pointcloud-group-add-boq"
                       >
-                        <ListPlus size={13} />
+                        <ListPlus size={14} />
                       </button>
                       <button
                         type="button"
@@ -2883,7 +2887,7 @@ export function PointCloudViewer({ scanId, scanLabel }: PointCloudViewerProps) {
                         className="inline-flex items-center justify-center rounded-lg border border-border-light bg-surface-secondary p-1.5 text-content-tertiary transition-colors hover:bg-surface-tertiary hover:text-content-primary"
                         data-testid="pointcloud-group-copy"
                       >
-                        <Copy size={13} />
+                        <Copy size={14} />
                       </button>
                       <button
                         type="button"
@@ -2893,7 +2897,7 @@ export function PointCloudViewer({ scanId, scanLabel }: PointCloudViewerProps) {
                         className="inline-flex items-center justify-center rounded-lg p-1.5 text-content-tertiary transition-colors hover:bg-danger/10 hover:text-danger"
                         data-testid="pointcloud-group-remove"
                       >
-                        <Trash2 size={13} />
+                        <Trash2 size={14} />
                       </button>
                     </div>
                   </li>
@@ -2906,7 +2910,7 @@ export function PointCloudViewer({ scanId, scanLabel }: PointCloudViewerProps) {
                   className="inline-flex items-center gap-1 text-2xs text-content-tertiary underline hover:text-danger"
                   data-testid="pointcloud-groups-clear"
                 >
-                  <X size={11} />
+                  <X size={12} />
                   {t('pointcloud.groups_clear_all', { defaultValue: 'Clear all groups' })}
                 </button>
               </li>
@@ -3157,7 +3161,7 @@ export function PointCloudViewer({ scanId, scanLabel }: PointCloudViewerProps) {
               onClick={() => setReloadNonce((n) => n + 1)}
               className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-border-light bg-surface-secondary px-3 py-1.5 text-sm text-content-secondary transition-colors hover:bg-surface-tertiary hover:text-content-primary"
             >
-              <RefreshCw size={13} />
+              <RefreshCw size={14} />
               {t('pointcloud.viewer_retry', { defaultValue: 'Try again' })}
             </button>
           </div>
@@ -3215,7 +3219,7 @@ export function PointCloudViewer({ scanId, scanLabel }: PointCloudViewerProps) {
                 className="inline-flex items-center gap-1 text-2xs text-content-tertiary hover:text-oe-blue"
                 data-testid="pointcloud-legend-pin"
               >
-                {legendPinned ? <Pin size={11} /> : <PinOff size={11} />}
+                {legendPinned ? <Pin size={12} /> : <PinOff size={12} />}
                 {t('pointcloud.legend_pin', { defaultValue: 'Pin range' })}
               </button>
               {legendPinned && (
@@ -3231,7 +3235,7 @@ export function PointCloudViewer({ scanId, scanLabel }: PointCloudViewerProps) {
                       }
                     }}
                     aria-label={t('pointcloud.legend_max_label', { defaultValue: 'Ramp maximum height in metres' })}
-                    className="w-16 rounded border border-border-light bg-surface-secondary px-1 py-0.5 text-2xs tabular-nums text-content-primary"
+                    className="w-16 oe-input oe-input-sm tabular-nums"
                   />
                   <input
                     type="number"
@@ -3244,7 +3248,7 @@ export function PointCloudViewer({ scanId, scanLabel }: PointCloudViewerProps) {
                       }
                     }}
                     aria-label={t('pointcloud.legend_min_label', { defaultValue: 'Ramp minimum height in metres' })}
-                    className="w-16 rounded border border-border-light bg-surface-secondary px-1 py-0.5 text-2xs tabular-nums text-content-primary"
+                    className="w-16 oe-input oe-input-sm tabular-nums"
                   />
                 </div>
               )}
@@ -3258,11 +3262,11 @@ export function PointCloudViewer({ scanId, scanLabel }: PointCloudViewerProps) {
         {pathMetrics && pathMetrics.segmentCount >= 1 && (
           <div
             ref={measureLabelRef}
-            className="pointer-events-none absolute left-0 top-0 z-10 -translate-x-1/2 -translate-y-[130%] whitespace-nowrap rounded-md bg-black/80 px-2 py-1 text-2xs font-medium text-white shadow-lg"
+            className="pointer-events-none absolute left-0 top-0 z-tooltip -translate-x-1/2 -translate-y-[130%] whitespace-nowrap rounded-lg bg-black/80 px-2 py-1 text-2xs font-medium text-white shadow-lg"
             data-testid="pointcloud-measure-label"
           >
             <div>{formatLengthMm(pathMetrics.totalLength)}</div>
-            <div className="text-[10px] font-normal text-white/75">
+            <div className="text-2xs font-normal text-white/75">
               {t('pointcloud.measure_path_segments', {
                 defaultValue: '{{count}} segments',
                 count: pathMetrics.segmentCount,

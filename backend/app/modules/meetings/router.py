@@ -20,6 +20,7 @@ import logging
 import re
 import uuid
 from datetime import UTC, datetime
+from pathlib import Path
 from types import SimpleNamespace
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
@@ -46,12 +47,19 @@ from app.modules.meetings.schemas import (
     MeetingCreate,
     MeetingResponse,
     MeetingSeriesCreate,
+    MeetingSeriesListResponse,
     MeetingSeriesResponse,
+    MeetingSeriesSummary,
     MeetingStatsResponse,
     MeetingUpdate,
     MinutesDistributeResponse,
+    MinutesFolderPreview,
     MinutesGenerateRequest,
+    MinutesIssueRequest,
     MinutesResponse,
+    MinutesRevisionListResponse,
+    MinutesRevisionResponse,
+    MinutesSettings,
     MinutesUpdate,
     OpenActionItemResponse,
     SeriesActionRegisterResponse,
@@ -62,6 +70,17 @@ router = APIRouter(tags=["meetings"])
 # Minutes-from-audio routes go first: their fixed segments must win over /{meeting_id}.
 router.include_router(audio_router)
 logger = logging.getLogger(__name__)
+
+
+def _transcript_upload_dir(project_id: uuid.UUID) -> Path:
+    """Directory a cross-linked meeting transcript is written to.
+
+    Below the operator data dir (``OE_DATA_DIR``) when one is set, so a container
+    keeps transcripts on its volume; otherwise ``~/.openestimator/uploads/<project>``.
+    """
+    from app.core.home_state import LEGACY_HOME_ROOT, home_state_dir
+
+    return home_state_dir(LEGACY_HOME_ROOT, "uploads", str(project_id))
 
 
 def _get_service(session: SessionDep) -> MeetingService:
@@ -1128,11 +1147,9 @@ async def import_meeting_summary(
     # here MUST NOT break the meeting create - the transcript file is
     # already on disk and the meeting itself is persisted.
     try:
-        from pathlib import Path as _Path
-
         from app.modules.documents.models import Document
 
-        upload_dir = _Path.home() / ".openestimator" / "uploads" / str(project_id)
+        upload_dir = _transcript_upload_dir(project_id)
         upload_dir.mkdir(parents=True, exist_ok=True)
         file_uuid = uuid.uuid4().hex[:12]
         safe_name = re.sub(r"[^\w.\-]", "_", file.filename or "transcript")
@@ -1565,7 +1582,7 @@ async def update_meeting_action(
     """
     row = await service.get_action(action_id)
     await verify_project_access(row.project_id, str(user_id), session)
-    action = await service.update_action(row, data)
+    action = await service.update_action(row, data, user_id=str(user_id) if user_id else None)
     return _action_to_response(action)
 
 
@@ -1580,7 +1597,7 @@ async def delete_meeting_action(
     """Delete a tracked action item."""
     row = await service.get_action(action_id)
     await verify_project_access(row.project_id, str(user_id), session)
-    await service.delete_action(row)
+    await service.delete_action(row, user_id=str(user_id) if user_id else None)
 
 
 @router.get(
@@ -1638,7 +1655,7 @@ async def generate_meeting_minutes(
     meeting = await service.get_meeting(meeting_id)
     await verify_project_access(meeting.project_id, str(user_id), session)
     row = await service.generate_minutes(meeting, body, user_id=str(user_id) if user_id else None)
-    return MinutesResponse.model_validate(row)
+    return _minutes_response(row)
 
 
 @router.get(
@@ -1658,7 +1675,7 @@ async def get_meeting_minutes(
     row = await service.get_minutes_row(meeting_id)
     if row is None:
         raise HTTPException(status_code=404, detail="No minutes generated for this meeting yet")
-    return MinutesResponse.model_validate(row)
+    return _minutes_response(row)
 
 
 @router.patch(
@@ -1680,7 +1697,7 @@ async def update_meeting_minutes(
     if row is None:
         raise HTTPException(status_code=404, detail="No minutes generated for this meeting yet")
     updated = await service.update_minutes(row, data)
-    return MinutesResponse.model_validate(updated)
+    return _minutes_response(updated)
 
 
 @router.post(
@@ -1690,18 +1707,104 @@ async def update_meeting_minutes(
 async def issue_meeting_minutes(
     meeting_id: uuid.UUID,
     session: SessionDep,
+    body: MinutesIssueRequest | None = None,
     user_id: CurrentUserId = None,  # type: ignore[assignment]
-    _perm: None = Depends(RequirePermission("meetings.update")),
+    _perm: None = Depends(RequirePermission("meetings.issue_minutes")),
     service: MeetingService = Depends(_get_service),
 ) -> MinutesResponse:
-    """Issue the minutes after the readiness validation passes."""
+    """Issue the minutes: file the PDF in the project CDE, link it and tell the attendees."""
     meeting = await service.get_meeting(meeting_id)
     await verify_project_access(meeting.project_id, str(user_id), session)
     row = await service.get_minutes_row(meeting_id)
     if row is None:
         raise HTTPException(status_code=404, detail="No minutes generated for this meeting yet")
-    issued = await service.issue_minutes(row, user_id=str(user_id) if user_id else None)
-    return MinutesResponse.model_validate(issued)
+    issued = await service.issue_minutes(row, user_id=str(user_id) if user_id else None, options=body)
+    return _minutes_response(issued)
+
+
+@router.get(
+    "/{meeting_id}/minutes/issue-preview/",
+    response_model=MinutesFolderPreview,
+    dependencies=[Depends(RequirePermission("meetings.read"))],
+)
+async def preview_minutes_issue(
+    meeting_id: uuid.UUID,
+    session: SessionDep,
+    folder: str | None = Query(default=None, max_length=500),
+    user_id: CurrentUserId = None,  # type: ignore[assignment]
+    service: MeetingService = Depends(_get_service),
+) -> MinutesFolderPreview:
+    """Where issuing would file the minutes (folder, file name, CDE container), without writing anything."""
+    from app.modules.meetings import minutes_cde
+
+    meeting = await service.get_meeting(meeting_id)
+    await verify_project_access(meeting.project_id, str(user_id), session)
+    row = await service.get_minutes_row(meeting_id)
+    return await minutes_cde.preview(session, meeting, row, folder_override=folder)
+
+
+@router.get(
+    "/{meeting_id}/minutes/revisions/",
+    response_model=MinutesRevisionListResponse,
+    dependencies=[Depends(RequirePermission("meetings.read"))],
+)
+async def list_minutes_revisions(
+    meeting_id: uuid.UUID,
+    session: SessionDep,
+    user_id: CurrentUserId = None,  # type: ignore[assignment]
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=500, ge=1, le=500),
+    service: MeetingService = Depends(_get_service),
+) -> MinutesRevisionListResponse:
+    """Every revision of the minutes, newest first, with the stored CDE document of each."""
+    from sqlalchemy import select
+
+    from app.modules.cde.models import DocumentRevision
+
+    meeting = await service.get_meeting(meeting_id)
+    await verify_project_access(meeting.project_id, str(user_id), session)
+    all_rows = await service.list_minutes_revisions(meeting_id)
+    rows = all_rows[offset : offset + limit]
+    rev_ids = [r.cde_revision_id for r in rows if r.cde_revision_id]
+    codes: dict[uuid.UUID, str] = {}
+    if rev_ids:
+        found = await session.execute(
+            select(DocumentRevision.id, DocumentRevision.revision_code).where(DocumentRevision.id.in_(rev_ids))
+        )
+        codes = {i: c for i, c in found.all()}
+    return MinutesRevisionListResponse(
+        items=[
+            MinutesRevisionResponse.model_validate(r).model_copy(
+                update={"cde_revision_code": codes.get(r.cde_revision_id)}
+            )
+            for r in rows
+        ],
+        total=len(all_rows),
+        offset=offset,
+        limit=limit,
+    )
+
+
+@router.post(
+    "/{meeting_id}/minutes/revise/",
+    response_model=MinutesResponse,
+    status_code=201,
+)
+async def revise_meeting_minutes(
+    meeting_id: uuid.UUID,
+    session: SessionDep,
+    change_summary: str | None = Query(default=None, max_length=2000),
+    user_id: CurrentUserId = None,  # type: ignore[assignment]
+    _perm: None = Depends(RequirePermission("meetings.update")),
+    service: MeetingService = Depends(_get_service),
+) -> MinutesResponse:
+    """Start a new draft revision of issued minutes; the issued one stays as it was."""
+    meeting = await service.get_meeting(meeting_id)
+    await verify_project_access(meeting.project_id, str(user_id), session)
+    row = await service.revise_minutes(
+        meeting, user_id=str(user_id) if user_id else None, change_summary=change_summary
+    )
+    return _minutes_response(row)
 
 
 @router.post(
@@ -1730,6 +1833,80 @@ async def distribute_meeting_minutes(
         minutes_id=updated.id,
         recipients=len(notified),
         notified_user_ids=notified,
+    )
+
+
+def _minutes_response(row: object) -> MinutesResponse:
+    """The minutes row plus what issuing recorded in its metadata."""
+    base = MinutesResponse.model_validate(row)
+    meta = getattr(row, "metadata_", None) or {}
+    carry = meta.get("carry_over") or {}
+    return base.model_copy(
+        update={
+            "carry_over_count": int(carry.get("count") or 0),
+            "next_meeting_id": carry.get("next_meeting_id"),
+            "transmittal_id": meta.get("transmittal_id"),
+            "naming_violations": meta.get("naming_violations") or [],
+        }
+    )
+
+
+@router.get(
+    "/minutes-settings/",
+    response_model=MinutesSettings,
+    dependencies=[Depends(RequirePermission("meetings.read"))],
+)
+async def get_minutes_settings(
+    project_id: uuid.UUID,
+    session: SessionDep,
+    user_id: CurrentUserId = None,  # type: ignore[assignment]
+) -> MinutesSettings:
+    """The project's minutes filing settings (folder template, distribution defaults)."""
+    from app.modules.meetings import minutes_cde
+
+    await verify_project_access(project_id, str(user_id), session)
+    return await minutes_cde.load_settings(session, project_id)
+
+
+@router.put(
+    "/minutes-settings/",
+    response_model=MinutesSettings,
+)
+async def put_minutes_settings(
+    project_id: uuid.UUID,
+    data: MinutesSettings,
+    session: SessionDep,
+    user_id: CurrentUserId = None,  # type: ignore[assignment]
+    _perm: None = Depends(RequirePermission("meetings.update")),
+) -> MinutesSettings:
+    """Set where issued minutes are filed and whether issuing also distributes them."""
+    from app.modules.meetings import minutes_cde
+
+    await verify_project_access(project_id, str(user_id), session)
+    return await minutes_cde.save_settings(session, project_id, data)
+
+
+@router.get(
+    "/series/",
+    response_model=MeetingSeriesListResponse,
+    dependencies=[Depends(RequirePermission("meetings.read"))],
+)
+async def list_meeting_series(
+    project_id: uuid.UUID,
+    session: SessionDep,
+    user_id: CurrentUserId = None,  # type: ignore[assignment]
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=500, ge=1, le=500),
+    service: MeetingService = Depends(_get_service),
+) -> MeetingSeriesListResponse:
+    """The meeting series register: each series with its meetings, next date and open actions."""
+    await verify_project_access(project_id, str(user_id), session)
+    series = await service.list_series(project_id)
+    return MeetingSeriesListResponse(
+        items=[MeetingSeriesSummary.model_validate(r) for r in series[offset : offset + limit]],
+        total=len(series),
+        offset=offset,
+        limit=limit,
     )
 
 
@@ -1994,6 +2171,10 @@ def _render_meeting_pdf(meeting: SimpleNamespace, project_name: str) -> bytes:
         )
         elements.append(act_table)
 
+    from app.core.pdf_branding import branded_appearance as _sig_look
+    from app.core.pdf_signatures import signature_block, signers_for
+
+    elements.extend(signature_block(signers_for("meeting_minutes", _sig_look("meeting_minutes")), USABLE_WIDTH))
     # Footer timestamp
     elements.append(Spacer(1, 10 * mm))
     generated_at = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")

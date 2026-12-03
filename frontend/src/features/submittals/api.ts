@@ -6,7 +6,15 @@
  * All endpoints are prefixed with /v1/submittals/.
  */
 
-import { apiGet, apiPost, apiPatch, downloadWithAuth } from '@/shared/lib/api';
+import {
+  API_BASE,
+  apiDelete,
+  apiGet,
+  apiPost,
+  apiPatch,
+  downloadWithAuth,
+  fetchWithAuth,
+} from '@/shared/lib/api';
 import { documentExportUrl, downloadRecordPdf, type DocumentFormat } from '@/shared/lib/documentExport';
 
 /* ── Types ─────────────────────────────────────────────────────────────── */
@@ -142,6 +150,9 @@ export interface Submittal extends SubmittalRegisterFields {
   status: SubmittalStatus;
   ball_in_court: string | null;
   ball_in_court_name: string | null;
+  /** User ids that receive the submittal for information, and their names. */
+  distribution_list: string[];
+  distribution_names: string[];
   revision: number;
   date_submitted: string | null;
   date_required: string | null;
@@ -193,6 +204,8 @@ interface RegisterFieldsPayload {
 }
 
 export interface CreateSubmittalPayload extends RegisterFieldsPayload {
+  ball_in_court?: string | null;
+  distribution_list?: string[];
   project_id: string;
   title: string;
   description?: string;
@@ -208,6 +221,9 @@ export interface CreateSubmittalPayload extends RegisterFieldsPayload {
  * string would be refused by the patterns on the dates and the numbers.
  */
 export interface UpdateSubmittalPayload extends RegisterFieldsPayload {
+  /** A user id; `null` hands the ball to nobody. */
+  ball_in_court?: string | null;
+  distribution_list?: string[];
   title?: string;
   description?: string;
   spec_section?: string;
@@ -303,8 +319,10 @@ export interface SubmittalValidationResult {
 
 type SubmittalWire = Omit<
   Submittal,
-  'type' | 'revision' | 'linked_boq_item_ids' | 'metadata' | keyof SubmittalRegisterFields
+  'type' | 'revision' | 'linked_boq_item_ids' | 'metadata' | 'distribution_list' | 'distribution_names' | keyof SubmittalRegisterFields
 > & {
+  distribution_list?: string[] | null;
+  distribution_names?: string[] | null;
   type?: SubmittalType;
   submittal_type?: SubmittalType;
   revision?: number;
@@ -360,6 +378,8 @@ function normaliseSubmittal(s: SubmittalWire): Submittal {
     description: s.description ?? null,
     review_notes: s.review_notes ?? null,
     ball_in_court_name: s.ball_in_court_name ?? null,
+    distribution_list: s.distribution_list ?? [],
+    distribution_names: s.distribution_names ?? [],
     linked_boq_item_ids: s.linked_boq_item_ids ?? [],
     metadata: s.metadata ?? {},
     discipline: s.discipline ?? null,
@@ -546,6 +566,12 @@ export async function submitSubmittal(id: string): Promise<Submittal> {
   return normaliseSubmittal(row);
 }
 
+/** Close an approved, approved-as-noted or rejected submittal (manager or higher). */
+export async function closeSubmittal(id: string): Promise<Submittal> {
+  const row = await apiPost<SubmittalWire>(`/v1/submittals/${id}/close/`);
+  return normaliseSubmittal(row);
+}
+
 export async function reviewSubmittal(id: string, data: ReviewSubmittalPayload): Promise<Submittal> {
   const row = await apiPost<SubmittalWire>(`/v1/submittals/${id}/review/`, data);
   return normaliseSubmittal(row);
@@ -625,5 +651,55 @@ export function downloadSubmittalPdf(id: string, locale: string, submittalNumber
     `/v1/submittals/${encodeURIComponent(id)}/export/pdf/`,
     locale,
     submittalNumber || 'submittal',
+  );
+}
+
+/* ── Attachments ─────────────────────────────────────────────────────── */
+
+export interface SubmittalAttachment {
+  document_id: string;
+  label: string;
+  added_by: string;
+  added_at: string;
+  /** True for direct uploads; linked documents are fetched via the documents module. */
+  downloadable: boolean;
+  size_bytes: number | null;
+}
+
+export function fetchSubmittalAttachments(id: string): Promise<SubmittalAttachment[]> {
+  return apiGet<SubmittalAttachment[]>(`/v1/submittals/${encodeURIComponent(id)}/attachments/`);
+}
+
+/** Upload one file (POST /{id}/attachments/upload/); the server checks the real file type. */
+export async function uploadSubmittalAttachment(id: string, file: File, label?: string): Promise<SubmittalAttachment> {
+  const form = new FormData();
+  form.append('file', file);
+  const qs = label ? `?label=${encodeURIComponent(label)}` : '';
+  const resp = await fetchWithAuth(`${API_BASE}/v1/submittals/${encodeURIComponent(id)}/attachments/upload/${qs}`, {
+    method: 'POST',
+    headers: { Accept: 'application/json' },
+    body: form,
+  });
+  if (!resp.ok) {
+    let detail = `Upload failed (HTTP ${resp.status})`;
+    try {
+      const body = (await resp.json()) as { detail?: unknown };
+      if (typeof body.detail === 'string') detail = body.detail;
+    } catch {
+      // Body was not JSON; keep the status-based message.
+    }
+    throw new Error(detail);
+  }
+  return (await resp.json()) as SubmittalAttachment;
+}
+
+export function deleteSubmittalAttachment(id: string, documentId: string): Promise<void> {
+  return apiDelete(`/v1/submittals/${encodeURIComponent(id)}/attachments/${encodeURIComponent(documentId)}`);
+}
+
+export function downloadSubmittalAttachment(id: string, att: SubmittalAttachment): Promise<void> {
+  return downloadWithAuth(
+    `${API_BASE}/v1/submittals/${encodeURIComponent(id)}/attachments/${encodeURIComponent(att.document_id)}/download/`,
+    att.label || 'attachment',
   );
 }

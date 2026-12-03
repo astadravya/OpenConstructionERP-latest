@@ -1,5 +1,6 @@
 // DDC-CWICR-OE: DataDrivenConstruction · OpenConstructionERP​‌‍⁠​‌‍⁠​‌‍⁠​‌‍⁠
 // Copyright (c) 2026 Artem Boiko / DataDrivenConstruction
+import { PhotoStrip } from '@/features/photos/components/PhotoStrip';
 import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -9,13 +10,11 @@ import {
   ClipboardCheck,
   Search,
   Plus,
-  X,
   ChevronDown,
   ChevronRight,
   CheckCircle2,
   XCircle,
   AlertTriangle,
-  Download,
   Loader2,
   Columns3,
   Zap,
@@ -35,11 +34,14 @@ import {
   Network,
   ArrowRight,
   Gauge,
+  Upload,
 } from 'lucide-react';
-import { Button, Card, Badge, EmptyState, Breadcrumb, ConfirmDialog, RecoveryCard, SkeletonTable, IntroRichText, ModuleGuideButton, CollapsibleSection } from '@/shared/ui';
+import { Button, Card, Badge, EmptyState, Breadcrumb, ConfirmDialog, RecoveryCard, SkeletonTable, IntroRichText, ModuleGuideButton, CollapsibleSection, WideModal } from '@/shared/ui';
+import { NormReferencesPanel } from '@/features/norms-registry';
 import { RequiresProject } from '@/shared/auth/RequiresProject';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { SyncStatusPill } from '@/features/field/SyncStatusPill';
+import { LocationPicker } from '@/features/locations/LocationPicker';
 import { SavedOnDeviceBadge, MergeHistoryList } from '@/features/field/OfflineRecordBits';
 import { createOrQueue, updateOrQueue, type WithOfflineFlag } from '@/features/field/offlineWrite';
 import { overlayRecords } from '@/shared/lib/offline/recordSync';
@@ -52,6 +54,7 @@ import { DateDisplay } from '@/shared/ui/DateDisplay';
 import { apiPost, triggerDownload, extractErrorMessageFromBody } from '@/shared/lib/api';
 import { fetchProjectList } from '@/shared/lib/projectList';
 import { useToastStore } from '@/stores/useToastStore';
+import { IssueNoticeButton } from '@/features/site-notices/IssueNoticeButton';
 import { useProjectContextStore } from '@/stores/useProjectContextStore';
 import { useAuthStore } from '@/stores/useAuthStore';
 import {
@@ -73,6 +76,7 @@ import { inspectionsGuide } from './inspectionsGuide';
 import { InsightsPanel, InsightsToggleButton, useModuleInsights } from '@/features/insights';
 import { buildInspectionsInsights } from './inspectionsInsights';
 import { AssessmentModal } from '@/features/condition/AssessmentModal';
+import { IssueHubLink } from '@/features/issues/IssueHubLink';
 
 /* -- Constants ------------------------------------------------------------- */
 
@@ -122,7 +126,7 @@ const STATUS_CONFIG: Record<
 };
 
 const inputCls =
-  'h-10 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue';
+  'oe-input oe-input-lg w-full';
 
 const INSPECTION_TYPES: InspectionType[] = [
   'structural',
@@ -138,14 +142,14 @@ const TYPE_CARD_CONFIG: Record<InspectionType, { icon: React.ElementType; color:
   concrete: { icon: Box, color: 'text-blue-600 bg-blue-50 border-blue-200 dark:text-blue-400 dark:bg-blue-950/30 dark:border-blue-800' },
   concrete_pour: { icon: Box, color: 'text-blue-600 bg-blue-50 border-blue-200 dark:text-blue-400 dark:bg-blue-950/30 dark:border-blue-800' },
   waterproofing: { icon: Droplet, color: 'text-cyan-600 bg-cyan-50 border-cyan-200 dark:text-cyan-400 dark:bg-cyan-950/30 dark:border-cyan-800' },
-  mep: { icon: Zap, color: 'text-amber-600 bg-amber-50 border-amber-200 dark:text-amber-400 dark:bg-amber-950/30 dark:border-amber-800' },
-  electrical: { icon: Zap, color: 'text-amber-600 bg-amber-50 border-amber-200 dark:text-amber-400 dark:bg-amber-950/30 dark:border-amber-800' },
+  mep: { icon: Zap, color: 'text-semantic-warning bg-semantic-warning-bg border-semantic-warning/30' },
+  electrical: { icon: Zap, color: 'text-semantic-warning bg-semantic-warning-bg border-semantic-warning/30' },
   plumbing: { icon: Droplets, color: 'text-indigo-600 bg-indigo-50 border-indigo-200 dark:text-indigo-400 dark:bg-indigo-950/30 dark:border-indigo-800' },
-  fire_safety: { icon: Flame, color: 'text-red-600 bg-red-50 border-red-200 dark:text-red-400 dark:bg-red-950/30 dark:border-red-800' },
-  fire_stopping: { icon: Flame, color: 'text-red-600 bg-red-50 border-red-200 dark:text-red-400 dark:bg-red-950/30 dark:border-red-800' },
+  fire_safety: { icon: Flame, color: 'text-semantic-error bg-semantic-error-bg border-semantic-error/30' },
+  fire_stopping: { icon: Flame, color: 'text-semantic-error bg-semantic-error-bg border-semantic-error/30' },
   structural: { icon: Columns3, color: 'text-purple-600 bg-purple-50 border-purple-200 dark:text-purple-400 dark:bg-purple-950/30 dark:border-purple-800' },
-  handover: { icon: Eye, color: 'text-green-600 bg-green-50 border-green-200 dark:text-green-400 dark:bg-green-950/30 dark:border-green-800' },
-  general: { icon: Eye, color: 'text-gray-600 bg-gray-50 border-gray-200 dark:text-gray-400 dark:bg-gray-800/50 dark:border-gray-700' },
+  handover: { icon: Eye, color: 'text-semantic-success bg-semantic-success-bg border-semantic-success/30' },
+  general: { icon: Eye, color: 'text-content-secondary bg-surface-secondary border-border-light' },
 };
 
 const INSPECTION_STATUSES: InspectionStatus[] = [
@@ -169,6 +173,7 @@ interface InspectionFormData {
   date: string;
   inspector: string;
   location: string;
+  location_id?: string | null;
   checklist: ChecklistRow[];
 }
 
@@ -180,6 +185,7 @@ const EMPTY_FORM: InspectionFormData = {
   date: todayStr(),
   inspector: '',
   location: '',
+  location_id: null,
   checklist: [],
 };
 
@@ -220,6 +226,7 @@ export function inspectionFormData(inspection: Inspection): InspectionFormData {
     date: inspection.date || todayStr(),
     inspector: inspection.inspector || '',
     location: inspection.location || '',
+    location_id: inspection.location_id ?? null,
     checklist: inspection.checklist.map((c) => ({
       question: c.description,
       critical: c.critical,
@@ -248,6 +255,7 @@ export function buildInspectionPatch(
   if (form.date !== base.date) data.inspection_date = form.date || null;
   if (form.inspector !== base.inspector) data.inspector_id = form.inspector || null;
   if (form.location !== base.location) data.location = form.location || null;
+  if ((form.location_id ?? null) !== (base.location_id ?? null)) data.location_id = form.location_id ?? null;
   // Compared by content, not identity: rebuilding the baseline makes fresh row
   // objects every time, so a reference test would resend the whole checklist on
   // every save and defeat the point.
@@ -263,12 +271,17 @@ function CreateInspectionModal({
   isPending,
   projectName,
   initialData,
+  projectId,
+  inspectionId,
 }: {
   onClose: () => void;
   onSubmit: (data: InspectionFormData) => void;
   isPending: boolean;
   projectName?: string;
   initialData?: InspectionFormData | null;
+  /** Set in edit mode: the saved inspection whose photos are shown. */
+  projectId?: string | null;
+  inspectionId?: string | null;
 }) {
   const { t } = useTranslation();
   const isEdit = !!initialData;
@@ -287,57 +300,44 @@ function CreateInspectionModal({
     if (canSubmit) onSubmit(form);
   };
 
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', handler);
-    return () => document.removeEventListener('keydown', handler);
-  }, [onClose]);
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-lg animate-fade-in">
-      <div
-        className="w-full max-w-2xl bg-surface-elevated rounded-xl shadow-xl border border-border animate-card-in mx-4 max-h-[90vh] overflow-y-auto"
-        role="dialog"
-        aria-modal="true"
-        aria-label={
-          isEdit
-            ? t('inspections.edit_inspection', { defaultValue: 'Edit Inspection' })
-            : t('inspections.new_inspection', { defaultValue: 'New Inspection' })
-        }
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-border-light">
-          <div>
-            <h2 className="text-lg font-semibold text-content-primary">
-              {isEdit
+    <WideModal
+      open
+      onClose={onClose}
+      size="md"
+      title={isEdit
                 ? t('inspections.edit_inspection', { defaultValue: 'Edit Inspection' })
                 : t('inspections.new_inspection', { defaultValue: 'New Inspection' })}
-            </h2>
-            {projectName && (
-              <p className="text-xs text-content-tertiary mt-0.5">
-                {t('common.creating_in_project', {
+      subtitle={projectName ? (t('common.creating_in_project', {
                   defaultValue: 'In {{project}}',
                   project: projectName,
-                })}
-              </p>
+                })) : undefined}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={isPending}>
+            {t('common.cancel', { defaultValue: 'Cancel' })}
+          </Button>
+          <Button variant="primary" onClick={handleSubmit} disabled={isPending || !canSubmit}>
+            {isPending ? (
+              <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent mr-2 shrink-0" />
+            ) : isEdit ? (
+              <Pencil size={16} className="mr-1.5 shrink-0" />
+            ) : (
+              <Plus size={16} className="mr-1.5 shrink-0" />
             )}
-          </div>
-          <button
-            onClick={onClose}
-            aria-label={t('common.close', { defaultValue: 'Close' })}
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-content-tertiary hover:bg-surface-secondary hover:text-content-primary transition-colors"
-          >
-            <X size={18} />
-          </button>
-        </div>
-
-        {/* Form */}
-        <div className="px-6 py-4 space-y-5">
+            <span>
+              {isEdit
+                ? t('inspections.save_changes', { defaultValue: 'Save Changes' })
+                : t('inspections.create_inspection', { defaultValue: 'Create Inspection' })}
+            </span>
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-5">
           {/* ── Inspection Type ── */}
           <div>
-            <label className="block text-sm font-medium text-content-primary mb-2">
+            <label className="oe-label">
               {t('inspections.field_type', { defaultValue: 'Inspection Type' })}
             </label>
             <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
@@ -357,7 +357,7 @@ function CreateInspectionModal({
                         : 'border-border bg-surface-primary text-content-tertiary hover:border-border-light hover:bg-surface-secondary',
                     )}
                   >
-                    <TypeIcon size={18} />
+                    <TypeIcon size={20} />
                     <span className="text-2xs font-medium leading-tight">
                       {t(`inspections.type_${it}`, {
                         defaultValue: it.replace(/_/g, ' '),
@@ -380,7 +380,7 @@ function CreateInspectionModal({
 
           {/* Title */}
           <div>
-            <label htmlFor="inspection-title" className="block text-sm font-medium text-content-primary mb-1.5">
+            <label htmlFor="inspection-title" className="oe-label">
               {t('inspections.field_title', { defaultValue: 'Title' })}{' '}
               <span className="text-semantic-error">*</span>
             </label>
@@ -394,11 +394,8 @@ function CreateInspectionModal({
               placeholder={t('inspections.title_placeholder', {
                 defaultValue: 'e.g. Foundation Concrete Pour - Grid A1-A5',
               })}
-              className={clsx(
-                inputCls,
-                titleError &&
-                  'border-semantic-error focus:ring-red-300 focus:border-semantic-error',
-              )}
+              className={inputCls}
+              aria-invalid={titleError ? true : undefined}
               autoFocus
             />
             {titleError && (
@@ -420,7 +417,7 @@ function CreateInspectionModal({
           {/* Two-column: Date + Inspector */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label htmlFor="inspection-date" className="block text-sm font-medium text-content-primary mb-1.5">
+              <label htmlFor="inspection-date" className="oe-label">
                 {t('inspections.field_date', { defaultValue: 'Planned Date' })}{' '}
                 <span className="text-semantic-error">*</span>
               </label>
@@ -432,11 +429,8 @@ function CreateInspectionModal({
                   set('date', e.target.value);
                   setTouched(true);
                 }}
-                className={clsx(
-                  inputCls,
-                  dateError &&
-                    'border-semantic-error focus:ring-red-300 focus:border-semantic-error',
-                )}
+                className={inputCls}
+                aria-invalid={dateError ? true : undefined}
               />
               {dateError && (
                 <p className="mt-1 text-xs text-semantic-error">
@@ -445,7 +439,7 @@ function CreateInspectionModal({
               )}
             </div>
             <div>
-              <label htmlFor="inspection-inspector" className="block text-sm font-medium text-content-primary mb-1.5">
+              <label htmlFor="inspection-inspector" className="oe-label">
                 {t('inspections.field_inspector', { defaultValue: 'Inspector' })}
               </label>
               <input
@@ -470,7 +464,7 @@ function CreateInspectionModal({
           </div>
 
           <div>
-            <label htmlFor="inspection-location" className="block text-sm font-medium text-content-primary mb-1.5">
+            <label htmlFor="inspection-location" className="oe-label">
               {t('inspections.field_location', { defaultValue: 'Location' })}
             </label>
             <input
@@ -483,6 +477,20 @@ function CreateInspectionModal({
               })}
             />
           </div>
+
+          {projectId && (
+            <div>
+              <label htmlFor="inspection-location-id" className="oe-label">
+                {t('locations.field_location', { defaultValue: 'Location' })}
+              </label>
+              <LocationPicker
+                id="inspection-location-id"
+                projectId={projectId}
+                value={form.location_id ?? null}
+                onChange={(id) => set('location_id', id)}
+              />
+            </div>
+          )}
 
           {/* ── Checklist Section ── */}
           <div className="flex items-center gap-2 pt-2 pb-1">
@@ -531,7 +539,7 @@ function CreateInspectionModal({
                         form.checklist.filter((_, i) => i !== idx),
                       )
                     }
-                    className="flex h-10 w-9 items-center justify-center rounded-lg text-content-tertiary hover:bg-red-50 hover:text-red-500 dark:hover:bg-red-950/30 transition-colors shrink-0"
+                    className="flex h-10 w-9 items-center justify-center rounded-lg text-content-tertiary hover:bg-semantic-error-bg hover:text-semantic-error transition-colors shrink-0"
                     aria-label={t('inspections.checklist_remove', {
                       defaultValue: 'Remove checklist item',
                     })}
@@ -590,30 +598,9 @@ function CreateInspectionModal({
               {t('inspections.checklist_add', { defaultValue: 'Add checklist item' })}
             </Button>
           </div>
+          {inspectionId && <PhotoStrip projectId={projectId} kind="inspection" targetId={inspectionId} />}
         </div>
-
-        {/* Footer */}
-        <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-border-light">
-          <Button variant="ghost" onClick={onClose} disabled={isPending}>
-            {t('common.cancel', { defaultValue: 'Cancel' })}
-          </Button>
-          <Button variant="primary" onClick={handleSubmit} disabled={isPending || !canSubmit}>
-            {isPending ? (
-              <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent mr-2 shrink-0" />
-            ) : isEdit ? (
-              <Pencil size={16} className="mr-1.5 shrink-0" />
-            ) : (
-              <Plus size={16} className="mr-1.5 shrink-0" />
-            )}
-            <span>
-              {isEdit
-                ? t('inspections.save_changes', { defaultValue: 'Save Changes' })
-                : t('inspections.create_inspection', { defaultValue: 'Create Inspection' })}
-            </span>
-          </Button>
-        </div>
-      </div>
-    </div>
+    </WideModal>
   );
 }
 
@@ -629,19 +616,19 @@ const RESULT_OPTIONS: {
     value: 'pass',
     icon: CheckCircle2,
     iconCls: 'text-semantic-success',
-    ringCls: 'border-green-300 bg-green-50 ring-2 ring-green-300 dark:border-green-700 dark:bg-green-950/30',
+    ringCls: 'border-semantic-success/30 bg-semantic-success-bg ring-2 ring-semantic-success/30',
   },
   {
     value: 'partial',
     icon: AlertTriangle,
-    iconCls: 'text-amber-500',
-    ringCls: 'border-amber-300 bg-amber-50 ring-2 ring-amber-300 dark:border-amber-700 dark:bg-amber-950/30',
+    iconCls: 'text-semantic-warning',
+    ringCls: 'border-semantic-warning/30 bg-semantic-warning-bg ring-2 ring-semantic-warning/30',
   },
   {
     value: 'fail',
     icon: XCircle,
     iconCls: 'text-semantic-error',
-    ringCls: 'border-red-300 bg-red-50 ring-2 ring-red-300 dark:border-red-700 dark:bg-red-950/30',
+    ringCls: 'border-semantic-error/30 bg-semantic-error-bg ring-2 ring-semantic-error/30',
   },
 ];
 
@@ -659,14 +646,6 @@ function CompleteInspectionDialog({
   const { t } = useTranslation();
   const [result, setResult] = useState<InspectionResult>('pass');
 
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', handler);
-    return () => document.removeEventListener('keydown', handler);
-  }, [onClose]);
-
   const resultLabels: Record<InspectionResult, string> = {
     pass: t('inspections.result_pass', { defaultValue: 'Pass' }),
     partial: t('inspections.result_partial', { defaultValue: 'Partial' }),
@@ -683,32 +662,33 @@ function CompleteInspectionDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-lg animate-fade-in">
-      <div
-        className="w-full max-w-md bg-surface-elevated rounded-xl shadow-xl border border-border animate-card-in mx-4"
-        role="dialog"
-        aria-modal="true"
-        aria-label={t('inspections.record_result_title', { defaultValue: 'Record inspection result' })}
-      >
-        <div className="flex items-center justify-between px-6 py-4 border-b border-border-light">
-          <div>
-            <h2 className="text-lg font-semibold text-content-primary">
-              {t('inspections.record_result_title', { defaultValue: 'Record inspection result' })}
-            </h2>
-            <p className="text-xs text-content-tertiary mt-0.5 truncate">
-              {inspection.inspection_number} · {inspection.title}
-            </p>
-          </div>
-          <button
-            onClick={onClose}
-            aria-label={t('common.close', { defaultValue: 'Close' })}
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-content-tertiary hover:bg-surface-secondary hover:text-content-primary transition-colors shrink-0"
+    <WideModal
+      open
+      onClose={onClose}
+      size="sm"
+      title={t('inspections.record_result_title', { defaultValue: 'Record inspection result' })}
+      subtitle={<>{inspection.inspection_number} · {inspection.title}</>}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={isPending}>
+            {t('common.cancel', { defaultValue: 'Cancel' })}
+          </Button>
+          <Button
+            variant="primary"
+            onClick={() => onConfirm(result)}
+            disabled={isPending}
           >
-            <X size={18} />
-          </button>
-        </div>
-
-        <div className="px-6 py-5 space-y-2">
+            {isPending ? (
+              <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent mr-2 shrink-0" />
+            ) : (
+              <CheckCircle2 size={16} className="mr-1.5 shrink-0" />
+            )}
+            <span>{t('inspections.record_result_confirm', { defaultValue: 'Record Result' })}</span>
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-2">
           <p className="text-sm text-content-secondary mb-2">
             {t('inspections.record_result_prompt', {
               defaultValue: 'Choose the outcome. A fail or partial result lets you raise a Punch List item or NCR.',
@@ -730,7 +710,7 @@ function CompleteInspectionDialog({
                 )}
                 aria-pressed={selected}
               >
-                <OptIcon size={18} className={clsx('mt-0.5 shrink-0', opt.iconCls)} />
+                <OptIcon size={20} className={clsx('mt-0.5 shrink-0', opt.iconCls)} />
                 <span className="min-w-0">
                   <span className="block text-sm font-medium text-content-primary">
                     {resultLabels[opt.value]}
@@ -743,26 +723,7 @@ function CompleteInspectionDialog({
             );
           })}
         </div>
-
-        <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-border-light">
-          <Button variant="ghost" onClick={onClose} disabled={isPending}>
-            {t('common.cancel', { defaultValue: 'Cancel' })}
-          </Button>
-          <Button
-            variant="primary"
-            onClick={() => onConfirm(result)}
-            disabled={isPending}
-          >
-            {isPending ? (
-              <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent mr-2 shrink-0" />
-            ) : (
-              <CheckCircle2 size={16} className="mr-1.5 shrink-0" />
-            )}
-            <span>{t('inspections.record_result_confirm', { defaultValue: 'Record Result' })}</span>
-          </Button>
-        </div>
-      </div>
-    </div>
+    </WideModal>
   );
 }
 
@@ -913,6 +874,7 @@ const InspectionRow = React.memo(function InspectionRow({
       {expanded && (
         <div className="px-4 pb-4 pl-12 space-y-3 animate-fade-in">
           <MergeHistoryList kind="inspection" id={inspection.id} />
+          <NormReferencesPanel targetKind="inspection" targetId={inspection.id} projectId={inspection.project_id} />
           {/* Checklist */}
           {inspection.checklist && inspection.checklist.length > 0 && (
             <div className="rounded-lg bg-surface-secondary p-3">
@@ -924,8 +886,8 @@ const InspectionRow = React.memo(function InspectionRow({
                   <div
                     key={item.id}
                     className={clsx(
-                      'flex items-start gap-2 text-sm rounded-md px-2 py-1',
-                      item.critical && !item.passed && 'bg-red-50 dark:bg-red-950/20',
+                      'flex items-start gap-2 text-sm rounded-lg px-2 py-1',
+                      item.critical && !item.passed && 'bg-semantic-error-bg',
                     )}
                   >
                     {item.passed ? (
@@ -1080,7 +1042,7 @@ const InspectionRow = React.memo(function InspectionRow({
                   e.stopPropagation();
                   onDelete(inspection.id);
                 }}
-                className="!p-1.5 text-content-quaternary hover:text-red-500 h-auto"
+                className="!p-1.5 text-content-quaternary hover:text-semantic-error h-auto"
                 title={t('common.delete', { defaultValue: 'Delete' })}
               >
                 <Trash2 size={14} />
@@ -1176,7 +1138,7 @@ function HowInspectionsWork() {
   return (
     <CollapsibleSection
       storageKey="inspections.how"
-      icon={<Network size={15} className="text-oe-blue" />}
+      icon={<Network size={16} className="text-oe-blue" />}
       title={t('inspections.how_title', { defaultValue: 'How inspections fit together' })}
     >
       <p className="text-xs text-content-tertiary">
@@ -1186,7 +1148,7 @@ function HowInspectionsWork() {
         })}
       </p>
 
-      <ol className="mt-3 flex flex-col gap-2 lg:flex-row lg:items-stretch">
+      <ol className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 2xl:flex 2xl:flex-row 2xl:items-stretch">
         {steps.map((s, i) => (
           <React.Fragment key={s.title}>
             <li className="flex-1 rounded-lg border border-border-light bg-surface-primary/70 p-3">
@@ -1201,7 +1163,7 @@ function HowInspectionsWork() {
             {i < steps.length - 1 && (
               <li
                 aria-hidden="true"
-                className="hidden shrink-0 items-center self-center text-content-quaternary lg:flex"
+                className="hidden shrink-0 items-center self-center text-content-quaternary 2xl:flex"
               >
                 <ArrowRight size={16} />
               </li>
@@ -1255,6 +1217,7 @@ export function InspectionsPage() {
   const [completingId, setCompletingId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<InspectionStatus | ''>('');
+  const [locationFilter, setLocationFilter] = useState<string | null>(null);
   const [typeFilter, setTypeFilter] = useState<InspectionType | ''>('');
 
   // Data
@@ -1273,12 +1236,13 @@ export function InspectionsPage() {
     projects.find((p) => p.id === selectedProjectId)?.name || '';
 
   const { data: page, isLoading, isError, error, refetch } = useQuery({
-    queryKey: ['inspections', projectId, statusFilter, typeFilter],
+    queryKey: ['inspections', projectId, statusFilter, typeFilter, locationFilter],
     queryFn: () =>
       fetchInspections({
         project_id: projectId,
         status: statusFilter || undefined,
         type: typeFilter || undefined,
+        location_id: locationFilter,
       }),
     enabled: !!projectId,
   });
@@ -1319,7 +1283,7 @@ export function InspectionsPage() {
   // project has none the panel draws nothing rather than inventing rows to fill
   // it. Declared with the top-level hooks, above the single return, so the hook
   // order stays stable.
-  const insights = useModuleInsights('inspections', { defaultOpen: true });
+  const insights = useModuleInsights('inspections');
   const { datasets: insightDatasets, builtins: insightBuiltins } = useMemo(
     () => buildInspectionsInsights(inspections, '', t),
     [inspections, t],
@@ -1347,6 +1311,7 @@ export function InspectionsPage() {
           inspector: data.inspector_id ?? '',
           date: data.inspection_date ?? '',
           location: data.location ?? '',
+          location_id: data.location_id ?? null,
           result: null,
           status: 'scheduled',
           checklist: (data.checklist_data ?? []).map((c, i) => ({
@@ -1426,6 +1391,7 @@ export function InspectionsPage() {
         inspection_date: formData.date,
         inspector_id: formData.inspector || undefined,
         location: formData.location || undefined,
+        location_id: formData.location_id ?? undefined,
         checklist_data: checklist.length > 0 ? checklist : undefined,
       });
     },
@@ -1707,9 +1673,11 @@ export function InspectionsPage() {
         })}
         actions={
           <>
+            <IssueHubLink />
             <SyncStatusPill />
             <InsightsToggleButton open={insights.open} onClick={insights.toggle} />
             <ModuleGuideButton content={inspectionsGuide} />
+            <IssueNoticeButton projectId={projectId} sourceType="inspection" />
             <Button
               variant="secondary"
               size="sm"
@@ -1717,7 +1685,7 @@ export function InspectionsPage() {
                 exportMut.isPending ? (
                   <Loader2 size={14} className="animate-spin" />
                 ) : (
-                  <Download size={14} />
+                  <Upload size={14} />
                 )
               }
               onClick={() => exportMut.mutate()}
@@ -1853,7 +1821,7 @@ export function InspectionsPage() {
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as InspectionStatus | '')}
             aria-label={t('inspections.filter_all_statuses', { defaultValue: 'All Statuses' })}
-            className="h-10 appearance-none rounded-lg border border-border bg-surface-primary ps-3 pe-9 text-sm text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue sm:w-40"
+            className="oe-select oe-input-lg ps-3 pe-9 sm:w-40"
           >
             <option value="">
               {t('inspections.filter_all_statuses', { defaultValue: 'All Statuses' })}
@@ -1877,7 +1845,7 @@ export function InspectionsPage() {
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value as InspectionType | '')}
             aria-label={t('inspections.filter_all_types', { defaultValue: 'All Types' })}
-            className="h-10 appearance-none rounded-lg border border-border bg-surface-primary ps-3 pe-9 text-sm text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue sm:w-40"
+            className="oe-select oe-input-lg ps-3 pe-9 sm:w-40"
           >
             <option value="">
               {t('inspections.filter_all_types', { defaultValue: 'All Types' })}
@@ -1894,6 +1862,11 @@ export function InspectionsPage() {
             <ChevronDown size={14} />
           </div>
         </div>
+
+        {/* Location filter */}
+        <div className="sm:w-48" aria-label={t('locations.filter_location', { defaultValue: 'Location' })}>
+          <LocationPicker projectId={projectId} value={locationFilter} onChange={(id) => setLocationFilter(id)} />
+        </div>
       </div>
 
       {/* Table */}
@@ -1906,12 +1879,12 @@ export function InspectionsPage() {
           <EmptyState
             icon={<ClipboardCheck size={28} strokeWidth={1.5} />}
             title={
-              searchQuery || statusFilter || typeFilter
+              searchQuery || statusFilter || typeFilter || locationFilter
                 ? t('inspections.no_results', { defaultValue: 'No matching inspections' })
                 : t('inspections.no_inspections', { defaultValue: 'No inspections yet' })
             }
             description={
-              searchQuery || statusFilter || typeFilter
+              searchQuery || statusFilter || typeFilter || locationFilter
                 ? t('inspections.no_results_hint', {
                     defaultValue: 'Try adjusting your search or filters',
                   })
@@ -1920,7 +1893,7 @@ export function InspectionsPage() {
                   })
             }
             action={
-              !searchQuery && !statusFilter && !typeFilter
+              !searchQuery && !statusFilter && !typeFilter && !locationFilter
                 ? {
                     label: t('inspections.new_inspection', {
                       defaultValue: 'New Inspection',
@@ -1988,7 +1961,6 @@ export function InspectionsPage() {
       </>
       ) : (
         <RequiresProject
-          emptyHint={t('inspections.select_project', { defaultValue: 'Open a project first to view and manage inspections.' })}
         >{null}</RequiresProject>
       )}
 
@@ -2003,6 +1975,8 @@ export function InspectionsPage() {
           isPending={editingInspection ? editMut.isPending : createMut.isPending}
           projectName={projectName}
           initialData={editingInspection ? inspectionFormData(editingInspection) : null}
+          projectId={selectedProjectId}
+          inspectionId={editingInspection?.id ?? null}
         />
       )}
 

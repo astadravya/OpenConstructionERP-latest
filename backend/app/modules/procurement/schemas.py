@@ -22,8 +22,8 @@ def _validate_non_negative_decimal(v: str) -> str:
         d = Decimal(v)
     except (InvalidOperation, ValueError, TypeError) as exc:
         raise ValueError(f"Invalid decimal value: {v!r}") from exc
-    if d < 0:
-        raise ValueError(f"Value must be non-negative, got {v!r}")
+    if not d.is_finite() or d < 0:
+        raise ValueError(f"Value must be a finite non-negative number, got {v!r}")
     return v
 
 
@@ -106,6 +106,10 @@ class POItemCreate(BaseModel):
         max_length=36,
         description="Cost line to commit against. Takes precedence over boq_position_id.",
     )
+    budget_line_id: UUID | None = Field(
+        default=None,
+        description="Budget line (cost code x cost type) the line's commitment rolls into.",
+    )
     # Issue #516: the requisition line this order line was converted from.
     # Only the conversion writes it on a new order; a PATCH that replaces the
     # lines of an order sends it back so the link survives the edit, and the
@@ -156,6 +160,7 @@ class POCreate(BaseModel):
     tax_rate_pct: str | None = Field(default=None, max_length=20)
     status: str = Field(default="draft", max_length=50)
     payment_terms: str | None = Field(default=None, max_length=100)
+    delivery_address: str | None = Field(default=None, max_length=500)
     notes: str | None = Field(default=None, max_length=5000)
     items: list[POItemCreate] = Field(default_factory=list)
     metadata: dict[str, Any] = Field(default_factory=dict)
@@ -224,6 +229,7 @@ class POUpdate(BaseModel):
     tax_rate_pct: str | None = Field(default=None, max_length=20)
     status: str | None = Field(default=None, max_length=50)
     payment_terms: str | None = Field(default=None, max_length=100)
+    delivery_address: str | None = Field(default=None, max_length=500)
     notes: str | None = Field(default=None, max_length=5000)
     items: list[POItemCreate] | None = None
     metadata: dict[str, Any] | None = None
@@ -291,6 +297,7 @@ class POItemResponse(BaseModel):
     amount: str = "0"
     wbs_id: str | None = None
     cost_category: str | None = None
+    budget_line_id: UUID | None = None
     # Read back so the caller can tell a line that reached the cost spine from
     # one that did not. A position on a project whose spine has not been
     # generated resolves to null, which is a legitimate outcome rather than an
@@ -382,6 +389,7 @@ class POResponse(BaseModel):
     invoice_tolerance_pct: str | None = None
     invoice_tolerance_abs: str | None = None
     payment_terms: str | None = None
+    delivery_address: str | None = None
     notes: str | None = None
     created_by: UUID | None = None
     metadata: dict[str, Any] = Field(default_factory=dict, validation_alias="metadata_")
@@ -471,8 +479,8 @@ class PORetainageReleaseRequest(BaseModel):
             d = Decimal(v)
         except (InvalidOperation, ValueError, TypeError) as exc:
             raise ValueError(f"Invalid decimal value: {v!r}") from exc
-        if d <= 0:
-            raise ValueError(f"Release amount must be positive, got {v!r}")
+        if not d.is_finite() or d <= 0:
+            raise ValueError(f"Release amount must be a finite positive number, got {v!r}")
         return v
 
 
@@ -1345,6 +1353,15 @@ class RequisitionApprovalStep(BaseModel):
     state: str
     decided_at: str | None = None
     comment: str | None = None
+    #: Start of the value band that put this approver in the chain, or None for a designated one.
+    band_from: str | None = None
+    band_currency: str | None = None
+    #: Set on a role step: any project member whose role meets it decides; ``user_id`` is then ``role:<name>``.
+    role: str | None = None
+    #: On the step that decides now, whether the signed-in user may approve or reject it.
+    can_decide: bool | None = None
+    #: Why not, when ``can_decide`` is false: own_submission, not_designated, requester, decided or role.
+    decide_reason: str | None = None
 
 
 class RequisitionResponse(BaseModel):
@@ -1390,6 +1407,8 @@ class RequisitionResponse(BaseModel):
     approval_chain: list[RequisitionApprovalStep] = Field(default_factory=list)
     approval_step: int = 0
     next_approver_id: str | None = None
+    #: With a role step next, the role whose holders may decide now (``next_approver_id`` is then None).
+    next_approver_role: str | None = None
     row_version: int = 0
     client_request_id: str | None = None
     items: list[RequisitionItemResponse] = Field(default_factory=list)
@@ -1529,12 +1548,44 @@ class ScheduleActivityOptionPage(BaseModel):
 # ── Requisition order owner, external orders and change feed (issue #516) ─────
 
 
+class ApprovalBandIn(BaseModel):
+    """One value band: from ``from_amount`` (inclusive) these approvers also sign, in order."""
+
+    from_amount: Decimal = Field(..., gt=0, max_digits=18, decimal_places=2)
+    approvers: list[UUID] = Field(default_factory=list, max_length=5)
+    #: App roles (e.g. ``manager``) whose holders may decide this band's step, after the people.
+    roles: list[str] = Field(default_factory=list, max_length=5)
+
+
+class ApprovalBandsIn(BaseModel):
+    """The project's value bands in one currency. An empty ``bands`` list switches them off."""
+
+    currency: str = Field(default="", max_length=3, pattern=r"^([A-Za-z]{3})?$")
+    bands: list[ApprovalBandIn] = Field(default_factory=list, max_length=6)
+
+
+class ApprovalBandOut(BaseModel):
+    """One stored value band with its approvers' names."""
+
+    from_amount: str
+    approvers: list[RequisitionApprovalStep] = Field(default_factory=list)
+    roles: list[str] = Field(default_factory=list)
+
+
+class ApprovalBandsOut(BaseModel):
+    """The project's value bands as stored."""
+
+    currency: str
+    bands: list[ApprovalBandOut] = Field(default_factory=list)
+
+
 class ProcurementSettingsResponse(BaseModel):
     """A project's purchasing settings for requisitions."""
 
     project_id: UUID
     order_owner: str = "ocerp"
     default_approvers: list[RequisitionApprovalStep] = Field(default_factory=list)
+    approval_bands: ApprovalBandsOut | None = None
 
 
 class ProcurementSettingsUpdate(BaseModel):
@@ -1542,6 +1593,7 @@ class ProcurementSettingsUpdate(BaseModel):
 
     order_owner: Literal["ocerp", "external"] | None = None
     default_approval_chain: list[UUID] | None = Field(default=None, max_length=10)
+    approval_bands: ApprovalBandsIn | None = None
 
 
 class ExternalOrderLineIn(BaseModel):

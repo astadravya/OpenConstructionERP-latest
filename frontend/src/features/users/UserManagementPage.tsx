@@ -6,7 +6,7 @@
  * Features:
  * - User list with role badges and status
  * - Invite new users
- * - Change roles (admin/manager/editor/viewer)
+ * - Change roles (admin/manager/editor/surveyor/viewer)
  * - Activate/deactivate users
  * - Per-user module access matrix (visible + access level per module)
  * - Custom role names
@@ -25,18 +25,19 @@ import {
   UserPlus,
   Search,
   Check,
-  X,
   Mail,
   Clock,
   Crown,
   Eye,
   Edit3,
+  ClipboardCheck,
   ChevronDown,
   Settings2,
   Lock,
   Unlock,
   Save,
   Trash2,
+  Link2,
 } from 'lucide-react';
 import { Card, Badge, Button, WideModal, Breadcrumb, ConfirmDialog, DismissibleInfo, IntroRichText, ModuleGuideButton } from '@/shared/ui';
 import { PageHeader } from '@/shared/ui/PageHeader';
@@ -48,8 +49,9 @@ import { useAuthStore } from '@/stores/useAuthStore';
 import { useToastStore } from '@/stores/useToastStore';
 import { apiGet } from '@/shared/lib/api';
 import {
-  fetchUsers,
+  fetchAllUsers,
   updateUser,
+  getVerificationLink,
   deleteUser,
   inviteUser,
   getUserModuleAccess,
@@ -62,7 +64,7 @@ import {
 import { getIntlLocale } from '@/shared/lib/formatters';
 
 const inputCls =
-  'h-10 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue';
+  'oe-input oe-input-lg';
 
 /* ── Role + module config ───────────────────────────────────────────────
  *
@@ -92,13 +94,13 @@ const ROLE_CONFIG: Record<UserRole, RoleConfigEntry> = {
   admin: {
     icon: Crown,
     labelKey: 'admin',
-    color: 'text-red-600 dark:text-red-400',
+    color: 'text-semantic-error',
     variant: 'error',
   },
   manager: {
     icon: ShieldCheck,
     labelKey: 'manager',
-    color: 'text-amber-600 dark:text-amber-400',
+    color: 'text-semantic-warning',
     variant: 'warning',
   },
   editor: {
@@ -106,6 +108,12 @@ const ROLE_CONFIG: Record<UserRole, RoleConfigEntry> = {
     labelKey: 'editor',
     color: 'text-blue-600 dark:text-blue-400',
     variant: 'blue',
+  },
+  surveyor: {
+    icon: ClipboardCheck,
+    labelKey: 'surveyor',
+    color: 'text-teal-600 dark:text-teal-400',
+    variant: 'success',
   },
   viewer: {
     icon: Eye,
@@ -115,7 +123,7 @@ const ROLE_CONFIG: Record<UserRole, RoleConfigEntry> = {
   },
 };
 
-const ROLES: UserRole[] = ['admin', 'manager', 'editor', 'viewer'];
+const ROLES: UserRole[] = ['admin', 'manager', 'editor', 'surveyor', 'viewer'];
 
 // Privilege ranking (higher = more access). Used to detect a role DOWNGRADE,
 // which is treated as a destructive action and gated behind a confirmation.
@@ -123,6 +131,7 @@ const ROLE_RANK: Record<UserRole, number> = {
   admin: 3,
   manager: 2,
   editor: 1,
+  surveyor: 1,
   viewer: 0,
 };
 
@@ -133,8 +142,8 @@ const ACCESS_LEVELS: {
 }[] = [
   { value: 'none', labelKey: 'none', color: 'text-content-quaternary' },
   { value: 'view', labelKey: 'view', color: 'text-blue-600' },
-  { value: 'edit', labelKey: 'edit', color: 'text-amber-600' },
-  { value: 'full', labelKey: 'full', color: 'text-green-600' },
+  { value: 'edit', labelKey: 'edit', color: 'text-semantic-warning' },
+  { value: 'full', labelKey: 'full', color: 'text-semantic-success' },
 ];
 
 interface ModuleEntry {
@@ -285,7 +294,7 @@ function InviteModal({
         <div>
           <label
             htmlFor="invite_full_name"
-            className="block text-xs font-medium text-content-secondary mb-1"
+            className="oe-label"
           >
             {t('users.full_name', { defaultValue: 'Full Name' })}
           </label>
@@ -303,7 +312,7 @@ function InviteModal({
         <div>
           <label
             htmlFor="invite_email"
-            className="block text-xs font-medium text-content-secondary mb-1"
+            className="oe-label"
           >
             {t('users.email', { defaultValue: 'Email' })}
           </label>
@@ -321,7 +330,7 @@ function InviteModal({
         <div>
           <label
             htmlFor="invite_password"
-            className="block text-xs font-medium text-content-secondary mb-1"
+            className="oe-label"
           >
             {t('users.password', { defaultValue: 'Password' })}
           </label>
@@ -345,7 +354,7 @@ function InviteModal({
           )}
         </div>
         <div>
-          <label className="block text-xs font-medium text-content-secondary mb-1">
+          <label className="oe-label">
             {t('users.role', { defaultValue: 'Role' })}
           </label>
           <div className="grid grid-cols-4 gap-2">
@@ -458,44 +467,44 @@ function ModuleAccessPanel({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-lg animate-fade-in"
-      onClick={onClose}
-    >
-      <div
-        className="bg-surface-primary rounded-t-xl sm:rounded-xl shadow-2xl border border-border w-full max-w-2xl mx-0 sm:mx-4 max-h-[85vh] flex flex-col animate-scale-in"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-border shrink-0">
-          <div>
-            <div className="flex items-center gap-2">
-              <Settings2 size={18} className="text-oe-blue" />
-              <h3 className="text-base font-semibold">
-                {t('users.module_access', { defaultValue: 'Module Access' })}
-              </h3>
-            </div>
-            <p className="text-xs text-content-secondary mt-0.5">
-              {user.full_name} ({user.email})
-            </p>
+    <WideModal
+      open
+      onClose={onClose}
+      size="md"
+      busy={saveMut.isPending}
+      title={t('users.module_access', { defaultValue: 'Module Access' })}
+      subtitle={`${user.full_name} (${user.email})`}
+      footer={
+        <>
+          <div className="me-auto text-xs text-content-tertiary">
+            {Object.values(modules).filter((m) => m.visible).length} / {MODULE_GROUPS.reduce((n, g) => n + g.modules.length, 0)}{' '}
+            {t('users.modules_enabled', { defaultValue: 'modules enabled' })}
           </div>
-          <button
-            onClick={onClose}
-            aria-label={t('common.close', { defaultValue: 'Close' })}
-            className="p-1 rounded hover:bg-surface-secondary"
+          <Button variant="ghost" onClick={onClose}>
+            {t('common.cancel', { defaultValue: 'Cancel' })}
+          </Button>
+          <Button
+            variant="primary"
+            icon={<Save size={14} />}
+            onClick={() => saveMut.mutate()}
+            disabled={!dirty}
+            loading={saveMut.isPending}
           >
-            <X size={16} />
-          </button>
-        </div>
-
+            {saveMut.isPending
+              ? t('common.saving', { defaultValue: 'Saving...' })
+              : t('common.save', { defaultValue: 'Save' })}
+          </Button>
+        </>
+      }
+    >
         {/* Custom role name + presets */}
-        <div className="px-5 py-3 border-b border-border flex items-center gap-3 shrink-0">
+        <div className="flex flex-wrap items-end gap-3 border-b border-border-light pb-3">
           <div className="flex-1">
-            <label className="block text-2xs font-medium text-content-tertiary mb-0.5">
+            <label className="oe-label">
               {t('users.custom_role', { defaultValue: 'Custom Role Name' })}
             </label>
             <input
-              className="h-8 w-full max-w-xs rounded-md border border-border bg-surface-primary px-2 text-xs focus:outline-none focus:ring-1 focus:ring-oe-blue/30"
+              className="oe-input oe-input-sm max-w-xs"
               value={customRoleName}
               onChange={(e) => {
                 setCustomRoleName(e.target.value);
@@ -511,19 +520,15 @@ function ModuleAccessPanel({
               {t('users.presets', { defaultValue: 'Presets' })}:
             </span>
             {PRESET_OPTIONS.map((p) => (
-              <button
-                key={p.key}
-                onClick={() => applyPreset(p.key)}
-                className="px-2 py-1 text-2xs rounded border border-border hover:bg-surface-secondary transition-colors"
-              >
+              <Button key={p.key} variant="secondary" size="sm" onClick={() => applyPreset(p.key)}>
                 {t(`users.presets.${p.key}`)}
-              </button>
+              </Button>
             ))}
           </div>
         </div>
 
         {/* Module matrix */}
-        <div className="flex-1 overflow-y-auto px-5 py-3">
+        <div className="pt-3">
           {isLoading ? (
             <div className="text-center py-8 text-content-tertiary text-sm">
               {t('common.loading', { defaultValue: 'Loading...' })}
@@ -564,7 +569,7 @@ function ModuleAccessPanel({
                         </span>
 
                         {/* Access level selector */}
-                        <div className="flex items-center gap-0.5 bg-surface-primary rounded-md border border-border p-0.5">
+                        <div className="flex items-center gap-0.5 bg-surface-primary rounded-lg border border-border p-0.5">
                           {ACCESS_LEVELS.map((lvl) => (
                             <button
                               key={lvl.value}
@@ -588,31 +593,7 @@ function ModuleAccessPanel({
             ))
           )}
         </div>
-
-        {/* Footer */}
-        <div className="flex items-center justify-between px-5 py-3 border-t border-border shrink-0">
-          <div className="text-xs text-content-tertiary">
-            {Object.values(modules).filter((m) => m.visible).length} / {MODULE_GROUPS.reduce((n, g) => n + g.modules.length, 0)}{' '}
-            {t('users.modules_enabled', { defaultValue: 'modules enabled' })}
-          </div>
-          <div className="flex gap-2">
-            <button onClick={onClose} className="px-4 py-2 text-sm rounded-lg hover:bg-surface-secondary">
-              {t('common.cancel', { defaultValue: 'Cancel' })}
-            </button>
-            <button
-              onClick={() => saveMut.mutate()}
-              disabled={!dirty || saveMut.isPending}
-              className="flex items-center gap-1.5 px-4 py-2 text-sm font-medium rounded-lg bg-oe-blue text-white hover:bg-oe-blue-dark disabled:opacity-50 transition-colors"
-            >
-              <Save size={14} />
-              {saveMut.isPending
-                ? t('common.saving', { defaultValue: 'Saving...' })
-                : t('common.save', { defaultValue: 'Save' })}
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
+    </WideModal>
   );
 }
 
@@ -701,16 +682,16 @@ function RoleDropdown({
             : 'hover:bg-surface-secondary cursor-pointer',
         )}
       >
-        <Icon size={13} className={cfg.color} />
+        <Icon size={14} className={cfg.color} />
         {t(`users.roles.${cfg.labelKey}`)}
         {!disabled && <ChevronDown size={12} className="text-content-quaternary" />}
       </button>
       {open && pos && createPortal(
         <>
-          <div className="fixed inset-0 z-[60]" onClick={() => setOpen(false)} />
+          <div className="fixed inset-0 z-dropdown" onClick={() => setOpen(false)} />
           <div
             role="listbox"
-            className="fixed z-[61] w-36 bg-surface-primary rounded-lg shadow-lg border border-border py-1 animate-fade-in"
+            className="fixed z-dropdown w-36 bg-surface-primary rounded-lg shadow-md border border-border py-1 animate-fade-in"
             style={{ top: pos.top, left: pos.left }}
           >
             {ROLES.map((r) => {
@@ -730,7 +711,7 @@ function RoleDropdown({
                     r === currentRole && 'bg-surface-secondary font-medium',
                   )}
                 >
-                  <RIcon size={13} className={rc.color} />
+                  <RIcon size={14} className={rc.color} />
                   {t(`users.roles.${rc.labelKey}`)}
                   {r === currentRole && <Check size={12} className="ml-auto text-oe-blue" />}
                 </button>
@@ -767,9 +748,8 @@ export function UserManagementPage() {
   const { data: users = [], isLoading } = useQuery({
     queryKey: ['users', filterActive],
     queryFn: () =>
-      fetchUsers({
+      fetchAllUsers({
         is_active: filterActive === 'all' ? undefined : filterActive === 'active',
-        limit: 100,
       }),
     enabled: canListUsers,
   });
@@ -793,6 +773,36 @@ export function UserManagementPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['users'] });
       addToast({ type: 'success', title: t('users.updated', { defaultValue: 'User updated' }) });
+    },
+    onError: (e: Error) => {
+      addToast({
+        type: 'error',
+        title: t('common.error', { defaultValue: 'Error' }),
+        message: e.message,
+      });
+    },
+  });
+
+  // The way in for a self-registered user whose confirmation email never arrived.
+  const copyLinkMut = useMutation({
+    mutationFn: (id: string) => getVerificationLink(id),
+    onSuccess: async ({ url }) => {
+      try {
+        await navigator.clipboard.writeText(url);
+        addToast({
+          type: 'success',
+          title: t('users.confirmation_link_copied', { defaultValue: 'Confirmation link copied' }),
+          message: t('users.confirmation_link_copied_hint', {
+            defaultValue: 'Send it to the user. Opening it activates the account.',
+          }),
+        });
+      } catch {
+        addToast({
+          type: 'info',
+          title: t('users.confirmation_link', { defaultValue: 'Confirmation link' }),
+          message: url,
+        });
+      }
     },
     onError: (e: Error) => {
       addToast({
@@ -993,9 +1003,9 @@ export function UserManagementPage() {
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
           { label: t('users.total', { defaultValue: 'Total Users' }), value: stats.total, icon: Users, color: 'text-oe-blue' },
-          { label: t('users.active', { defaultValue: 'Active' }), value: stats.active, icon: Check, color: 'text-green-600' },
-          { label: t('users.admins', { defaultValue: 'Admins' }), value: stats.admins, icon: Crown, color: 'text-red-500' },
-          { label: t('users.managers', { defaultValue: 'Managers' }), value: stats.managers, icon: ShieldCheck, color: 'text-amber-500' },
+          { label: t('users.active', { defaultValue: 'Active' }), value: stats.active, icon: Check, color: 'text-semantic-success' },
+          { label: t('users.admins', { defaultValue: 'Admins' }), value: stats.admins, icon: Crown, color: 'text-semantic-error' },
+          { label: t('users.managers', { defaultValue: 'Managers' }), value: stats.managers, icon: ShieldCheck, color: 'text-semantic-warning' },
         ].map((s) => (
           <Card key={s.label} className="p-3">
             <div className="flex items-center gap-2">
@@ -1012,7 +1022,7 @@ export function UserManagementPage() {
         <div className="relative flex-1 max-w-xs">
           <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-content-quaternary" />
           <input
-            className={clsx(inputCls, 'pl-8')}
+            className={'oe-input pl-8'}
             placeholder={t('users.search', { defaultValue: 'Search by name or email...' })}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -1041,25 +1051,25 @@ export function UserManagementPage() {
       {/* Users Table */}
       <Card className="overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="oe-table">
             <thead>
-              <tr className="border-b border-border bg-surface-secondary/50">
-                <th className="text-left px-4 py-2.5 text-xs font-semibold text-content-secondary uppercase tracking-wider">
+              <tr className="bg-surface-secondary/50">
+                <th>
                   {t('users.name', { defaultValue: 'Name' })}
                 </th>
-                <th className="text-left px-4 py-2.5 text-xs font-semibold text-content-secondary uppercase tracking-wider">
+                <th>
                   {t('users.email', { defaultValue: 'Email' })}
                 </th>
-                <th className="text-left px-4 py-2.5 text-xs font-semibold text-content-secondary uppercase tracking-wider">
+                <th>
                   {t('users.role', { defaultValue: 'Role' })}
                 </th>
-                <th className="text-left px-4 py-2.5 text-xs font-semibold text-content-secondary uppercase tracking-wider">
+                <th>
                   {t('users.status', { defaultValue: 'Status' })}
                 </th>
-                <th className="text-left px-4 py-2.5 text-xs font-semibold text-content-secondary uppercase tracking-wider">
+                <th>
                   {t('users.last_login', { defaultValue: 'Last Login' })}
                 </th>
-                <th className="text-right px-4 py-2.5 text-xs font-semibold text-content-secondary uppercase tracking-wider">
+                <th className="text-right">
                   {t('users.actions', { defaultValue: 'Actions' })}
                 </th>
               </tr>
@@ -1067,15 +1077,15 @@ export function UserManagementPage() {
             <tbody>
               {isLoading ? (
                 Array.from({ length: 5 }).map((_, i) => (
-                  <tr key={i} className="border-b border-border/50">
-                    <td colSpan={6} className="px-4 py-3">
+                  <tr key={i}>
+                    <td colSpan={6}>
                       <div className="h-4 w-full bg-surface-secondary rounded animate-pulse" />
                     </td>
                   </tr>
                 ))
               ) : filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="text-center py-12 text-content-tertiary">
+                  <td colSpan={6} className="text-center text-content-tertiary">
                     <Users size={32} className="mx-auto mb-2 opacity-30" />
                     <p>{t('users.no_users', { defaultValue: 'No users found' })}</p>
                   </td>
@@ -1086,14 +1096,13 @@ export function UserManagementPage() {
                   return (
                   <tr
                     key={user.id}
-                    className="border-b border-border/50 hover:bg-surface-secondary/30 transition-colors"
                   >
-                    <td className="px-4 py-2.5">
-                      <div className="flex items-center gap-2.5">
+                    <td>
+                      <div className="flex items-center gap-2">
                         <div
                           className={clsx(
-                            'w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold text-white',
-                            user.is_active ? 'bg-oe-blue' : 'bg-gray-400',
+                            'w-8 h-8 rounded-full flex items-center justify-center text-xs font-semibold text-white',
+                            user.is_active ? 'bg-oe-blue' : 'bg-content-quaternary',
                           )}
                         >
                           {user.full_name?.[0]?.toUpperCase() || '?'}
@@ -1101,13 +1110,13 @@ export function UserManagementPage() {
                         <span className="font-medium">{user.full_name}</span>
                       </div>
                     </td>
-                    <td className="px-4 py-2.5 text-content-secondary">
+                    <td className="text-content-secondary">
                       <div className="flex items-center gap-1.5">
                         <Mail size={12} className="text-content-quaternary" />
                         {user.email}
                       </div>
                     </td>
-                    <td className="px-4 py-2.5">
+                    <td>
                       <RoleDropdown
                         currentRole={user.role}
                         userId={user.id}
@@ -1118,17 +1127,17 @@ export function UserManagementPage() {
                         })}
                       />
                     </td>
-                    <td className="px-4 py-2.5">
+                    <td>
                       <Badge variant={user.is_active ? 'success' : 'neutral'}>
                         {user.is_active
                           ? t('users.active', { defaultValue: 'Active' })
                           : t('users.inactive', { defaultValue: 'Inactive' })}
                       </Badge>
                     </td>
-                    <td className="px-4 py-2.5 text-content-tertiary text-xs">
+                    <td className="text-content-tertiary">
                       {user.last_login_at ? (
                         <div className="flex items-center gap-1">
-                          <Clock size={11} />
+                          <Clock size={12} />
                           {new Date(user.last_login_at).toLocaleDateString(getIntlLocale())}
                         </div>
                       ) : (
@@ -1137,16 +1146,29 @@ export function UserManagementPage() {
                         </span>
                       )}
                     </td>
-                    <td className="px-4 py-2.5 text-right">
+                    <td className="text-right">
                       <div className="flex items-center justify-end gap-1">
                         <button
                           onClick={() => setAccessUser(user)}
                           className="flex items-center gap-1 px-2 py-1 rounded text-xs font-medium text-oe-blue hover:bg-oe-blue/10 transition-colors"
                           title={t('users.module_access', { defaultValue: 'Module Access' })}
                         >
-                          <Settings2 size={13} />
+                          <Settings2 size={14} />
                           {t('users.access', { defaultValue: 'Access' })}
                         </button>
+                        {!user.is_active && !user.last_login_at && (
+                          <button
+                            onClick={() => copyLinkMut.mutate(user.id)}
+                            disabled={copyLinkMut.isPending}
+                            className="flex items-center gap-1 px-2 py-1 rounded text-xs font-medium text-oe-blue hover:bg-oe-blue/10 transition-colors"
+                            title={t('users.copy_confirmation_link_hint', {
+                              defaultValue: 'For when the sign-up confirmation email did not arrive',
+                            })}
+                          >
+                            <Link2 size={14} />
+                            {t('users.copy_confirmation_link', { defaultValue: 'Copy link' })}
+                          </button>
+                        )}
                         <button
                           onClick={() => handleToggleActive(user)}
                           disabled={isSelf}
@@ -1162,11 +1184,11 @@ export function UserManagementPage() {
                             isSelf
                               ? 'text-content-quaternary cursor-not-allowed opacity-60'
                               : user.is_active
-                                ? 'text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30'
-                                : 'text-green-600 hover:bg-green-50 dark:hover:bg-green-950/30',
+                                ? 'text-semantic-error hover:bg-semantic-error-bg'
+                                : 'text-semantic-success hover:bg-semantic-success-bg',
                           )}
                         >
-                          {user.is_active ? <Lock size={13} /> : <Unlock size={13} />}
+                          {user.is_active ? <Lock size={14} /> : <Unlock size={14} />}
                           {user.is_active
                             ? t('users.deactivate', { defaultValue: 'Deactivate' })
                             : t('users.activate', { defaultValue: 'Activate' })}
@@ -1185,10 +1207,10 @@ export function UserManagementPage() {
                             'flex items-center gap-1 px-2 py-1 rounded text-xs font-medium transition-colors',
                             isSelf
                               ? 'text-content-quaternary cursor-not-allowed opacity-60'
-                              : 'text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30',
+                              : 'text-semantic-error hover:bg-semantic-error-bg',
                           )}
                         >
-                          <Trash2 size={13} />
+                          <Trash2 size={14} />
                           {t('users.delete', { defaultValue: 'Delete' })}
                         </button>
                       </div>
@@ -1204,13 +1226,13 @@ export function UserManagementPage() {
 
       {/* Role Legend */}
       <div className="mt-4 flex items-center gap-4 text-xs text-content-tertiary">
-        <Shield size={13} />
+        <Shield size={14} />
         {ROLES.map((r) => {
           const cfg = ROLE_CONFIG[r];
           const Icon = cfg.icon;
           return (
             <span key={r} className="flex items-center gap-1">
-              <Icon size={11} className={cfg.color} />
+              <Icon size={12} className={cfg.color} />
               <strong>
                 {t(`users.roles.${cfg.labelKey}`)}
               </strong>
@@ -1221,7 +1243,12 @@ export function UserManagementPage() {
                   ? t('users.role_manager_desc', { defaultValue: 'Project management' })
                   : r === 'editor'
                     ? t('users.role_editor_desc', { defaultValue: 'Create & edit' })
-                    : t('users.role_viewer_desc', { defaultValue: 'Read-only' })}
+                    : r === 'surveyor'
+                      ? t('users.role_surveyor_desc', {
+                          defaultValue:
+                            'Can import, edit and confirm survey data; editor rights elsewhere',
+                        })
+                      : t('users.role_viewer_desc', { defaultValue: 'Read-only' })}
             </span>
           );
         })}

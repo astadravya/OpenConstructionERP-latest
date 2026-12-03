@@ -134,13 +134,12 @@ export function AppLayout({ title, children }: AppLayoutProps) {
           paints above the `fixed -z-10` backdrop in the root stacking
           context and hides the tinted spotlight. */}
       <DashboardBackdrop variant={backdropVariant} />
-      <DemoBanner />
       <GlobalProgress />
 
       {/* Mobile overlay */}
       {sidebarOpen && (
         <div
-          className="fixed inset-0 z-40 bg-black/30 backdrop-blur-sm lg:hidden animate-fade-in"
+          className="fixed inset-0 z-drawer bg-black/30 backdrop-blur-sm lg:hidden animate-fade-in"
           onClick={closeSidebar}
         />
       )}
@@ -152,7 +151,7 @@ export function AppLayout({ title, children }: AppLayoutProps) {
       <div
         ref={sidebarRef}
         className={clsx(
-          'oe-sidebar fixed inset-y-0 z-50 transition-transform duration-normal ease-oe',
+          'oe-sidebar fixed inset-y-0 z-dropdown transition-transform duration-normal ease-oe',
           // LTR: attach to left edge; RTL: CSS overrides to right edge
           'left-0',
           'lg:translate-x-0',
@@ -167,6 +166,8 @@ export function AppLayout({ title, children }: AppLayoutProps) {
           Full-bleed pages (BIM viewer, DWG takeoff, AI chat) negate it
           via `-mx-4 sm:-mx-7` on their root div. */}
       <div className="lg:pl-sidebar">
+        {/* Inside the offset wrapper so the fixed sidebar never covers the banner's start edge. */}
+        <DemoBanner />
         {/* Desktop-only browser-style chrome (Back/Forward/Reload/Home,
             address field, open-in-browser, favorites). Renders null in the
             normal web build. Sits above the Header so it reads as window
@@ -177,7 +178,8 @@ export function AppLayout({ title, children }: AppLayoutProps) {
           title={title}
           onMenuClick={openSidebar}
         />
-        <main className="px-4 pt-6 pb-4 sm:px-7">
+        {/* Bottom room for the floating assistant and recent buttons, so they never sit on the last controls. */}
+        <main className="px-4 pt-4 pb-24 sm:px-7">
           {children}
         </main>
         <MenuBottomNav onMore={openSidebar} />

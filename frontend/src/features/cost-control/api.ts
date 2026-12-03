@@ -91,6 +91,9 @@ export interface CostControlRow {
   automatic_source: ForecastSource;
   variance: string;
   variance_pct: string | null;
+  /** Target cost of the line's bill positions (quantity x target rate); "0" when none has a target rate. */
+  target?: string;
+  target_variance?: string;
   override: ForecastOverride | null;
   forecast_method: ForecastMethod;
   method_origin: MethodOrigin;
@@ -555,6 +558,103 @@ export const costControlApi = {
     apiPost<DirectCostResult, { cost_line_id: string }>(
       `/v1/costmodel/projects/${projectId}/cost-control/invoices/${invoiceId}/direct-contract/`,
       { cost_line_id: costLineId },
+    ),
+};
+
+/* ── Budget ledger: transfers between cost lines, owner-approved budget modifications ── */
+
+export type LedgerStatus = 'draft' | 'submitted' | 'approved' | 'rejected';
+export type LedgerKind = 'transfer' | 'modification';
+
+export interface LedgerLeg {
+  cost_line_id: string;
+  code: string;
+  amount: string;
+}
+
+export interface BudgetTransfer {
+  id: string;
+  code: string;
+  status: LedgerStatus;
+  reason: string;
+  legs: LedgerLeg[];
+  moved: string;
+  decision_note: string;
+  created_at: string | null;
+}
+
+export interface BudgetModification {
+  id: string;
+  code: string;
+  status: LedgerStatus;
+  cost_line_id: string;
+  line_code: string;
+  amount: string;
+  reason: string;
+  approval_ref: string;
+  decision_note: string;
+  created_at: string | null;
+}
+
+export interface LedgerLineEffect {
+  cost_line_id: string;
+  code: string;
+  original: string;
+  transfers: string;
+  modifications: string;
+  revised: string;
+  committed: string;
+}
+
+export interface LedgerAuditRow {
+  entity_kind: LedgerKind;
+  entity_id: string;
+  action: string;
+  from_status: string;
+  to_status: string;
+  actor: string | null;
+  note: string;
+  created_at: string | null;
+}
+
+export interface BudgetLedger {
+  project_id: string;
+  currency: string;
+  transfers: BudgetTransfer[];
+  modifications: BudgetModification[];
+  lines: LedgerLineEffect[];
+  pending_transfers: number;
+  pending_modifications: number;
+  audit: LedgerAuditRow[];
+}
+
+export interface TransferBody {
+  reason: string;
+  legs: { cost_line_id: string; amount: string }[];
+}
+
+export interface ModificationBody {
+  cost_line_id: string;
+  amount: string;
+  reason: string;
+  approval_ref: string;
+}
+
+export type LedgerStep = 'submit' | 'approve' | 'reject';
+
+
+export const budgetLedgerApi = {
+  get: (projectId: string) => apiGet<BudgetLedger>(`/v1/costmodel/projects/${projectId}/budget-ledger/`),
+  createTransfer: (projectId: string, body: TransferBody) =>
+    apiPost<BudgetTransfer, TransferBody>(`/v1/costmodel/projects/${projectId}/budget-ledger/transfers/`, body),
+  createModification: (projectId: string, body: ModificationBody) =>
+    apiPost<BudgetModification, ModificationBody>(`/v1/costmodel/projects/${projectId}/budget-ledger/modifications/`, body),
+  remove: (projectId: string, kind: LedgerKind, id: string) =>
+    apiDelete(`/v1/costmodel/projects/${projectId}/budget-ledger/${kind === 'transfer' ? 'transfers' : 'modifications'}/${id}/`),
+  step: (projectId: string, kind: LedgerKind, id: string, step: LedgerStep, note = '') =>
+    apiPost<BudgetTransfer | BudgetModification, { note: string }>(
+      `/v1/costmodel/projects/${projectId}/budget-ledger/${kind === 'transfer' ? 'transfers' : 'modifications'}/${id}/${step}/`,
+      { note },
     ),
 };
 

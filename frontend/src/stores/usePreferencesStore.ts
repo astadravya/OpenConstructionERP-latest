@@ -23,6 +23,11 @@ import {
   type DigitSystem,
 } from '@/shared/lib/intlLocale';
 import { getMarketNumberLocale, useMarketNumberLocale } from '@/shared/lib/marketNumberLocale';
+import {
+  getMarketSecondaryCalendar,
+  useMarketSecondaryCalendar,
+  type SecondaryCalendar,
+} from '@/shared/lib/secondaryCalendar';
 
 const STORAGE_KEY = 'oe_preferences';
 
@@ -78,9 +83,13 @@ interface Preferences {
    */
   digitSystem: DigitSystem;
   defaultCurrency: string;
+  /** Second date printed beside the Gregorian one. See `resolveSecondaryCalendar`. */
+  secondaryCalendar: SecondaryCalendar;
+  /** True once the user picked a value, so the market default no longer applies. */
+  secondaryCalendarChosen: boolean;
 }
 
-export type { DigitSystem };
+export type { DigitSystem, SecondaryCalendar };
 
 /**
  * Keys this store used to carry and no longer does.
@@ -103,6 +112,8 @@ const DEFAULTS: Preferences = {
   numberLocale: 'auto',
   digitSystem: 'auto',
   defaultCurrency: 'EUR',
+  secondaryCalendar: 'none',
+  secondaryCalendarChosen: false,
 };
 
 /**
@@ -206,6 +217,32 @@ export function useNumberLocale(): string {
   return withDigitSystem(marketLocale ?? intlLocale, digits);
 }
 
+/**
+ * The secondary calendar to print: the user's choice once made, otherwise the
+ * market's (a Saudi or GCC pack defaults to Hijri), otherwise none.
+ */
+export function resolveSecondaryCalendar(
+  value: SecondaryCalendar,
+  chosen: boolean,
+  market: SecondaryCalendar | null = getMarketSecondaryCalendar(),
+): SecondaryCalendar {
+  return chosen ? value : (market ?? 'none');
+}
+
+/** `resolveSecondaryCalendar` for plain formatters that cannot hold a hook. */
+export function getSecondaryCalendar(): SecondaryCalendar {
+  const s = usePreferencesStore.getState();
+  return resolveSecondaryCalendar(s.secondaryCalendar, s.secondaryCalendarChosen);
+}
+
+/** `getSecondaryCalendar` for a component; repaints on a setting or market change. */
+export function useSecondaryCalendar(): SecondaryCalendar {
+  const value = usePreferencesStore((s) => s.secondaryCalendar);
+  const chosen = usePreferencesStore((s) => s.secondaryCalendarChosen);
+  const market = useMarketSecondaryCalendar();
+  return resolveSecondaryCalendar(value, chosen, market);
+}
+
 /* ── Server hydration (issue #335) ────────────────────────────────────── */
 
 /** Shape of GET /v1/users/me/preferences/ (the account-level regional prefs). */
@@ -215,6 +252,19 @@ interface ServerPreferences {
   number_format?: string;
   currency_code?: string;
   digit_system?: string;
+  secondary_calendar?: string | null;
+}
+
+/** Wire value of the account's secondary calendar <-> the store's calendar id. */
+export function secondaryCalendarToWire(value: SecondaryCalendar): 'none' | 'hijri' {
+  return value === 'islamic-umalqura' ? 'hijri' : 'none';
+}
+
+/** `null` (never chose) and unknown values adopt nothing, so the market default stays in charge. */
+export function secondaryCalendarFromWire(value: string | null | undefined): SecondaryCalendar | null {
+  if (value === 'hijri') return 'islamic-umalqura';
+  if (value === 'none') return 'none';
+  return null;
 }
 
 // Allow-lists so a server value is applied ONLY when it matches a value the
@@ -438,6 +488,11 @@ export const usePreferencesStore = create<PreferencesState>((set, get) => ({
       // the default.
       if (r.digit_system && r.digit_system !== 'auto' && (DIGIT_SYSTEMS as readonly string[]).includes(r.digit_system)) {
         updates.digitSystem = r.digit_system as DigitSystem;
+      }
+      const calendar = secondaryCalendarFromWire(r.secondary_calendar);
+      if (calendar) {
+        updates.secondaryCalendar = calendar;
+        updates.secondaryCalendarChosen = true;
       }
       // An empty currency_code means "not chosen" on the account; only a real
       // ISO-4217 code overrides the local currency.

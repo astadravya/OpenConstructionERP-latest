@@ -1,11 +1,12 @@
 // DDC-CWICR-OE: DataDrivenConstruction · OpenConstructionERP​‌‍⁠​‌‍⁠​‌‍⁠​‌‍⁠
 // Copyright (c) 2026 Artem Boiko / DataDrivenConstruction
+import { ProjectOffersWidget } from '@/features/offers/ProjectOffersWidget';
 import React, { Component, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ErrorInfo, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18n from '@/app/i18n';
 import { useQuery, useQueryClient, useMutation } from '@tanstack/react-query';
-import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Table2,
   DollarSign,
@@ -50,14 +51,16 @@ import {
   MessagesSquare,
   MapPin,
   DraftingCompass,
+  Download,
 } from 'lucide-react';
 import {
   Button, Card, CardHeader, CardContent, Badge, Skeleton, EmptyState, Breadcrumb,
-  ProjectMap, ProjectWeather,
+  PageHeader, ProjectMap, ProjectWeather,
 } from '@/shared/ui';
 import { DismissibleInfo } from '@/shared/ui/DismissibleInfo';
 import { ProjectLayoutManager } from './ProjectLayoutManager';
 import { ProjectStatusBadge, CURATED_PROJECT_STATUSES, useProjectStatusLabel } from './ProjectStatusBadge';
+import { folderLinkHref } from './folderLink';
 import { StatusHistoryTimeline } from './StatusHistoryTimeline';
 import { useProjectDetailLayoutStore } from '@/stores/useProjectDetailLayoutStore';
 import {
@@ -96,6 +99,7 @@ import { usePartnerPack } from '@/shared/hooks/usePartnerPack';
 import { isFrameworkPackActive } from '@/app/layout/packMenu';
 import { fmtList, fmtPercent, fmtFixed, formatDateValue } from '@/shared/lib/formatters';
 import { formatCurrency as formatMoney, toNum } from '@/shared/lib/money';
+import { useDismiss } from '@/shared/hooks/useDismiss';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -159,6 +163,17 @@ export function areaFromDescription(description: string | null | undefined): num
   const any = /(\d[\d.,]*)\s*m[\u00b22]/i;
   const hit = description.match(gross) ?? description.match(any);
   return hit ? parse(hit[1] ?? '') : null;
+}
+
+/**
+ * A bar width in percent, always inside 0..100.
+ *
+ * An unparsable or missing figure gives NaN, and `width: NaN%` is an invalid
+ * declaration the browser drops, so a block-level bar falls back to full width
+ * and reads as 100% on an empty project.
+ */
+export function barPercent(value: number): number {
+  return Number.isFinite(value) ? Math.min(Math.max(value, 0), 100) : 0;
 }
 
 /**
@@ -388,6 +403,7 @@ const standardLabels: Record<string, string> = {
   birimfiyat: 'Birim Fiyat',
   nlsfb: 'NL/SfB',
   knr: 'KNR',
+  hksmm4: 'HKSMM4',
 };
 
 // ---------------------------------------------------------------------------
@@ -556,7 +572,7 @@ function computeProjectHealth(
    project saved as "Construction" or "construction-phase" still highlights
    the right step. Unmatched values fall back to a single chip. */
 const PHASE_STEPS = [
-  { key: 'planning', match: ['planning', 'pre', 'feasibility'] },
+  { key: 'planning', match: ['planning', 'pre', 'feasibility', 'brief'] },
   { key: 'design', match: ['design', 'concept', 'detailed'] },
   { key: 'procurement', match: ['procurement', 'tender', 'bidding', 'award'] },
   { key: 'construction', match: ['construction', 'execution', 'build'] },
@@ -595,7 +611,7 @@ function ProjectPhaseRibbon({ phase }: { phase: string | null }) {
             <React.Fragment key={step.key}>
               <div className="flex items-center gap-1.5 shrink-0">
                 <span
-                  className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold tabular-nums ${
+                  className={`flex h-5 w-5 items-center justify-center rounded-full text-2xs font-semibold tabular-nums ${
                     isActive
                       ? 'bg-oe-blue text-white ring-2 ring-oe-blue/30'
                       : isPast
@@ -734,8 +750,10 @@ function ProjectLocationPanel({ project }: { project: Project }) {
 
   const hasAddress = !!(
     project.address &&
-    (project.address.street || project.address.city || project.address.country)
+    (project.address.street || project.address.city || project.address.country || project.address.postal_code)
   );
+  const [geocodeFailed, setGeocodeFailed] = useState(false);
+  const setLocationHref = `/projects/${project.id}/settings#site-location`;
   const hasCoords = storedPoint !== null;
 
   if (!mapEnabled && !weatherEnabled) return null;
@@ -748,6 +766,9 @@ function ProjectLocationPanel({ project }: { project: Project }) {
       <div className="flex items-center gap-3 rounded-lg border border-dashed border-border-medium p-3 text-sm text-content-secondary">
         <MapPin size={16} className="shrink-0 text-content-tertiary" />
         <span>{t('projects.map_no_location', { defaultValue: 'No location set' })}</span>
+        <Link to={setLocationHref} className="ml-auto text-xs font-medium text-oe-blue hover:underline">
+          {t('projects.set_location', { defaultValue: 'Set location' })}
+        </Link>
       </div>
     );
   }
@@ -799,6 +820,22 @@ function ProjectLocationPanel({ project }: { project: Project }) {
         </button>
       </div>
     )}
+    {mapEnabled && geocodeFailed && !hasCoords && (
+      <div
+        role="alert"
+        className="mb-3 flex flex-wrap items-center gap-3 rounded-lg border border-semantic-warning/40 bg-semantic-warning-bg p-3 text-sm text-content-primary"
+      >
+        <span className="min-w-0 flex-1">
+          {t('projects.location_not_found', {
+            defaultValue:
+              'The address is saved, but it could not be found on the map. Paste coordinates or a map link to set the pin.',
+          })}
+        </span>
+        <Link to={setLocationHref} className="rounded-md bg-oe-blue px-3 py-1.5 text-xs font-medium text-white">
+          {t('projects.set_pin', { defaultValue: 'Set pin' })}
+        </Link>
+      </div>
+    )}
     <div
       className={clsx(
         'grid gap-3 items-stretch',
@@ -817,6 +854,7 @@ function ProjectLocationPanel({ project }: { project: Project }) {
           country={project.address?.country}
           label={addressLabel}
           onResolved={handleResolved}
+          onUnresolved={() => setGeocodeFailed(true)}
           className={clsx(
             // When weather is also visible, let the grid stretch the map
             // to match the (now 3-row) weather block. When the map is
@@ -863,17 +901,17 @@ function ProjectHealthBar({
 
   // Color-code the progress ring based on completeness
   const ringColor = isComplete
-    ? 'text-emerald-500'
+    ? 'text-semantic-success'
     : completeness >= 0.6
     ? 'text-oe-blue'
-    : 'text-amber-500';
+    : 'text-semantic-warning';
 
   return (
-    <Card padding="md" className="h-full flex flex-col justify-center">
-      <div className="flex items-center gap-5">
+    <Card padding="md" className="h-full flex flex-col gap-3">
+      <div className="flex items-center gap-3">
         {/* Circular progress ring */}
         <div className="relative shrink-0">
-          <svg className="h-16 w-16 -rotate-90" viewBox="0 0 64 64">
+          <svg className="h-12 w-12 -rotate-90" viewBox="0 0 64 64">
             <circle
               cx="32"
               cy="32"
@@ -896,55 +934,48 @@ function ProjectHealthBar({
             />
           </svg>
           <div className="absolute inset-0 flex items-center justify-center">
-            <span className="text-sm font-bold text-content-primary tabular-nums">{percent}%</span>
+            <span className="text-xs font-semibold text-content-primary tabular-nums">{percent}%</span>
           </div>
         </div>
-
-        {/* Text + checkpoints */}
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2 mb-1">
-            <span className="text-2xs font-semibold uppercase tracking-wider text-content-tertiary">
-              {t('projects.health_label', { defaultValue: 'Project Health' })}
-            </span>
-            <span className="text-2xs text-content-quaternary">·</span>
-            <span className="text-2xs text-content-tertiary tabular-nums">
-              {doneCount}/{checks.length} {t('projects.health_complete', { defaultValue: 'complete' })}
-            </span>
+          <div className="text-2xs font-semibold uppercase tracking-wider text-content-tertiary">
+            {t('projects.health_label', { defaultValue: 'Project Health' })}
           </div>
-          {nextStep && (
-            <p className="text-sm text-content-primary truncate">
-              <span className="font-semibold">
-                {t('projects.health_next', { defaultValue: 'Next:' })}
-              </span>{' '}
-              <span className="text-content-secondary">{nextStep.description}</span>
-            </p>
-          )}
-          {/* Checkpoint dots — hover shows label */}
-          <div className="mt-2 flex items-center gap-1.5">
-            {checks.map((check) => (
-              <div
-                key={check.key}
-                title={check.label + (check.done ? ' (done)' : '')}
-                className={`h-1.5 flex-1 max-w-[60px] rounded-full transition-colors ${
-                  check.done ? (isComplete ? 'bg-emerald-500' : 'bg-oe-blue') : 'bg-surface-secondary'
-                }`}
-              />
-            ))}
+          <div className="text-xs text-content-tertiary tabular-nums">
+            {doneCount}/{checks.length} {t('projects.health_complete', { defaultValue: 'complete' })}
           </div>
         </div>
-
-        {/* Next action button */}
-        {nextStep && (
-          <Button
-            variant={nextStep.variant === 'success' ? 'secondary' : 'primary'}
-            size="sm"
-            onClick={() => navigate(nextStep.to)}
-            className="shrink-0"
-          >
-            {nextStep.label}
-          </Button>
-        )}
       </div>
+      {nextStep && (
+        <p className="line-clamp-2 text-sm text-content-primary">
+          <span className="font-semibold">
+            {t('projects.health_next', { defaultValue: 'Next:' })}
+          </span>{' '}
+          <span className="text-content-secondary">{nextStep.description}</span>
+        </p>
+      )}
+      {/* Checkpoint dots: hover shows label */}
+      <div className="flex items-center gap-1.5">
+        {checks.map((check) => (
+          <div
+            key={check.key}
+            title={check.label + (check.done ? ' (done)' : '')}
+            className={`h-1.5 flex-1 rounded-full transition-colors ${
+              check.done ? (isComplete ? 'bg-semantic-success' : 'bg-oe-blue') : 'bg-surface-secondary'
+            }`}
+          />
+        ))}
+      </div>
+      {nextStep && (
+        <Button
+          variant={nextStep.variant === 'success' ? 'secondary' : 'primary'}
+          size="sm"
+          onClick={() => navigate(nextStep.to)}
+          className="mt-auto self-start"
+        >
+          {nextStep.label}
+        </Button>
+      )}
     </Card>
   );
 }
@@ -975,7 +1006,7 @@ function SummaryCard({
           <p className="text-2xs font-medium text-content-tertiary uppercase tracking-wide truncate">
             {label}
           </p>
-          <p className="mt-0.5 text-xl font-bold text-content-primary tabular-nums leading-tight">
+          <p className="mt-0.5 text-xl font-semibold text-content-primary tabular-nums leading-tight">
             {value}
           </p>
           {subtitle && (
@@ -1026,7 +1057,7 @@ function WidgetSection({
     <section className="mb-5">
       <div className="mb-2 flex items-center gap-2">
         <span className="text-content-tertiary">{icon}</span>
-        <h2 className="text-2xs font-semibold uppercase tracking-wider text-content-tertiary">
+        <h2 className="oe-overline">
           {title}
         </h2>
         <div className="h-px flex-1 bg-border-light" aria-hidden="true" />
@@ -1179,8 +1210,9 @@ function ImportDialog({
     }
   }, [selectedFile, mutation]);
 
+  const dismiss = useDismiss({ onClose });
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
+    <div {...dismiss} className="fixed inset-0 z-modal flex items-center justify-center">
       {/* Backdrop */}
       <div
         className="absolute inset-0 bg-black/70 backdrop-blur-lg animate-fade-in"
@@ -1193,7 +1225,7 @@ function ImportDialog({
         <div className="flex items-center justify-between px-6 pt-6 pb-2">
           <div>
             <div className="flex items-center gap-2">
-              <h2 className="text-lg font-semibold text-content-primary">
+              <h2 className="oe-section-title">
                 {t('import.import_document', { defaultValue: 'Import Document' })}
               </h2>
               <span className="inline-flex items-center gap-1 rounded-full bg-oe-blue-subtle px-2 py-0.5 text-2xs font-medium text-oe-blue-text">
@@ -1210,7 +1242,7 @@ function ImportDialog({
             aria-label={t('common.close', { defaultValue: 'Close' })}
             className="flex h-8 w-8 items-center justify-center rounded-lg text-content-tertiary hover:bg-surface-secondary transition-colors"
           >
-            <X size={18} />
+            <X size={20} />
           </button>
         </div>
 
@@ -1339,13 +1371,13 @@ function ImportDialog({
               {/* Stats grid */}
               <div className="grid grid-cols-3 gap-3">
                 <div className="rounded-lg bg-surface-secondary px-3 py-2 text-center">
-                  <p className="text-lg font-bold text-content-primary">{result.imported}</p>
+                  <p className="text-lg font-semibold text-content-primary">{result.imported}</p>
                   <p className="text-2xs text-content-tertiary uppercase tracking-wide">
                     {t('import.stat_imported', { defaultValue: 'Imported' })}
                   </p>
                 </div>
                 <div className="rounded-lg bg-surface-secondary px-3 py-2 text-center">
-                  <p className="text-lg font-bold text-content-primary">
+                  <p className="text-lg font-semibold text-content-primary">
                     {result.total_items ?? result.total_rows ?? result.imported + (result.updated ?? 0) + (result.skipped ?? 0)}
                   </p>
                   <p className="text-2xs text-content-tertiary uppercase tracking-wide">
@@ -1353,7 +1385,7 @@ function ImportDialog({
                   </p>
                 </div>
                 <div className="rounded-lg bg-surface-secondary px-3 py-2 text-center">
-                  <p className="text-lg font-bold text-content-primary">{result.errors.length}</p>
+                  <p className="text-lg font-semibold text-content-primary">{result.errors.length}</p>
                   <p className="text-2xs text-content-tertiary uppercase tracking-wide">{t('import.stat_errors', { defaultValue: 'Errors' })}</p>
                 </div>
               </div>
@@ -1376,13 +1408,13 @@ function ImportDialog({
               {/* What the reader left out and why: sheets not read, total lines,
                   numbers read with dot thousands. */}
               {(result.warnings ?? []).length > 0 && (
-                <div className="rounded-lg border border-amber-200 dark:border-amber-900/40 bg-amber-50 dark:bg-amber-950/20 px-4 py-3">
-                  <p className="text-xs font-medium text-amber-800 dark:text-amber-300 mb-2">
+                <div className="rounded-lg border border-semantic-warning/30 bg-semantic-warning-bg px-4 py-3">
+                  <p className="text-xs font-medium text-semantic-warning mb-2">
                     {t('import.notes_title', { defaultValue: 'Notes' })} ({(result.warnings ?? []).length})
                   </p>
                   <div className="max-h-32 overflow-y-auto space-y-1">
                     {(result.warnings ?? []).map((w, i) => (
-                      <p key={`${w.sheet ?? ''}-${w.row ?? ''}-${i}`} className="text-xs text-amber-700 dark:text-amber-400">
+                      <p key={`${w.sheet ?? ''}-${w.row ?? ''}-${i}`} className="text-xs text-semantic-warning">
                         {importIssueText(w, t, (v) => fmtFixed(v, 2))}
                       </p>
                     ))}
@@ -1402,7 +1434,7 @@ function ImportDialog({
               </Button>
               <Button
                 variant="primary"
-                icon={<Upload size={16} />}
+                icon={<Download size={16} />}
                 onClick={handleImport}
                 disabled={!selectedFile}
                 loading={mutation.isPending}
@@ -1458,7 +1490,7 @@ class TabErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState>
       return (
         <div className="flex flex-col items-center justify-center py-12 text-center">
           <AlertTriangle className="text-semantic-warning mb-3" size={32} />
-          <h3 className="text-base font-semibold text-content-primary">
+          <h3 className="oe-card-title">
             {this.props.fallbackTitle || i18n.t('common.something_went_wrong', { defaultValue: 'Something went wrong' })}
           </h3>
           <p className="mt-1 text-sm text-content-secondary max-w-md">
@@ -1517,7 +1549,7 @@ function ProjectStatusSelect({
         aria-label={t('projects.status_select_label', {
           defaultValue: 'Change project status',
         })}
-        className="h-7 appearance-none rounded-lg border border-border bg-surface-primary pl-2.5 pr-7 text-xs font-medium text-content-secondary focus:outline-none focus:ring-2 focus:ring-oe-blue disabled:opacity-60"
+        className="oe-select oe-input-sm"
       >
         {isCustom && <option value={value}>{statusLabel(value)}</option>}
         {options.map((s) => (
@@ -1527,7 +1559,7 @@ function ProjectStatusSelect({
         ))}
       </select>
       <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2 text-content-tertiary">
-        <ChevronDown size={13} />
+        <ChevronDown size={14} />
       </div>
     </div>
   );
@@ -1814,7 +1846,7 @@ export function ProjectDetailPage() {
 
   const { data: tenderPackages, isLoading: tenderingLoading } = useQuery({
     queryKey: ['tenderPackages', projectId],
-    queryFn: () => apiGet<TenderPackage[]>(`/v1/tendering/packages/?project_id=${projectId}`),
+    queryFn: () => apiGet<TenderPackage[]>(`/v1/bid-management/tenders/main-contract/packages/?project_id=${projectId}`),
     enabled: !!projectId && activeTab === 'tendering',
   });
 
@@ -1838,6 +1870,29 @@ export function ProjectDetailPage() {
           ))}
         </div>
         <Skeleton height={200} className="w-full" />
+      </div>
+    );
+  }
+
+  // A member of one company opening another company's project.
+  const isCompanyForbidden =
+    projectQueryError instanceof ApiError &&
+    projectQueryError.status === 403 &&
+    (projectQueryError.body as { detail?: { code?: string } } | null)?.detail?.code === 'legal_entities.forbidden';
+  if (!project && isCompanyForbidden) {
+    return (
+      <div className="w-full">
+        <EmptyState
+          title={t('legal_entities.forbidden_title', { defaultValue: 'No access to this project' })}
+          description={t('legal_entities.forbidden', {
+            defaultValue: 'This project belongs to a company you are not a member of.',
+          })}
+          action={
+            <Button variant="primary" onClick={() => navigate('/projects')}>
+              {t('projects.browse_projects', { defaultValue: 'Browse projects' })}
+            </Button>
+          }
+        />
       </div>
     );
   }
@@ -1919,148 +1974,17 @@ export function ProjectDetailPage() {
 
   return (
     <div className="space-y-5 animate-fade-in">
-      {/* Breadcrumb + Customize toggle */}
-      <div className="flex items-start justify-between gap-3">
-        <Breadcrumb
-          items={[
-            { label: t('projects.title', 'Projects'), to: '/projects' },
-            { label: project.name },
-          ]}
-        />
-        <div className="flex items-center gap-2">
-        {frameworkPackActive && (
-        <>
+      <Breadcrumb
+        items={[
+          { label: t('projects.title', 'Projects'), to: '/projects' },
+          { label: project.name },
+        ]}
+      />
+      <PageHeader
+        actions={
+          <>
         <Button
-          variant="ghost"
-          size="sm"
-          icon={<Stamp size={14} />}
-          onClick={() => navigate(`/projects/${project.id}/commitments`)}
-          data-testid="project-commitments-link"
-        >
-          {t('commitment.page.title', { defaultValue: 'Commitments and releases' })}
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          icon={<Banknote size={14} />}
-          onClick={() => navigate(`/projects/${project.id}/economics`)}
-          data-testid="project-economics-link"
-        >
-          {t('economics.ui.title', { defaultValue: 'Economics' })}
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          icon={<Handshake size={14} />}
-          onClick={() => navigate(`/projects/${project.id}/delivery`)}
-          data-testid="project-delivery-model-link"
-        >
-          {t('delivery_model.ui.title', { defaultValue: 'Delivery model' })}
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          icon={<Factory size={14} />}
-          onClick={() => navigate(`/projects/${project.id}/plant-register`)}
-          data-testid="project-plant-register-link"
-        >
-          {t('plant.nav.title', { defaultValue: 'Plant register' })}
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          icon={<Gavel size={14} />}
-          onClick={() => navigate(`/projects/${project.id}/procurement-concept`)}
-          data-testid="procurement-concept-link"
-        >
-          {t('procurement_concept.nav.title', { defaultValue: 'Procurement concept' })}
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          icon={<DraftingCompass size={14} />}
-          onClick={() => navigate(`/projects/${project.id}/design`)}
-          data-testid="design-management-link"
-        >
-          {t('design.ui.title', { defaultValue: 'Design management' })}
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          icon={<Handshake size={14} />}
-          onClick={() => navigate(`/projects/${project.id}/stakeholders`)}
-          data-testid="project-stakeholders-link"
-        >
-          {t('stakeholders.ui.title', { defaultValue: 'Stakeholders' })}
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          icon={<UsersRound size={14} />}
-          onClick={() => navigate(`/projects/${project.id}/staffing`)}
-          data-testid="project-staffing-link"
-        >
-          {t('staffing.title', { defaultValue: 'Staffing' })}
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          icon={<FileText size={14} />}
-          onClick={() => navigate(`/projects/${project.id}/engineering-brief`)}
-          data-testid="project-engineering-brief-link"
-        >
-          {t('engineeringBrief.title', { defaultValue: 'Engineering brief' })}
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          icon={<FileText size={14} />}
-          onClick={() => navigate(`/projects/${project.id}/handbook`)}
-          data-testid="project-handbook-link"
-        >
-          {t('projectHandbook.title', { defaultValue: 'Project handbook' })}
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          icon={<Flag size={14} />}
-          onClick={() => navigate(`/projects/${project.id}/governance`)}
-          data-testid="project-governance-link"
-        >
-          {t('governance.project.title', { defaultValue: 'Project governance' })}
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          icon={<FileCheck size={14} />}
-          onClick={() => navigate(`/projects/${project.id}/permits`)}
-          data-testid="project-permits-link"
-        >
-          {t('permits.ui.title', { defaultValue: 'Permits' })}
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          icon={<ShieldCheck size={14} />}
-          onClick={() => navigate(`/projects/${project.id}/quality-concept`)}
-          data-testid="quality-concept-link"
-        >
-          {t('qualityConcept.title', { defaultValue: 'Quality concept' })}
-        </Button>
-        <Button
-          variant="ghost"
-          size="sm"
-          icon={<HardHat size={14} />}
-          onClick={() => navigate(`/projects/${project.id}/hse-frame`)}
-          data-testid="hse-frame-link"
-        >
-          {t('hseFrame.title', { defaultValue: 'Health, safety and environment' })}
-        </Button>
-        </>
-        )}
-        <Button
-          variant={customizing ? 'primary' : 'ghost'}
-          size="sm"
+          variant={customizing ? 'primary' : 'secondary'}
           icon={<LayoutGrid size={14} />}
           onClick={() => setCustomizing((v) => !v)}
           aria-pressed={customizing}
@@ -2073,8 +1997,125 @@ export function ProjectDetailPage() {
             ? t('project.layout.done', { defaultValue: 'Done' })
             : t('project.layout.customize', { defaultValue: 'Customize' })}
         </Button>
-        </div>
-      </div>
+        {frameworkPackActive && (
+        <>
+        <Button
+          variant="secondary"
+          icon={<Stamp size={14} />}
+          onClick={() => navigate(`/projects/${project.id}/commitments`)}
+          data-testid="project-commitments-link"
+        >
+          {t('commitment.page.title', { defaultValue: 'Commitments and releases' })}
+        </Button>
+        <Button
+          variant="secondary"
+          icon={<Banknote size={14} />}
+          onClick={() => navigate(`/projects/${project.id}/economics`)}
+          data-testid="project-economics-link"
+        >
+          {t('economics.ui.title', { defaultValue: 'Economics' })}
+        </Button>
+        <Button
+          variant="secondary"
+          icon={<Handshake size={14} />}
+          onClick={() => navigate(`/projects/${project.id}/delivery`)}
+          data-testid="project-delivery-model-link"
+        >
+          {t('delivery_model.ui.title', { defaultValue: 'Delivery model' })}
+        </Button>
+        <Button
+          variant="secondary"
+          icon={<Factory size={14} />}
+          onClick={() => navigate(`/projects/${project.id}/plant-register`)}
+          data-testid="project-plant-register-link"
+        >
+          {t('plant.nav.title', { defaultValue: 'Plant register' })}
+        </Button>
+        <Button
+          variant="secondary"
+          icon={<Gavel size={14} />}
+          onClick={() => navigate(`/projects/${project.id}/procurement-concept`)}
+          data-testid="procurement-concept-link"
+        >
+          {t('procurement_concept.nav.title', { defaultValue: 'Procurement concept' })}
+        </Button>
+        <Button
+          variant="secondary"
+          icon={<DraftingCompass size={14} />}
+          onClick={() => navigate(`/projects/${project.id}/design`)}
+          data-testid="design-management-link"
+        >
+          {t('design.ui.title', { defaultValue: 'Design management' })}
+        </Button>
+        <Button
+          variant="secondary"
+          icon={<Handshake size={14} />}
+          onClick={() => navigate(`/projects/${project.id}/stakeholders`)}
+          data-testid="project-stakeholders-link"
+        >
+          {t('stakeholders.ui.title', { defaultValue: 'Stakeholders' })}
+        </Button>
+        <Button
+          variant="secondary"
+          icon={<UsersRound size={14} />}
+          onClick={() => navigate(`/projects/${project.id}/staffing`)}
+          data-testid="project-staffing-link"
+        >
+          {t('staffing.title', { defaultValue: 'Staffing' })}
+        </Button>
+        <Button
+          variant="secondary"
+          icon={<FileText size={14} />}
+          onClick={() => navigate(`/projects/${project.id}/engineering-brief`)}
+          data-testid="project-engineering-brief-link"
+        >
+          {t('engineeringBrief.title', { defaultValue: 'Engineering brief' })}
+        </Button>
+        <Button
+          variant="secondary"
+          icon={<FileText size={14} />}
+          onClick={() => navigate(`/projects/${project.id}/handbook`)}
+          data-testid="project-handbook-link"
+        >
+          {t('projectHandbook.title', { defaultValue: 'Project handbook' })}
+        </Button>
+        <Button
+          variant="secondary"
+          icon={<Flag size={14} />}
+          onClick={() => navigate(`/projects/${project.id}/governance`)}
+          data-testid="project-governance-link"
+        >
+          {t('governance.project.title', { defaultValue: 'Project governance' })}
+        </Button>
+        <Button
+          variant="secondary"
+          icon={<FileCheck size={14} />}
+          onClick={() => navigate(`/projects/${project.id}/permits`)}
+          data-testid="project-permits-link"
+        >
+          {t('permits.ui.title', { defaultValue: 'Permits' })}
+        </Button>
+        <Button
+          variant="secondary"
+          icon={<ShieldCheck size={14} />}
+          onClick={() => navigate(`/projects/${project.id}/quality-concept`)}
+          data-testid="quality-concept-link"
+        >
+          {t('qualityConcept.title', { defaultValue: 'Quality concept' })}
+        </Button>
+        <Button
+          variant="secondary"
+          icon={<HardHat size={14} />}
+          onClick={() => navigate(`/projects/${project.id}/hse-frame`)}
+          data-testid="hse-frame-link"
+        >
+          {t('hseFrame.title', { defaultValue: 'Health, safety and environment' })}
+        </Button>
+        </>
+        )}
+          </>
+        }
+      />
 
       <DismissibleInfo
         storageKey="project-detail"
@@ -2140,14 +2181,14 @@ export function ProjectDetailPage() {
                 <input
                   value={editForm.name}
                   onChange={(e) => setEditForm((f) => ({ ...f, name: e.target.value }))}
-                  className="w-full text-2xl font-bold text-content-primary bg-transparent border-b-2 border-oe-blue focus:outline-none pb-1"
+                  className="w-full text-lg font-semibold text-content-primary bg-transparent border-b-2 border-oe-blue focus:outline-none pb-1"
                   placeholder={t('projects.project_name', 'Project name')}
                   autoFocus
                 />
                 <textarea
                   value={editForm.description}
                   onChange={(e) => setEditForm((f) => ({ ...f, description: e.target.value }))}
-                  className="w-full text-sm text-content-secondary bg-surface-secondary rounded-lg p-2 border border-border-light focus:outline-none focus:ring-2 focus:ring-oe-blue/30 resize-none"
+                  className="oe-textarea resize-none"
                   rows={2}
                   placeholder={t('projects.description', 'Description')}
                 />
@@ -2155,13 +2196,13 @@ export function ProjectDetailPage() {
                   <input
                     value={editForm.region}
                     onChange={(e) => setEditForm((f) => ({ ...f, region: e.target.value }))}
-                    className="text-sm bg-surface-secondary rounded-lg px-3 py-1.5 border border-border-light focus:outline-none focus:ring-2 focus:ring-oe-blue/30 w-40"
+                    className="oe-input w-40"
                     placeholder={t('projects.region', 'Region')}
                   />
                   <input
                     value={editForm.currency}
                     onChange={(e) => setEditForm((f) => ({ ...f, currency: e.target.value.toUpperCase() }))}
-                    className="text-sm bg-surface-secondary rounded-lg px-3 py-1.5 border border-border-light focus:outline-none focus:ring-2 focus:ring-oe-blue/30 w-24 uppercase"
+                    className="oe-input w-24 uppercase"
                     placeholder="EUR"
                     maxLength={3}
                   />
@@ -2207,8 +2248,8 @@ export function ProjectDetailPage() {
               </div>
             ) : (
               <>
-                <div className="flex items-center gap-3">
-                  <h1 className="text-2xl font-bold text-content-primary">{project.name}</h1>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                  <h1 className="min-w-0 max-w-full break-words text-lg font-semibold text-content-primary">{project.name}</h1>
                   <ProjectStatusBadge status={project.status} size="md" />
                   {/* Owner/admin status picker (#274). Archiving stays its
                       own action (the project menu / list), so 'archived' is
@@ -2246,7 +2287,7 @@ export function ProjectDetailPage() {
                     className="flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-xs text-content-tertiary hover:bg-surface-secondary hover:text-content-secondary transition-colors"
                     title={t('project.settings.title', { defaultValue: 'Project Settings' })}
                   >
-                    <ClipboardList size={13} />
+                    <ClipboardList size={14} />
                     {t('project.settings.link', { defaultValue: 'Settings' })}
                   </button>
                 </div>
@@ -2254,6 +2295,20 @@ export function ProjectDetailPage() {
                   <p className="mt-2 text-sm text-content-secondary max-w-2xl leading-relaxed">
                     {project.description}
                   </p>
+                )}
+                {project.external_folder_url && (
+                  <a
+                    href={folderLinkHref(project.external_folder_url)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-2 inline-flex max-w-full items-center gap-1.5 text-sm text-oe-blue hover:underline"
+                    data-testid="project-folder-link"
+                  >
+                    <FolderOpen size={13} className="shrink-0" />
+                    <span className="truncate">
+                      {t('project.folder_link', { defaultValue: 'Project folder' })}
+                    </span>
+                  </a>
                 )}
                 <div className="mt-4 flex flex-wrap items-center gap-2">
                   <Badge variant="blue" size="sm">
@@ -2302,7 +2357,7 @@ export function ProjectDetailPage() {
         <details className="group">
           <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-medium text-content-secondary transition-colors hover:bg-surface-secondary">
             <ChevronDown
-              size={15}
+              size={16}
               className="shrink-0 text-content-tertiary transition-transform group-open:rotate-180"
             />
             {t('projects.status_history.title', { defaultValue: 'Status history' })}
@@ -2399,6 +2454,7 @@ export function ProjectDetailPage() {
             <BudgetBurnWidget projectId={projectId!} currency={currency ?? ''} />
           )}
           {!isWidgetHidden('lps-ppc') && <LpsPpcWidget projectId={projectId!} />}
+          <ProjectOffersWidget projectId={projectId!} />
         </WidgetSection>
 
         {/* Activity, files and AI: the cross-module event stream gets the
@@ -2523,21 +2579,21 @@ export function ProjectDetailPage() {
       )}
 
       {/* ── Tab Bar ──────────────────────────────────────────────────────── */}
-      <div className="flex items-center gap-1 border-b border-border-light">
+      <div className="flex items-center gap-1 overflow-x-auto border-b border-border-light">
         {([
-          { key: 'dashboard' as ProjectTab, label: t('projects.dashboard', { defaultValue: 'Dashboard' }), icon: <LayoutDashboard size={15} /> },
-          { key: 'overview' as ProjectTab, label: t('projects.overview'), icon: <Table2 size={15} /> },
-          { key: 'schedule' as ProjectTab, label: t('projects.4d_schedule'), icon: <CalendarClock size={15} /> },
-          { key: 'budget' as ProjectTab, label: t('projects.5d_budget'), icon: <Wallet size={15} /> },
-          { key: 'tendering' as ProjectTab, label: t('projects.tendering'), icon: <Gavel size={15} /> },
-          { key: 'photos' as ProjectTab, label: t('projects.photos.tab_label', { defaultValue: 'Photos' }), icon: <ImageIcon size={15} /> },
-          { key: 'compliance' as ProjectTab, label: t('compliance.tab_label', { defaultValue: 'Compliance' }), icon: <ShieldCheck size={15} /> },
+          { key: 'dashboard' as ProjectTab, label: t('projects.dashboard', { defaultValue: 'Dashboard' }), icon: <LayoutDashboard size={16} /> },
+          { key: 'overview' as ProjectTab, label: t('projects.overview'), icon: <Table2 size={16} /> },
+          { key: 'schedule' as ProjectTab, label: t('projects.4d_schedule'), icon: <CalendarClock size={16} /> },
+          { key: 'budget' as ProjectTab, label: t('projects.5d_budget'), icon: <Wallet size={16} /> },
+          { key: 'tendering' as ProjectTab, label: t('projects.tendering'), icon: <Gavel size={16} /> },
+          { key: 'photos' as ProjectTab, label: t('projects.photos.tab_label', { defaultValue: 'Photos' }), icon: <ImageIcon size={16} /> },
+          { key: 'compliance' as ProjectTab, label: t('compliance.tab_label', { defaultValue: 'Compliance' }), icon: <ShieldCheck size={16} /> },
         ]).map((tab) => (
           <button
             key={tab.key}
             onClick={() => setActiveTab(tab.key)}
             className={`
-              flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-all
+              flex shrink-0 items-center gap-2 whitespace-nowrap px-4 py-2.5 text-sm font-medium border-b-2 transition-all
               ${
                 activeTab === tab.key
                   ? 'border-oe-blue text-oe-blue'
@@ -2587,7 +2643,7 @@ export function ProjectDetailPage() {
                       <p className="text-xs font-medium text-content-tertiary uppercase tracking-wide">
                         {t('projects.dash_budget_consumed', { defaultValue: 'Budget Consumed' })}
                       </p>
-                      <p className="mt-0.5 text-xl font-bold text-content-primary tabular-nums leading-tight">
+                      <p className="mt-0.5 text-xl font-semibold text-content-primary tabular-nums leading-tight">
                         {fmtPercent(parseFloat(dashboardData.budget.consumed_pct))}
                       </p>
                       <p className="text-xs text-content-secondary mt-1 tabular-nums">
@@ -2600,7 +2656,7 @@ export function ProjectDetailPage() {
                       dashboardData.budget.warning_level === 'critical'
                         ? 'bg-semantic-error-bg text-semantic-error'
                         : dashboardData.budget.warning_level === 'warning'
-                        ? 'bg-amber-100 text-amber-600'
+                        ? 'bg-semantic-warning-bg text-semantic-warning'
                         : 'bg-oe-blue-subtle text-oe-blue-text'
                     }`}>
                       <DollarSign size={20} strokeWidth={1.75} />
@@ -2611,7 +2667,7 @@ export function ProjectDetailPage() {
                     <div
                       className="h-full rounded-full transition-all duration-500"
                       style={{
-                        width: `${Math.min(parseFloat(dashboardData.budget.consumed_pct), 100)}%`,
+                        width: `${barPercent(parseFloat(dashboardData.budget.consumed_pct))}%`,
                         background: dashboardData.budget.warning_level === 'critical'
                           ? 'var(--oe-error, #dc2626)'
                           : dashboardData.budget.warning_level === 'warning'
@@ -2636,7 +2692,7 @@ export function ProjectDetailPage() {
                       <p className="text-xs font-medium text-content-tertiary uppercase tracking-wide">
                         {t('projects.dash_schedule_progress', { defaultValue: 'Schedule Progress' })}
                       </p>
-                      <p className="mt-0.5 text-xl font-bold text-content-primary tabular-nums leading-tight">
+                      <p className="mt-0.5 text-xl font-semibold text-content-primary tabular-nums leading-tight">
                         {fmtPercent(parseFloat(dashboardData.schedule.progress_pct))}
                       </p>
                       <p className="text-xs text-content-secondary mt-1">
@@ -2669,7 +2725,7 @@ export function ProjectDetailPage() {
                       <p className="text-xs font-medium text-content-tertiary uppercase tracking-wide">
                         {t('projects.dash_quality', { defaultValue: 'Quality Score' })}
                       </p>
-                      <p className="mt-0.5 text-xl font-bold text-content-primary tabular-nums leading-tight">
+                      <p className="mt-0.5 text-xl font-semibold text-content-primary tabular-nums leading-tight">
                         {fmtPercent(parseFloat(dashboardData.quality.validation_score) * 100, 0)}
                       </p>
                       <p className="text-xs text-content-secondary mt-1">
@@ -2682,7 +2738,7 @@ export function ProjectDetailPage() {
                       parseFloat(dashboardData.quality.validation_score) >= 0.8
                         ? 'bg-semantic-success-bg text-semantic-success'
                         : parseFloat(dashboardData.quality.validation_score) >= 0.5
-                        ? 'bg-amber-100 text-amber-600'
+                        ? 'bg-semantic-warning-bg text-semantic-warning'
                         : 'bg-surface-secondary text-content-tertiary'
                     }`}>
                       <ShieldCheck size={20} strokeWidth={1.75} />
@@ -2704,7 +2760,7 @@ export function ProjectDetailPage() {
                       <p className="text-xs font-medium text-content-tertiary uppercase tracking-wide">
                         {t('projects.dash_open_items', { defaultValue: 'Open Items' })}
                       </p>
-                      <p className="mt-0.5 text-xl font-bold text-content-primary tabular-nums leading-tight">
+                      <p className="mt-0.5 text-xl font-semibold text-content-primary tabular-nums leading-tight">
                         {dashboardData.communication.open_rfis +
                           dashboardData.communication.open_submittals +
                           dashboardData.communication.open_tasks +
@@ -2735,7 +2791,7 @@ export function ProjectDetailPage() {
               >
                 <div className="flex items-center gap-2 mb-4">
                   <DollarSign size={16} className="text-content-tertiary" />
-                  <h3 className="text-sm font-semibold text-content-primary">
+                  <h3 className="oe-card-title">
                     {t('projects.dash_budget_overview', { defaultValue: 'Budget Overview' })}
                   </h3>
                   {dashboardData.budget.warning_level !== 'normal' && (
@@ -2761,17 +2817,17 @@ export function ProjectDetailPage() {
                         <>
                           <div
                             className="absolute inset-y-0 left-0 bg-oe-blue/20 rounded-lg"
-                            style={{ width: `${Math.min((original / forecast) * 100, 100)}%` }}
+                            style={{ width: `${barPercent((original / forecast) * 100)}%` }}
                             title={`${t('projects.dash_original', { defaultValue: 'Original' })}: ${formatCurrency(original, currency)}`}
                           />
                           <div
                             className="absolute inset-y-0 left-0 bg-oe-blue/40 rounded-l-lg"
-                            style={{ width: `${Math.min((committed / forecast) * 100, 100)}%` }}
+                            style={{ width: `${barPercent((committed / forecast) * 100)}%` }}
                             title={`${t('projects.dash_committed', { defaultValue: 'Committed' })}: ${formatCurrency(committed, currency)}`}
                           />
                           <div
                             className="absolute inset-y-0 left-0 bg-oe-blue rounded-l-lg"
-                            style={{ width: `${Math.min((actual / forecast) * 100, 100)}%` }}
+                            style={{ width: `${barPercent((actual / forecast) * 100)}%` }}
                             title={`${t('projects.dash_actual', { defaultValue: 'Actual' })}: ${formatCurrency(actual, currency)}`}
                           />
                         </>
@@ -2815,7 +2871,7 @@ export function ProjectDetailPage() {
                 >
                   <div className="flex items-center gap-2 mb-3">
                     <CalendarClock size={16} className="text-content-tertiary" />
-                    <h3 className="text-sm font-semibold text-content-primary">
+                    <h3 className="oe-card-title">
                       {t('projects.dash_schedule', { defaultValue: 'Schedule' })}
                     </h3>
                   </div>
@@ -2827,12 +2883,12 @@ export function ProjectDetailPage() {
                         <circle
                           cx="40" cy="40" r="34" fill="none" stroke="currentColor" strokeWidth="7"
                           strokeLinecap="round"
-                          strokeDasharray={`${(parseFloat(dashboardData.schedule.progress_pct) / 100) * 213.63} 213.63`}
+                          strokeDasharray={`${(barPercent(parseFloat(dashboardData.schedule.progress_pct)) / 100) * 213.63} 213.63`}
                           className="text-oe-blue transition-all duration-500"
                         />
                       </svg>
                       <div className="absolute inset-0 flex items-center justify-center">
-                        <span className="text-base font-bold text-content-primary tabular-nums">
+                        <span className="text-base font-semibold text-content-primary tabular-nums">
                           {fmtPercent(parseFloat(dashboardData.schedule.progress_pct), 0)}
                         </span>
                       </div>
@@ -2877,7 +2933,7 @@ export function ProjectDetailPage() {
                 <Card padding="md">
                   <div className="flex items-center gap-2 mb-3">
                     <MessageSquare size={16} className="text-content-tertiary" />
-                    <h3 className="text-sm font-semibold text-content-primary">
+                    <h3 className="oe-card-title">
                       {t('projects.dash_open_items_detail', { defaultValue: 'Open Items' })}
                     </h3>
                   </div>
@@ -2931,7 +2987,7 @@ export function ProjectDetailPage() {
                           </div>
                           <span className="text-xs text-content-secondary">{item.label}</span>
                         </div>
-                        <p className="text-lg font-bold text-content-primary tabular-nums">{item.count}</p>
+                        <p className="text-lg font-semibold text-content-primary tabular-nums">{item.count}</p>
                         {'alert' in item && item.alert != null && item.alert > 0 && (
                           <p className="text-2xs text-semantic-error mt-0.5">
                             {item.alert} {item.alertLabel}
@@ -2976,7 +3032,7 @@ export function ProjectDetailPage() {
                   <div className="px-5 pt-5 pb-2">
                     <div className="flex items-center gap-2">
                       <Activity size={16} className="text-content-tertiary" />
-                      <h3 className="text-sm font-semibold text-content-primary">
+                      <h3 className="oe-card-title">
                         {t('projects.dash_recent_activity', { defaultValue: 'Recent Activity' })}
                       </h3>
                     </div>
@@ -3001,7 +3057,7 @@ export function ProjectDetailPage() {
                         const typeColors: Record<string, string> = {
                           rfi_created: 'bg-oe-blue-subtle text-oe-blue-text',
                           task_created: 'bg-[#0891b2]/10 text-[#0891b2]',
-                          change_order: 'bg-amber-100 text-amber-600',
+                          change_order: 'bg-semantic-warning-bg text-semantic-warning',
                           document_uploaded: 'bg-[#7c3aed]/10 text-[#7c3aed]',
                           punch_item: 'bg-semantic-error-bg text-semantic-error',
                           field_report: 'bg-semantic-success-bg text-semantic-success',
@@ -3023,7 +3079,7 @@ export function ProjectDetailPage() {
                             className="flex items-center gap-3 px-5 py-3 w-full text-left transition-colors hover:bg-surface-secondary focus:outline-none focus-visible:bg-surface-secondary focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-oe-blue/40"
                             aria-label={`${typeLabels[item.type] || item.type}: ${item.title}`}
                           >
-                            <div className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-2xs font-bold ${typeColors[item.type] || 'bg-surface-secondary text-content-tertiary'}`}>
+                            <div className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-2xs font-semibold ${typeColors[item.type] || 'bg-surface-secondary text-content-tertiary'}`}>
                               {(typeLabels[item.type] || item.type).charAt(0).toUpperCase()}
                             </div>
                             <div className="min-w-0 flex-1">
@@ -3048,11 +3104,11 @@ export function ProjectDetailPage() {
                 <Card padding="md" className="h-full flex flex-col">
                   <div className="flex items-center gap-2 mb-3">
                     <Sparkles size={16} className="text-content-tertiary" />
-                    <h3 className="text-sm font-semibold text-content-primary">
+                    <h3 className="oe-card-title">
                       {t('projects.dash_quick_actions', { defaultValue: 'Quick Actions' })}
                     </h3>
                   </div>
-                  <div className="space-y-2.5">
+                  <div className="space-y-2">
                     <Button
                       variant="secondary"
                       size="md"
@@ -3185,8 +3241,8 @@ export function ProjectDetailPage() {
                         </span>
                         {dashboardData.documents.pending_transmittals > 0 && (
                           <span className="flex flex-col">
-                            <strong className="text-lg leading-none text-amber-600">{dashboardData.documents.pending_transmittals}</strong>
-                            <span className="mt-0.5 text-2xs text-amber-700/80 uppercase tracking-wide">{t('projects.dash_pending', { defaultValue: 'pending' })}</span>
+                            <strong className="text-lg leading-none text-semantic-warning">{dashboardData.documents.pending_transmittals}</strong>
+                            <span className="mt-0.5 text-2xs text-semantic-warning/80 uppercase tracking-wide">{t('projects.dash_pending', { defaultValue: 'pending' })}</span>
                           </span>
                         )}
                       </div>
@@ -3269,7 +3325,7 @@ export function ProjectDetailPage() {
                         onClick={() => navigate(`/boq/${boq.id}`)}
                         className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-oe-blue-subtle text-oe-blue-text transition-transform group-hover:scale-105"
                       >
-                        <Table2 size={18} strokeWidth={1.75} />
+                        <Table2 size={20} strokeWidth={1.75} />
                       </button>
 
                       {/* Info */}
@@ -3290,7 +3346,7 @@ export function ProjectDetailPage() {
                             <>
                               <span className="text-border">|</span>
                               <span className="flex items-center gap-1">
-                                <Clock size={11} />
+                                <Clock size={12} />
                                 {formatDate(boq.updated_at, i18n.language)}
                               </span>
                             </>
@@ -3306,7 +3362,7 @@ export function ProjectDetailPage() {
                         <Button
                           variant="ghost"
                           size="sm"
-                          icon={<Upload size={14} />}
+                          icon={<Download size={14} />}
                           title={t('boq.import_tooltip', { defaultValue: 'Import GAEB, Excel, or CSV into this BOQ' })}
                           onClick={(e) => {
                             e.stopPropagation();
@@ -3391,13 +3447,13 @@ export function ProjectDetailPage() {
                   <SummaryCard
                     label={t('projects.total_budget', { defaultValue: 'Total Budget' })}
                     value={formatCurrency(budgetDashboard.total_budget ?? 0, currency)}
-                    icon={<DollarSign size={18} strokeWidth={1.75} />}
+                    icon={<DollarSign size={20} strokeWidth={1.75} />}
                     variant="blue"
                   />
                   <SummaryCard
                     label={t('projects.total_spent', { defaultValue: 'Total Spent' })}
                     value={formatCurrency(budgetDashboard.total_actual ?? budgetDashboard.total_spent ?? 0, currency)}
-                    icon={<DollarSign size={18} strokeWidth={1.75} />}
+                    icon={<DollarSign size={20} strokeWidth={1.75} />}
                   />
                   <SummaryCard
                     label={t('projects.remaining', { defaultValue: 'Remaining' })}
@@ -3405,7 +3461,7 @@ export function ProjectDetailPage() {
                       budgetDashboard.remaining ?? (budgetDashboard.total_budget ?? 0) - (budgetDashboard.total_actual ?? 0),
                       currency,
                     )}
-                    icon={<DollarSign size={18} strokeWidth={1.75} />}
+                    icon={<DollarSign size={20} strokeWidth={1.75} />}
                     variant={
                       (budgetDashboard.remaining ?? (budgetDashboard.total_budget ?? 0) - (budgetDashboard.total_actual ?? 0)) >= 0
                         ? 'success'
@@ -3415,26 +3471,26 @@ export function ProjectDetailPage() {
                 </div>
                 {(budgetDashboard.items?.length ?? 0) > 0 && (
                   <div className="rounded-lg border border-border-light overflow-hidden">
-                    <table className="w-full text-sm">
+                    <table className="oe-table">
                       <thead>
-                        <tr className="border-b border-border-light bg-surface-tertiary text-left">
-                          <th className="px-4 py-2.5 font-medium text-content-secondary">{t('common.item', { defaultValue: 'Item' })}</th>
-                          <th className="px-4 py-2.5 font-medium text-content-secondary text-right">
+                        <tr className="bg-surface-tertiary text-left">
+                          <th>{t('common.item', { defaultValue: 'Item' })}</th>
+                          <th className="text-right">
                             {t('projects.planned', { defaultValue: 'Planned' })}
                           </th>
-                          <th className="px-4 py-2.5 font-medium text-content-secondary text-right">
+                          <th className="text-right">
                             {t('projects.actual', { defaultValue: 'Actual' })}
                           </th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-border-light">
+                      <tbody>
                         {budgetDashboard.items!.map((item) => (
-                          <tr key={item.name} className="hover:bg-surface-secondary transition-colors">
-                            <td className="px-4 py-2.5 text-content-primary">{item.name}</td>
-                            <td className="px-4 py-2.5 text-right tabular-nums text-content-secondary">
+                          <tr key={item.name}>
+                            <td>{item.name}</td>
+                            <td className="text-right tabular-nums text-content-secondary">
                               {formatCurrency(item.planned ?? 0, currency)}
                             </td>
-                            <td className="px-4 py-2.5 text-right tabular-nums text-content-primary">
+                            <td className="text-right tabular-nums">
                               {formatCurrency(item.actual ?? 0, currency)}
                             </td>
                           </tr>
@@ -3463,7 +3519,7 @@ export function ProjectDetailPage() {
                 size="sm"
                 icon={<ExternalLink size={14} />}
                 iconPosition="right"
-                onClick={() => navigate('/tendering')}
+                onClick={() => navigate('/tenders')}
               >
                 {t('projects.open_tendering', { defaultValue: 'Open Tendering' })}
               </Button>
@@ -3486,7 +3542,7 @@ export function ProjectDetailPage() {
                     variant="primary"
                     size="md"
                     icon={<Plus size={16} />}
-                    onClick={() => navigate('/tendering')}
+                    onClick={() => navigate('/tenders')}
                   >
                     {t('tendering.new_package', { defaultValue: 'New Tender Package' })}
                   </Button>

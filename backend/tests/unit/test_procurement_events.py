@@ -18,6 +18,7 @@ not executed here.
 
 from __future__ import annotations
 
+import contextlib
 import uuid
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -25,6 +26,7 @@ from typing import Any
 
 import pytest
 
+from app.core.event_effects import EventEffect
 from app.core.events import Event
 from app.modules.bid_management.models import (
     Bidder,
@@ -86,6 +88,7 @@ class _FakeStore:
         self.purchase_orders: list[PurchaseOrder] = []
         self.po_items: list[PurchaseOrderItem] = []
         self.settings: list[ProcurementProjectSettings] = []
+        self.event_effects: list[EventEffect] = []
 
 
 def _entity_of(stmt: Any) -> Any:
@@ -161,6 +164,7 @@ class _FakeSession:
             TenderBid: self.store.tender_bids,
             PurchaseOrder: self.store.purchase_orders,
             ProcurementProjectSettings: self.store.settings,
+            EventEffect: self.store.event_effects,
         }
         rows = mapping.get(entity, [])
         matched = _filter_eq(rows, stmt)
@@ -177,6 +181,12 @@ class _FakeSession:
             self.store.purchase_orders.append(obj)
         elif isinstance(obj, PurchaseOrderItem):
             self.store.po_items.append(obj)
+        elif isinstance(obj, EventEffect):
+            self.store.event_effects.append(obj)
+
+    @contextlib.asynccontextmanager
+    async def begin_nested(self):
+        yield self
 
     async def flush(self) -> None:
         return None
@@ -229,12 +239,14 @@ def _seed_bid_award(
     *,
     project_id: uuid.UUID,
     tender_id: uuid.UUID | None = None,
+    package_type: str = "supply",
 ) -> tuple[BidPackage, Bidder]:
-    """Seed a closed bid package with one valid winning submission."""
+    """Seed a closed bid package with one valid winning submission (a supply package by default)."""
     package = BidPackage(
         id=uuid.uuid4(),
         project_id=project_id,
         tender_id=tender_id,
+        package_type=package_type,
         code="BP-001",
         title="Concrete works",
         currency="EUR",
@@ -346,6 +358,27 @@ async def test_bid_award_replay_is_idempotent(patched: _FakeStore) -> None:
 
 
 @pytest.mark.asyncio
+async def test_two_deliveries_that_both_pass_the_record_scan_draft_one_po(
+    patched: _FakeStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Concurrent deliveries both read "no PO yet"; the effect ledger lets only one write."""
+    package, bidder = _seed_bid_award(patched, project_id=uuid.uuid4())
+
+    async def _blind(*_a: object, **_k: object) -> None:
+        return None
+
+    monkeypatch.setattr(proc_events, "_find_existing_po", _blind)
+    event = _bid_award_event(package, bidder)
+    event.data["idempotency_key"] = "bid_award:a1"
+
+    await proc_events._create_po_from_bid_award(event)
+    await proc_events._create_po_from_bid_award(event)
+
+    assert len(patched.purchase_orders) == 1
+    assert [e.record_id for e in patched.event_effects] == [str(patched.purchase_orders[0].id)]
+
+
+@pytest.mark.asyncio
 async def test_tender_then_bid_does_not_double_create(patched: _FakeStore) -> None:
     """Tender award fires first; the linked bid award must skip creation."""
     project_id = uuid.uuid4()
@@ -375,13 +408,12 @@ async def test_tender_then_bid_does_not_double_create(patched: _FakeStore) -> No
         source_module="oe_tendering",
     )
     await proc_events._create_po_from_award(tender_event)
-    assert len(patched.purchase_orders) == 1
-    # Shared reconciliation key stamped by the tender path.
-    assert patched.purchase_orders[0].metadata_["tender_package_id"] == str(tender_pkg.id)
+    # The tender is awarded through its linked bid package, so its own event drafts nothing.
+    assert patched.purchase_orders == []
 
-    # Bid award for the same logical package must reconcile to the existing PO.
     await proc_events._create_po_from_bid_award(_bid_award_event(package, bidder))
     assert len(patched.purchase_orders) == 1
+    assert patched.purchase_orders[0].metadata_["tender_package_id"] == str(tender_pkg.id)
 
 
 @pytest.mark.asyncio
@@ -456,7 +488,9 @@ async def test_handler_dispatches_detached(monkeypatch: pytest.MonkeyPatch) -> N
 
 
 def _tender_award(store: _FakeStore, project_id: uuid.UUID) -> Event:
-    tender_pkg = TenderPackage(id=uuid.uuid4(), project_id=project_id, name="Concrete works")
+    tender_pkg = TenderPackage(
+        id=uuid.uuid4(), project_id=project_id, name="Concrete works", metadata_={"package_type": "supply"}
+    )
     store.tender_packages.append(tender_pkg)
     tender_bid = TenderBid(
         id=uuid.uuid4(),
@@ -500,3 +534,20 @@ async def test_a_project_without_settings_keeps_drafting_award_orders(patched: _
     project_id = uuid.uuid4()
     await proc_events._create_po_from_award(_tender_award(patched, project_id))
     assert len(patched.purchase_orders) == 1
+
+
+@pytest.mark.asyncio
+async def test_a_subcontract_package_award_drafts_no_order(patched: _FakeStore) -> None:
+    """A subcontract package commits through its subcontract agreement, never an order too."""
+    package, bidder = _seed_bid_award(patched, project_id=uuid.uuid4(), package_type="subcontract")
+    await proc_events._create_po_from_bid_award(_bid_award_event(package, bidder))
+    assert patched.purchase_orders == []
+
+
+@pytest.mark.asyncio
+async def test_a_main_contract_tender_award_drafts_no_order(patched: _FakeStore) -> None:
+    """A tender package not marked supply is the main contract tender: its award is the contract."""
+    event = _tender_award(patched, uuid.uuid4())
+    patched.tender_packages[-1].metadata_ = {}
+    await proc_events._create_po_from_award(event)
+    assert patched.purchase_orders == []

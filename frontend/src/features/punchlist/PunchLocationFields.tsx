@@ -2,12 +2,13 @@ import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { listAssets } from '@/features/assets/api';
+import { LocationPicker } from '@/features/locations/LocationPicker';
 import { compareNames } from '@/shared/lib/collator';
 import { useHasPermission } from '@/shared/lib/permissionGates';
 import { useToastStore } from '@/stores/useToastStore';
 import { updatePunchItem, type PunchAssetKind, type PunchItem } from './api';
 
-const inputCls = 'w-full rounded-lg border border-border bg-surface-primary px-3 py-2 text-sm';
+const inputCls = 'oe-input';
 const TAG = 'tag';
 
 export interface PunchAssetLink {
@@ -24,7 +25,7 @@ export function PunchAreaField({ value, onChange, suggestions = [], disabled = f
   const id = useId();
   const listId = `${id}-areas`;
   return <div className="space-y-1.5">
-    <label htmlFor={id} className="text-sm font-medium text-content-secondary">{label}</label>
+    <label htmlFor={id} className="oe-label">{label}</label>
     <input id={id} list={listId} value={value} disabled={disabled} placeholder={placeholder} className={inputCls}
       maxLength={255} onChange={event => onChange(event.target.value)} />
     <datalist id={listId}>{suggestions.map(area => <option key={area} value={area} />)}</datalist>
@@ -56,10 +57,10 @@ export function PunchAssetField({ projectId, value, onChange, disabled = false }
   }
 
   return <div className="space-y-1.5">
-    <label htmlFor={id} className="text-sm font-medium text-content-secondary">
+    <label htmlFor={id} className="oe-label">
       {t('punch.field_asset', { defaultValue: 'Asset' })}
     </label>
-    <select id={id} value={selectValue ?? ''} disabled={disabled || isLoading} className={inputCls}
+    <select id={id} value={selectValue ?? ''} disabled={disabled || isLoading} className="oe-select"
       onChange={event => pick(event.target.value)}>
       <option value="">{t('common.not_set')}</option>
       {value?.asset_kind === 'bim_element' && !inRegister && !isLoading
@@ -87,6 +88,7 @@ export function PunchLocationAssignment({ item, areaSuggestions = [], onSaved }:
   const { t } = useTranslation();
   const canEdit = useHasPermission('punchlist.update');
   const toast = useToastStore(s => s.addToast);
+  const locationId = useId();
   const [area, setArea] = useState(item.area ?? '');
   const mutation = useMutation({
     mutationFn: (patch: Parameters<typeof updatePunchItem>[1]) => updatePunchItem(item.id, patch),
@@ -100,6 +102,13 @@ export function PunchLocationAssignment({ item, areaSuggestions = [], onSaved }:
     <div onBlur={() => { if (area.trim() !== (item.area ?? '')) mutation.mutate({ area: area.trim() || null }); }}>
       <PunchAreaField value={area} onChange={setArea} suggestions={areaSuggestions}
         disabled={!canEdit || mutation.isPending} label={t('punch.field_location', { defaultValue: 'Location' })} />
+    </div>
+    <div className="space-y-1.5">
+      <label htmlFor={locationId} className="oe-label">
+        {t('locations.field_location', { defaultValue: 'Location' })}
+      </label>
+      <LocationPicker id={locationId} projectId={item.project_id} value={item.location_id ?? null}
+        disabled={!canEdit || mutation.isPending} onChange={next => mutation.mutate({ location_id: next })} />
     </div>
     <PunchAssetField projectId={item.project_id} value={link} disabled={!canEdit || mutation.isPending}
       onChange={next => mutation.mutate(next ? { ...next } : { asset_ref: null })} />

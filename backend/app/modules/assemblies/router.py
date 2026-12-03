@@ -13,6 +13,7 @@ Endpoints:
     PATCH  /{assembly_id}/components/{cid}      - Update a component
     DELETE /{assembly_id}/components/{cid}      - Delete a component
     POST   /{assembly_id}/apply-to-boq          - Apply assembly to a BOQ
+    POST   /{assembly_id}/apply-to-position     - Price an existing BOQ position from it
     POST   /{assembly_id}/clone                 - Clone assembly
 """
 
@@ -26,12 +27,13 @@ from pydantic import BaseModel, Field
 
 from app.core.i18n import get_locale
 from app.core.validation.messages import translate
-from app.dependencies import CurrentUserId, CurrentUserPayload, RequirePermission, SessionDep
+from app.dependencies import CurrentUserId, CurrentUserPayload, RequirePermission, SessionDep, verify_project_access
 from app.modules.assemblies.schemas import (
     AppliedComponent,
     ApplyTemplateRequest,
     ApplyTemplateResponse,
     ApplyToBOQRequest,
+    ApplyToPositionRequest,
     AssemblyCreate,
     AssemblyImportRequest,
     AssemblyImportResponse,
@@ -49,7 +51,11 @@ from app.modules.assemblies.schemas import (
     ExpandPreviewRequest,
     ExpandPreviewResponse,
     ParameterValidationResponse,
+    ProjectTaxRecalcResponse,
     ReorderComponentsRequest,
+    TaxFindingsResponse,
+    TaxRecalcRequest,
+    TaxRecalcResponse,
 )
 from app.modules.assemblies.service import AssemblyService, _compute_component_total, _str_to_float
 
@@ -129,21 +135,17 @@ async def _verify_target_boq_owner(
         return
 
     from app.modules.boq.repository import BOQRepository
-    from app.modules.projects.repository import ProjectRepository
 
     boq_repo = BOQRepository(session)
     boq = await boq_repo.get_by_id(boq_id)
     if boq is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="BOQ not found")
-    project_repo = ProjectRepository(session)
-    project = await project_repo.get_by_id(boq.project_id)
-    if project is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail=translate("errors.project_not_found", locale=get_locale())
-        )
-    if str(project.owner_id) != str(user_id):
-        # 404 here too - don't let callers probe for valid BOQ ids.
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="BOQ not found")
+    # Owner, admin or team member of the BOQ's project may write; everyone else gets
+    # the same 404 so BOQ ids cannot be probed. Write permission is enforced by the route.
+    try:
+        await verify_project_access(boq.project_id, user_id, session)
+    except HTTPException:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="BOQ not found") from None
 
 
 def _assembly_to_response(
@@ -211,6 +213,11 @@ def _component_to_response(comp: object) -> ComponentResponse:
         factor=_str_to_float(comp.factor),  # type: ignore[attr-defined]
         quantity=_str_to_float(comp.quantity),  # type: ignore[attr-defined]
         quantity_formula=getattr(comp, "quantity_formula", None),  # type: ignore[attr-defined]
+        tax_code=getattr(comp, "tax_code", None),  # type: ignore[attr-defined]
+        tax_rate=getattr(comp, "tax_rate", None),  # type: ignore[attr-defined]
+        tax_status=getattr(comp, "tax_status", None),  # type: ignore[attr-defined]
+        price_includes_tax=getattr(comp, "price_includes_tax", None),  # type: ignore[attr-defined]
+        input_tax_treatment=getattr(comp, "input_tax_treatment", None),  # type: ignore[attr-defined]
         unit=comp.unit,  # type: ignore[attr-defined]
         unit_cost=_str_to_float(comp.unit_cost),  # type: ignore[attr-defined]
         # v3 §10 - money as Decimal so the field_serializer emits an exact
@@ -646,7 +653,128 @@ async def apply_to_boq(
     }
 
 
+@router.post(
+    "/{assembly_id}/apply-to-position/",
+    dependencies=[Depends(RequirePermission("boq.update"))],
+)
+async def apply_to_position(
+    assembly_id: uuid.UUID,
+    data: ApplyToPositionRequest,
+    user_id: CurrentUserId,
+    payload: CurrentUserPayload,
+    session: SessionDep,
+    service: AssemblyService = Depends(_get_service),
+) -> dict:
+    """Price an existing BOQ position from an assembly (``dry_run`` previews it).
+
+    The assembly's resources replace or join the position's own and its unit
+    rate is recomputed from them. Both the assembly and the bill that holds the
+    position must belong to the caller.
+    """
+    from app.modules.boq.repository import PositionRepository
+
+    await _verify_assembly_owner(session, assembly_id, user_id, payload)
+    position = await PositionRepository(session).get_by_id(data.position_id)
+    if position is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=translate("errors.position_not_found", locale=get_locale()),
+        )
+    await _verify_target_boq_owner(session, position.boq_id, user_id, payload)
+    from app.modules.boq.repository import BOQRepository
+
+    target_boq = await BOQRepository(session).get_by_id(position.boq_id)
+    if target_boq is not None:
+        await verify_project_access(target_boq.project_id, user_id, session)
+    try:
+        actor = uuid.UUID(str(user_id))
+    except (TypeError, ValueError):
+        actor = None
+    return await service.apply_to_position(assembly_id, data, actor_id=actor)
+
+
 # ── Parametric assemblies (Issue #365) ───────────────────────────────────────
+
+
+@router.get(
+    "/{assembly_id}/validation/",
+    dependencies=[Depends(RequirePermission("assemblies.read"))],
+)
+async def validate_assembly_rules(
+    assembly_id: uuid.UUID,
+    user_id: CurrentUserId,
+    payload: CurrentUserPayload,
+    session: SessionDep,
+    service: AssemblyService = Depends(_get_service),
+) -> dict:
+    """Every finding of the assembly rule set: errors block writes, warnings are advice."""
+    from app.core.validation.cost_gate import finding
+
+    await _verify_assembly_owner(session, assembly_id, user_id, payload)
+    report = await service.validate_rules(assembly_id)
+    return {
+        "errors": [finding(r) for r in report.errors],
+        "warnings": [finding(r) for r in report.warnings],
+        "checked": len(report.results),
+    }
+
+
+# ── Component input tax (issue #559) ─────────────────────────────────────────
+
+
+@router.post(
+    "/recalculate-tax/",
+    response_model=ProjectTaxRecalcResponse,
+    dependencies=[Depends(RequirePermission("assemblies.update"))],
+)
+async def recalculate_project_tax(
+    user_id: CurrentUserId,
+    session: SessionDep,
+    project_id: uuid.UUID = Query(...),
+    data: TaxRecalcRequest | None = None,
+    service: AssemblyService = Depends(_get_service),
+) -> ProjectTaxRecalcResponse:
+    """Re-price every unapproved assembly of a project; approved ones are listed and left unchanged."""
+    await verify_project_access(project_id, user_id, session)
+    return await service.recalculate_project_tax(project_id, data.as_of if data else None)
+
+
+@router.post(
+    "/{assembly_id}/recalculate-tax/",
+    response_model=TaxRecalcResponse,
+    dependencies=[Depends(RequirePermission("assemblies.update"))],
+)
+async def recalculate_assembly_tax(
+    assembly_id: uuid.UUID,
+    user_id: CurrentUserId,
+    payload: CurrentUserPayload,
+    session: SessionDep,
+    data: TaxRecalcRequest | None = None,
+    service: AssemblyService = Depends(_get_service),
+) -> TaxRecalcResponse:
+    """Take the master prices and apply component tax once; 409 for an approved assembly."""
+    await _verify_assembly_owner(session, assembly_id, user_id, payload)
+    return await service.recalculate_tax(assembly_id, data.as_of if data else None)
+
+
+@router.get(
+    "/{assembly_id}/tax-findings/",
+    response_model=TaxFindingsResponse,
+    dependencies=[Depends(RequirePermission("assemblies.read"))],
+)
+async def assembly_tax_findings(
+    assembly_id: uuid.UUID,
+    user_id: CurrentUserId,
+    payload: CurrentUserPayload,
+    session: SessionDep,
+    service: AssemblyService = Depends(_get_service),
+) -> TaxFindingsResponse:
+    """Findings of the component-tax rules TAX-001..006; empty when the project does not use component tax."""
+    await _verify_assembly_owner(session, assembly_id, user_id, payload)
+    assembly = await service.get_assembly(assembly_id)
+    ctx = await service.tax_context(assembly)
+    items = await service.tax_findings(assembly, ctx) if ctx is not None else []
+    return TaxFindingsResponse(items=items, total=len(items))
 
 
 @router.post(

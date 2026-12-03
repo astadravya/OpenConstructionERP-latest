@@ -115,7 +115,7 @@ export function InvoicePurchaseOrderField({
   return (
     <div className="space-y-2">
       <select
-        className="h-10 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue"
+        className="oe-select oe-input-lg w-full"
         value={value}
         onChange={(e) => onChange(e.target.value)}
         aria-label={t('finance.po_link_label', { defaultValue: 'Purchase order' })}
@@ -170,7 +170,7 @@ export function InvoicePurchaseOrderField({
 
       {selected && warnings.length > 0 && (
         <div
-          className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-300"
+          className="rounded-lg border border-semantic-warning/30 bg-semantic-warning-bg px-3 py-2 text-xs text-semantic-warning"
           data-testid="invoice-po-warnings"
         >
           <ul className="space-y-1">

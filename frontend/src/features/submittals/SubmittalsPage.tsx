@@ -1,5 +1,6 @@
 // DDC-CWICR-OE: DataDrivenConstruction · OpenConstructionERP​‌‍⁠​‌‍⁠​‌‍⁠​‌‍⁠
 // Copyright (c) 2026 Artem Boiko / DataDrivenConstruction
+import { SubmittalPeopleFields, EMPTY_PEOPLE_FORM, peopleFormData, buildPeoplePatch, buildPeopleCreate, type PeopleFormData } from './SubmittalPeopleFields';
 import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -9,7 +10,6 @@ import {
   FileCheck,
   Search,
   Plus,
-  X,
   ChevronDown,
   ChevronRight,
   Info,
@@ -43,8 +43,10 @@ import { RecordPdfButton } from '@/shared/ui/RegisterExport';
 import { useConfirm } from '@/shared/hooks/useConfirm';
 import { fetchProjectList } from '@/shared/lib/projectList';
 import { matchesSearch } from '@/shared/lib/highlightMatch';
+import { useRoleGate } from '@/shared/lib/useRoleGate';
 import { useToastStore } from '@/stores/useToastStore';
 import { useProjectContextStore } from '@/stores/useProjectContextStore';
+import { useResolvedProjectId } from '@/shared/hooks/useActiveProjectId';
 import {
   fetchSubmittals,
   createSubmittal,
@@ -60,6 +62,7 @@ import {
   type SubmittalVocabulary,
   type CreateSubmittalPayload,
   type UpdateSubmittalPayload,
+  closeSubmittal,
   type ApproveSubmittalPayload,
 } from './api';
 import { SubmittalStatusPipeline } from './SubmittalStatusPipeline';
@@ -95,6 +98,7 @@ import {
   type ProcurementFormData,
 } from './SubmittalProcurementFields';
 import { SubmittalRegisterDetail } from './SubmittalRegisterDetail';
+import { SubmittalAttachments } from './SubmittalAttachments';
 import { SubmittalRegisterExport } from './SubmittalRegisterExport';
 import { SubmittalRegisterFilters, SubmittalTypeTabs } from './SubmittalRegisterFilters';
 import { SubmittalRegisterSummary } from './SubmittalRegisterSummary';
@@ -105,6 +109,8 @@ import {
 import { submittalsGuide } from './submittalsGuide';
 import { InsightsPanel, InsightsToggleButton, useModuleInsights } from '@/features/insights';
 import { buildSubmittalsInsights } from './submittalsInsights';
+import { RunAgentButton } from '@/features/ai-agents/components/RunAgentButton';
+import { fmtList } from '@/shared/lib/formatters';
 
 /* ── Constants ─────────────────────────────────────────────────────────── */
 
@@ -117,13 +123,13 @@ const STATUS_CONFIG: Record<
   SubmittalStatus,
   { variant: 'neutral' | 'blue' | 'success' | 'error' | 'warning'; cls: string }
 > = {
-  draft: { variant: 'neutral', cls: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400' },
+  draft: { variant: 'neutral', cls: 'bg-surface-secondary text-content-secondary' },
   submitted: { variant: 'blue', cls: '' },
   under_review: { variant: 'warning', cls: '' },
   approved: { variant: 'success', cls: '' },
   approved_as_noted: {
     variant: 'success',
-    cls: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400',
+    cls: 'bg-semantic-success-bg text-semantic-success',
   },
   revise_and_resubmit: {
     variant: 'warning',
@@ -168,13 +174,13 @@ const STATUS_LABELS: Record<SubmittalStatus, string> = {
 };
 
 const inputCls =
-  'h-10 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue';
+  'oe-input oe-input-lg';
 const textareaCls =
-  'w-full rounded-lg border border-border bg-surface-primary px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue resize-none';
+  'oe-textarea resize-none';
 
 /* ── Create Modal ─────────────────────────────────────────────────────── */
 
-interface SubmittalFormData extends ProcurementFormData {
+interface SubmittalFormData extends ProcurementFormData, PeopleFormData {
   title: string;
   spec_section: string;
   type: SubmittalType;
@@ -192,6 +198,7 @@ const EMPTY_FORM: SubmittalFormData = {
   date_required: '',
   description: '',
   ...EMPTY_PROCUREMENT_FORM,
+  ...EMPTY_PEOPLE_FORM,
 };
 
 /**
@@ -215,6 +222,7 @@ export function submittalFormData(existing?: Submittal): SubmittalFormData {
     date_required: existing.date_required ?? '',
     description: existing.description ?? '',
     ...procurementFormData(existing),
+    ...peopleFormData(existing),
   };
 }
 
@@ -246,7 +254,7 @@ export function buildSubmittalPatch(
     data.date_required = form.date_required || null;
   }
   // The register columns follow the same rule: only what was changed.
-  return { ...data, ...buildProcurementPatch(form, base) };
+  return { ...data, ...buildProcurementPatch(form, base), ...buildPeoplePatch(form, base) };
 }
 
 /**
@@ -370,11 +378,7 @@ function SubmittalFormModal({
             placeholder={t('submittals.title_placeholder', {
               defaultValue: 'e.g. Structural Steel Shop Drawings - Level 3',
             })}
-            className={clsx(
-              inputCls,
-              titleError &&
-                'border-semantic-error focus:ring-red-300 focus:border-semantic-error',
-            )}
+            className={inputCls} aria-invalid={!!titleError}
           />
         </WideModalField>
 
@@ -396,11 +400,7 @@ function SubmittalFormModal({
             placeholder={t('submittals.spec_placeholder', {
               defaultValue: 'e.g. 05 12 00',
             })}
-            className={clsx(
-              inputCls,
-              specError &&
-                'border-semantic-error focus:ring-red-300 focus:border-semantic-error',
-            )}
+            className={inputCls} aria-invalid={!!specError}
           />
         </WideModalField>
 
@@ -413,7 +413,7 @@ function SubmittalFormModal({
               id={`${idPrefix}-type`}
               value={form.type}
               onChange={(e) => set('type', e.target.value as SubmittalType)}
-              className={inputCls + ' appearance-none pr-9'}
+              className="oe-select oe-input-lg"
             >
               {SUBMITTAL_TYPES.map((tp) => (
                 <option key={tp} value={tp}>
@@ -465,6 +465,13 @@ function SubmittalFormModal({
           />
         </WideModalField>
       </WideModalSection>
+
+      <SubmittalPeopleFields
+        idPrefix={idPrefix}
+        form={form}
+        onChange={(patch) => setForm((prev) => ({ ...prev, ...patch }))}
+        existing={isEdit ? existing : undefined}
+      />
 
       <SubmittalProcurementFields
         idPrefix={idPrefix}
@@ -522,24 +529,26 @@ function ApproveModal({
   }, [onClose]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-lg animate-fade-in">
-      <div className="w-full max-w-lg bg-surface-elevated rounded-xl shadow-xl border border-border animate-card-in mx-4" role="dialog" aria-modal="true" aria-label={t('submittals.review_title', { defaultValue: 'Review {{number}}', number: submittal.submittal_number })}>
-        <div className="flex items-center justify-between px-6 py-4 border-b border-border-light">
-          <h2 className="text-lg font-semibold text-content-primary">
-            {t('submittals.review_title', {
+    <WideModal
+      open
+      onClose={onClose}
+      size="md"
+      title={t('submittals.review_title', {
               defaultValue: 'Review {{number}}',
               number: submittal.submittal_number,
             })}
-          </h2>
-          <button
-            onClick={onClose}
-            aria-label={t('common.close', { defaultValue: 'Close' })}
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-content-tertiary hover:bg-surface-secondary hover:text-content-primary transition-colors"
-          >
-            <X size={18} />
-          </button>
-        </div>
-        <div className="px-6 py-4 space-y-4">
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={isPending}>
+            {t('common.cancel', { defaultValue: 'Cancel' })}
+          </Button>
+          <Button variant="primary" onClick={handleSubmit} disabled={isPending}>
+            {t('submittals.submit_review', { defaultValue: 'Submit Review' })}
+          </Button>
+        </>
+      }
+    >
+        <div className="space-y-4">
           <div className="rounded-lg bg-surface-secondary p-3">
             <p className="text-xs text-content-tertiary mb-1">
               {t('submittals.label_title', { defaultValue: 'Title' })}
@@ -549,7 +558,7 @@ function ApproveModal({
 
           {/* Decision */}
           <div>
-            <label id="submittal-decision-label" className="block text-sm font-medium text-content-secondary mb-2">
+            <label id="submittal-decision-label" className="oe-label">
               {t('submittals.field_decision', { defaultValue: 'Decision' })}
             </label>
             <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-labelledby="submittal-decision-label">
@@ -588,7 +597,7 @@ function ApproveModal({
           {/* The mark on the stamp, and the corrected copy an approval as noted may still owe. */}
           <div className="flex flex-wrap items-end gap-4">
             <div>
-              <label htmlFor="submittal-review-code" className="block text-sm font-medium text-content-primary mb-1.5">
+              <label htmlFor="submittal-review-code" className="oe-label">
                 {t('submittals.field_review_code', { defaultValue: 'Review code' })}
               </label>
               <input
@@ -597,7 +606,7 @@ function ApproveModal({
                 onChange={(e) => setCode(e.target.value)}
                 maxLength={20}
                 placeholder={defaultCode}
-                className={inputCls + ' w-24'}
+                className={`${inputCls} w-24`}
               />
             </div>
             {decision === 'approved_as_noted' && (
@@ -625,7 +634,7 @@ function ApproveModal({
 
           {/* Comments */}
           <div>
-            <label htmlFor="submittal-review-comments" className="block text-sm font-medium text-content-primary mb-1.5">
+            <label htmlFor="submittal-review-comments" className="oe-label">
               {t('submittals.field_comments', { defaultValue: 'Comments' })}
             </label>
             <textarea
@@ -640,16 +649,7 @@ function ApproveModal({
             />
           </div>
         </div>
-        <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-border-light">
-          <Button variant="ghost" onClick={onClose} disabled={isPending}>
-            {t('common.cancel', { defaultValue: 'Cancel' })}
-          </Button>
-          <Button variant="primary" onClick={handleSubmit} disabled={isPending}>
-            {t('submittals.submit_review', { defaultValue: 'Submit Review' })}
-          </Button>
-        </div>
-      </div>
-    </div>
+    </WideModal>
   );
 }
 
@@ -660,6 +660,7 @@ const SubmittalRow = React.memo(function SubmittalRow({
   projectId,
   onSubmit,
   onReview,
+  onClose,
   onEdit,
   onOpenBoqPosition,
   vocabulary,
@@ -670,6 +671,7 @@ const SubmittalRow = React.memo(function SubmittalRow({
   projectId: string;
   onSubmit: (id: string) => void;
   onReview: (s: Submittal) => void;
+  onClose: (id: string) => void;
   onEdit: (s: Submittal) => void;
   onOpenBoqPosition: (positionId: string) => void;
   vocabulary: SubmittalVocabulary | null;
@@ -806,6 +808,9 @@ const SubmittalRow = React.memo(function SubmittalRow({
       {/* Expanded detail */}
       {expanded && (
         <div className="px-4 pb-4 pl-12 space-y-3 animate-fade-in">
+          <div className="flex justify-end">
+            <RunAgentButton agent="submittal_checker" inputs={{ submittal_id: submittal.id }} />
+          </div>
           {submittal.description && (
             <div className="rounded-lg bg-surface-secondary p-3">
               <p className="text-xs text-content-tertiary mb-1 font-medium uppercase tracking-wide">
@@ -844,6 +849,8 @@ const SubmittalRow = React.memo(function SubmittalRow({
               nothing to say. */}
           <SubmittalRegisterDetail submittal={submittal} vocabulary={vocabulary} />
 
+          <SubmittalAttachments submittalId={submittal.id} />
+
           {/* Linked BOQ items — each id is a live pill that deep-links to
               the BOQ position it covers, closing CONN-13. */}
           {submittal.linked_boq_item_ids.length > 0 && (
@@ -866,7 +873,7 @@ const SubmittalRow = React.memo(function SubmittalRow({
                   })}
                   className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium text-oe-blue bg-oe-blue-subtle border border-oe-blue/30 hover:bg-oe-blue/10 transition-colors max-w-[140px]"
                 >
-                  <FileCheck size={11} className="shrink-0" />
+                  <FileCheck size={12} className="shrink-0" />
                   <span className="truncate font-mono">{id.slice(0, 8)}</span>
                 </button>
               ))}
@@ -950,6 +957,28 @@ const SubmittalRow = React.memo(function SubmittalRow({
                 {t('submittals.action_review', { defaultValue: 'Review' })}
               </Button>
             )}
+            {(submittal.status === 'approved' ||
+              submittal.status === 'approved_as_noted' ||
+              submittal.status === 'rejected') && (
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onClose(submittal.id);
+                }}
+              >
+                {t('submittals.action_close', { defaultValue: 'Close' })}
+              </Button>
+            )}
+            {submittal.distribution_names.length > 0 && (
+              <span className="text-xs text-content-tertiary">
+                {t('submittals.distribution_to', {
+                  defaultValue: 'Distribution: {{names}}',
+                  names: fmtList(submittal.distribution_names),
+                })}
+              </span>
+            )}
             <Button
               variant="secondary"
               size="sm"
@@ -1025,7 +1054,7 @@ function SubmittalsHowItWorks() {
   return (
     <CollapsibleSection
       storageKey="submittals.how"
-      icon={<Network size={15} className="text-oe-blue" />}
+      icon={<Network size={16} className="text-oe-blue" />}
       title={t('submittals.flow_title', { defaultValue: 'How submittals work and connect' })}
     >
       <p className="text-xs text-content-tertiary">
@@ -1080,6 +1109,7 @@ export function SubmittalsPage() {
   const qc = useQueryClient();
   const addToast = useToastStore((s) => s.addToast);
   const activeProjectId = useProjectContextStore((s) => s.activeProjectId);
+  const { reason: createReason } = useRoleGate('editor');
 
   // Deep-link from the CDE container row: ?create=true&container_id=<id>
   // opens the create flow prefilled so the CDE -> Submittal document-control
@@ -1119,13 +1149,13 @@ export function SubmittalsPage() {
   }, [autoCreate, sourceContainerId, searchParams, setSearchParams]);
 
   // Data
-  const { data: projects = [] } = useQuery({
+  const { data: projects = [], isSuccess: projectsLoaded } = useQuery({
     queryKey: ['projects'],
     queryFn: () => fetchProjectList<Project[]>(),
     staleTime: 5 * 60_000,
   });
 
-  const projectId = routeProjectId || activeProjectId || projects[0]?.id || '';
+  const projectId = useResolvedProjectId(projects, projectsLoaded);
   // Genuinely-selected project (route param or shared context) — used for
   // the breadcrumb so the trail never shows a first-project guess.
   const selectedProjectId = routeProjectId || activeProjectId || '';
@@ -1219,7 +1249,7 @@ export function SubmittalsPage() {
   // project has none the panel draws nothing rather than inventing rows to fill
   // it. Declared with the top-level hooks, above the single return, so the hook
   // order stays stable.
-  const insights = useModuleInsights('submittals', { defaultOpen: true });
+  const insights = useModuleInsights('submittals');
   const { datasets: insightDatasets, builtins: insightBuiltins } = useMemo(
     () => buildSubmittalsInsights(submittals, '', t),
     [submittals, t],
@@ -1287,6 +1317,24 @@ export function SubmittalsPage() {
       }),
   });
 
+  const closeMut = useMutation({
+    mutationFn: (id: string) => closeSubmittal(id),
+    onSuccess: () => {
+      invalidateAll();
+      addToast({ type: 'success', title: t('submittals.closed', { defaultValue: 'Submittal closed' }) });
+    },
+    onError: (e: Error, id) =>
+      addToast({
+        type: 'error',
+        title: t('submittals.close_failed', {
+          defaultValue: 'Failed to close {{number}}',
+          number: submittalLabelById(id),
+        }),
+        message: e.message,
+      }),
+  });
+  const handleClose = useCallback((id: string) => closeMut.mutate(id), [closeMut]);
+
   const approveMut = useMutation({
     mutationFn: ({ id, data }: { id: string; data: ApproveSubmittalPayload }) =>
       submitReviewDecision(id, data),
@@ -1348,6 +1396,7 @@ export function SubmittalsPage() {
         submittal_type: formData.type,
         date_required: formData.date_required || undefined,
         ...buildProcurementCreate(formData),
+        ...buildPeopleCreate(formData),
         ...(containerId && { metadata: { cde_container_id: containerId } }),
       });
       sourceContainerIdRef.current = '';
@@ -1426,6 +1475,7 @@ export function SubmittalsPage() {
         actions={
           <>
             <InsightsToggleButton open={insights.open} onClick={insights.toggle} />
+            <RunAgentButton agent="submittal_checker" />
             <ModuleGuideButton content={submittalsGuide} />
             <SubmittalRegisterExport projectId={projectId} filters={filters} empty={registerEmpty} />
             <Button
@@ -1433,6 +1483,7 @@ export function SubmittalsPage() {
               size="sm"
               onClick={() => setShowCreateModal(true)}
               disabled={!projectId}
+              disabledReason={createReason}
               title={!projectId ? t('common.select_project_first', { defaultValue: 'Please select a project first' }) : undefined}
               className="shrink-0 whitespace-nowrap"
               icon={<Plus size={14} />}
@@ -1519,7 +1570,7 @@ export function SubmittalsPage() {
           <p className="text-2xs font-medium text-content-tertiary uppercase tracking-wide">
             {t('submittals.stat_pending', { defaultValue: 'Pending Review' })}
           </p>
-          <p className="text-lg font-semibold mt-1 tabular-nums text-amber-500">{stats.pending}</p>
+          <p className="text-lg font-semibold mt-1 tabular-nums text-semantic-warning">{stats.pending}</p>
         </div>
         <div className="rounded-xl border border-border-light bg-surface-elevated/90 p-4 shadow-xs transition-shadow duration-normal ease-oe hover:shadow-sm animate-card-in">
           <p className="text-2xs font-medium text-content-tertiary uppercase tracking-wide">
@@ -1550,9 +1601,9 @@ export function SubmittalsPage() {
       <SubmittalTypeTabs filters={filters} onFilters={setFilters} summary={summary} typeLabel={typeLabel} />
 
       {/* Toolbar */}
-      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3">
+      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2">
         {/* Search */}
-        <div className="relative flex-1 max-w-sm">
+        <div className="relative sm:w-60">
           <Search
             size={16}
             className="absolute left-3 top-1/2 -translate-y-1/2 text-content-tertiary"
@@ -1564,7 +1615,7 @@ export function SubmittalsPage() {
               defaultValue: 'Search submittals...',
             })}
             aria-label={t('submittals.search_placeholder', { defaultValue: 'Search submittals...' })}
-            className={inputCls + ' pl-9'}
+            className="oe-input pl-9"
           />
         </div>
 
@@ -1581,7 +1632,7 @@ export function SubmittalsPage() {
               }))
             }
             aria-label={t('submittals.filter_all', { defaultValue: 'All Statuses' })}
-            className="h-10 appearance-none rounded-lg border border-border bg-surface-primary ps-3 pe-9 text-sm text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue sm:w-48"
+            className="oe-select sm:w-44"
           >
             <option value="">
               {t('submittals.filter_all', { defaultValue: 'All Statuses' })}
@@ -1635,10 +1686,11 @@ export function SubmittalsPage() {
             }
             action={
               !searchQuery && !filtersActive
-                ? {
-                    label: t('submittals.new_submittal', { defaultValue: 'New Submittal' }),
-                    onClick: () => setShowCreateModal(true),
-                  }
+                ? (
+                    <Button variant="primary" size="sm" icon={<Plus size={14} />} disabledReason={createReason} onClick={() => setShowCreateModal(true)}>
+                      {t('submittals.new_submittal', { defaultValue: 'New Submittal' })}
+                    </Button>
+                  )
                 : undefined
             }
           />
@@ -1737,6 +1789,7 @@ export function SubmittalsPage() {
                   projectId={projectId}
                   onSubmit={handleSubmit}
                   onReview={handleReview}
+                  onClose={handleClose}
                   onEdit={handleEdit}
                   onOpenBoqPosition={handleOpenBoqPosition}
                   vocabulary={vocabulary}

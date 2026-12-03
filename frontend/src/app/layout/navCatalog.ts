@@ -26,6 +26,7 @@ import {
   Bot,
   Layers,
   Boxes,
+  BookCopy,
   Compass,
   Box,
   ShieldCheck,
@@ -38,6 +39,7 @@ import {
   Ruler,
   Scissors,
   Sparkles,
+  MapPin,
   MessageSquare,
   FileEdit,
   Replace,
@@ -74,9 +76,12 @@ import {
   Globe,
   Globe2,
   FileSignature,
+  Layers3,
   Briefcase,
   Scale,
+  Lock,
   Percent,
+  Receipt,
   Landmark,
   Stamp,
   GitBranch,
@@ -97,13 +102,16 @@ import {
   ScanEye,
   AlarmClock,
   Warehouse,
+  SquareDashed,
   Construction,
   Handshake,
   FileWarning,
   Flag,
   Wrench,
   MonitorPlay,
+  GraduationCap,
   KeyRound,
+  BookCheck,
 } from 'lucide-react';
 
 
@@ -155,6 +163,11 @@ export interface NavGroup {
   items: NavItem[];
   defaultOpen: boolean;
   hideInSimple?: boolean; // Entire group hidden in simple mode
+  /** A group that is a product of the family (public/brand/<id>/): its mark and a light tint of its colour. */
+  brand?: 'design';
+  /** A group of an opt-in module the person switched on themselves: next to a
+   *  company workspace or work mode it stays in view instead of under "More modules". */
+  keepInView?: boolean;
   /** Render a thin horizontal divider above this group. This used to name
    *  Regional, Modules and Settings as the users, peeling the setup
    *  surfaces off the project work above; none of the three is a nav group
@@ -172,6 +185,9 @@ export interface NavGroup {
    *  "so `oe_pointcloud`'s manifest can add its own row", and no such
    *  frontend manifest exists — `oe_pointcloud` is backend-only. */
   dynamicGroupKey?: string;
+  /** One collapsed row shown only while the group has no other rows, so a
+   *  family of modules that is off can still be found and switched on. */
+  emptyItem?: NavItem;
 }
 
 /** The Learn group's id: the sidebar draws it apart from the loop and stores
@@ -230,9 +246,11 @@ export const navGroups: NavGroup[] = [
     defaultLabel: 'Learn',
     defaultOpen: true,
     items: [
-      { labelKey: 'nav.videos', defaultLabel: 'Video guides', to: '/videos', icon: MonitorPlay },
-      { labelKey: 'nav.cases', to: '/cases', icon: Route },
+      // Founder order: packs, cases, videos, courses.
       { labelKey: 'nav.packs', defaultLabel: 'Packs', to: '/packs', icon: PackageOpen },
+      { labelKey: 'nav.cases', to: '/cases', icon: Route },
+      { labelKey: 'nav.videos', defaultLabel: 'Video guides', to: '/videos', icon: MonitorPlay },
+      { labelKey: 'nav.courses', defaultLabel: 'Courses and guides', to: '/courses', icon: GraduationCap },
     ],
   },
   // ── 1. OVERVIEW (always visible) ───────────────────────────────────
@@ -261,6 +279,19 @@ export const navGroups: NavGroup[] = [
       { labelKey: 'nav.inbox', defaultLabel: 'Inbox', to: '/inbox', icon: Inbox },
       { labelKey: 'nav.timeline', defaultLabel: 'Timeline', to: '/timeline', icon: Activity },
     ],
+  },
+  // ── 1b. DESIGN ─────────────────────────────────────────────────────
+  // Rows come only from the optional Design module (start, editor, brief,
+  // revisions, acceptance, design estimate); without the module the group is
+  // empty and not drawn. Sits before Takeoff: a project is designed first.
+  {
+    id: 'grp_design',
+    labelKey: 'design.title',
+    defaultLabel: 'Design',
+    defaultOpen: true,
+    keepInView: true,
+    brand: 'design',
+    items: [],
   },
   // ── 2. TAKEOFF ─────────────────────────────────────────────────────
   // Quantity extraction across every source: 2D drawings (quantities, PDF
@@ -301,6 +332,7 @@ export const navGroups: NavGroup[] = [
     items: [
       { labelKey: 'costs.title', to: '/costs', icon: Database, tourId: 'costs' },
       { labelKey: 'catalog.title', to: '/catalog', icon: Boxes },
+      { labelKey: 'project_catalogue.title', to: '/project-catalogue', icon: BookCopy },
       { labelKey: 'nav.cost_explorer', to: '/cost-explorer', icon: Compass },
       { labelKey: 'nav.assemblies', to: '/assemblies', icon: Layers },
       { labelKey: 'nav.cost_match', to: '/cost-match', icon: Link2 },
@@ -417,6 +449,18 @@ export const navGroups: NavGroup[] = [
       { labelKey: 'nav.cad_bim_explorer', to: '/data-explorer', icon: TableProperties, advancedOnly: true },
     ],
   },
+  // Survey and land: control points, point files, project CRS. Rows come
+  // from the survey module manifests, so the group stays hidden until one
+  // of them is enabled (Settings > Modules or a survey focus profile).
+  {
+    id: 'grp_survey',
+    labelKey: 'sidebar.group.survey',
+    defaultLabel: 'Survey & Land',
+    dynamicGroupKey: 'grp_survey',
+    defaultOpen: true,
+    items: [],
+    emptyItem: { labelKey: 'survey.setup.nav', defaultLabel: 'Set up survey', to: '/survey', icon: Compass },
+  },
   // ── 6. MODEL COORDINATION ──────────────────────────────────────────
   // Multi-model BIM/CAD coordination: clash, federations, rule packs,
   // EIR matrix. Distinct from Takeoff so quantity-only users skip it.
@@ -432,6 +476,7 @@ export const navGroups: NavGroup[] = [
       { labelKey: 'nav.bim_federations', to: '/bim/federations', icon: Layers },
       { labelKey: 'nav.clash_detection', to: '/clash', icon: Radar, badge: 'BETA' },
       { labelKey: 'nav.model_issues', to: '/bcf', icon: MessageSquare, badge: 'BETA' },
+      { labelKey: 'openings.title', to: '/openings', icon: SquareDashed, badge: 'BETA', moduleKey: 'openings' },
       { labelKey: 'nav.bim_rules', to: '/bim/rules?mode=requirements', icon: SlidersHorizontal },
       { labelKey: 'nav.eir_matrix', to: '/requirements/matrix', icon: FileCheck, advancedOnly: true, badge: 'BETA' },
     ],
@@ -448,6 +493,7 @@ export const navGroups: NavGroup[] = [
       { labelKey: 'schedule.title', to: '/schedule', icon: CalendarDays, moduleKey: 'schedule' },
       { labelKey: 'nav.schedule_advanced', to: '/schedule-advanced', icon: LineChart, advancedOnly: true },
       { labelKey: 'portfolio.title', to: '/portfolio', icon: Network, advancedOnly: true },
+      { labelKey: 'capital_plan.title', to: '/capital-plan', icon: Wallet, advancedOnly: true },
       { labelKey: 'nav.takt', to: '/takt', icon: GitBranch, advancedOnly: true },
       { labelKey: 'tasks.title', to: '/tasks', icon: ClipboardList },
     ],
@@ -468,6 +514,8 @@ export const navGroups: NavGroup[] = [
       { labelKey: 'nav.cost_control', to: '/cost-control', icon: Scale, moduleKey: '5d' },
       { labelKey: 'nav.5d_cost_model', to: '/5d', icon: TrendingUp, moduleKey: '5d', advancedOnly: true },
       { labelKey: 'nav.progress', to: '/progress', icon: Activity, advancedOnly: true },
+      { labelKey: 'nav.progress_zones', to: '/progress/zones', icon: MapPin, advancedOnly: true },
+      { labelKey: 'nav.measurement_book', to: '/measurement-book', icon: Ruler, advancedOnly: true },
       { labelKey: 'nav.full_evm', to: '/full-evm', icon: LineChart, advancedOnly: true },
       { labelKey: 'nav.capacity_planning', to: '/portfolio/capacity', icon: CalendarRange, advancedOnly: true },
       { labelKey: 'nav.resource_leveling', to: '/portfolio/leveling', icon: Scale, advancedOnly: true },
@@ -494,9 +542,33 @@ export const navGroups: NavGroup[] = [
     // just the core commercial entry point without extra clutter.
     items: [
       { labelKey: 'nav.crm', to: '/crm', icon: Briefcase, advancedOnly: true },
+      {
+        labelKey: 'nav.win_loss',
+        defaultLabel: 'Bid outcomes',
+        to: '/win-loss',
+        icon: Scale,
+        advancedOnly: true,
+        helpKey: 'sidebar.help.win_loss',
+        defaultHelp: 'How each bid ended: winning price, money left on the table, hit rate by client, trade and size.',
+      },
       { labelKey: 'nav.contracts', to: '/contracts', icon: FileSignature },
+      {
+        labelKey: 'nav.framework_agreements',
+        to: '/framework-agreements',
+        icon: Layers3,
+        helpKey: 'sidebar.help.framework_agreements',
+        defaultHelp: 'Agreed rates ordered job by job, with the cap in view.',
+      },
+      {
+        labelKey: 'nav.central_purchasing',
+        to: '/central-purchasing',
+        icon: Boxes,
+        helpKey: 'sidebar.help.central_purchasing',
+        defaultHelp: 'One tender for several projects; each project gets its own contract and budget check.',
+      },
       { labelKey: 'nav.payment_clock', to: '/payment-clock', icon: Scale },
       { labelKey: 'nav.tax_withholding', to: '/tax-withholding', icon: Percent },
+      { labelKey: 'nav.china_tax', to: '/china-tax', icon: Receipt },
       { labelKey: 'nav.tax_rates', to: '/tax-rates', icon: Landmark },
       { labelKey: 'nav.legal_entities', to: '/admin/legal-entities', icon: Building2, advancedOnly: true },
       { labelKey: 'nav.einvoice_clearance', to: '/einvoice-clearance', icon: Stamp },
@@ -523,31 +595,21 @@ export const navGroups: NavGroup[] = [
         defaultHelp: 'Quick vendor quotes (RFQ) through to purchase orders.',
       },
       {
-        labelKey: 'nav.bid_management',
+        labelKey: 'tenders.title',
+        defaultLabel: 'Tenders',
+        to: '/tenders',
+        icon: Scale,
+        helpKey: 'tenders.nav_help',
+        defaultHelp: 'Every trade package and supplier quote request in one list, wherever it was created.',
+      },
+      {
+        labelKey: 'nav.subcontract_packages',
+        defaultLabel: 'Subcontract packages',
         to: '/bid-management',
         icon: Scale,
-        helpKey: 'sidebar.help.bid_management',
+        helpKey: 'sidebar.help.subcontract_packages',
         defaultHelp:
-          'Formal bidding with bidder invitations, a questions board and bid leveling.',
-      },
-      {
-        labelKey: 'nav.rfq_bidding',
-        defaultLabel: 'RFQ Bidding',
-        to: '/rfq-bidding',
-        icon: Scale,
-        advancedOnly: true,
-        helpKey: 'sidebar.help.rfq_bidding',
-        defaultHelp: 'Request for quotation with bid comparison, evaluation and award.',
-      },
-      {
-        labelKey: 'tendering.title',
-        to: '/tendering',
-        icon: FileText,
-        moduleKey: 'tendering',
-        advancedOnly: true,
-        helpKey: 'sidebar.help.tendering',
-        defaultHelp:
-          'Priced from a bill of quantities; writes the winning rates back into the BOQ.',
+          'Trade and supply packages: invite bidders, level bids with plugs, award to a subcontract or a purchase order.',
       },
       {
         labelKey: 'nav.quote_capture',
@@ -608,6 +670,15 @@ export const navGroups: NavGroup[] = [
     hideInSimple: true,
     items: [
       { labelKey: 'nav.variations', to: '/variations', icon: GitBranch },
+      {
+        labelKey: 'nav.estimate_archive',
+        defaultLabel: 'Sealed estimates',
+        to: '/estimate-archive',
+        icon: Lock,
+        advancedOnly: true,
+        helpKey: 'sidebar.help.estimate_archive',
+        defaultHelp: 'The estimate behind the contract rates, sealed and fingerprinted; price changes from it.',
+      },
       { labelKey: 'moc.title', to: '/moc', icon: Replace, advancedOnly: true },
       { labelKey: 'nav.change_orders', to: '/changeorders', icon: FileEdit, advancedOnly: true },
       { labelKey: 'nav.change_intelligence', to: '/change-intelligence', icon: BrainCircuit, advancedOnly: true },
@@ -658,6 +729,7 @@ export const navGroups: NavGroup[] = [
     hideInSimple: true,
     items: [
       { labelKey: 'nav.daily_diary', to: '/daily-diary', icon: BookOpen },
+      { labelKey: 'nav.photos', to: '/photos', icon: Camera },
       { labelKey: 'nav.field_reports', to: '/field-reports', icon: ClipboardList, advancedOnly: true },
       { labelKey: 'nav.field_time', to: '/field-time', icon: Timer, advancedOnly: true },
       { labelKey: 'nav.site_sensors', to: '/site-sensors', icon: Gauge, advancedOnly: true },
@@ -693,7 +765,9 @@ export const navGroups: NavGroup[] = [
     hideInSimple: true,
     items: [
       { labelKey: 'nav.equipment', to: '/equipment', icon: Truck },
+      { labelKey: 'nav.haul_tickets', to: '/haul-tickets', icon: Truck },
       { labelKey: 'nav.resources', to: '/resources', icon: Users },
+      { labelKey: 'nav.dispatch', to: '/dispatch', icon: CalendarRange },
       // What the crew is licensed to do, and what the project demands of them.
       // The module has shipped installed since it was written and had no menu
       // entry and no route, so the only way to reach it was to know the URL.
@@ -739,10 +813,19 @@ export const navGroups: NavGroup[] = [
       // because the builder had none of its own. No `moduleKey` - App.tsx
       // mounts the screen statically, so the row cannot outlive it.
       { labelKey: 'nav.compliance_rule_builder', to: '/compliance/builder', icon: Wand2 },
+      {
+        labelKey: 'nav.norms_registry',
+        defaultLabel: 'Codes & Norms',
+        to: '/norms-registry',
+        icon: BookOpen,
+        helpKey: 'sidebar.help.norms_registry',
+        defaultHelp: 'Building codes and standards down to the clause: search, cite, and set which apply to a project.',
+      },
       { labelKey: 'inspections.title', to: '/inspections', icon: ClipboardCheck },
       { labelKey: 'construction_control.title', to: '/construction-control', icon: ClipboardList },
       { labelKey: 'ncr.title', to: '/ncr', icon: AlertOctagon },
       { labelKey: 'nav.punchlist', to: '/punchlist', icon: ListChecks },
+      { labelKey: 'site_notices.title', to: '/site-notices', icon: FileWarning, defaultLabel: 'Site notices' },
       { labelKey: 'deadlines.title', to: '/deadlines', icon: AlarmClock, defaultLabel: 'Deadlines' },
       { labelKey: 'review_authority.title', to: '/review-authority', icon: FileCheck, advancedOnly: true },
       // Governance: permissions, approval routes, and validation rule
@@ -856,7 +939,6 @@ export const navGroups: NavGroup[] = [
       { labelKey: 'cde.title', to: '/cde', icon: Database },
       { labelKey: 'source_data.title', to: '/source-data', icon: Database, advancedOnly: true },
       { labelKey: 'signing.title', to: '/signing', icon: PenTool, advancedOnly: true },
-      { labelKey: 'nav.photos', to: '/photos', icon: Camera },
     ],
   },
   // ── 17. REAL ESTATE ────────────────────────────────────────────────
@@ -898,6 +980,7 @@ export const navGroups: NavGroup[] = [
         defaultHelp:
           'Grants and subsidies: what was awarded, what has been drawn, and every deadline that follows.',
       },
+      { labelKey: 'accountingSync.title', to: '/accounting-sync', icon: BookOpen, advancedOnly: true },
       { labelKey: 'nav.analytics', to: '/analytics', icon: LineChart, advancedOnly: true },
       { labelKey: 'nav.reports', to: '/reports', icon: FileBarChart, advancedOnly: true },
       { labelKey: 'nav.reporting_dashboards', to: '/reporting', icon: BarChart3, advancedOnly: true },
@@ -984,6 +1067,9 @@ export const navGroups: NavGroup[] = [
     hideInSimple: true,
     items: [
       { labelKey: 'nav.ai_agents', to: '/ai-agents', icon: Bot, badge: 'BETA' },
+      { labelKey: 'nav.project_agents', defaultLabel: 'Project Agents', to: '/ai-agents/catalogue', icon: Bot, moduleKey: 'ai_agents', badge: 'BETA' },
+      { labelKey: 'nav.doc_assistant', defaultLabel: 'Document Assistant', to: '/document-assistant', icon: MessageSquare, moduleKey: 'doc_assistant' },
+      { labelKey: 'nav.project_skills', defaultLabel: 'Project Skills', to: '/project-skills', icon: BookCheck, moduleKey: 'project_skills' },
       { labelKey: 'nav.ai_advisor', to: '/advisor', icon: MessageSquare },
       { labelKey: 'nav.erp_chat', to: '/chat', icon: MessageSquare },
       { labelKey: 'nav.pipelines', to: '/pipelines', icon: GitBranch, moduleKey: 'pipelines', advancedOnly: true, badge: 'BETA' },
@@ -995,6 +1081,22 @@ export const navGroups: NavGroup[] = [
     ],
   },
 ];
+
+/** Group ids that are not in the catalogue, and the group that holds their
+ *  rows. Stored state, tour steps and ZIP module manifests may still name them:
+ *  `grp_assistant` held the AI chat as a top entry for one release; `property`
+ *  and `cad_bim_analytics` are pre-v6.10 ids the product tour still sends.
+ *  Every other id of the job-grouped menu was a group id here too. */
+export const NAV_GROUP_ALIASES: Readonly<Record<string, string>> = {
+  grp_assistant: 'grp_automation_ai',
+  property: 'grp_real_estate',
+  cad_bim_analytics: 'grp_coordination',
+};
+
+/** The current group id for any id a caller holds, old or new. */
+export function canonicalGroupId(id: string): string {
+  return NAV_GROUP_ALIASES[id] ?? id;
+}
 
 // A `regional` group used to close this array, and in this tree it was dead
 // wiring. Its rows were to arrive only from `getModuleNavItems('regional')`,

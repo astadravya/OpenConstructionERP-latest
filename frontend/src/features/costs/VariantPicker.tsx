@@ -470,9 +470,9 @@ export function VariantPicker({
             <span
               className={
                 delta.tone === 'pos'
-                  ? 'inline-flex items-center rounded-full bg-amber-500/15 px-1.5 py-0.5 text-2xs font-semibold text-amber-700 dark:text-amber-300 tabular-nums'
+                  ? 'inline-flex items-center rounded-full bg-semantic-warning/15 px-1.5 py-0.5 text-2xs font-semibold text-semantic-warning tabular-nums'
                   : delta.tone === 'neg'
-                  ? 'inline-flex items-center rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-2xs font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums'
+                  ? 'inline-flex items-center rounded-full bg-semantic-success/15 px-1.5 py-0.5 text-2xs font-semibold text-semantic-success tabular-nums'
                   : 'inline-flex items-center rounded-full bg-surface-tertiary px-1.5 py-0.5 text-2xs font-medium text-content-secondary tabular-nums'
               }
               title={t('costs.variant_delta_tooltip', {
@@ -481,7 +481,8 @@ export function VariantPicker({
             >
               {delta.text}
             </span>
-            {v.price_per_unit != null && (
+            {/* Zero means the source has no per-unit price, never a free variant. */}
+            {v.price_per_unit != null && v.price_per_unit > 0 && (
               <span className="text-2xs text-content-tertiary tabular-nums">
                 {t('costs.variant_per_unit', { defaultValue: 'Per unit' })}
                 {': '}
@@ -557,7 +558,7 @@ export function VariantPicker({
        */}
       {stats.common_start && (
         <div className="px-4 py-2.5 border-b border-border-light bg-oe-blue-subtle/20 shrink-0">
-          <div className="text-2xs font-medium uppercase tracking-wider text-content-tertiary mb-0.5">
+          <div className="oe-overline mb-0.5">
             {t('costs.variant_common_base', { defaultValue: 'Material / Resource' })}
           </div>
           <div className="text-sm font-semibold text-content-primary leading-snug break-words">

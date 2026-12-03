@@ -33,7 +33,7 @@ export function TrashNode({ projectId, active, className }: TrashNodeProps) {
       onClick={() => navigate('/files/trash')}
       data-testid="file-tree-trash-node"
       className={clsx(
-        'flex w-full items-center gap-2 px-2 py-1.5 rounded-md text-left',
+        'flex w-full items-center gap-2 px-2 py-1.5 rounded-lg text-left',
         'text-xs text-content-secondary',
         'hover:bg-surface-secondary hover:text-content-primary',
         'transition-colors',
@@ -42,13 +42,13 @@ export function TrashNode({ projectId, active, className }: TrashNodeProps) {
       )}
       title={t('files.trash.sidebar_title', { defaultValue: 'Recycle Bin' })}
     >
-      <Trash2 size={13} strokeWidth={2} className="shrink-0 text-content-tertiary" />
+      <Trash2 size={14} strokeWidth={2} className="shrink-0 text-content-tertiary" />
       <span className="flex-1 truncate">
         {t('files.trash.sidebar_label', { defaultValue: 'Recycle Bin' })}
       </span>
       {count > 0 && (
         <span
-          className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-semantic-warning/15 text-semantic-warning text-[10px] font-semibold tabular-nums"
+          className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-semantic-warning/15 text-semantic-warning text-2xs font-semibold tabular-nums"
           aria-label={t('files.trash.count_aria', {
             defaultValue: '{{count}} items in recycle bin',
             count,

@@ -29,7 +29,7 @@ import {
   Sparkles,
   Activity,
   FolderOpen,
-  Download,
+  Upload,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
@@ -37,7 +37,7 @@ import { useNavigate } from 'react-router-dom';
 import { useToastStore } from '@/stores/useToastStore';
 
 import { DateDisplay } from '@/shared/ui/DateDisplay';
-import { BetaBanner, Breadcrumb, DismissibleInfo, EmptyState, IntroRichText, ModuleGuideButton, RecoveryCard } from '@/shared/ui';
+import { BetaBanner, Breadcrumb, Button, DismissibleInfo, EmptyState, IntroRichText, ModuleGuideButton, RecoveryCard } from '@/shared/ui';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { useActiveProjectProfile } from '@/features/projects/useProjectProfile';
 import { projectsApi } from '@/features/projects/api';
@@ -110,21 +110,17 @@ function GlassPanel({
   return (
     <section
       data-testid={testId}
-      className="relative overflow-hidden rounded-2xl border border-white/40 bg-white/60 backdrop-blur-xl shadow-lg shadow-slate-900/[0.04] dark:border-white/5 dark:bg-slate-900/40 dark:shadow-slate-950/30"
+      className="relative overflow-hidden rounded-xl border border-border-light bg-surface-elevated"
     >
-      <div
-        aria-hidden
-        className="pointer-events-none absolute -top-20 -right-20 h-48 w-48 rounded-full bg-gradient-radial from-sky-500/15 to-transparent blur-3xl"
-      />
-      <div className="relative flex items-start justify-between gap-3 border-b border-white/40 px-5 py-4 dark:border-white/5">
+      <div className="relative flex items-start justify-between gap-3 border-b border-border-light px-4 py-3">
         <div className="flex items-start gap-3">
           {icon ? (
-            <div className="mt-0.5 flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-content-secondary dark:bg-slate-800">
+            <div className="mt-0.5 flex h-8 w-8 items-center justify-center rounded-lg bg-surface-secondary text-content-secondary">
               {icon}
             </div>
           ) : null}
           <div>
-            <h2 className="text-sm font-semibold text-content-primary">
+            <h2 className="oe-card-title">
               {title}
             </h2>
             {subtitle ? (
@@ -170,7 +166,7 @@ function InlineProjectSwitcher({ excludeId }: { excludeId?: string | null }) {
         const next = options.find((p) => p.id === e.target.value);
         if (next) setActiveProject(next.id, next.name);
       }}
-      className="inline-flex h-10 items-center justify-center rounded-md border border-border bg-surface px-3 text-sm font-medium text-content-primary transition-colors hover:border-oe-blue/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue"
+      className="oe-select-lg inline-flex items-center justify-center bg-surface"
     >
       <option value="" disabled>
         {t('coordination.switch_project', {
@@ -204,7 +200,7 @@ function QuickActionTile({
     <button
       type="button"
       onClick={() => navigate(to)}
-      className="group relative flex items-start gap-3 overflow-hidden rounded-xl border border-white/40 bg-white/40 px-3.5 py-3 text-left backdrop-blur-xl transition-all hover:-translate-y-0.5 hover:border-oe-blue/40 hover:bg-white/70 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue dark:border-white/5 dark:bg-slate-900/40 dark:hover:bg-slate-800/60"
+      className="group relative flex items-start gap-3 overflow-hidden rounded-xl border border-border-light bg-surface-elevated px-3.5 py-3 text-left transition-colors hover:border-oe-blue/40 hover:bg-surface-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue"
     >
       <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-oe-blue/10 text-oe-blue transition-colors group-hover:bg-oe-blue group-hover:text-white">
         {icon}
@@ -396,25 +392,10 @@ export function CoordinationHubPage() {
   return (
     <div
       data-testid="coordination-hub-page"
-      className="relative min-h-full overflow-hidden"
+      className="animate-fade-in"
     >
       <BetaBanner moduleKey="coordination-hub" className="mt-3" />
-      {/* Page-level gradient backdrop. Layered so the glass cards
-          above pick up a tint without us needing per-card gradients. */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0 -z-10 bg-gradient-to-br from-sky-50 via-white to-emerald-50/40 dark:from-slate-950 dark:via-slate-900 dark:to-slate-950"
-      />
-      <div
-        aria-hidden
-        className="pointer-events-none absolute -top-40 -left-40 -z-10 h-96 w-96 rounded-full bg-gradient-radial from-sky-400/15 to-transparent blur-3xl"
-      />
-      <div
-        aria-hidden
-        className="pointer-events-none absolute -bottom-40 -right-40 -z-10 h-96 w-96 rounded-full bg-gradient-radial from-emerald-400/15 to-transparent blur-3xl"
-      />
-
-      <div className="space-y-5 py-5 lg:py-6">
+      <div className="space-y-5">
         <Breadcrumb
           items={[
             ...(projectName
@@ -446,37 +427,37 @@ export function CoordinationHubPage() {
                 </span>
               ) : null}
               {canEditThresholds ? (
-                <button
+                <Button
                   data-testid="coordination-configure-thresholds"
                   type="button"
+                  variant="secondary"
                   onClick={() => setThresholdEditorOpen(true)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/40 bg-white/50 px-3 py-1.5 text-xs font-medium text-content-secondary backdrop-blur transition hover:border-oe-blue/40 hover:bg-white/80 hover:text-content-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue dark:border-white/5 dark:bg-slate-800/50 dark:hover:bg-slate-700/50"
+                  icon={<SlidersHorizontal size={16} />}
                 >
-                  <SlidersHorizontal size={13} />
                   {t('coordination_hub.configure_thresholds', {
                     defaultValue: 'Thresholds',
                   })}
-                </button>
+                </Button>
               ) : null}
-              <button
+              <Button
                 data-testid="coordination-export"
                 type="button"
+                variant="secondary"
                 onClick={handleExport}
                 disabled={exporting}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-white/40 bg-white/50 px-3 py-1.5 text-xs font-medium text-content-secondary backdrop-blur transition hover:border-oe-blue/40 hover:bg-white/80 hover:text-content-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue disabled:cursor-not-allowed disabled:opacity-60 dark:border-white/5 dark:bg-slate-800/50 dark:hover:bg-slate-700/50"
+                icon={<Upload size={16} />}
               >
-                <Download size={13} />
                 {t('coordination.export_csv', { defaultValue: 'Export CSV' })}
-              </button>
-              <button
+              </Button>
+              <Button
                 data-testid="coordination-refresh"
                 type="button"
+                variant="secondary"
                 onClick={handleRefresh}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-white/40 bg-white/50 px-3 py-1.5 text-xs font-medium text-content-secondary backdrop-blur transition hover:border-oe-blue/40 hover:bg-white/80 hover:text-content-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue dark:border-white/5 dark:bg-slate-800/50 dark:hover:bg-slate-700/50"
+                icon={<RefreshCw size={16} />}
               >
-                <RefreshCw size={13} />
                 {t('coordination.refresh', { defaultValue: 'Refresh' })}
-              </button>
+              </Button>
             </>
           }
         />

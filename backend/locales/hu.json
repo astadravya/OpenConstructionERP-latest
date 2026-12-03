@@ -1,4 +1,11 @@
 {
+  "document_tables.rules.empty_ok": "A(z) {table} táblázat sorokat tartalmaz.",
+  "document_tables.rules.empty_fail": "A(z) {table} táblázat üres.",
+  "document_tables.rules.no_tables": "Nem található táblázat.",
+  "document_tables.rules.numeric_ok": "A(z) {table} táblázat minden szám oszlopa számokat tartalmaz.",
+  "document_tables.rules.numeric_fail": "{table} táblázat, {column} oszlop: a(z) „{value}” nem szám.",
+  "document_tables.rules.header_ok": "A(z) {table} táblázatnak van fejlécsora.",
+  "document_tables.rules.header_fail": "A(z) {table} táblázatnak nincs fejlécsora; az oszlopai számozottak.",
   "costs.catalog_name_unavailable": "Ez a név nem használható az új katalógushoz. Válasszon másik nevet.",
   "app": {
     "name": "OpenConstructionERP",
@@ -1388,6 +1395,49 @@
     },
     "boq_pdf": {
       "strings": {
+        "offer_item": "Tétel",
+        "offer_description": "Leírás",
+        "offer_qty": "Menny.",
+        "offer_unit": "Egység",
+        "offer_unit_price": "Egységár",
+        "offer_total": "Összesen",
+        "offer_optional": "Opcionális",
+        "offer_alternative": "{ref} alternatívája",
+        "offer_provisional": "Tartalékkeret",
+        "offer_lump_sum": "Átalányár",
+        "offer_daywork": "Napidíj",
+        "offer_by_others": "mások által",
+        "offer_not_included": "Az összegben nem szerepel",
+        "offer_schedule": "Fizetési ütemezés",
+        "offer_instalment": "Részlet",
+        "offer_percent": "%",
+        "offer_amount": "Nettó",
+        "offer_gross": "Bruttó",
+        "offer_due": "Esedékes",
+        "offer_acceptance": "Elfogadás",
+        "offer_accepted_on": "Dátum",
+        "offer_signature": "Aláírás és név",
+        "offer_number": "Ajánlat sz.",
+        "offer_date": "Dátum",
+        "offer_valid_until": "Érvényes eddig",
+        "offer_reference": "Az Önök hivatkozása",
+        "offer_project": "Projekt",
+        "offer_site": "Munkaterület",
+        "offer_contact": "Kapcsolattartó",
+        "offer_licence": "Engedély sz.",
+        "offer_subtotal": "Részösszeg {name}",
+        "offer_net_total": "Nettó összesen",
+        "offer_tax_on": "{label} {rate}% erre: {base}",
+        "offer_exclusions": "Kizárások",
+        "offer_assumptions": "Feltételezések",
+        "offer_preliminaries": "Előkészítő munkák",
+        "offer_draft": "PISZKOZAT",
+        "offer_attn": "Címzett",
+        "offer_reverse_charge": "Fordított adózás: az adót a címzett fizeti",
+        "offer_tax_exempt": "Adómentes",
+        "offer_signing": "Aláíráskor",
+        "offer_completion": "Átadáskor",
+        "offer_days_after": "{days} nappal {event} után",
         "ai_generated": "MI által generált",
         "drawing": "Rajz",
         "cost_estimate": "KÖLTSÉGBECSLÉS",
@@ -1426,7 +1476,12 @@
         "status_final": "Jóváhagyva",
         "status_archived": "Archiválva",
         "subject": "Költségvetés",
-        "tax_vat": "ÁFA"
+        "tax_vat": "ÁFA",
+        "tax_included_in_prices": "{tax} az árakban foglaltatik",
+        "client": "Megrendelő",
+        "client_address": "A megrendelő címe",
+        "project_number": "Projektszám",
+        "payment_terms": "Fizetési feltételek"
       }
     },
     "einvoice_pdf": {
@@ -1597,7 +1652,8 @@
         "no_rejections": "Nem utasítottunk vissza semmit.",
         "sig_delivered_by": "Szállította",
         "counterparty_tax_id": "Adószám",
-        "counterparty_address": "Cím"
+        "counterparty_address": "Cím",
+        "delivery_address": "Szállítási cím"
       },
       "labels": {
         "po_status": {
@@ -1670,7 +1726,8 @@
         "gross_settled": "Elszámolt bruttó összeg",
         "no_withholding": "Ebből a kifizetésből nem tartottunk vissza semmit.",
         "counterparty_tax_id": "Adószám",
-        "counterparty_address": "Cím"
+        "counterparty_address": "Cím",
+        "supply_date": "Teljesítés dátuma"
       },
       "labels": {
         "invoice_status": {
@@ -1689,6 +1746,221 @@
         "payment_status": {
           "completed": "Teljesítve",
           "refunded": "Visszatérítve"
+        }
+      }
+    },
+    "site_sensors_pour_record": {
+      "strings": {
+        "title": "Betonozási jegyzőkönyv",
+        "element": "Elem",
+        "sensor": "Érzékelő",
+        "pour": "Ütem",
+        "mix": "Receptúra",
+        "cast_at": "Betonozva",
+        "struck_at": "Kizsaluzva",
+        "target": "Célszilárdság (MPa)",
+        "strength": "Szilárdság kizsaluzáskor (MPa)",
+        "maturity": "Érettség kizsaluzáskor",
+        "struck_by": "Kizsaluzta",
+        "reason": "A célszilárdság alatti kizsaluzás oka",
+        "no_reason": "Célszilárdságon vagy felette kizsaluzva.",
+        "curve": "Hőmérséklet és érettség",
+        "time": "Idő",
+        "temp": "Hőmérséklet (°C)",
+        "index_c_h": "Érettség (°C·ó)",
+        "index_h": "Egyenértékű kor (ó)",
+        "status": "KIZSALUZVA",
+        "page": "{page}. oldal / {total}",
+        "generated": "Készült {timestamp}"
+      }
+    },
+    "site_sensors_evidence": {
+      "strings": {
+        "register_title": "Érzékelő bizonyíték",
+        "register_filename": "sensor-evidence",
+        "empty_register": "Az időszakban nincs mérés.",
+        "device": "Eszköz",
+        "sensor_kind": "Fajta",
+        "limit": "Határérték",
+        "period_from": "Ettől (UTC)",
+        "period_to": "Eddig (UTC)",
+        "reading_count": "Mérések",
+        "peak": "Legmagasabb érték",
+        "lowest": "Legalacsonyabb érték",
+        "mean": "Átlag",
+        "over_limit": "Jelzett túllépések",
+        "csv_digest": "A CSV fájl ellenőrző kódja (SHA-256)",
+        "summarised": "Óránkénti összesítés {total} mérésből. A CSV fájl minden mérést tartalmaz.",
+        "col_time": "Idő (UTC)",
+        "col_value": "Érték",
+        "col_min": "Legkisebb",
+        "col_max": "Legnagyobb",
+        "col_count": "Mérések"
+      }
+    },
+    "gantt_pdf": {
+      "strings": {
+        "title": "Ütemterv (Gantt-diagram)",
+        "project": "Projekt",
+        "schedule": "Ütemterv",
+        "baseline": "Alapterv",
+        "no_baseline": "nincs",
+        "exported": "Exportálva",
+        "data_date": "Állapot dátuma",
+        "col_wbs": "WBS",
+        "col_activity": "Tevékenység",
+        "col_start": "Kezdés",
+        "col_finish": "Befejezés",
+        "col_duration": "Nap",
+        "legend_current": "Aktuális terv",
+        "legend_progress": "Előrehaladás",
+        "legend_critical": "Kritikus út",
+        "legend_baseline": "Alapterv",
+        "legend_actual": "Tényleges",
+        "legend_milestone": "Mérföldkő",
+        "legend_summary": "Összesítő",
+        "week_short": "H{n}",
+        "quarter_short": "N{n}",
+        "sheet_of": "{page}. lap / {total}",
+        "no_activities": "Ennek az ütemtervnek még nincsenek tevékenységei."
+      }
+    },
+    "contracts": {
+      "strings": {
+        "doc_title": "Szerződés",
+        "col_code": "Kód",
+        "col_title": "Megnevezés",
+        "col_type": "Szerződés típusa",
+        "col_role": "Szerződő fél szerepe",
+        "col_counterparty": "Szerződő partner",
+        "col_original_value": "Eredeti érték",
+        "col_total_value": "Szerződéses érték",
+        "col_retention": "Visszatartás",
+        "col_start": "Kezdés dátuma",
+        "col_end": "Befejezés dátuma",
+        "col_signed": "Aláírás dátuma",
+        "line_code": "Kód",
+        "line_description": "Leírás",
+        "line_unit": "Mértékegység",
+        "line_quantity": "Mennyiség",
+        "line_unit_rate": "Egységár",
+        "lines": "Tételes értékjegyzék",
+        "signer_company": "A cég részéről"
+      },
+      "labels": {
+        "status": {
+          "draft": "Tervezet",
+          "active": "Hatályos",
+          "suspended": "Felfüggesztett",
+          "completed": "Teljesített",
+          "terminated": "Felmondott"
+        },
+        "type": {
+          "lump_sum": "Átalányáras",
+          "gmp": "GMP",
+          "cost_plus": "Költség plusz",
+          "tm": "Idő- és anyagalapú",
+          "unit_price": "Egységáras",
+          "design_build": "Tervezés és kivitelezés",
+          "combination": "Kombinált",
+          "remeasurement": "Újramérés",
+          "framework": "Keretszerződés",
+          "call_off": "Lehívás"
+        },
+        "party": {
+          "client": "Megrendelői szerződés",
+          "subcontractor": "Alvállalkozói szerződés"
+        }
+      }
+    },
+    "opening_register": {
+      "strings": {
+        "register_title": "Áttörések jegyzéke",
+        "col_number": "Sz.",
+        "col_level": "Szint",
+        "col_host": "Befogadó szerkezet",
+        "col_title": "Leírás",
+        "col_system": "Rendszer",
+        "col_size": "Méret (mm)",
+        "col_fire": "Tűzállóság",
+        "col_seal": "Tömítési rendszer",
+        "col_decided": "Döntés",
+        "col_requesting": "Kérelmező szakág",
+        "col_host_stable_id": "Elemazonosító",
+        "col_coordinates": "Koordináták (m)",
+        "register_filename": "attoresek-jegyzeke"
+      },
+      "labels": {
+        "status": {
+          "draft": "Piszkozat",
+          "submitted": "Beküldve",
+          "under_review": "Elbírálás alatt",
+          "approved": "Jóváhagyva",
+          "approved_with_changes": "Módosításokkal jóváhagyva",
+          "rejected": "Elutasítva",
+          "built": "Elkészült",
+          "verified": "Ellenőrizve",
+          "withdrawn": "Visszavonva",
+          "resolved": "Megoldva"
+        },
+        "system": {
+          "duct": "Légcsatorna",
+          "pipe": "Cső",
+          "cable_tray": "Kábeltálca",
+          "conduit": "Védőcső",
+          "busbar": "Sínrendszer",
+          "sprinkler": "Sprinkler",
+          "drainage": "Csatorna",
+          "gas": "Gáz",
+          "other": "Egyéb"
+        }
+      }
+    },
+    "issues_register": {
+      "strings": {
+        "register_title": "Problémanyilvántartás",
+        "col_reference": "Hiv.",
+        "col_source": "Forrás",
+        "col_title": "Probléma",
+        "col_status": "Állapot",
+        "col_priority": "Prioritás",
+        "col_assignee": "Felelős",
+        "col_company": "Cég",
+        "col_due": "Határidő",
+        "col_location": "Helyszín",
+        "col_revision": "Jelezve ezen rev.-ben",
+        "empty_register": "Egy probléma sem felel meg ennek a nyilvántartásnak.",
+        "register_filename": "problemanyilvantartas"
+      },
+      "labels": {
+        "source": {
+          "punch": "Hibajegyzék-tétel",
+          "ncr": "NCR",
+          "rfi": "RFI",
+          "clash": "Ütközés",
+          "bcf": "BCF-téma",
+          "inspection": "Ellenőrzés",
+          "supervision": "Felügyeleti észrevétel",
+          "task": "Feladat",
+          "defect": "Hiba",
+          "commissioning": "Üzembe helyezés",
+          "neighbour": "Szomszédi panasz",
+          "markup": "Jelölés",
+          "opening": "Áttörési kérelem",
+          "site_notice": "Építési napló értesítés"
+        },
+        "status": {
+          "open": "Nyitott",
+          "in_progress": "Folyamatban",
+          "resolved": "Megoldva",
+          "closed": "Lezárt"
+        },
+        "priority": {
+          "critical": "Kritikus",
+          "high": "Magas",
+          "medium": "Közepes",
+          "low": "Alacsony",
+          "none": "Nincs"
         }
       }
     }
@@ -1978,7 +2250,25 @@
       "notifications.portal.user_invited.title": "Portálfelhasználó meghívva",
       "notifications.portal.user_invited.body": "Meghívó elküldve: {portal_user_email}, szerepkör: {portal_role}.",
       "notifications.portal.message_received.title": "Új üzenet a portálon",
-      "notifications.portal.message_received.body": "{buyer_name} üzenetet küldött."
+      "notifications.portal.message_received.body": "{buyer_name} üzenetet küldött.",
+      "dispatch.notify.plan_title": "Your daily plan is ready",
+      "dispatch.notify.plan_body": "Plan for {day}: {lines} lines.",
+      "notifications.monitoring.alert.title": "Monitoring riasztás",
+      "notifications.monitoring.action.title": "Monitoring beavatkozási szint",
+      "notifications.monitoring.alarm.title": "Monitoring riadó",
+      "notifications.monitoring.crossed.body": "{point} pont: {displacement} mm, {rate} mm/day.",
+      "notifications.bi.dashboard_snapshot.title": "Irányítópult-pillanatkép iktatva",
+      "notifications.bi.dashboard_snapshot.body": "A(z) {dashboard} PDF-pillanatképe a projekt CDE-jében van.",
+      "notification.opening_submitted_title": "Áttörési kérelem jóváhagyásra",
+      "notification.opening_submitted_body": "{number} - {title}, határidő {due_date}",
+      "notification.opening_approved_title": "Áttörési kérelem jóváhagyva",
+      "notification.opening_approved_with_changes_title": "Áttörés módosításokkal jóváhagyva",
+      "notification.opening_rejected_title": "Áttörési kérelem elutasítva",
+      "notification.opening_decided_body": "{number} - {title}",
+      "notifications.issues.assigned.title": "Egy problémát hozzád rendeltek",
+      "notifications.issues.assigned.body": "{source}: {title}",
+      "notifications.issues.guest_response.title": "Külső válasz egy problémára",
+      "notifications.issues.guest_response.body": "{guest} ({company}) választ írt ide: „{title}”."
     },
     "schedule_headers": {
       "headers": {
@@ -2533,5 +2823,122 @@
         "cumulative": "Halmozott pozíció"
       }
     }
+  },
+  "photos": {
+    "errors": {
+      "not_found": "A fotó nem található",
+      "no_files": "Válasszon ki legalább egy feltöltendő fotót",
+      "too_many_files": "Egyszerre legfeljebb {max} fotót tölthet fel",
+      "target_not_found": "A csatolandó rekord nem található ebben a projektben",
+      "link_not_found": "Ez a fotó nincs ehhez a rekordhoz csatolva",
+      "album_not_found": "Az album nem található",
+      "album_name_required": "Adjon nevet az albumnak",
+      "album_exists": "Ebben a projektben már van '{name}' nevű album",
+      "plan_room_unavailable": "A rajzi tűk a Plan Room modult igénylik",
+      "document_not_found": "A rajz nem található ebben a projektben",
+      "compare_same_photo": "Válasszon két különböző fotót az összehasonlításhoz",
+      "compare_not_found": "Az összehasonlítás nem található",
+      "suggestion_not_found": "A javaslat nem található",
+      "suggestion_reviewed": "Ez a javaslat már át lett nézve",
+      "suggestion_invalid": "A szerkesztett javaslat érvénytelen",
+      "bad_source": "Ismeretlen fotóforrás",
+      "bad_device": "Az eszköz rögzítési adatai nem olvashatók",
+      "target_incomplete": "Adja meg a rekord típusát és azonosítóját is",
+      "rate_limited": "Túl sok kérés, próbálja újra egy perc múlva",
+      "export_not_found": "Az exportálás nem található",
+      "export_not_ready": "Az exportálás még nem készült el",
+      "gps_pair": "A szélességet és a hosszúságot együtt adja meg",
+      "bad_ai_kinds": "Válasszon: felirat, címkék, haladás vagy veszély",
+      "file_missing": "A fotó fájlja nincs a tárhelyen",
+      "walk_not_found": "A bejárás nem található",
+      "walk_point_not_found": "A felvételi pont nem található ebben a bejárásban",
+      "walk_route_not_found": "A projektben nincs ilyen útvonalú bejárás",
+      "walk_too_many_points": "Egy bejárásnak legfeljebb {max} pontja lehet",
+      "walk_station_taken": "A(z) {station} állomás már használatban van ebben a bejárásban",
+      "walk_reorder_mismatch": "Az új sorrendnek a bejárás minden pontját pontosan egyszer kell tartalmaznia",
+      "issue_module_unavailable": "Ennek a hibatípusnak a modulja nincs telepítve",
+      "walk_without_sheet": "Ez a bejárás nincs rajzlapra helyezve"
+    },
+    "validation": {
+      "taken_at_missing": "A(z) '{name}' fotónak nincs készítési ideje",
+      "taken_at_missing_fix": "Adja meg a fotó készítésének dátumát, vagy készítse el újra az alkalmazásban",
+      "taken_at_future": "A(z) '{name}' fotó dátuma {taken_at}, vagyis a jövőben van",
+      "taken_at_before_project": "A(z) '{name}' fotó dátuma {taken_at}, több mint egy évvel a projekt kezdete előtt",
+      "taken_at_fix": "Javítsa a készítés dátumát, vagy ellenőrizze a fényképezőgép óráját",
+      "gps_inaccurate": "A(z) '{name}' helyadata csak {accuracy} m pontosságú",
+      "gps_off_site": "A(z) '{name}' fotó az építési területtől {distance_km} km-re készült",
+      "gps_fix": "Ellenőrizze a helyadatot, vagy készítse el újra a fotót a helyszínen bekapcsolt helymeghatározással",
+      "link_missing": "A(z) '{name}' fotó olyan elemhez ({kind}) van csatolva, amely már nem létezik ebben a projektben",
+      "link_missing_fix": "Törölje a csatolást, vagy csatolja a fotót a megfelelő rekordhoz",
+      "duplicate": "A(z) '{name}' fotó még {count} alkalommal szerepel az archívumban",
+      "duplicate_fix": "Tartson meg egy példányt, és csatolja oda, ahol szükség van rá",
+      "evidence_weak": "A(z) '{name}' fotó bizonyítékfokozata '{grade}'",
+      "evidence_weak_fix": "Készítse el a fotót az alkalmazásban bekapcsolt helymeghatározással",
+      "ai_unreviewed": "Egy AI-javaslat ({kind}) több mint {days} napja vár átnézésre",
+      "ai_unreviewed_fix": "Fogadja el vagy utasítsa el a javaslatot",
+      "hazard_open": "Az elfogadott '{hazard}' veszélyhez nincs biztonsági megfigyelés",
+      "hazard_open_fix": "Rögzítsen biztonsági megfigyelést, és csatolja hozzá a fotót",
+      "file_missing": "A(z) '{name}' fotó fájlja hiányzik a tárhelyről",
+      "file_missing_fix": "Töltse fel újra a fotót, vagy állítsa vissza biztonsági mentésből"
+    },
+    "walk_validation": {
+      "point_off_sheet": "A(z) {station} pont a lapon kívül esik",
+      "point_off_sheet_fix": "Helyezze a pontot a rajzra",
+      "heading_missing": "A(z) {station} pontnak nincs iránya",
+      "heading_missing_fix": "Adja meg, merre néz a panoráma közepe",
+      "point_not_captured": "A(z) {station} pontnak még nincs fotója",
+      "point_not_captured_fix": "Készítsen panorámát ezen a ponton",
+      "not_panorama": "A(z) {station} pont fotója nem 360°-os panoráma",
+      "not_panorama_fix": "Készítsen 360°-os fotót, vagy jelölje panorámának",
+      "panorama_small": "A(z) {station} pont panorámája {width} px széles, kevesebb mint {min} px",
+      "panorama_small_fix": "Használjon nagyobb felvételi felbontást"
+    }
+  },
+  "capital_plan": {
+    "export": {
+      "sheet": "Tőketerv",
+      "col": {
+        "title": "Projekt",
+        "priority": "Prioritás",
+        "status": "Állapot",
+        "total": "Teljes költség"
+      },
+      "row": {
+        "envelope": "Éves keret",
+        "demand": "Igény",
+        "gap": "Hiány"
+      }
+    }
+  },
+  "monitoring.crossed.fail": "{id} pont: a {d} mm-es elmozdulás vagy a {r} mm/nap sebesség átlépte a(z) {level} szintet",
+  "monitoring.crossed.suggestion": "Ellenőrizze a pontot és a szerkezetet, majd nyugtázza a riasztást megjegyzéssel.",
+  "monitoring.level.ok": "OK",
+  "monitoring.level.alert": "Figyelmeztetés",
+  "monitoring.level.action": "Beavatkozás",
+  "monitoring.level.alarm": "Riasztás",
+  "monitoring.risk.title": "{id} megfigyelési pont, {level} szint",
+  "monitoring.risk.description": "Elmozdulás {d} mm, sebesség {r} mm/nap, ehhez képest: {profile}. A tervezetet a monitoring nyitotta: nézze át, és nevezzen meg felelőst.",
+  "monitoring.report.title": "Monitoring riasztási jelentés",
+  "monitoring.report.project": "Projekt",
+  "monitoring.report.crs": "Koordináta-rendszer",
+  "monitoring.report.profile": "Határértékprofil",
+  "monitoring.report.generated": "Létrehozva",
+  "monitoring.report.point": "Pont",
+  "monitoring.report.baseline": "Kiindulási érték (m)",
+  "monitoring.report.latest": "Legutóbbi érték (m)",
+  "monitoring.report.displacement": "Elmozdulás (mm)",
+  "monitoring.report.rate": "Sebesség (mm/nap)",
+  "monitoring.report.level": "Szint",
+  "monitoring.report.acknowledged": "Nyugtázva",
+  "monitoring.report.counts": "Riasztás: {alarm} · Beavatkozás: {action} · Figyelmeztetés: {alert} · OK: {ok}",
+  "monitoring.report.findings": "Megállapítások",
+  "monitoring.report.no_profile": "Nincs profil, állítson be egyet",
+  "monitoring.report.ack_yes": "Igen",
+  "monitoring.report.ack_no": "Nem",
+  "issues_register": {
+    "overdue": "A(z) '{title}' probléma nyitott, határideje {due} volt",
+    "unassigned": "A(z) '{title}' probléma nyitott, és senkihez nincs rendelve",
+    "stale": "A(z) '{title}' problémát {raised} napon jelezték; az aktuális revízió: {current}",
+    "urgent_no_due": "A(z) '{title}' sürgős problémának nincs határideje"
   }
 }

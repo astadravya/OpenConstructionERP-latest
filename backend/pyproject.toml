@@ -1,6 +1,6 @@
 [project]
 name = "openconstructionerp"
-version = "18.9.0"
+version = "20.7.0"
 description = "Open-source construction ERP: BOQ, CAD/BIM takeoff, AI cost matching. 44 languages, 190+ modules, AGPL-3.0"
 license = "AGPL-3.0-or-later"
 # The verbatim AGPL-3.0 text, so the wheel conveys the licence it declares.
@@ -87,10 +87,12 @@ dependencies = [
     # enough for us: 0.116.0 accepts starlette 0.40. The 422 status constant
     # is HTTP_422_UNPROCESSABLE_CONTENT, which starlette only has from 0.48.0,
     # and on an older one every handler that raises it fails with an
-    # AttributeError at request time, not at import.
-    "starlette>=0.48.0,<2",
+    # AttributeError at request time, not at import. 1.3.1 is the first release
+    # past the known advisories, so an upgrade cannot keep an affected one.
+    "starlette>=1.3.1,<2",
     "uvicorn[standard]>=0.32.0,<1",
-    "python-multipart>=0.0.27,<1",
+    # Upload parsing; 0.0.31 is the first release past the known advisories.
+    "python-multipart>=0.0.31,<1",
     "sqlalchemy[asyncio]>=2.0.36,<2.1",
     # Embedded PostgreSQL 16 is the runtime database: a real in-process cluster
     # with no Docker, plus the async/sync drivers it speaks through. PostgreSQL
@@ -106,9 +108,19 @@ dependencies = [
     "psycopg2-binary>=2.9.10,<3",
     "alembic>=1.14.0,<2",
     "pydantic>=2.10.0,<3",
-    "pydantic-settings>=2.6.0,<3",
+    # 2.14.2 is the first release past the known advisory.
+    "pydantic-settings>=2.14.2,<3",
     "email-validator>=2.1.0,<3",
-    "python-jose[cryptography]>=3.3.0,<4",
+    # Token signing and verification (app/core/jwt_keys.py, OIDC ID tokens).
+    # PyJWT replaced python-jose, which is unmaintained and carries an advisory
+    # with no fixed release; 2.15.0 is the first PyJWT past its own advisories.
+    "PyJWT>=2.15.0,<3",
+    # Declared directly since python-jose no longer brings it: Fernet at-rest
+    # secrets, RS/ES token keys, e-invoice signing. 50.0.0 clears the advisories.
+    "cryptography>=50.0.0",
+    # Arrives through qdrant-client and the lance client; floored here so an
+    # upgrade in place cannot keep a release with known advisories.
+    "urllib3>=2.8.0,<3",
     "bcrypt>=4.0.0,<6",
     "openpyxl>=3.1.0,<4",
     # Excel 97-2003 (.xls) for the BOQ import. openpyxl reads OOXML only, and
@@ -120,6 +132,10 @@ dependencies = [
     # we read it, and that is a change we want to make on purpose.
     "xlrd>=2.0.1,<2.1",
     "reportlab>=4.0.0,<6",
+    # Word output of the document generator (site notices, letters) and filling a
+    # firm's own .docx template. Pure Python (MIT) on lxml, imported lazily only
+    # when a DOCX is rendered; it also lets the meetings import read .docx again.
+    "python-docx>=1.1.0,<2",
     # Text shaping for Thai and Devanagari, the two bundled scripts a font alone
     # renders wrongly rather than not at all (app/core/pdf_fonts.py explains
     # what each gets wrong). reportlab picks it up by import when present, so
@@ -141,7 +157,12 @@ dependencies = [
     # pypdf was imported but never declared, so a clean install only had it by
     # accident (transitively present in some environments, absent in others) -
     # which silently degraded the PDF stamp to the JSON sidecar fallback.
-    "pypdf>=4.0.0,<7",
+    # 6.21.4 is the first release past the known advisories (it parses uploads).
+    "pypdf>=6.21.4,<7",
+    # Image decoding for uploads, thumbnails and photo EXIF. It arrives with
+    # reportlab and pdfplumber, but neither floors it past the known advisories
+    # that 13.0.0 fixes, so the floor lives here.
+    "Pillow>=13.0.0,<14",
     # PDF takeoff works out of the box. pypdfium2 (Apache-2.0 / BSD-3-Clause,
     # already required by pdfplumber) is the one PDF reader behind
     # app/core/pdf_reader.py: page count, text, rendering and the vector
@@ -193,6 +214,10 @@ dependencies = [
     # a clean install otherwise cannot import those modules.
     "itsdangerous>=2.1.0,<3",
     "simpleeval>=0.9.13,<2",
+    # Survey modules store and transform coordinates per project CRS (EPSG); PROJ is MIT, network off, no grids shipped.
+    "pyproj>=3.6.1,<4",
+    # Shapefile import/export of land parcels (land_parcels); pure Python, MIT, no dependencies.
+    "pyshp>=2.3.1,<4",
 ]
 [project.scripts]
 openestimate = "app.cli:main"
@@ -217,7 +242,6 @@ server = [
 # pyarrow is now in base deps (was here before v1.3.13).
 vector = [
     "lancedb>=0.17.0,<0.40",
-    "fastembed>=0.4.0,<0.9",
 ]
 # The vector-store client, without any embedding model. qdrant-client talks to
 # the CWICR match store (app/modules/costs/qdrant_adapter.py) and was reachable
@@ -248,9 +272,9 @@ vector = [
 #   path on a stock install would reach.
 # * fastembed - an ONNX encoder nothing in the tree imports. core/vector.py's
 #   get_embedder() only ever tries sentence-transformers, so fastembed is
-#   weight with no reachable caller. It stays in [vector] with no reader,
-#   which is why [vector] cannot simply be installed wholesale by a deploy
-#   that only wants the store.
+#   weight with no reachable caller. It also caps pillow below 13 while the
+#   base needs 13, which made [vector] and [all] uninstallable, so it is gone
+#   from [vector] too.
 #
 # lancedb was in this list too, then removed on measurement: 157 MB on Linux and
 # 196 MB on Windows, against 21 MB for qdrant-client. Three things have changed
@@ -297,7 +321,8 @@ semantic-clients = [
 # the 3 GB server resolve that one, and they must keep resolving it without torch.
 semantic-encoder = [
     "openconstructionerp[semantic-clients]",
-    "sentence-transformers>=3.3.0,<7",
+    # 5.6.0 is the first release past the known advisory.
+    "sentence-transformers>=5.6.0,<7",
 ]
 # Semantic search: Qdrant vector DB + sentence-transformers embeddings.
 # Used by the cost-database semantic-match endpoints and the RAG layer.
@@ -337,7 +362,7 @@ ai = [
 # text off the page on top of the geometry the base install already detects.
 cv = [
     "paddleocr>=2.9.0,<4",
-    "Pillow>=12.1.1,<13",
+    "Pillow>=13.0.0,<14",
 ]
 # E57 reader for the Point Cloud module (app/modules/pointcloud). The open
 # LAS/LAZ/COPC family is decoded out of the box (laspy + lazrs are base deps),
@@ -350,24 +375,9 @@ cv = [
 pointcloud = [
     "pye57>=0.4.0,<1",
 ]
-# Coordinate transforms outside the built-in pairs, plus upstream EPSG display
-# names. Two shipped modules already read pyproj and both degrade rather than
-# crash without it: geo_hub/coord_transforms falls through to it for any pair it
-# has no built-in fast path for, and cad/crs_detector uses it to label a
-# detected CRS from the EPSG registry instead of the built-in name table.
-#
-# This adds no dependency. pyproj was already what those two ask for, and
-# coord_transforms has been telling operators to run
-# ``pip install openconstructionerp[geo]`` since before any such extra existed,
-# which pip answers with a warning and no package - so the instruction read as
-# followed and the capability was still missing. The extra gives the thing they
-# were already being sent to fetch a name they can actually ask for.
-#
-# The floor is measured rather than guessed: 3.6.1 is the first release with
-# cp312 wheels, and this backend requires Python >= 3.12.
-geo = [
-    "pyproj>=3.6.1,<4",
-]
+# Kept as an alias since pyproj became a base dependency for the survey modules, so
+# ``pip install openconstructionerp[geo]`` in older hints still resolves.
+geo = []
 # Deprecated alias since v2.5.0 - `duckdb` is in base deps now.
 # Kept so existing `pip install openconstructionerp[analytics]` commands
 # continue to work without failing.
@@ -378,13 +388,19 @@ analytics = []
 s3 = [
     "aioboto3>=12.0.0,<16",
 ]
+# SAML 2.0 single sign-on (module oe_saml). signxml verifies XML signatures in pure
+# Python over lxml and cryptography: no xmlsec C library or xmlsec1 binary to install.
+saml = [
+    "signxml>=4.0.0,<6",
+    "lxml>=5.2.1,<7",
+]
 # Everything
 all = [
-    "openconstructionerp[server,vector,semantic,cv,s3,pointcloud,geo,analytics]",
+    "openconstructionerp[server,vector,semantic,cv,s3,pointcloud,geo,analytics,saml]",
 ]
 # Development tools
 dev = [
-    "pytest>=8.3.0",
+    "pytest>=9.0.3",
     "pytest-asyncio>=0.24.0",
     "pytest-cov>=6.0.0",
     "pytest-xdist>=3.5.0",
@@ -410,7 +426,9 @@ dev = [
     # XSD validation oracle for the GAEB DA XML 3.3 exporter conformance suite
     # (tests/unit/test_gaeb_export_xsd.py validates exported X83/X84 against the
     # official GAEB schema). Test-only; the runtime XML path uses defusedxml.
-    "lxml>=5.0.0",
+    "lxml>=6.1.0",
+    # SAML response validation tests (tests/modules/oe_saml) sign fixtures at test time.
+    "signxml>=4.0.0,<6",
     # Pinned exactly: the CI "ruff format --check" gate compares against the
     # formatter's output, which can shift between ruff releases. A floating
     # spec let CI pick a newer ruff than contributors ran locally, so formatted
@@ -494,6 +512,8 @@ exclude = [
     "**/*.pyc",
     "app/scripts/showcase_snapshot.json.gz",
     "app/scripts/showcase_geometry/**",
+    # Module-local test suites run from the repository, never from an install.
+    "app/modules/*/tests/**",
 ]
 
 # The twelve bundled demo site photos are real shipped seed assets, and the
@@ -655,6 +675,7 @@ artifacts = ["app/scripts/flagship_assets/site_photos/*.jpg"]
 "../packs/france-fr/src" = "packs/france-fr/src"
 "../packs/germany-de/src" = "packs/germany-de/src"
 "../packs/greece-gr/src" = "packs/greece-gr/src"
+"../packs/hongkong-hk/src" = "packs/hongkong-hk/src"
 "../packs/hungary-hu/src" = "packs/hungary-hu/src"
 "../packs/india-cpwd/src" = "packs/india-cpwd/src"
 "../packs/indonesia-id/src" = "packs/indonesia-id/src"
@@ -681,6 +702,7 @@ artifacts = ["app/scripts/flagship_assets/site_photos/*.jpg"]
 "../packs/spain-es/src" = "packs/spain-es/src"
 "../packs/sweden-se/src" = "packs/sweden-se/src"
 "../packs/switzerland-ch/src" = "packs/switzerland-ch/src"
+"../packs/peru-pe/src" = "packs/peru-pe/src"
 "../packs/turkey-tr/src" = "packs/turkey-tr/src"
 "../packs/turkey-tr-mep/src" = "packs/turkey-tr-mep/src"
 "../packs/uae-ae/src" = "packs/uae-ae/src"

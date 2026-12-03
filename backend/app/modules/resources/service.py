@@ -11,7 +11,7 @@ from decimal import Decimal
 from typing import Any, Iterable
 
 from fastapi import HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.events import event_bus
@@ -514,6 +514,7 @@ class ResourcesService:
             resource_type=data.resource_type,
             home_project_id=data.home_project_id,
             contact_id=data.contact_id,
+            payroll_ref=(data.payroll_ref or None),
             default_cost_rate=data.default_cost_rate,
             currency=data.currency,
             capacity_percent=data.capacity_percent,
@@ -715,6 +716,13 @@ class ResourcesService:
         today = datetime.now(UTC).date()
         cutoff = today + timedelta(days=max(1, days))
         return await self.cert_repo.list_expiring(today_iso=today.isoformat(), cutoff_iso=cutoff.isoformat())
+
+    async def list_certification_types(self, *, offset: int = 0, limit: int = 500) -> tuple[list[str], int]:
+        """Distinct certificate types on file: the vocabulary equipment requirements are picked from."""
+        types = select(Certification.cert_type).where(Certification.cert_type != "").distinct()
+        rows = await self.session.execute(types.order_by(Certification.cert_type).offset(offset).limit(limit))
+        total = (await self.session.execute(select(func.count()).select_from(types.subquery()))).scalar()
+        return [r for r in rows.scalars().all() if r], int(total or 0)
 
     async def update_certification(self, cert_id: uuid.UUID, data: CertificationUpdate) -> Certification:
         cert = await self.get_certification(cert_id)
@@ -1497,6 +1505,7 @@ class ResourcesService:
         end: datetime,
         *,
         project_id: uuid.UUID | None = None,
+        tenant_id: str | None = None,
     ) -> list[dict[str, Any]]:
         """Flat dispatcher-board: resources + their assignments in [start, end).
 
@@ -1511,10 +1520,33 @@ class ResourcesService:
         by_resource: dict[uuid.UUID, list[Assignment]] = {}
         for a in assignments:
             by_resource.setdefault(a.resource_id, []).append(a)
+        phones = await self._contact_phones({r.contact_id for r in resources if r.contact_id is not None}, tenant_id)
         entries: list[dict[str, Any]] = []
         for r in resources:
-            entries.append({"resource": r, "assignments": by_resource.get(r.id, [])})
+            entries.append(
+                {
+                    "resource": r,
+                    "assignments": by_resource.get(r.id, []),
+                    "phone": phones.get(r.contact_id) if r.contact_id else None,
+                }
+            )
         return entries
+
+    async def _contact_phones(self, contact_ids: set[uuid.UUID], tenant_id: str | None) -> dict[uuid.UUID, str]:
+        """Primary phones of the caller's own contacts in one query; other tenants' contacts yield none."""
+        if not contact_ids or tenant_id is None:
+            return {}
+        from app.modules.contacts.models import Contact
+
+        rows = (
+            await self.session.execute(
+                select(Contact.id, Contact.primary_phone).where(
+                    Contact.id.in_(contact_ids),
+                    or_(Contact.tenant_id == str(tenant_id), Contact.created_by == str(tenant_id)),
+                )
+            )
+        ).all()
+        return {cid: phone.strip() for (cid, phone) in rows if phone and phone.strip()}
 
     async def _annotate_assignment_labels(self, assignments: list[Assignment]) -> None:
         """Resolve project/task names for assignments and attach them transiently.

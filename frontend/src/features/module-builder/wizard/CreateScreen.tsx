@@ -53,7 +53,7 @@ export function CreateScreen({ spec, preview, previewing }: CreateScreenProps) {
 
   return (
     <div className="space-y-5" data-testid="module-builder-create">
-      <section className="rounded-2xl border border-border-light p-4 sm:p-5">
+      <section className="rounded-xl border border-border-light p-4 sm:p-5">
         <div className="flex items-start gap-3">
           <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-oe-blue-subtle text-oe-blue-text">
             <ModuleIcon name={spec.icon} />
@@ -112,14 +112,14 @@ export function CreateScreen({ spec, preview, previewing }: CreateScreenProps) {
         hint={t('module_builder.what_created_files_hint', {
           defaultValue: 'Generated from your specification, not written by an AI. Open any file to read it line by line.',
         })}
-        icon={<FolderTree size={15} />}
+        icon={<FolderTree size={16} />}
         testId="module-builder-what-created"
       >
         {preview && !previewing ? (
           <PreviewFiles preview={preview} />
         ) : (
           <p className="flex items-center gap-2 text-xs text-content-tertiary">
-            <Loader2 size={13} className="animate-spin" />
+            <Loader2 size={14} className="animate-spin" />
             {t('module_builder.preparing', { defaultValue: 'Preparing the files…' })}
           </p>
         )}
@@ -183,18 +183,18 @@ export function InstallEffects({ spec }: { spec: ModuleSpec }) {
   ];
 
   return (
-    <section className="rounded-2xl border border-border-light p-4 sm:p-5" data-testid="module-builder-install-effects">
-      <h3 className="text-sm font-semibold text-content-primary">
+    <section className="rounded-xl border border-border-light p-4 sm:p-5" data-testid="module-builder-install-effects">
+      <h3 className="oe-card-title">
         {t('module_builder.install_effects_title', { defaultValue: 'What happens when you press Create module' })}
       </h3>
       <ul className="mt-3 space-y-2">
         {items.map((item) => (
           <li
             key={item.testId}
-            className="flex items-start gap-2.5 text-sm text-content-secondary"
+            className="flex items-start gap-2 text-sm text-content-secondary"
             data-testid={`module-builder-install-effect-${item.testId}`}
           >
-            <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-surface-secondary text-content-tertiary">
+            <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-lg bg-surface-secondary text-content-tertiary">
               {item.icon}
             </span>
             <span className="min-w-0">{item.text}</span>
@@ -247,7 +247,7 @@ export function PreviewFiles({ preview }: { preview: PreviewResponse }) {
                     aria-hidden
                     className={clsx('shrink-0 text-content-quaternary transition-transform', isOpen && 'rotate-90')}
                   />
-                  <FileCode size={13} className="shrink-0 text-content-quaternary" />
+                  <FileCode size={14} className="shrink-0 text-content-quaternary" />
                   <span className="truncate font-mono">{file.path}</span>
                 </span>
                 <span className="flex shrink-0 items-center gap-2 text-content-tertiary">
@@ -265,7 +265,7 @@ export function PreviewFiles({ preview }: { preview: PreviewResponse }) {
               </button>
               {isOpen && (
                 <pre
-                  className="max-h-80 overflow-auto border-t border-border-light bg-surface-secondary/60 px-3 py-2 font-mono text-[11px] leading-relaxed text-content-secondary"
+                  className="max-h-80 overflow-auto border-t border-border-light bg-surface-secondary/60 px-3 py-2 font-mono text-2xs leading-relaxed text-content-secondary"
                   data-testid={`module-builder-file-content-${file.path}`}
                 >
                   {file.content}

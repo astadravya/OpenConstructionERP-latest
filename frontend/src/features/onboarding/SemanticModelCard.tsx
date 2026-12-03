@@ -83,14 +83,14 @@ export function SemanticModelCard({
   }, [onRetry]);
 
   return (
-    <div className="rounded-2xl bg-surface-elevated shadow-sm shadow-black/[0.04] p-6">
+    <div className="rounded-xl border border-border-light bg-surface-elevated p-5">
       <div className="flex items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-oe-blue-subtle text-oe-blue-text">
             <Sparkles size={20} />
           </div>
           <div>
-            <h3 className="text-base font-bold text-content-primary">
+            <h3 className="oe-card-title">
               {t('onboarding.semantic_model_title', {
                 defaultValue: 'Semantic search model',
               })}
@@ -220,7 +220,7 @@ function SwitchControl({ enabled, onToggle }: { enabled: boolean; onToggle: () =
         'group relative inline-flex h-[26px] w-[48px] shrink-0 cursor-pointer rounded-full p-[3px] transition-all duration-300 ease-in-out focus:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue/50',
         enabled
           ? 'bg-gradient-to-r from-oe-blue to-blue-500 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.1)]'
-          : 'bg-gray-200 dark:bg-gray-700 shadow-[inset_0_1px_3px_rgba(0,0,0,0.1)]',
+          : 'bg-surface-secondary shadow-[inset_0_1px_3px_rgba(0,0,0,0.1)]',
       )}
     >
       <span
@@ -229,7 +229,7 @@ function SwitchControl({ enabled, onToggle }: { enabled: boolean; onToggle: () =
           enabled ? 'translate-x-[22px] scale-[1.05]' : 'translate-x-0 scale-100',
         )}
       >
-        {enabled && <Check size={11} className="text-oe-blue" strokeWidth={3} />}
+        {enabled && <Check size={12} className="text-oe-blue" strokeWidth={3} />}
       </span>
     </button>
   );

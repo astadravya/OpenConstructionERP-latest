@@ -44,25 +44,25 @@ export function PortLegend({ defaultOpen = false, testId }: PortLegendProps) {
         aria-expanded={open}
         data-testid="pipeline-port-legend-toggle"
         className={clsx(
-          'flex w-full items-center gap-1.5 rounded-md px-1.5 py-1 text-start',
+          'flex w-full items-center gap-1.5 rounded-lg px-1.5 py-1 text-start',
           'text-2xs font-semibold uppercase tracking-wide text-content-secondary',
           'hover:bg-surface-tertiary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue/30',
         )}
       >
         {open ? (
-          <ChevronDown size={13} aria-hidden="true" />
+          <ChevronDown size={14} aria-hidden="true" />
         ) : (
-          <ChevronRight size={13} aria-hidden="true" className="rtl:scale-x-[-1]" />
+          <ChevronRight size={14} aria-hidden="true" className="rtl:scale-x-[-1]" />
         )}
         {t('pipeline.legend.title', { defaultValue: 'How ports work' })}
       </button>
 
       {open && (
-        <div className="mt-1.5 space-y-2.5 px-1.5 pb-1">
+        <div className="mt-1.5 space-y-2 px-1.5 pb-1">
           {/* Plain-language connect hint */}
           <p className="flex items-start gap-1.5 text-2xs leading-relaxed text-content-secondary">
             <Cable
-              size={13}
+              size={14}
               aria-hidden="true"
               className="mt-px shrink-0 text-content-tertiary"
             />

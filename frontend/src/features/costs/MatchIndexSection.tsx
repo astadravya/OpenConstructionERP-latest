@@ -183,7 +183,7 @@ export function MatchIndexSection() {
           <Sparkles size={20} className="text-oe-blue" />
         </div>
         <div className="min-w-0 flex-1">
-          <h3 className="text-sm font-semibold text-content-primary">
+          <h3 className="oe-card-title">
             {t('costs.match_index.title', { defaultValue: 'Use imported catalogues in CAD-BIM Match' })}
           </h3>
           <p className="mt-1 text-sm text-content-secondary">
@@ -196,7 +196,7 @@ export function MatchIndexSection() {
           {unavailable && (
             <div
               data-testid="match-index-unavailable"
-              className="mt-3 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-800/50 dark:bg-amber-950/30 dark:text-amber-200"
+              className="mt-3 flex items-start gap-2 rounded-lg border border-semantic-warning/30 bg-semantic-warning-bg px-3 py-2 text-xs text-semantic-warning"
             >
               <AlertTriangle size={14} className="mt-0.5 shrink-0" />
               <span>{errorText(!data.embedder_installed ? 'embedder_unavailable' : 'indexer_disabled')}</span>
@@ -224,9 +224,9 @@ export function MatchIndexSection() {
                         status.tone === 'error'
                           ? 'text-semantic-error'
                           : status.tone === 'warn'
-                            ? 'text-amber-700 dark:text-amber-300'
+                            ? 'text-semantic-warning'
                             : status.tone === 'ok'
-                              ? 'text-emerald-700 dark:text-emerald-300'
+                              ? 'text-semantic-success'
                               : 'text-content-tertiary'
                       }`}
                     >
@@ -241,7 +241,7 @@ export function MatchIndexSection() {
                       value={language}
                       disabled={busy || unavailable}
                       onChange={(e) => setLanguages((prev) => ({ ...prev, [c.region]: e.target.value }))}
-                      className="rounded-md border border-border-light bg-surface-elevated px-2 py-1 text-xs disabled:opacity-60"
+                      className="oe-select-sm"
                     >
                       {[...new Set([language, ...CATALOGUE_LANGUAGES])].map((code) => (
                         <option key={code} value={code}>

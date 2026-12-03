@@ -80,7 +80,7 @@ jobs:
     # project governance modules added some seventy files to tests/pg; the
     # first run with all of them was cut off at thirty minutes inside the
     # dialect suite, which reads as a cancelled job and gives no verdict.
-    timeout-minutes: 90
+    timeout-minutes: 120
     defaults:
       run:
         working-directory: backend
@@ -878,6 +878,10 @@ jobs:
       - name: Run service charges module tests
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pytest tests/modules/service_charges -q -p no:cacheprovider --timeout=300 --timeout-method=thread
+      # Measurement book and the manual bar bending schedule (entries, running bill, progress hand-off).
+      - name: Run measurement book and bar bending schedule tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pytest tests/modules/measurement_book tests/modules/rebar_schedule/test_bbs_api.py -q -p no:cacheprovider --timeout=300 --timeout-method=thread
       # The cost base pipeline produces the parquet editions people download from us, so it
       # needs a blocking gate. It needs no database; it is attached here because this is the
       # only merge-blocking lane that runs pytest, and an ungated test is the situation this
@@ -1101,8 +1105,8 @@ jobs:
     # under contention from parallel work rather than anything about the tests.
     # Thirty is three times the observed run, so an actual hang names itself in
     # half an hour instead of inheriting the six hour default, and a runner
-    # having a slow day still finishes.
-    timeout-minutes: 30
+    # having a slow day still finishes. The set grew to about 25 minutes by 20.11.2026, so the cap is 45.
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: backend
@@ -1684,7 +1688,8 @@ jobs:
         # does chain on this step's outcome, and a red build skips it. That is
         # correct, since it would have no stylesheet to read, but it means this
         # run cannot be cited as evidence about that step.
-        run: npx vite build
+        # Same heap as the build script in package.json; the job-wide 9216 ran out while computing gzip sizes.
+        run: node --max-old-space-size=12288 ./node_modules/vite/bin/vite.js build
       - name: Check Tailwind class conflicts in the stylesheet the build produced
         if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.build.outcome == 'success' }}
         # Reads the sheet vite just wrote rather than generating its own, so what
@@ -1867,7 +1872,7 @@ jobs:
       # dimension plus a per-cohort branch in check 4, not a new job. Not done
       # here: widening the DDL gate was the task, and changing what the
       # verifier asserts about a shipped behaviour is a separate decision.
-      OE_UPGRADE_FROM_VERSION: "15.3.0"
+      OE_UPGRADE_FROM_VERSION: "14.8.1"
       OE_UPGRADE_AGED_STATE: ${{ github.workspace }}/aged-database-state.json
       DATABASE_URL: postgresql+asyncpg://oe:oe@localhost:5432/openconstructionerp_upgrade
       DATABASE_SYNC_URL: postgresql+psycopg2://oe:oe@localhost:5432/openconstructionerp_upgrade

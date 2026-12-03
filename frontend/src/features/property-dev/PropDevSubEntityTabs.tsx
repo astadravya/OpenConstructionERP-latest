@@ -63,17 +63,20 @@ import {
   bulkRecomputePrices,
   createBlock,
   createBroker,
+  createBrokerLicence,
   createEscrowAccount,
   createEscrowTransaction,
   createPhase,
   createPriceMatrix,
   deleteBlock,
   deleteBroker,
+  deleteBrokerLicence,
   deleteEscrowAccount,
   deletePhase,
   deletePriceMatrix,
   getEscrowBalance,
   listBlocks,
+  listBrokerLicences,
   listBrokers,
   listEscrowAccounts,
   listEscrowTransactions,
@@ -93,6 +96,7 @@ import type {
   Block,
   BlockStatus,
   Broker,
+  BrokerLicence,
   EscrowAccount,
   EscrowDirection,
   EscrowSourceType,
@@ -108,7 +112,7 @@ import type {
 import { fmtPercent, fmtFixed } from '@/shared/lib/formatters';
 
 const inputCls =
-  'h-9 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue';
+  'oe-input';
 
 function toNumber(v: number | string | null | undefined): number {
   if (v == null) return 0;
@@ -291,28 +295,28 @@ export function PhasesTab({
     <>
       <Card padding="md">
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="text-xs text-content-tertiary border-b border-border-light">
+          <table className="oe-table">
+            <thead>
               <tr>
-                <th className="text-left py-2 pr-3">
+                <th className="pr-3">
                   {t('propdev.phase.sequence', { defaultValue: '#' })}
                 </th>
-                <th className="text-left py-2 pr-3">
+                <th className="pr-3">
                   {t('propdev.phase.code', { defaultValue: 'Code' })}
                 </th>
-                <th className="text-left py-2 pr-3">
+                <th className="pr-3">
                   {t('propdev.phase.name', { defaultValue: 'Name' })}
                 </th>
-                <th className="text-left py-2 pr-3">
+                <th className="pr-3">
                   {t('propdev.phase.status', { defaultValue: 'Status' })}
                 </th>
-                <th className="text-left py-2 pr-3">
+                <th className="pr-3">
                   {t('propdev.phase.planned', { defaultValue: 'Planned' })}
                 </th>
-                <th className="text-left py-2 pr-3">
+                <th className="pr-3">
                   {t('propdev.phase.blocks', { defaultValue: 'Blocks' })}
                 </th>
-                <th className="text-right py-2 pr-2">
+                <th className="text-right pr-2">
                   {t('common.actions', { defaultValue: 'Actions' })}
                 </th>
               </tr>
@@ -321,21 +325,20 @@ export function PhasesTab({
               {phases.map((p) => (
                 <tr
                   key={p.id}
-                  className="border-b border-border-light/60 hover:bg-surface-secondary/50"
                 >
-                  <td className="py-2 pr-3 text-content-tertiary">
+                  <td className="pr-3 text-content-tertiary">
                     {p.sequence}
                   </td>
-                  <td className="py-2 pr-3 font-mono text-xs">{p.code}</td>
-                  <td className="py-2 pr-3">{p.name || '—'}</td>
-                  <td className="py-2 pr-3">
+                  <td className="pr-3 font-mono">{p.code}</td>
+                  <td className="pr-3">{p.name || '—'}</td>
+                  <td className="pr-3">
                     <Badge variant={PHASE_STATUS_VARIANT[p.status]} dot>
                       {t(`propdev.phase.status.${p.status}`, {
                         defaultValue: p.status.replace('_', ' '),
                       })}
                     </Badge>
                   </td>
-                  <td className="py-2 pr-3 text-xs">
+                  <td className="pr-3">
                     {p.planned_start ? (
                       <DateDisplay value={p.planned_start} />
                     ) : (
@@ -348,7 +351,7 @@ export function PhasesTab({
                       </>
                     )}
                   </td>
-                  <td className="py-2 pr-3">
+                  <td className="pr-3">
                     <button
                       type="button"
                       onClick={onJumpToBlocks}
@@ -358,7 +361,7 @@ export function PhasesTab({
                       {blockCounts[p.id] ?? 0}
                     </button>
                   </td>
-                  <td className="py-2 pr-2 text-right">
+                  <td className="pr-2 text-right">
                     <div className="inline-flex gap-1">
                       <Button
                         size="sm"
@@ -599,7 +602,7 @@ function PhaseFormModal({
             onChange={(e) =>
               setForm({ ...form, status: e.target.value as PhaseStatus })
             }
-            className={inputCls}
+            className="oe-select"
           >
             <option value="planned">
               {t('propdev.phase.status.planned', { defaultValue: 'Planned' })}
@@ -747,7 +750,7 @@ export function BlocksTab({
         <select
           value={phaseId}
           onChange={(e) => setPhaseId(e.target.value)}
-          className={clsx(inputCls, 'max-w-[280px]')}
+          className={clsx('oe-select', 'max-w-[280px]')}
         >
           {phases.map((p) => (
             <option key={p.id} value={p.id}>
@@ -781,30 +784,30 @@ export function BlocksTab({
       ) : (
         <Card padding="md">
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="text-xs text-content-tertiary border-b border-border-light">
+            <table className="oe-table">
+              <thead>
                 <tr>
-                  <th className="text-left py-2 pr-3">
+                  <th className="pr-3">
                     {t('propdev.block.code', { defaultValue: 'Code' })}
                   </th>
-                  <th className="text-left py-2 pr-3">
+                  <th className="pr-3">
                     {t('propdev.block.name', { defaultValue: 'Name' })}
                   </th>
-                  <th className="text-left py-2 pr-3">
+                  <th className="pr-3">
                     {t('propdev.block.layout', { defaultValue: 'Layout' })}
                   </th>
-                  <th className="text-left py-2 pr-3">
+                  <th className="pr-3">
                     {t('propdev.block.orientation', {
                       defaultValue: 'Orient.',
                     })}
                   </th>
-                  <th className="text-left py-2 pr-3">
+                  <th className="pr-3">
                     {t('propdev.block.status', { defaultValue: 'Status' })}
                   </th>
-                  <th className="text-left py-2 pr-3">
+                  <th className="pr-3">
                     {t('propdev.block.plots', { defaultValue: 'Plots' })}
                   </th>
-                  <th className="text-right py-2 pr-2">
+                  <th className="text-right pr-2">
                     {t('common.actions', { defaultValue: 'Actions' })}
                   </th>
                 </tr>
@@ -813,22 +816,21 @@ export function BlocksTab({
                 {blocks.map((b) => (
                   <tr
                     key={b.id}
-                    className="border-b border-border-light/60 hover:bg-surface-secondary/50"
                   >
-                    <td className="py-2 pr-3 font-mono text-xs">{b.code}</td>
-                    <td className="py-2 pr-3">{b.name || '—'}</td>
-                    <td className="py-2 pr-3 text-xs text-content-secondary">
+                    <td className="pr-3 font-mono">{b.code}</td>
+                    <td className="pr-3">{b.name || '—'}</td>
+                    <td className="pr-3 text-content-secondary">
                       {b.levels_count}L × {b.units_per_level}u
                     </td>
-                    <td className="py-2 pr-3 text-xs">{b.orientation || '—'}</td>
-                    <td className="py-2 pr-3">
+                    <td className="pr-3">{b.orientation || '—'}</td>
+                    <td className="pr-3">
                       <Badge variant={BLOCK_STATUS_VARIANT[b.status]} dot>
                         {t(`propdev.block.status.${b.status}`, {
                           defaultValue: b.status.replace('_', ' '),
                         })}
                       </Badge>
                     </td>
-                    <td className="py-2 pr-3">
+                    <td className="pr-3">
                       <button
                         type="button"
                         onClick={onJumpToPlots}
@@ -838,7 +840,7 @@ export function BlocksTab({
                         {(plotsByBlock[b.id] ?? []).length}
                       </button>
                     </td>
-                    <td className="py-2 pr-2 text-right">
+                    <td className="pr-2 text-right">
                       <div className="inline-flex gap-1">
                         <Button
                           size="sm"
@@ -1113,7 +1115,7 @@ function BlockFormModal({
           <select
             value={form.orientation ?? ''}
             onChange={(e) => setForm({ ...form, orientation: e.target.value })}
-            className={inputCls}
+            className="oe-select"
           >
             <option value="">
               {t('common.none', { defaultValue: '- none -' })}
@@ -1136,7 +1138,7 @@ function BlockFormModal({
             onChange={(e) =>
               setForm({ ...form, status: e.target.value as BlockStatus })
             }
-            className={inputCls}
+            className="oe-select"
           >
             <option value="planned">
               {t('propdev.block.status.planned', { defaultValue: 'Planned' })}
@@ -1322,6 +1324,16 @@ export function BrokersTab() {
     queryFn: () => listBrokers({ active_only: activeOnly, limit: 200 }),
   });
   const brokers = brokersQ.data ?? [];
+  const licencesQ = useQuery({
+    queryKey: ['propdev', 'broker-licences'],
+    queryFn: listBrokerLicences,
+  });
+  const licencesByBroker = new Map<string, BrokerLicence[]>();
+  for (const lic of licencesQ.data ?? []) {
+    const list = licencesByBroker.get(lic.broker_id) ?? [];
+    list.push(lic);
+    licencesByBroker.set(lic.broker_id, list);
+  }
 
   const deleteMu = useMutation({
     mutationFn: (id: string) => deleteBroker(id),
@@ -1403,37 +1415,40 @@ export function BrokersTab() {
       ) : (
         <Card padding="md">
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="text-xs text-content-tertiary border-b border-border-light">
+            <table className="oe-table">
+              <thead>
                 <tr>
-                  <th className="text-left py-2 pr-3">
+                  <th className="pr-3">
                     {t('propdev.broker.name', { defaultValue: 'Name' })}
                   </th>
-                  <th className="text-left py-2 pr-3">
+                  <th className="pr-3">
                     {t('propdev.broker.license', {
                       defaultValue: 'Licence #',
                     })}
                   </th>
-                  <th className="text-left py-2 pr-3">
+                  <th className="pr-3">
+                    {t('propdev.broker.licence', { defaultValue: 'Licence' })}
+                  </th>
+                  <th className="pr-3">
                     {t('propdev.broker.jurisdiction', {
                       defaultValue: 'Region',
                     })}
                   </th>
-                  <th className="text-left py-2 pr-3">
+                  <th className="pr-3">
                     {t('propdev.broker.email', { defaultValue: 'Email' })}
                   </th>
-                  <th className="text-right py-2 pr-3">
+                  <th className="text-right pr-3">
                     {t('propdev.broker.commission', {
                       defaultValue: 'Commission %',
                     })}
                   </th>
-                  <th className="text-left py-2 pr-3">
+                  <th className="pr-3">
                     {t('propdev.broker.kyc', { defaultValue: 'KYC' })}
                   </th>
-                  <th className="text-left py-2 pr-3">
+                  <th className="pr-3">
                     {t('propdev.broker.active', { defaultValue: 'Active' })}
                   </th>
-                  <th className="text-right py-2 pr-2">
+                  <th className="text-right pr-2">
                     {t('common.actions', { defaultValue: 'Actions' })}
                   </th>
                 </tr>
@@ -1442,22 +1457,26 @@ export function BrokersTab() {
                 {brokers.map((b) => (
                   <tr
                     key={b.id}
-                    className="border-b border-border-light/60 hover:bg-surface-secondary/50"
                   >
-                    <td className="py-2 pr-3 font-medium">{b.name}</td>
-                    <td className="py-2 pr-3 font-mono text-xs">
+                    <td className="pr-3">{b.name}</td>
+                    <td className="pr-3 font-mono">
                       {b.license_number}
                     </td>
-                    <td className="py-2 pr-3 text-xs">
+                    <td className="pr-3">
+                      <BrokerLicenceCell
+                        licences={licencesByBroker.get(b.id) ?? []}
+                      />
+                    </td>
+                    <td className="pr-3">
                       {b.jurisdiction || '—'}
                     </td>
-                    <td className="py-2 pr-3 text-xs">
+                    <td className="pr-3">
                       {b.contact_email || '—'}
                     </td>
-                    <td className="py-2 pr-3 text-right tabular-nums">
+                    <td className="pr-3 text-right tabular-nums">
                       {fmtPercent(toNumber(b.default_commission_pct), 2)}
                     </td>
-                    <td className="py-2 pr-3">
+                    <td className="pr-3">
                       <Badge
                         variant={
                           b.kyc_status === 'verified'
@@ -1472,7 +1491,7 @@ export function BrokersTab() {
                         {b.kyc_status}
                       </Badge>
                     </td>
-                    <td className="py-2 pr-3">
+                    <td className="pr-3">
                       <button
                         type="button"
                         onClick={() =>
@@ -1484,8 +1503,8 @@ export function BrokersTab() {
                         className={clsx(
                           'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs',
                           b.active
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : 'bg-slate-200 text-slate-700',
+                            ? 'bg-semantic-success-bg text-semantic-success'
+                            : 'bg-surface-tertiary text-content-primary',
                         )}
                         title={t('propdev.broker.toggle_active', {
                           defaultValue: 'Toggle active',
@@ -1496,7 +1515,7 @@ export function BrokersTab() {
                           : t('common.no', { defaultValue: 'No' })}
                       </button>
                     </td>
-                    <td className="py-2 pr-2 text-right">
+                    <td className="pr-2 text-right">
                       <div className="inline-flex gap-1">
                         {b.kyc_status !== 'verified' && (
                           <Button
@@ -1576,6 +1595,226 @@ export function BrokersTab() {
         />
       )}
     </div>
+  );
+}
+
+/** Days left before a licence ends; null when it has no end date. */
+function licenceDaysLeft(lic: BrokerLicence): number | null {
+  if (!lic.valid_to) return null;
+  const end = new Date(`${lic.valid_to}T00:00:00Z`).getTime();
+  const now = new Date();
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  return Math.round((end - today) / 86_400_000);
+}
+
+const byLatestEnd = (a: BrokerLicence, b: BrokerLicence) =>
+  (b.valid_to ?? '9999-12-31').localeCompare(a.valid_to ?? '9999-12-31');
+
+/** The licence held today (latest end first), else the most recent one. */
+function pickCurrentLicence(licences: BrokerLicence[]): BrokerLicence | null {
+  const held = licences
+    .filter((l) => l.status === 'active')
+    .filter((l) => {
+      const left = licenceDaysLeft(l);
+      return left === null || left >= 0;
+    })
+    .sort(byLatestEnd);
+  return held[0] ?? [...licences].sort(byLatestEnd)[0] ?? null;
+}
+
+function BrokerLicenceCell({ licences }: { licences: BrokerLicence[] }) {
+  const { t } = useTranslation();
+  const lic = pickCurrentLicence(licences);
+  if (!lic) {
+    return (
+      <span className="text-content-tertiary">
+        {t('propdev.broker.licence_none', {
+          defaultValue: 'No licence recorded',
+        })}
+      </span>
+    );
+  }
+  const left = licenceDaysLeft(lic);
+  const lapsed = lic.status !== 'active' || (left !== null && left < 0);
+  const soon = !lapsed && left !== null && left <= 60;
+  const shownStatus = lapsed && lic.status === 'active' ? 'expired' : lic.status;
+  return (
+    <div className="flex flex-col gap-0.5">
+      <span className="font-mono">
+        {lic.authority_code} {lic.licence_number}
+      </span>
+      <span className="text-content-tertiary">
+        {lic.valid_to
+          ? t('propdev.broker.licence_until', {
+              defaultValue: 'until {{date}}',
+              date: lic.valid_to,
+            })
+          : t('propdev.broker.licence_open_ended', {
+              defaultValue: 'no end date',
+            })}
+      </span>
+      <Badge variant={lapsed ? 'error' : soon ? 'warning' : 'success'} dot>
+        {soon
+          ? t('propdev.broker.licence_expires_soon', {
+              defaultValue: 'Expires in {{days}} days',
+              days: left,
+            })
+          : t(`propdev.broker.licence_status_${shownStatus}`, {
+              defaultValue: shownStatus,
+            })}
+      </Badge>
+    </div>
+  );
+}
+
+function BrokerLicencesSection({ broker }: { broker: Broker }) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const addToast = useToastStore((s) => s.addToast);
+  const emptyDraft = {
+    authority_code: '',
+    licence_number: '',
+    valid_from: '',
+    valid_to: '',
+  };
+  const [draft, setDraft] = useState(emptyDraft);
+  const licencesQ = useQuery({
+    queryKey: ['propdev', 'broker-licences'],
+    queryFn: listBrokerLicences,
+  });
+  const mine = (licencesQ.data ?? []).filter((l) => l.broker_id === broker.id);
+  const refresh = () =>
+    qc.invalidateQueries({ queryKey: ['propdev', 'broker-licences'] });
+  const addMu = useMutation({
+    mutationFn: () =>
+      createBrokerLicence(broker.id, {
+        authority_code: draft.authority_code,
+        licence_number: draft.licence_number,
+        valid_from: draft.valid_from || null,
+        valid_to: draft.valid_to || null,
+      }),
+    onSuccess: () => {
+      addToast({
+        type: 'success',
+        title: t('propdev.broker.licence_added', {
+          defaultValue: 'Licence added',
+        }),
+      });
+      setDraft(emptyDraft);
+      refresh();
+    },
+    onError: (err) => addToast({ type: 'error', title: getErrorMessage(err) }),
+  });
+  const removeMu = useMutation({
+    mutationFn: (id: string) => deleteBrokerLicence(broker.id, id),
+    onSuccess: () => {
+      addToast({
+        type: 'success',
+        title: t('propdev.broker.licence_removed', {
+          defaultValue: 'Licence removed',
+        }),
+      });
+      refresh();
+    },
+    onError: (err) => addToast({ type: 'error', title: getErrorMessage(err) }),
+  });
+  const canAdd =
+    draft.authority_code.trim().length > 0 &&
+    draft.licence_number.trim().length > 0;
+
+  return (
+    <WideModalSection
+      columns={2}
+      title={t('propdev.broker.licences', { defaultValue: 'Licences' })}
+    >
+      {mine.map((lic) => (
+        <div
+          key={lic.id}
+          className="sm:col-span-2 flex items-center justify-between gap-2 text-xs"
+        >
+          <span className="font-mono">
+            {lic.authority_code} {lic.licence_number}
+          </span>
+          <span className="text-content-tertiary">
+            {lic.valid_from ?? '…'} – {lic.valid_to ?? '…'} ·{' '}
+            {t(`propdev.broker.licence_status_${lic.status}`, {
+              defaultValue: lic.status,
+            })}
+          </span>
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={<Trash2 size={12} />}
+            onClick={() => removeMu.mutate(lic.id)}
+            aria-label={t('common.delete', { defaultValue: 'Delete' })}
+          />
+        </div>
+      ))}
+      <WideModalField
+        label={t('propdev.broker.licence_authority', {
+          defaultValue: 'Authority',
+        })}
+      >
+        <input
+          value={draft.authority_code}
+          onChange={(e) =>
+            setDraft({ ...draft, authority_code: e.target.value })
+          }
+          className={inputCls}
+          maxLength={40}
+        />
+      </WideModalField>
+      <WideModalField
+        label={t('propdev.broker.licence_number', {
+          defaultValue: 'Licence number',
+        })}
+      >
+        <input
+          value={draft.licence_number}
+          onChange={(e) =>
+            setDraft({ ...draft, licence_number: e.target.value })
+          }
+          className={inputCls}
+          maxLength={120}
+        />
+      </WideModalField>
+      <WideModalField
+        label={t('propdev.broker.licence_valid_from', {
+          defaultValue: 'Valid from',
+        })}
+      >
+        <input
+          type="date"
+          value={draft.valid_from}
+          onChange={(e) => setDraft({ ...draft, valid_from: e.target.value })}
+          className={inputCls}
+        />
+      </WideModalField>
+      <WideModalField
+        label={t('propdev.broker.licence_valid_to', {
+          defaultValue: 'Valid to',
+        })}
+      >
+        <input
+          type="date"
+          value={draft.valid_to}
+          onChange={(e) => setDraft({ ...draft, valid_to: e.target.value })}
+          className={inputCls}
+        />
+      </WideModalField>
+      <div className="sm:col-span-2">
+        <Button
+          size="sm"
+          variant="secondary"
+          icon={<Plus size={12} />}
+          onClick={() => addMu.mutate()}
+          loading={addMu.isPending}
+          disabled={!canAdd}
+        >
+          {t('propdev.broker.licence_add', { defaultValue: 'Add licence' })}
+        </Button>
+      </div>
+    </WideModalSection>
   );
 }
 
@@ -1776,6 +2015,7 @@ function BrokerFormModal({
           </label>
         </WideModalField>
       </WideModalSection>
+      {broker && <BrokerLicencesSection broker={broker} />}
     </WideModal>
   );
 }
@@ -1921,34 +2161,34 @@ export function PriceMatrixTab({
       ) : (
         <Card padding="md">
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="text-xs text-content-tertiary border-b border-border-light">
+            <table className="oe-table">
+              <thead>
                 <tr>
-                  <th className="text-left py-2 pr-3">
+                  <th className="pr-3">
                     {t('propdev.matrix.name', { defaultValue: 'Name' })}
                   </th>
-                  <th className="text-right py-2 pr-3">
+                  <th className="text-right pr-3">
                     {t('propdev.matrix.base_price', {
                       defaultValue: 'Base €/m²',
                     })}
                   </th>
-                  <th className="text-left py-2 pr-3">
+                  <th className="pr-3">
                     {t('propdev.matrix.currency', {
                       defaultValue: 'Currency',
                     })}
                   </th>
-                  <th className="text-left py-2 pr-3">
+                  <th className="pr-3">
                     {t('propdev.matrix.effective', {
                       defaultValue: 'Effective',
                     })}
                   </th>
-                  <th className="text-right py-2 pr-3">
+                  <th className="text-right pr-3">
                     {t('propdev.matrix.rules', { defaultValue: 'Rules' })}
                   </th>
-                  <th className="text-left py-2 pr-3">
+                  <th className="pr-3">
                     {t('propdev.matrix.status', { defaultValue: 'Status' })}
                   </th>
-                  <th className="text-right py-2 pr-2">
+                  <th className="text-right pr-2">
                     {t('common.actions', { defaultValue: 'Actions' })}
                   </th>
                 </tr>
@@ -1957,14 +2197,13 @@ export function PriceMatrixTab({
                 {matrices.map((m) => (
                   <tr
                     key={m.id}
-                    className="border-b border-border-light/60 hover:bg-surface-secondary/50"
                   >
-                    <td className="py-2 pr-3 font-medium">{m.name}</td>
-                    <td className="py-2 pr-3 text-right tabular-nums">
+                    <td className="pr-3">{m.name}</td>
+                    <td className="pr-3 text-right tabular-nums">
                       {fmtFixed(toNumber(m.base_price_per_m2), 2)}
                     </td>
-                    <td className="py-2 pr-3 text-xs">{m.currency}</td>
-                    <td className="py-2 pr-3 text-xs">
+                    <td className="pr-3">{m.currency}</td>
+                    <td className="pr-3">
                       <DateDisplay value={m.effective_from} />
                       {m.effective_to && (
                         <>
@@ -1973,10 +2212,10 @@ export function PriceMatrixTab({
                         </>
                       )}
                     </td>
-                    <td className="py-2 pr-3 text-right tabular-nums">
+                    <td className="pr-3 text-right tabular-nums">
                       {m.rules.length}
                     </td>
-                    <td className="py-2 pr-3">
+                    <td className="pr-3">
                       <Badge
                         variant={PRICE_MATRIX_STATUS_VARIANT[m.status]}
                         dot
@@ -1984,7 +2223,7 @@ export function PriceMatrixTab({
                         {m.status}
                       </Badge>
                     </td>
-                    <td className="py-2 pr-2 text-right">
+                    <td className="pr-2 text-right">
                       <div className="inline-flex gap-1 flex-wrap justify-end">
                         <Button
                           size="sm"
@@ -2354,7 +2593,7 @@ function PriceMatrixFormModal({
                 status: e.target.value as PriceMatrixStatus,
               })
             }
-            className={inputCls}
+            className="oe-select"
           >
             <option value="draft">draft</option>
             <option value="active">active</option>
@@ -2383,7 +2622,7 @@ function PriceMatrixFormModal({
           {rules.map((r, i) => (
             <div
               key={i}
-              className="grid grid-cols-12 gap-2 items-center bg-surface-secondary/50 rounded-md p-2"
+              className="grid grid-cols-12 gap-2 items-center bg-surface-secondary/50 rounded-lg p-2"
             >
               <select
                 value={r.factor_type}
@@ -2392,7 +2631,7 @@ function PriceMatrixFormModal({
                     factor_type: e.target.value as PriceMatrixRule['factor_type'],
                   })
                 }
-                className={clsx(inputCls, 'col-span-3 h-8 text-xs')}
+                className={clsx('oe-select', 'oe-input-sm col-span-3')}
               >
                 <option value="floor">floor</option>
                 <option value="view">view</option>
@@ -2412,10 +2651,7 @@ function PriceMatrixFormModal({
                     // ignore - partial JSON while typing
                   }
                 }}
-                className={clsx(
-                  inputCls,
-                  'col-span-6 h-8 text-xs font-mono',
-                )}
+                className={clsx('oe-input', 'oe-input-sm col-span-6 font-mono')}
                 placeholder='{"floor_min":1,"floor_max":10}'
               />
               <input
@@ -2426,15 +2662,12 @@ function PriceMatrixFormModal({
                 onChange={(e) =>
                   updateRule(i, { multiplier: e.target.value })
                 }
-                className={clsx(
-                  inputCls,
-                  'col-span-2 h-8 text-xs tabular-nums',
-                )}
+                className={clsx('oe-input', 'oe-input-sm col-span-2 tabular-nums')}
               />
               <button
                 type="button"
                 onClick={() => removeRule(i)}
-                className="col-span-1 text-content-tertiary hover:text-red-600"
+                className="col-span-1 text-content-tertiary hover:text-semantic-error"
                 aria-label={t('common.remove', { defaultValue: 'Remove' })}
               >
                 <Trash2 size={14} />
@@ -2497,7 +2730,7 @@ function PriceMatrixPreviewModal({
           <select
             value={plotId}
             onChange={(e) => setPlotId(e.target.value)}
-            className={inputCls}
+            className="oe-select"
           >
             {plots.length === 0 && <option value="">- no plots -</option>}
             {plots.map((p) => {
@@ -2525,7 +2758,7 @@ function PriceMatrixPreviewModal({
             {t('common.loading', { defaultValue: 'Loading…' })}
           </p>
         ) : previewQ.isError ? (
-          <p className="text-sm text-red-600">
+          <p className="text-sm text-semantic-error">
             {getErrorMessage(previewQ.error)}
           </p>
         ) : previewQ.data ? (
@@ -2824,7 +3057,7 @@ function EscrowAccountCard({
       </div>
 
       <div className="mt-3 grid grid-cols-3 gap-2 text-xs">
-        <div className="bg-surface-secondary rounded-md p-2">
+        <div className="bg-surface-secondary rounded-lg p-2">
           <div className="text-content-tertiary">
             {t('propdev.escrow.credit', { defaultValue: 'Credit' })}
           </div>
@@ -2834,7 +3067,7 @@ function EscrowAccountCard({
               : '—'}
           </div>
         </div>
-        <div className="bg-surface-secondary rounded-md p-2">
+        <div className="bg-surface-secondary rounded-lg p-2">
           <div className="text-content-tertiary">
             {t('propdev.escrow.debit', { defaultValue: 'Debit' })}
           </div>
@@ -2844,11 +3077,11 @@ function EscrowAccountCard({
               : '—'}
           </div>
         </div>
-        <div className="bg-oe-blue/10 rounded-md p-2">
+        <div className="bg-oe-blue/10 rounded-lg p-2">
           <div className="text-content-tertiary">
             {t('propdev.escrow.balance', { defaultValue: 'Balance' })}
           </div>
-          <div className="font-bold tabular-nums text-oe-blue">
+          <div className="font-semibold tabular-nums text-oe-blue">
             {balanceQ.data ? fmtFixed(toNumber(balanceQ.data.balance), 2) : '—'}
           </div>
         </div>
@@ -2862,7 +3095,7 @@ function EscrowAccountCard({
             defaultValue: '{{count}} transactions',
           })}
           {balanceQ.data && balanceQ.data.unreconciled_count > 0 && (
-            <span className="text-amber-600 ml-2">
+            <span className="text-semantic-warning ml-2">
               ·{' '}
               {t('propdev.escrow.unreconciled_count', {
                 count: balanceQ.data.unreconciled_count,
@@ -2997,7 +3230,7 @@ function EscrowAccountFormModal({
                 regulator_ref: e.target.value as RegulatorRef,
               })
             }
-            className={inputCls}
+            className="oe-select"
             disabled={editing}
           >
             <option value="rera_dubai">RERA Dubai</option>
@@ -3195,36 +3428,36 @@ function EscrowTransactionsDrawer({
           />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="text-xs text-content-tertiary border-b border-border-light">
+            <table className="oe-table">
+              <thead>
                 <tr>
-                  <th className="text-left py-2 pr-3">
+                  <th className="pr-3">
                     {t('propdev.escrow.tx_date', { defaultValue: 'Date' })}
                   </th>
-                  <th className="text-left py-2 pr-3">
+                  <th className="pr-3">
                     {t('propdev.escrow.tx_dir', { defaultValue: 'Dir' })}
                   </th>
-                  <th className="text-right py-2 pr-3">
+                  <th className="text-right pr-3">
                     {t('propdev.escrow.tx_amount', { defaultValue: 'Amount' })}
                   </th>
-                  <th className="text-left py-2 pr-3">
+                  <th className="pr-3">
                     {t('propdev.escrow.tx_source', { defaultValue: 'Source' })}
                   </th>
-                  <th className="text-left py-2 pr-3">
+                  <th className="pr-3">
                     {t('propdev.escrow.tx_state', {
                       defaultValue: 'Reconciled',
                     })}
                   </th>
-                  <th className="text-right py-2 pr-2"></th>
+                  <th className="text-right pr-2"></th>
                 </tr>
               </thead>
               <tbody>
                 {txs.map((tx) => (
-                  <tr key={tx.id} className="border-b border-border-light/60">
-                    <td className="py-2 pr-3 text-xs">
+                  <tr key={tx.id}>
+                    <td className="pr-3">
                       <DateDisplay value={tx.transaction_date} />
                     </td>
-                    <td className="py-2 pr-3">
+                    <td className="pr-3">
                       <Badge
                         variant={
                           tx.direction === 'credit' ? 'success' : 'warning'
@@ -3234,11 +3467,11 @@ function EscrowTransactionsDrawer({
                         {tx.direction}
                       </Badge>
                     </td>
-                    <td className="py-2 pr-3 text-right tabular-nums">
+                    <td className="pr-3 text-right tabular-nums">
                       {fmtFixed(toNumber(tx.amount), 2)} {tx.currency}
                     </td>
-                    <td className="py-2 pr-3 text-xs">{tx.source_type}</td>
-                    <td className="py-2 pr-3 text-xs">
+                    <td className="pr-3">{tx.source_type}</td>
+                    <td className="pr-3">
                       <Badge
                         variant={
                           tx.reconciliation_state === 'matched'
@@ -3252,7 +3485,7 @@ function EscrowTransactionsDrawer({
                         {tx.reconciliation_state}
                       </Badge>
                     </td>
-                    <td className="py-2 pr-2 text-right">
+                    <td className="pr-2 text-right">
                       {tx.reconciliation_state === 'unreconciled' && (
                         <Button
                           size="sm"
@@ -3396,7 +3629,7 @@ function EscrowTransactionFormModal({
                 direction: e.target.value as EscrowDirection,
               })
             }
-            className={inputCls}
+            className="oe-select"
           >
             <option value="credit">
               {t('propdev.escrow.dir.credit', {
@@ -3421,7 +3654,7 @@ function EscrowTransactionFormModal({
                 source_type: e.target.value as EscrowSourceType,
               })
             }
-            className={inputCls}
+            className="oe-select"
           >
             <option value="instalment">instalment</option>
             <option value="refund">refund</option>

@@ -13,6 +13,7 @@
  * had so the panel paints instantly.
  */
 
+import { PhotoStrip } from '@/features/photos/components/PhotoStrip';
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -32,6 +33,7 @@ import { PunchClosureStepper } from './PunchClosureStepper';
 import { PunchPhotoGallery } from './PunchPhotoGallery';
 import { PunchContractAssignment } from './PunchContractField';
 import { PunchDescriptionSection } from './PunchDescriptionSection';
+import { NormReferencesPanel } from '@/features/norms-registry';
 import { updateOrQueue } from '@/features/field/offlineWrite';
 import { isLocalId } from '@/shared/lib/offline/offlineStore';
 import { overlayRecords } from '@/shared/lib/offline/recordSync';
@@ -474,9 +476,21 @@ export function PunchDetailDrawer({
           )}
         </section>
 
+        <section>
+          <NormReferencesPanel targetKind="punch_item" targetId={item.id} projectId={projectId} />
+        </section>
+
         {/* ── Photos ──────────────────────────────────────────────────── */}
         <section>
           <PunchPhotoGallery item={item} projectId={projectId} onChanged={refresh} />
+          <PhotoStrip
+            projectId={projectId}
+            kind="punch_item"
+            targetId={item.id}
+            hideSource="punchlist"
+            canUpload={false}
+            className="mt-3"
+          />
         </section>
 
         {/* ── Reopen history ──────────────────────────────────────────── */}
@@ -494,7 +508,7 @@ export function PunchDetailDrawer({
                     'text-content-secondary',
                   )}
                 >
-                  <RotateCcw size={13} className="mt-0.5 shrink-0 text-content-tertiary" />
+                  <RotateCcw size={14} className="mt-0.5 shrink-0 text-content-tertiary" />
                   <span className="min-w-0">
                     {t('punch.reopened_from', {
                       defaultValue: 'Reopened from {{status}} on {{date}}',

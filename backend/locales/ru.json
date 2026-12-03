@@ -1,4 +1,11 @@
 {
+  "document_tables.rules.empty_ok": "В таблице {table} есть строки.",
+  "document_tables.rules.empty_fail": "Таблица {table} пуста.",
+  "document_tables.rules.no_tables": "Таблицы не найдены.",
+  "document_tables.rules.numeric_ok": "Каждый числовой столбец таблицы {table} содержит числа.",
+  "document_tables.rules.numeric_fail": "Таблица {table}, столбец {column}: «{value}» не является числом.",
+  "document_tables.rules.header_ok": "В таблице {table} есть строка заголовка.",
+  "document_tables.rules.header_fail": "В таблице {table} нет строки заголовка; столбцы пронумерованы.",
   "costs.catalog_name_unavailable": "Это имя нельзя использовать для нового каталога. Выберите другое имя.",
   "app": {
     "name": "OpenConstructionERP",
@@ -764,7 +771,8 @@
         "no_rejections": "Отклонений нет.",
         "sig_delivered_by": "Сдающая сторона",
         "counterparty_tax_id": "ИНН",
-        "counterparty_address": "Адрес"
+        "counterparty_address": "Адрес",
+        "delivery_address": "Адрес доставки"
       },
       "labels": {
         "po_status": {
@@ -837,7 +845,8 @@
         "gross_settled": "Погашено всего",
         "no_withholding": "Удержаний по этому платежу нет.",
         "counterparty_tax_id": "ИНН",
-        "counterparty_address": "Адрес"
+        "counterparty_address": "Адрес",
+        "supply_date": "Дата поставки"
       },
       "labels": {
         "invoice_status": {
@@ -1369,6 +1378,49 @@
     },
     "boq_pdf": {
       "strings": {
+        "offer_item": "Поз.",
+        "offer_description": "Описание",
+        "offer_qty": "Кол-во",
+        "offer_unit": "Ед.",
+        "offer_unit_price": "Цена за ед.",
+        "offer_total": "Итого",
+        "offer_optional": "Опция",
+        "offer_alternative": "Альтернатива к {ref}",
+        "offer_provisional": "Резервная сумма",
+        "offer_lump_sum": "Паушальная сумма",
+        "offer_daywork": "Дневная ставка",
+        "offer_by_others": "силами третьих лиц",
+        "offer_not_included": "Не включено в итог",
+        "offer_schedule": "График платежей",
+        "offer_instalment": "Платёж",
+        "offer_percent": "%",
+        "offer_amount": "Нетто",
+        "offer_gross": "Брутто",
+        "offer_due": "Срок",
+        "offer_acceptance": "Принятие",
+        "offer_accepted_on": "Дата",
+        "offer_signature": "Подпись и ФИО",
+        "offer_number": "№ предложения",
+        "offer_date": "Дата",
+        "offer_valid_until": "Действительно до",
+        "offer_reference": "Ваша ссылка",
+        "offer_project": "Проект",
+        "offer_site": "Объект",
+        "offer_contact": "Контакт",
+        "offer_licence": "№ лицензии",
+        "offer_subtotal": "Промежуточный итог {name}",
+        "offer_net_total": "Итого нетто",
+        "offer_tax_on": "{label} {rate}% от {base}",
+        "offer_exclusions": "Исключения",
+        "offer_assumptions": "Допущения",
+        "offer_preliminaries": "Подготовительные работы",
+        "offer_draft": "ЧЕРНОВИК",
+        "offer_attn": "Вниманию",
+        "offer_reverse_charge": "Обратное начисление: налог уплачивает получатель",
+        "offer_tax_exempt": "Не облагается налогом",
+        "offer_signing": "При подписании",
+        "offer_completion": "По завершении",
+        "offer_days_after": "{days} дн. после {event}",
         "ai_generated": "Создано ИИ",
         "drawing": "Чертёж",
         "cost_estimate": "СМЕТНЫЙ РАСЧЁТ",
@@ -1407,7 +1459,12 @@
         "status_final": "Утверждена",
         "status_archived": "В архиве",
         "subject": "Смета",
-        "tax_vat": "НДС"
+        "tax_vat": "НДС",
+        "tax_included_in_prices": "{tax} включён в цены",
+        "client": "Заказчик",
+        "client_address": "Адрес заказчика",
+        "project_number": "Номер проекта",
+        "payment_terms": "Условия оплаты"
       }
     },
     "report": {
@@ -1530,6 +1587,221 @@
     },
     "furniture": {
       "footer_page": "Страница {page} из {total}"
+    },
+    "site_sensors_pour_record": {
+      "strings": {
+        "title": "Протокол бетонирования",
+        "element": "Элемент",
+        "sensor": "Датчик",
+        "pour": "Захватка",
+        "mix": "Состав смеси",
+        "cast_at": "Забетонировано",
+        "struck_at": "Распалублено",
+        "target": "Целевая прочность (МПа)",
+        "strength": "Прочность при распалубке (МПа)",
+        "maturity": "Зрелость при распалубке",
+        "struck_by": "Распалубил",
+        "reason": "Причина распалубки ниже целевой прочности",
+        "no_reason": "Распалублено при целевой прочности или выше.",
+        "curve": "Температура и зрелость",
+        "time": "Время",
+        "temp": "Температура (°C)",
+        "index_c_h": "Зрелость (°C·ч)",
+        "index_h": "Эквивалентный возраст (ч)",
+        "status": "РАСПАЛУБЛЕНО",
+        "page": "Стр. {page} из {total}",
+        "generated": "Создано {timestamp}"
+      }
+    },
+    "site_sensors_evidence": {
+      "strings": {
+        "register_title": "Данные датчика",
+        "register_filename": "dokazatelstva-datchikov",
+        "empty_register": "За период показаний нет.",
+        "device": "Устройство",
+        "sensor_kind": "Тип",
+        "limit": "Предел",
+        "period_from": "С (UTC)",
+        "period_to": "По (UTC)",
+        "reading_count": "Показания",
+        "peak": "Максимум",
+        "lowest": "Минимум",
+        "mean": "Среднее",
+        "over_limit": "Превышения предела",
+        "csv_digest": "Контрольный код CSV-файла (SHA-256)",
+        "summarised": "Показаны часовые сводки по {total} показаниям. CSV-файл содержит все показания.",
+        "col_time": "Время (UTC)",
+        "col_value": "Значение",
+        "col_min": "Мин.",
+        "col_max": "Макс.",
+        "col_count": "Показания"
+      }
+    },
+    "gantt_pdf": {
+      "strings": {
+        "title": "График работ (диаграмма Ганта)",
+        "project": "Проект",
+        "schedule": "График",
+        "baseline": "Базовый план",
+        "no_baseline": "нет",
+        "exported": "Выгружено",
+        "data_date": "Дата отчёта",
+        "col_wbs": "ИСР",
+        "col_activity": "Работа",
+        "col_start": "Начало",
+        "col_finish": "Окончание",
+        "col_duration": "Дн.",
+        "legend_current": "Текущий план",
+        "legend_progress": "Выполнение",
+        "legend_critical": "Критический путь",
+        "legend_baseline": "Базовый план",
+        "legend_actual": "Факт",
+        "legend_milestone": "Веха",
+        "legend_summary": "Суммарная работа",
+        "week_short": "Н{n}",
+        "quarter_short": "{n} кв.",
+        "sheet_of": "Лист {page} из {total}",
+        "no_activities": "В этом графике пока нет работ."
+      }
+    },
+    "contracts": {
+      "strings": {
+        "doc_title": "Договор",
+        "col_code": "Код",
+        "col_title": "Наименование",
+        "col_type": "Тип договора",
+        "col_role": "Роль в договоре",
+        "col_counterparty": "Контрагент",
+        "col_original_value": "Первоначальная стоимость",
+        "col_total_value": "Стоимость договора",
+        "col_retention": "Гарантийное удержание",
+        "col_start": "Дата начала",
+        "col_end": "Дата окончания",
+        "col_signed": "Дата подписания",
+        "line_code": "Код",
+        "line_description": "Описание",
+        "line_unit": "Ед. изм.",
+        "line_quantity": "Количество",
+        "line_unit_rate": "Цена за единицу",
+        "lines": "Ведомость стоимости работ",
+        "signer_company": "От имени компании"
+      },
+      "labels": {
+        "status": {
+          "draft": "Черновик",
+          "active": "Действует",
+          "suspended": "Приостановлен",
+          "completed": "Выполнен",
+          "terminated": "Расторгнут"
+        },
+        "type": {
+          "lump_sum": "Твёрдая цена",
+          "gmp": "GMP",
+          "cost_plus": "Затраты плюс вознаграждение",
+          "tm": "Время и материалы",
+          "unit_price": "По единичным расценкам",
+          "design_build": "Проектирование и строительство",
+          "combination": "Комбинированный",
+          "remeasurement": "С перемерами",
+          "framework": "Рамочный договор",
+          "call_off": "Заказ по рамочному договору"
+        },
+        "party": {
+          "client": "Договор с заказчиком",
+          "subcontractor": "Договор субподряда"
+        }
+      }
+    },
+    "opening_register": {
+      "strings": {
+        "register_title": "Реестр проёмов",
+        "col_number": "№",
+        "col_level": "Уровень",
+        "col_host": "Несущий элемент",
+        "col_title": "Описание",
+        "col_system": "Система",
+        "col_size": "Размер (мм)",
+        "col_fire": "Огнестойкость",
+        "col_seal": "Система заделки",
+        "col_decided": "Решение",
+        "col_requesting": "Запрашивающий раздел",
+        "col_host_stable_id": "ID элемента",
+        "col_coordinates": "Координаты (м)",
+        "register_filename": "reestr-proemov"
+      },
+      "labels": {
+        "status": {
+          "draft": "Черновик",
+          "submitted": "Отправлена",
+          "under_review": "На рассмотрении",
+          "approved": "Согласована",
+          "approved_with_changes": "Согласована с изменениями",
+          "rejected": "Отклонена",
+          "built": "Выполнен",
+          "verified": "Принят",
+          "withdrawn": "Отозвана",
+          "resolved": "Снята"
+        },
+        "system": {
+          "duct": "Воздуховод",
+          "pipe": "Труба",
+          "cable_tray": "Кабельный лоток",
+          "conduit": "Кабелепровод",
+          "busbar": "Шинопровод",
+          "sprinkler": "Спринклер",
+          "drainage": "Канализация",
+          "gas": "Газ",
+          "other": "Прочее"
+        }
+      }
+    },
+    "issues_register": {
+      "strings": {
+        "register_title": "Реестр замечаний",
+        "col_reference": "Ссылка",
+        "col_source": "Источник",
+        "col_title": "Замечание",
+        "col_status": "Статус",
+        "col_priority": "Приоритет",
+        "col_assignee": "Исполнитель",
+        "col_company": "Компания",
+        "col_due": "Срок",
+        "col_location": "Место",
+        "col_revision": "Создано в рев.",
+        "empty_register": "Нет замечаний, соответствующих этому реестру.",
+        "register_filename": "reestr-zamechaniy"
+      },
+      "labels": {
+        "source": {
+          "punch": "Пункт списка недоделок",
+          "ncr": "NCR",
+          "rfi": "RFI",
+          "clash": "Коллизия",
+          "bcf": "Тема BCF",
+          "inspection": "Инспекция",
+          "supervision": "Замечание надзора",
+          "task": "Задача",
+          "defect": "Дефект",
+          "commissioning": "Пусконаладка",
+          "neighbour": "Жалоба соседей",
+          "markup": "Пометка",
+          "opening": "Заявка на проём",
+          "site_notice": "Уведомление по объекту"
+        },
+        "status": {
+          "open": "Открыто",
+          "in_progress": "В работе",
+          "resolved": "Решено",
+          "closed": "Закрыто"
+        },
+        "priority": {
+          "critical": "Критический",
+          "high": "Высокий",
+          "medium": "Средний",
+          "low": "Низкий",
+          "none": "Нет"
+        }
+      }
     }
   },
   "cost_control": {
@@ -1957,7 +2229,25 @@
       "notifications.portal.user_invited.title": "Пользователь приглашен в портал",
       "notifications.portal.user_invited.body": "Приглашение отправлено: {portal_user_email}, роль: {portal_role}.",
       "notifications.portal.message_received.title": "Новое сообщение в портале",
-      "notifications.portal.message_received.body": "{buyer_name} отправил(а) сообщение."
+      "notifications.portal.message_received.body": "{buyer_name} отправил(а) сообщение.",
+      "dispatch.notify.plan_title": "Your daily plan is ready",
+      "dispatch.notify.plan_body": "Plan for {day}: {lines} lines.",
+      "notifications.monitoring.alert.title": "Предупреждение мониторинга",
+      "notifications.monitoring.action.title": "Порог действия мониторинга",
+      "notifications.monitoring.alarm.title": "Тревога мониторинга",
+      "notifications.monitoring.crossed.body": "Точка {point}: {displacement} mm, {rate} mm/day.",
+      "notifications.bi.dashboard_snapshot.title": "Снимок дашборда сохранён",
+      "notifications.bi.dashboard_snapshot.body": "PDF-снимок {dashboard} находится в CDE проекта.",
+      "notification.opening_submitted_title": "Заявка на проём на рассмотрение",
+      "notification.opening_submitted_body": "{number} - {title}, срок {due_date}",
+      "notification.opening_approved_title": "Заявка на проём согласована",
+      "notification.opening_approved_with_changes_title": "Проём согласован с изменениями",
+      "notification.opening_rejected_title": "Заявка на проём отклонена",
+      "notification.opening_decided_body": "{number} - {title}",
+      "notifications.issues.assigned.title": "Вам назначена задача",
+      "notifications.issues.assigned.body": "{source}: {title}",
+      "notifications.issues.guest_response.title": "Внешний ответ по задаче",
+      "notifications.issues.guest_response.body": "{guest} ({company}) ответил(а) в «{title}»."
     },
     "schedule_headers": {
       "headers": {
@@ -2505,5 +2795,122 @@
         "cumulative": "Нарастающий остаток"
       }
     }
+  },
+  "photos": {
+    "errors": {
+      "not_found": "Фото не найдено",
+      "no_files": "Выберите хотя бы одно фото для загрузки",
+      "too_many_files": "Загружайте не более {max} фото за раз",
+      "target_not_found": "Запись для привязки не найдена в этом проекте",
+      "link_not_found": "Это фото не привязано к этой записи",
+      "album_not_found": "Альбом не найден",
+      "album_name_required": "Задайте название альбома",
+      "album_exists": "Альбом '{name}' уже есть в этом проекте",
+      "plan_room_unavailable": "Метки на чертежах требуют модуль Plan Room",
+      "document_not_found": "Чертёж не найден в этом проекте",
+      "compare_same_photo": "Выберите два разных фото для сравнения",
+      "compare_not_found": "Сравнение не найдено",
+      "suggestion_not_found": "Предложение не найдено",
+      "suggestion_reviewed": "Это предложение уже рассмотрено",
+      "suggestion_invalid": "Изменённое предложение недопустимо",
+      "bad_source": "Неизвестный источник фото",
+      "bad_device": "Не удалось прочитать данные съёмки с устройства",
+      "target_incomplete": "Укажите и тип записи, и её идентификатор",
+      "rate_limited": "Слишком много запросов, повторите через минуту",
+      "export_not_found": "Экспорт не найден",
+      "export_not_ready": "Экспорт ещё не готов",
+      "gps_pair": "Укажите широту и долготу вместе",
+      "bad_ai_kinds": "Выберите подпись, теги, ход работ или опасность",
+      "file_missing": "Файла фото нет в хранилище",
+      "walk_not_found": "Обход не найден",
+      "walk_point_not_found": "Точка съёмки не найдена в этом обходе",
+      "walk_route_not_found": "В проекте нет обхода с этим маршрутом",
+      "walk_too_many_points": "В обходе может быть не более {max} точек",
+      "walk_station_taken": "Станция {station} уже используется в этом обходе",
+      "walk_reorder_mismatch": "Новый порядок должен содержать каждую точку обхода ровно один раз",
+      "issue_module_unavailable": "Модуль для этого типа замечаний не установлен",
+      "walk_without_sheet": "Этот обход не привязан к листу чертежа"
+    },
+    "validation": {
+      "taken_at_missing": "У фото '{name}' нет времени съёмки",
+      "taken_at_missing_fix": "Укажите дату съёмки или переснимите фото в приложении",
+      "taken_at_future": "Фото '{name}' датировано {taken_at}, то есть будущим числом",
+      "taken_at_before_project": "Фото '{name}' датировано {taken_at}, более чем за год до начала проекта",
+      "taken_at_fix": "Исправьте дату съёмки или проверьте часы камеры",
+      "gps_inaccurate": "Место съёмки '{name}' определено лишь с точностью {accuracy} м",
+      "gps_off_site": "Фото '{name}' снято в {distance_km} км от объекта",
+      "gps_fix": "Проверьте место или переснимите фото на объекте с включённой геолокацией",
+      "link_missing": "Фото '{name}' привязано к объекту ({kind}), которого уже нет в этом проекте",
+      "link_missing_fix": "Снимите привязку или привяжите фото к нужной записи",
+      "duplicate": "Фото '{name}' заархивировано ещё {count} раз",
+      "duplicate_fix": "Оставьте одну копию и привяжите её там, где она нужна",
+      "evidence_weak": "У фото '{name}' степень доказательности '{grade}'",
+      "evidence_weak_fix": "Снимайте фото в приложении с включённой геолокацией",
+      "ai_unreviewed": "Предложение ИИ ({kind}) ждёт проверки больше {days} дн.",
+      "ai_unreviewed_fix": "Примите или отклоните предложение",
+      "hazard_open": "У принятой опасности '{hazard}' нет замечания по охране труда",
+      "hazard_open_fix": "Внесите замечание по охране труда и привяжите к нему фото",
+      "file_missing": "Файла фото '{name}' нет в хранилище",
+      "file_missing_fix": "Загрузите фото снова или восстановите из резервной копии"
+    },
+    "walk_validation": {
+      "point_off_sheet": "Точка {station} находится за пределами листа",
+      "point_off_sheet_fix": "Переместите точку на чертёж",
+      "heading_missing": "У точки {station} не задано направление",
+      "heading_missing_fix": "Укажите, куда смотрит центр панорамы",
+      "point_not_captured": "У точки {station} ещё нет фото",
+      "point_not_captured_fix": "Снимите панораму в этой точке",
+      "not_panorama": "Фото в точке {station} не является панорамой 360°",
+      "not_panorama_fix": "Снимите фото 360° или отметьте фото как панораму",
+      "panorama_small": "Панорама в точке {station} шириной {width} px, меньше {min} px",
+      "panorama_small_fix": "Используйте более высокое разрешение съёмки"
+    }
+  },
+  "capital_plan": {
+    "export": {
+      "sheet": "План капвложений",
+      "col": {
+        "title": "Проект",
+        "priority": "Приоритет",
+        "status": "Статус",
+        "total": "Общая стоимость"
+      },
+      "row": {
+        "envelope": "Лимит бюджета",
+        "demand": "Потребность",
+        "gap": "Разрыв"
+      }
+    }
+  },
+  "monitoring.crossed.fail": "Точка {id}: смещение {d} мм или скорость {r} мм/сут превысили уровень «{level}»",
+  "monitoring.crossed.suggestion": "Проверьте точку и конструкцию, затем подтвердите предупреждение с комментарием.",
+  "monitoring.level.ok": "OK",
+  "monitoring.level.alert": "Предупреждение",
+  "monitoring.level.action": "Действие",
+  "monitoring.level.alarm": "Тревога",
+  "monitoring.risk.title": "Точка мониторинга {id}, уровень «{level}»",
+  "monitoring.risk.description": "Смещение {d} мм, скорость {r} мм/сут относительно профиля «{profile}». Черновик создан службой мониторинга: проверьте его и назначьте ответственного.",
+  "monitoring.report.title": "Отчёт о тревогах мониторинга",
+  "monitoring.report.project": "Проект",
+  "monitoring.report.crs": "Система координат",
+  "monitoring.report.profile": "Профиль пределов",
+  "monitoring.report.generated": "Сформировано",
+  "monitoring.report.point": "Точка",
+  "monitoring.report.baseline": "Исходная отметка (м)",
+  "monitoring.report.latest": "Последняя отметка (м)",
+  "monitoring.report.displacement": "Смещение (мм)",
+  "monitoring.report.rate": "Скорость (мм/сут)",
+  "monitoring.report.level": "Уровень",
+  "monitoring.report.acknowledged": "Подтверждено",
+  "monitoring.report.counts": "Тревога: {alarm} · Действие: {action} · Предупреждение: {alert} · OK: {ok}",
+  "monitoring.report.findings": "Выводы",
+  "monitoring.report.no_profile": "Профиля нет, задайте его",
+  "monitoring.report.ack_yes": "Да",
+  "monitoring.report.ack_no": "Нет",
+  "issues_register": {
+    "overdue": "Замечание '{title}' открыто, срок был {due}",
+    "unassigned": "Замечание '{title}' открыто, исполнитель не назначен",
+    "stale": "Замечание '{title}' создано {raised}; текущая ревизия — {current}",
+    "urgent_no_due": "У срочного замечания '{title}' нет срока"
   }
 }

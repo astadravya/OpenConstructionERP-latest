@@ -24,11 +24,11 @@ import type { OfflineSyncStatus } from '@/shared/lib/offline/offlineSyncStore';
 import { MergeConflictDialog } from './MergeConflictDialog';
 
 const TONE: Record<OfflineSyncStatus, string> = {
-  'online-synced': 'bg-emerald-100 text-emerald-800',
-  offline: 'bg-amber-100 text-amber-800',
-  syncing: 'bg-sky-100 text-sky-800',
-  pending: 'bg-sky-100 text-sky-800',
-  error: 'bg-red-100 text-red-800',
+  'online-synced': 'bg-semantic-success-bg text-semantic-success',
+  offline: 'bg-semantic-warning-bg text-semantic-warning',
+  syncing: 'bg-semantic-info-bg text-semantic-info',
+  pending: 'bg-semantic-info-bg text-semantic-info',
+  error: 'bg-semantic-error-bg text-semantic-error',
   conflict: 'bg-orange-100 text-orange-900',
 };
 
@@ -156,7 +156,7 @@ export function SyncStatusPill({ className = '' }: SyncStatusPillProps) {
       {showProblems && status === 'error' && (
         <div
           data-testid="sync-problems"
-          className="absolute right-0 top-full z-40 mt-1 w-72 max-w-[90vw] rounded-lg border border-border bg-surface-elevated p-2 shadow-lg"
+          className="absolute right-0 top-full z-dropdown mt-1 w-72 max-w-[90vw] rounded-lg border border-border bg-surface-elevated p-2 shadow-lg"
         >
           <p className="px-1 pb-1 text-xs font-semibold text-content-primary">
             {t('offline_sync.problems_title', { defaultValue: 'The server refused these changes' })}

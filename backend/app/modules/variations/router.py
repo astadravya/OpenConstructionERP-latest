@@ -9,7 +9,7 @@ import uuid
 from decimal import Decimal
 from typing import Any
 
-from fastapi import APIRouter, Body, Depends, Query
+from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from app.dependencies import (
@@ -43,6 +43,7 @@ from app.modules.variations.schemas import (
     FinalAccountUpdate,
     NEC4TimerStatusResponse,
     NoticeCreate,
+    NoticeFromFieldEvent,
     NoticeListResponse,
     NoticeResponse,
     NoticeUpdate,
@@ -180,6 +181,42 @@ async def create_notice(
     await verify_project_access(data.project_id, user_id, session)
     notice = await service.create_notice(data, user_id=user_id)
     return NoticeResponse.model_validate(notice)
+
+
+@router.post("/notices/from-field-event/", response_model=NoticeResponse, status_code=201)
+async def raise_notice_from_field_event(
+    data: NoticeFromFieldEvent,
+    user_id: CurrentUserId,
+    session: SessionDep,
+    _perm: None = Depends(RequirePermission("variations.create")),
+    service: VariationsService = Depends(_get_service),
+) -> NoticeResponse:
+    """Raise a notice from a diary entry, field report, RFI or site instruction (idempotent per event)."""
+    await verify_project_access(data.project_id, user_id, session)
+    notice = await service.raise_notice_from_field_event(data, user_id=user_id)
+    return NoticeResponse.model_validate(notice)
+
+
+@router.get("/notices/by-source/{source_type}/{source_id}", response_model=NoticeListResponse)
+async def notices_for_field_event(
+    source_type: str,
+    source_id: uuid.UUID,
+    project_id: uuid.UUID,
+    user_id: CurrentUserId,
+    session: SessionDep,
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=50, ge=1, le=500),
+    _perm: None = Depends(RequirePermission("variations.read")),
+    service: VariationsService = Depends(_get_service),
+) -> NoticeListResponse:
+    """The notices a field event raised, so the diary or RFI can show its backlink."""
+    await verify_project_access(project_id, user_id, session)
+    rows, total = await service.notice_repo.page_for_source(
+        project_id, source_type, source_id, offset=offset, limit=limit
+    )
+    return NoticeListResponse(
+        items=[NoticeResponse.model_validate(r) for r in rows], total=total, offset=offset, limit=limit
+    )
 
 
 @router.get("/notices/{notice_id}", response_model=NoticeResponse)
@@ -447,7 +484,13 @@ async def convert_vr_to_vo(
     # (and a mirrored ChangeOrder), so it is symmetric with approval - gate
     # high-value conversions behind variations.approve_high_value too. Use the
     # effective committed amount (body override else the source VR estimate).
-    effective_amount = body.final_cost_impact if body.final_cost_impact is not None else vr.estimated_cost_impact
+    if body.final_cost_impact is not None:
+        effective_amount = body.final_cost_impact
+    elif getattr(vr, "agreed_cost_impact", None) is not None:
+        # The figure recorded at approval is what was agreed, not the headline estimate.
+        effective_amount = vr.agreed_cost_impact
+    else:
+        effective_amount = vr.estimated_cost_impact
     ensure_high_value_authorised(
         effective_amount,
         payload=user_payload,
@@ -655,11 +698,23 @@ async def list_variation_orders(
 async def create_variation_order(
     data: VariationOrderCreate,
     user_id: CurrentUserId,
+    user_payload: CurrentUserPayload,
     session: SessionDep,
     _perm: None = Depends(RequirePermission("variations.create")),
     service: VariationsService = Depends(_get_service),
 ) -> VariationOrderResponse:
     await verify_project_access(data.project_id, user_id, session)
+    if data.status != "issued":
+        raise HTTPException(
+            status_code=422,
+            detail="A new variation order starts as issued; use the start, complete or void action.",
+        )
+    # Same high-value tier as editing the figure or promoting a request.
+    ensure_high_value_authorised(
+        data.final_cost_impact,
+        payload=user_payload,
+        threshold=await project_high_value_threshold(session, data.project_id, data.currency),
+    )
     vo = await service.create_order(data, user_id=user_id)
     return VariationOrderResponse.model_validate(vo)
 

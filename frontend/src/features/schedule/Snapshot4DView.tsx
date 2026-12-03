@@ -9,7 +9,10 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import { CalendarClock, Box, Layers, Info } from 'lucide-react';
+import { formatCurrency } from '@/shared/lib/money';
+import { fmtNumber } from '@/shared/lib/formatters';
 import { Card, Badge, SkeletonText, RecoveryCard, ViewInBIMButton } from '@/shared/ui';
 import { fetchBIMModels } from '@/features/bim/api';
 import { scheduleApi } from './api';
@@ -92,6 +95,20 @@ export function Snapshot4DView({
     enabled: Boolean(scheduleId),
   });
 
+  // Cost at the same date. A failure here only hides the strip; the status view stays usable.
+  const { data: cost } = useQuery({
+    queryKey: ['schedule', scheduleId, 'snapshot-cost', asOf, modelId || 'all'],
+    queryFn: () =>
+      scheduleApi.getSnapshotCost(scheduleId, {
+        asOfDate: asOf,
+        modelVersionId: modelId || undefined,
+      }),
+    enabled: Boolean(scheduleId),
+    retry: false,
+  });
+  const showCost = Boolean(cost?.has_cost_data);
+  const money = (v: string | undefined) => formatCurrency(v ?? '0', cost?.currency);
+
   const tally = useMemo(() => tallySnapshot(snapshot), [snapshot]);
   const total = snapshotTotal(snapshot);
 
@@ -118,7 +135,7 @@ export function Snapshot4DView({
     <Card padding="md" className="mt-4">
       <div className="mb-3 flex items-center gap-2">
         <CalendarClock size={16} className="text-content-secondary" />
-        <h3 className="text-sm font-semibold text-content-primary">
+        <h3 className="oe-card-title">
           {t('schedule.snapshot.title', { defaultValue: '4D Snapshot' })}
         </h3>
         <span className="text-2xs text-content-tertiary">
@@ -160,7 +177,7 @@ export function Snapshot4DView({
               max={range.max}
               onChange={(e) => setAsOf(clampDateIso(e.target.value, range.min, range.max))}
               aria-label={t('schedule.snapshot.data_date', { defaultValue: 'Data date' })}
-              className="h-9 rounded-lg border border-border bg-surface-primary px-2.5 text-sm tabular-nums focus:border-oe-blue focus:outline-none focus:ring-2 focus:ring-oe-blue/30"
+              className="oe-input tabular-nums"
             />
           </div>
           <div className="mt-1 flex justify-between text-2xs text-content-quaternary tabular-nums">
@@ -175,7 +192,7 @@ export function Snapshot4DView({
             className="mb-1 block text-2xs font-semibold uppercase tracking-wide text-content-tertiary"
           >
             <span className="inline-flex items-center gap-1">
-              <Box size={11} />
+              <Box size={12} />
               {t('schedule.snapshot.bim_model', { defaultValue: 'BIM model' })}
             </span>
           </label>
@@ -183,7 +200,7 @@ export function Snapshot4DView({
             id="snapshot-model"
             value={modelId}
             onChange={(e) => setModelId(e.target.value)}
-            className="h-9 w-full rounded-lg border border-border bg-surface-primary px-2.5 text-sm focus:border-oe-blue focus:outline-none focus:ring-2 focus:ring-oe-blue/30"
+            className="oe-select"
           >
             <option value="">
               {t('schedule.snapshot.all_models', { defaultValue: 'All linked elements' })}
@@ -197,6 +214,65 @@ export function Snapshot4DView({
         </div>
       </div>
 
+      {showCost && cost && (
+        <div
+          className="mt-3 rounded-xl border border-border-light bg-surface-secondary/40 p-3"
+          data-testid="snapshot-cost-strip"
+        >
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {(
+              [
+                ['pv', t('schedule.snapshot.cost_pv', { defaultValue: 'Planned (PV)' })],
+                ['ev', t('schedule.snapshot.cost_ev', { defaultValue: 'Earned (EV)' })],
+                ['ac', t('schedule.snapshot.cost_ac', { defaultValue: 'Actual (AC)' })],
+                ['bac', t('schedule.snapshot.cost_bac', { defaultValue: 'Budget (BAC)' })],
+              ] as const
+            ).map(([key, label]) => (
+              <div key={key}>
+                <div className="text-2xs font-semibold uppercase tracking-wide text-content-tertiary">
+                  {label}
+                </div>
+                <div className="text-sm font-semibold tabular-nums text-content-primary">
+                  {money(cost.totals[key])}
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <Badge variant={cost.spi != null && cost.spi < 1 ? 'warning' : 'neutral'} size="sm">
+              SPI {cost.spi != null ? fmtNumber(cost.spi, 2) : '-'}
+            </Badge>
+            <Badge variant={cost.cpi != null && cost.cpi < 1 ? 'warning' : 'neutral'} size="sm">
+              CPI {cost.cpi != null ? fmtNumber(cost.cpi, 2) : '-'}
+            </Badge>
+            <span className="text-2xs text-content-tertiary">
+              {t('schedule.snapshot.cost_coverage', {
+                defaultValue: '{{pct}}% of the budget sits on model elements',
+                pct: Math.round(cost.coverage_pct),
+              })}
+              {Number(cost.unlinked_cost) > 0 &&
+                ` - ${t('schedule.snapshot.cost_unlinked', {
+                  defaultValue: 'not linked: {{amount}}',
+                  amount: money(cost.unlinked_cost),
+                })}`}
+            </span>
+            {cost.coverage_low && (
+              <Badge variant="warning" size="sm">
+                {t('schedule.snapshot.cost_coverage_low', {
+                  defaultValue: 'Low cost coverage',
+                })}
+              </Badge>
+            )}
+            <Link
+              to={`/5d?date=${encodeURIComponent(asOf)}`}
+              className="ms-auto text-xs font-medium text-oe-blue hover:underline"
+            >
+              {t('schedule.snapshot.cost_open_5d', { defaultValue: 'Open in 5D at this date' })}
+            </Link>
+          </div>
+        </div>
+      )}
+
       {/* Body */}
       <div className="mt-3">
         {isLoading ? (
@@ -205,7 +281,7 @@ export function Snapshot4DView({
           <RecoveryCard error={error} onRetry={() => refetch()} />
         ) : total === 0 ? (
           <div className="flex items-start gap-3 rounded-xl border border-border-light bg-surface-secondary/30 p-4">
-            <Info size={15} className="mt-0.5 shrink-0 text-content-tertiary" />
+            <Info size={16} className="mt-0.5 shrink-0 text-content-tertiary" />
             <div>
               <p className="text-sm font-medium text-content-primary">
                 {t('schedule.snapshot.empty_title', { defaultValue: 'No linked elements' })}
@@ -275,6 +351,11 @@ export function Snapshot4DView({
                       <Badge variant={style?.badge ?? 'neutral'} size="sm">
                         {bucket.count} - {pct}%
                       </Badge>
+                      {showCost && cost?.by_status[bucket.status] && (
+                        <span className="text-xs tabular-nums text-content-secondary">
+                          {money(cost.by_status[bucket.status]!.planned_cost)}
+                        </span>
+                      )}
                       <ViewInBIMButton
                         elementIds={idsByStatus.get(bucket.status) ?? []}
                         iconSize={11}
@@ -287,7 +368,7 @@ export function Snapshot4DView({
             </ul>
 
             <p className="mt-3 flex items-center gap-1.5 text-2xs text-content-tertiary">
-              <Layers size={11} className="shrink-0" />
+              <Layers size={12} className="shrink-0" />
               {t('schedule.snapshot.footer_hint', {
                 defaultValue:
                   'Status is derived from each linked activity at the data date. Drag the scrubber to replay the build sequence.',

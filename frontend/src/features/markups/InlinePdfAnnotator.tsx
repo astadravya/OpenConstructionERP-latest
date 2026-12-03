@@ -896,7 +896,7 @@ export function InlinePdfAnnotator({
             key={id}
             onClick={() => { setActiveTool(id); setShowTextInput(false); }}
             title={t(`markups.tool_${id}`, { defaultValue: label })}
-            className={`p-1.5 rounded-md transition-colors ${
+            className={`p-1.5 rounded-lg transition-colors ${
               activeTool === id
                 ? 'bg-oe-blue text-white'
                 : 'text-content-secondary hover:bg-surface-secondary'
@@ -933,7 +933,7 @@ export function InlinePdfAnnotator({
                 <button
                   key={s.name}
                   onClick={() => setSelectedStamp(s.name)}
-                  className={`px-2 py-0.5 rounded text-2xs font-bold border transition-all ${
+                  className={`px-2 py-0.5 rounded text-2xs font-semibold border transition-all ${
                     selectedStamp === s.name
                       ? 'ring-1 ring-offset-1 ring-oe-blue/40 scale-105'
                       : 'opacity-70 hover:opacity-100'
@@ -958,7 +958,7 @@ export function InlinePdfAnnotator({
         <button aria-label={t('common.zoom_out', { defaultValue: 'Zoom out' })}
           onClick={() => changeZoom(-1)}
           disabled={zoom <= ZOOM_LEVELS[0]!}
-          className="p-1.5 rounded-md text-content-secondary hover:bg-surface-secondary disabled:opacity-40"
+          className="p-1.5 rounded-lg text-content-secondary hover:bg-surface-secondary disabled:opacity-40"
         >
           <ZoomOut size={14} />
         </button>
@@ -968,7 +968,7 @@ export function InlinePdfAnnotator({
         <button aria-label={t('common.zoom_in', { defaultValue: 'Zoom in' })}
           onClick={() => changeZoom(1)}
           disabled={zoom >= ZOOM_LEVELS[ZOOM_LEVELS.length - 1]!}
-          className="p-1.5 rounded-md text-content-secondary hover:bg-surface-secondary disabled:opacity-40"
+          className="p-1.5 rounded-lg text-content-secondary hover:bg-surface-secondary disabled:opacity-40"
         >
           <ZoomIn size={14} />
         </button>
@@ -978,7 +978,7 @@ export function InlinePdfAnnotator({
         <button aria-label={t('common.previous_page', { defaultValue: 'Previous page' })}
           onClick={() => goPage(-1)}
           disabled={currentPage <= 1}
-          className="p-1.5 rounded-md text-content-secondary hover:bg-surface-secondary disabled:opacity-40"
+          className="p-1.5 rounded-lg text-content-secondary hover:bg-surface-secondary disabled:opacity-40"
         >
           <ChevronLeft size={14} />
         </button>
@@ -988,7 +988,7 @@ export function InlinePdfAnnotator({
         <button aria-label={t('common.next_page', { defaultValue: 'Next page' })}
           onClick={() => goPage(1)}
           disabled={currentPage >= totalPages}
-          className="p-1.5 rounded-md text-content-secondary hover:bg-surface-secondary disabled:opacity-40"
+          className="p-1.5 rounded-lg text-content-secondary hover:bg-surface-secondary disabled:opacity-40"
         >
           <ChevronRight size={14} />
         </button>
@@ -1011,7 +1011,7 @@ export function InlinePdfAnnotator({
               onClick={() => setAnnotations([])}
               className="text-semantic-error"
             >
-              <Trash2 size={13} className="mr-1" />
+              <Trash2 size={14} className="mr-1" />
               {t('markups.clear_all', { defaultValue: 'Clear' })}
             </Button>
             <Button
@@ -1020,7 +1020,7 @@ export function InlinePdfAnnotator({
               onClick={handleSaveAll}
               loading={saving}
             >
-              <Save size={13} className="mr-1" />
+              <Save size={14} className="mr-1" />
               {t('markups.save_annotations', { defaultValue: 'Save All' })}
             </Button>
           </>
@@ -1089,7 +1089,7 @@ export function InlinePdfAnnotator({
                 top: textPosition.y / (pageDimensionsRef.current.height / (overlayRef.current?.getBoundingClientRect().height || 1)),
               }}
             >
-              <div className="flex items-center gap-1 bg-white dark:bg-neutral-800 rounded-lg shadow-lg border border-border-light p-1">
+              <div className="flex items-center gap-1 bg-surface-elevated rounded-lg shadow-lg border border-border-light p-1">
                 <input
                   autoFocus
                   value={textInput}

@@ -19,11 +19,13 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
+from typing import Any
 
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import delete, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.demo_accounts import SHOWCASE_OWNER_EMAIL
+from app.core.demo_locale_text import authority_text, generated_text, language_of, localise
 from app.core.demo_resource_names import resource_name
 from app.core.demo_showcase import GERMAN_DIARY_DEMO_IDS
 from app.core.demo_tender_scopes import (
@@ -38,6 +40,7 @@ from app.core.demo_tender_scopes import (
     seeded_recipients,
     seeded_submitted_at,
 )
+from app.core.demo_vat import demo_vat_rate
 from app.modules.boq.models import BOQ, BOQMarkup, Position
 from app.modules.changeorders.models import ChangeOrder, ChangeOrderItem
 from app.modules.contacts.models import Contact
@@ -45,7 +48,7 @@ from app.modules.correspondence.models import Correspondence
 from app.modules.costmodel.models import BudgetLine, CashFlow, CostSnapshot
 from app.modules.documents.models import Document
 from app.modules.fieldreports.models import FieldReport
-from app.modules.finance.models import Invoice, InvoiceLineItem, ProjectBudget
+from app.modules.finance.models import Invoice, InvoiceLineItem, Payment, ProjectBudget
 from app.modules.inspections.models import QualityInspection
 from app.modules.meetings.models import Meeting
 from app.modules.ncr.models import NCR
@@ -75,6 +78,40 @@ def _money(value: float) -> str:
 
 def _total(qty: float, rate: float) -> str:
     return _money(qty * rate)
+
+
+def _demo_anchor(now: datetime | None = None) -> datetime:
+    """Project start the demo data hangs off: the first of the month, three months back.
+
+    Relative to today so a demo installed at any time shows a project that is
+    a few months in, with its invoices, progress and actuals up to date.
+    """
+    now = now or datetime.now()
+    idx = now.year * 12 + now.month - 1 - 3
+    return datetime(idx // 12, idx % 12 + 1, 1)
+
+
+def _anchored_schedule_spans(
+    activities: list[tuple[str, str, str]],
+    anchor: datetime,
+) -> list[tuple[str, datetime, datetime]]:
+    """Hand-written programme dates, moved forward so none start before the project start.
+
+    The dates a template declares are literal calendar days, while the rest of
+    the demo (invoices, progress, actuals) hangs off the rolling anchor. A
+    programme that begins before the anchor would show its first phases
+    finished ahead of the project's own start, so such a programme is shifted
+    as a block, which keeps every gap and duration. One that already starts on
+    or after the anchor is left exactly as written.
+    """
+    spans = [(name, datetime.strptime(s, "%Y-%m-%d"), datetime.strptime(e, "%Y-%m-%d")) for name, s, e in activities]
+    if not spans:
+        return spans
+    earliest = min(s for _n, s, _e in spans)
+    if earliest >= anchor:
+        return spans
+    shift = anchor - earliest
+    return [(n, s + shift, e + shift) for n, s, e in spans]
 
 
 def _id() -> uuid.UUID:
@@ -172,6 +209,7 @@ def _make_markup(
     category: str,
     sort_order: int,
     apply_to: str = "direct_cost",
+    metadata: dict[str, object] | None = None,
 ) -> BOQMarkup:
     return BOQMarkup(
         id=_id(),
@@ -184,7 +222,7 @@ def _make_markup(
         apply_to=apply_to,
         sort_order=sort_order,
         is_active=True,
-        metadata_={},
+        metadata_=dict(metadata or {}),
     )
 
 
@@ -464,7 +502,9 @@ class DemoTemplate:
     boq_description: str
     boq_metadata: dict
     sections: list[SectionDef]
-    markups: list[tuple[str, float, str, str]]  # (name, percentage, category, apply_to)
+    # (name, percentage, category, apply_to), optionally a fifth item: the markup metadata
+    # (``threshold_amount``, ``not_compounded``) a statutory levy line carries.
+    markups: list[tuple]
     total_months: int
     tender_name: str
     tender_companies: list[tuple[str, str, float]]  # (company, email, factor)
@@ -504,6 +544,11 @@ class DemoTemplate:
     # client contact, complete enough to pass an XRechnung dry-run out of
     # the box.
     einvoice_showcase: dict | None = None
+    # Optional: the withholding-tax records the demo opens with, read by
+    # ``app.modules.tax_withholding.seed``. Keys: ``scheme`` (the shipped
+    # scheme code), ``parties`` (payees with their band and verification) and
+    # ``payments`` (deductions, dated in months before the seed day).
+    withholding_showcase: dict | None = None
     # Optional: an explicit cost build-up for chosen positions, keyed by the
     # position ordinal. Replaces the generated material / labour / equipment
     # split with real rows (quantity per unit x unit rate). The rows must add
@@ -565,7 +610,7 @@ _BERLIN = DemoTemplate(
     },
     validation_rule_sets=["din276", "gaeb", "boq_quality"],
     boq_name="Kostenberechnung nach DIN 276",
-    boq_description="Detaillierte Kostenberechnung gem. DIN 276, alle Kostengruppen 300-540",
+    boq_description="Detaillierte Kostenberechnung gem. DIN 276, alle Kostengruppen 300-500",
     boq_metadata={
         "standard": "DIN 276:2018-12",
         "phase": "Kostenberechnung (LP 3)",
@@ -573,29 +618,29 @@ _BERLIN = DemoTemplate(
         "price_level": "Berlin 2026",
     },
     sections=[
-        # ── KG 300 Baugrube (Earthworks) ──────────────────────────────
+        # ── KG 310 Baugrube (Earthworks) ──────────────────────────────
         (
-            "300",
-            "KG 300 - Baugrube / Erdbau",
-            {"din276": "300"},
+            "310",
+            "KG 310 - Baugrube / Erdbau",
+            {"din276": "310"},
             [
-                ("300.1", "Spundwandverbau Larssen 603", "m2", 1400, 95.00, {"din276": "300"}),
-                ("300.2", "Grundwasserabsenkung / Wasserhaltung", "lsum", 1, 85000.00, {"din276": "300"}),
-                ("300.3", "Aushub Baugrube", "m3", 6500, 14.50, {"din276": "300"}),
-                ("300.4", "Bodenabtransport und Entsorgung", "m3", 5800, 22.00, {"din276": "300"}),
+                ("310.1", "Spundwandverbau Larssen 603", "m2", 1400, 95.00, {"din276": "310"}),
+                ("310.2", "Grundwasserabsenkung / Wasserhaltung", "lsum", 1, 85000.00, {"din276": "310"}),
+                ("310.3", "Aushub Baugrube", "m3", 6500, 14.50, {"din276": "310"}),
+                ("310.4", "Bodenabtransport und Entsorgung", "m3", 5800, 22.00, {"din276": "310"}),
                 (
-                    "300.5",
+                    "310.5",
                     "Baugrundgutachten / Baugrundsondierung",
                     "lsum",
                     1,
                     18000.00,
-                    {"din276": "300"},
+                    {"din276": "310"},
                 ),
-                ("300.6", "Verfüllung und Hinterfüllung", "m3", 1200, 16.50, {"din276": "300"}),
-                ("300.7", "Verdichtung Planum", "m2", 2800, 4.80, {"din276": "300"}),
-                ("300.8", "Böschungssicherung", "m2", 650, 38.00, {"din276": "300"}),
-                ("300.9", "Kampfmittelsondierung", "m2", 4200, 3.20, {"din276": "300"}),
-                ("300.10", "Baustraße Schottertragschicht", "m2", 800, 28.00, {"din276": "300"}),
+                ("310.6", "Verfüllung und Hinterfüllung", "m3", 1200, 16.50, {"din276": "310"}),
+                ("310.7", "Verdichtung Planum", "m2", 2800, 4.80, {"din276": "310"}),
+                ("310.8", "Böschungssicherung", "m2", 650, 38.00, {"din276": "310"}),
+                ("310.9", "Kampfmittelsondierung", "m2", 4200, 3.20, {"din276": "310"}),
+                ("310.10", "Baustraße Schottertragschicht", "m2", 800, 28.00, {"din276": "310"}),
             ],
         ),
         # ── KG 320 Gruendung (Foundation) ─────────────────────────────
@@ -849,7 +894,7 @@ _BERLIN = DemoTemplate(
         # ── KG 430 Lueftung (Ventilation) ────────────────────────────
         (
             "430",
-            "KG 430 - Lüftungsanlagen",
+            "KG 430 - Lufttechnische Anlagen",
             {"din276": "430"},
             [
                 ("430.1", "Wohnraumlüftung KWL mit WRG je WE", "pcs", 48, 3200.00, {"din276": "430"}),
@@ -881,7 +926,7 @@ _BERLIN = DemoTemplate(
         # ── KG 440 Elektro (Electrical) ──────────────────────────────
         (
             "440",
-            "KG 440 - Elektrotechnik",
+            "KG 440 - Elektrische Anlagen",
             {"din276": "440"},
             [
                 ("440.1", "Hauptverteilung NSHV 400A", "pcs", 1, 12500.00, {"din276": "440"}),
@@ -920,42 +965,42 @@ _BERLIN = DemoTemplate(
                 ("440.13", "Tiefgarage Beleuchtung LED", "m2", 1200, 28.00, {"din276": "440"}),
             ],
         ),
-        # ── KG 500 Aufzuege (Elevators) ──────────────────────────────
+        # ── KG 460 Aufzuege (Elevators) ──────────────────────────────
         (
-            "500",
-            "KG 500 - Aufzugsanlagen",
-            {"din276": "500"},
+            "460",
+            "KG 460 - Förderanlagen (Aufzüge)",
+            {"din276": "460"},
             [
-                ("500.1", "Personenaufzug 630kg / 8 Personen", "pcs", 3, 85000.00, {"din276": "500"}),
-                ("500.2", "Schachttüren Edelstahl", "pcs", 18, 1200.00, {"din276": "500"}),
-                ("500.3", "Maschinenraumausstattung", "pcs", 3, 4500.00, {"din276": "500"}),
-                ("500.4", "Aufzugssteuerung und Notruf", "pcs", 3, 6800.00, {"din276": "500"}),
+                ("460.1", "Personenaufzug 630kg / 8 Personen", "pcs", 3, 85000.00, {"din276": "460"}),
+                ("460.2", "Schachttüren Edelstahl", "pcs", 18, 1200.00, {"din276": "460"}),
+                ("460.3", "Maschinenraumausstattung", "pcs", 3, 4500.00, {"din276": "460"}),
+                ("460.4", "Aufzugssteuerung und Notruf", "pcs", 3, 6800.00, {"din276": "460"}),
             ],
         ),
-        # ── KG 540 Aussenanlagen (External Works) ────────────────────
+        # ── KG 500 Aussenanlagen (External Works) ────────────────────
         (
-            "540",
-            "KG 540 - Außenanlagen",
-            {"din276": "540"},
+            "500",
+            "KG 500 - Außenanlagen und Freiflächen",
+            {"din276": "500"},
             [
                 (
-                    "540.1",
+                    "500.1",
                     "Asphaltzufahrt und Stellplätze",
                     "m2",
                     1200,
                     48.00,
-                    {"din276": "540"},
+                    {"din276": "500"},
                 ),
-                ("540.2", "Betonpflaster Gehwege 200x100", "m2", 1600, 68.00, {"din276": "540"}),
-                ("540.3", "Bepflanzung und Rasen", "m2", 2400, 28.00, {"din276": "540"}),
-                ("540.4", "Kinderspielplatz EN 1176", "lsum", 1, 48000.00, {"din276": "540"}),
-                ("540.5", "Fahrradabstellanlage überdacht", "pcs", 96, 120.00, {"din276": "540"}),
-                ("540.6", "Müllstandplatz mit Einhausung", "pcs", 2, 9500.00, {"din276": "540"}),
-                ("540.7", "Außenbeleuchtung Pollerleuchten", "pcs", 45, 850.00, {"din276": "540"}),
-                ("540.8", "Grundstückseinfriedung Zaun", "m", 280, 95.00, {"din276": "540"}),
-                ("540.9", "Tiefgarage Zufahrtsrampe Beton", "m2", 180, 185.00, {"din276": "540"}),
-                ("540.10", "Briefkastenanlage Edelstahl", "pcs", 48, 95.00, {"din276": "540"}),
-                ("540.11", "Schmutzfangmatte Eingangsbereich", "m2", 24, 145.00, {"din276": "540"}),
+                ("500.2", "Betonpflaster Gehwege 200x100", "m2", 1600, 68.00, {"din276": "500"}),
+                ("500.3", "Bepflanzung und Rasen", "m2", 2400, 28.00, {"din276": "500"}),
+                ("500.4", "Kinderspielplatz EN 1176", "lsum", 1, 48000.00, {"din276": "500"}),
+                ("500.5", "Fahrradabstellanlage überdacht", "pcs", 96, 120.00, {"din276": "500"}),
+                ("500.6", "Müllstandplatz mit Einhausung", "pcs", 2, 9500.00, {"din276": "500"}),
+                ("500.7", "Außenbeleuchtung Pollerleuchten", "pcs", 45, 850.00, {"din276": "500"}),
+                ("500.8", "Grundstückseinfriedung Zaun", "m", 280, 95.00, {"din276": "500"}),
+                ("500.9", "Tiefgarage Zufahrtsrampe Beton", "m2", 180, 185.00, {"din276": "500"}),
+                ("500.10", "Briefkastenanlage Edelstahl", "pcs", 48, 95.00, {"din276": "500"}),
+                ("500.11", "Schmutzfangmatte Eingangsbereich", "m2", 24, 145.00, {"din276": "500"}),
             ],
         ),
     ],
@@ -1044,6 +1089,54 @@ _BERLIN = DemoTemplate(
             ],
         ),
     ],
+    # XRechnung showcase: private-sector client, Leitweg-ID style buyer reference (BT-10).
+    einvoice_showcase={
+        "profile": "xrechnung",
+        "buyer_contact": {
+            "legal_name": "Vennhof Wohnbaugesellschaft mbH",
+            "vat_number": "DE318264975",
+            "address": {"street": "Chausseestraße 45", "city": "Berlin", "postcode": "10115"},
+        },
+        "invoice": {
+            "invoice_number": "AR-2026-031",
+            "notes": "2. Abschlagsrechnung Rohbau gem. Leistungsstand",
+            "line_items": [
+                {
+                    "description": "Erdarbeiten und Gründung gem. Aufmaß",
+                    "quantity": "1",
+                    "unit": "lsum",
+                    "unit_rate": "412876.00",
+                    "amount": "412876.00",
+                },
+                {
+                    "description": "Stahlbetonrohbau KG-2.OG gem. Aufmaß",
+                    "quantity": "1",
+                    "unit": "lsum",
+                    "unit_rate": "689340.00",
+                    "amount": "689340.00",
+                },
+            ],
+        },
+        "einvoice": {
+            "vat_rate": "19",
+            "leitweg_id": "11-0114-39",
+            "seller": {
+                "name": "Verdanko Hochbau AG",
+                "vat_id": "DE241873659",
+                "country_code": "DE",
+                "line1": "Storkower Straße 118",
+                "postcode": "10407",
+                "city": "Berlin",
+                "contact_name": "Katrin Verdank",
+                "contact_phone": "+49 30 4172680",
+                "contact_email": "rechnung@verdanko-hochbau.example",
+            },
+            "payee_iban": "DE02120300000000202051",
+            "payee_account_name": "Verdanko Hochbau AG",
+            "payment_means_code": "58",
+            "payment_terms": "Zahlbar innerhalb von 30 Tagen netto gem. § 16 VOB/B",
+        },
+    },
 )
 
 # ---------------------------------------------------------------------------
@@ -1072,8 +1165,8 @@ _LONDON = DemoTemplate(
         "lng": -0.0195,
     },
     validation_rule_sets=["nrm", "boq_quality"],
-    boq_name="Cost Plan NRM 1 \u2014 Shell & Core",
-    boq_description="Elemental cost plan per NRM 1 (3rd Edition), shell & core only",
+    boq_name="Cost Plan NRM 1 \u2014 Shell, Core & Cat A",
+    boq_description="Elemental cost plan per NRM 1 (3rd Edition): shell and core, Cat A finishes, services, preliminaries and fees",
     boq_metadata={
         "standard": "NRM 1 (3rd Edition, 2021)",
         "phase": "RIBA Stage 3 Cost Plan",
@@ -1087,9 +1180,9 @@ _LONDON = DemoTemplate(
             "0 \u2014 Facilitating Works",
             {"nrm": "0"},
             [
-                ("0.1", "Site clearance", "m2", 3200, 15.00, {"nrm": "0.1"}),
-                ("0.2", "Demolition existing structures", "lsum", 1, 280000.00, {"nrm": "0.2"}),
-                ("0.3", "Ground investigation", "lsum", 1, 85000.00, {"nrm": "0.3"}),
+                ("0.1", "Site clearance", "m2", 3200, 15.00, {"nrm": "0"}),
+                ("0.2", "Demolition existing structures", "lsum", 1, 280000.00, {"nrm": "0"}),
+                ("0.3", "Ground investigation", "lsum", 1, 85000.00, {"nrm": "0"}),
             ],
         ),
         (
@@ -1097,110 +1190,167 @@ _LONDON = DemoTemplate(
             "1 \u2014 Substructure",
             {"nrm": "1"},
             [
-                ("1.1", "Piled foundations CFA 600mm", "m", 4800, 125.00, {"nrm": "1.1"}),
-                ("1.2", "Pile caps and ground beams", "m3", 1200, 320.00, {"nrm": "1.2"}),
-                ("1.3", "Basement slab 300mm RC", "m2", 2800, 185.00, {"nrm": "1.3"}),
-                ("1.4", "Basement walls 250mm RC", "m2", 2400, 195.00, {"nrm": "1.4"}),
-                ("1.5", "Waterproofing Type A cavity drain", "m2", 5200, 85.00, {"nrm": "1.5"}),
+                ("1.1", "Piled foundations CFA 600mm", "m", 4800, 125.00, {"nrm": "1"}),
+                ("1.2", "Pile caps and ground beams", "m3", 1200, 320.00, {"nrm": "1"}),
+                ("1.3", "Basement slab 300mm RC", "m2", 2800, 185.00, {"nrm": "1"}),
+                ("1.4", "Basement walls 250mm RC", "m2", 2400, 195.00, {"nrm": "1"}),
+                ("1.5", "Waterproofing Type A cavity drain", "m2", 5200, 85.00, {"nrm": "1"}),
             ],
         ),
         (
-            "2",
-            "2 \u2014 Superstructure \u2014 Frame",
-            {"nrm": "2"},
+            "2.1",
+            "2.1 \u2014 Superstructure \u2014 Frame",
+            {"nrm": "2.1"},
             [
-                ("2.1", "Steel frame columns", "t", 480, 3200.00, {"nrm": "2.1"}),
-                ("2.2", "Steel frame beams", "t", 720, 2950.00, {"nrm": "2.2"}),
-                ("2.3", "Connections and fixings", "t", 85, 4500.00, {"nrm": "2.3"}),
-                ("2.4", "Fire protection intumescent paint", "m2", 18000, 28.00, {"nrm": "2.4"}),
-                ("2.5", "Metal decking Comflor 60", "m2", 12800, 42.00, {"nrm": "2.5"}),
+                ("2.1.1", "Steel frame columns", "t", 480, 3200.00, {"nrm": "2.1"}),
+                ("2.1.2", "Steel frame beams", "t", 720, 2950.00, {"nrm": "2.1"}),
+                ("2.1.3", "Connections and fixings", "t", 85, 4500.00, {"nrm": "2.1"}),
+                ("2.1.4", "Fire protection intumescent paint", "m2", 18000, 28.00, {"nrm": "2.1"}),
+                ("2.1.5", "Metal decking Comflor 60", "m2", 12800, 42.00, {"nrm": "2.1"}),
+            ],
+        ),
+        (
+            "2.2",
+            "2.2 \u2014 Superstructure \u2014 Upper Floors",
+            {"nrm": "2.2"},
+            [
+                ("2.2.1", "Composite concrete slab 150mm", "m2", 12800, 68.00, {"nrm": "2.2"}),
+                ("2.2.2", "Raised access floor 150mm", "m2", 11200, 85.00, {"nrm": "2.2"}),
+                ("2.2.3", "Stair cores RC", "pcs", 4, 45000.00, {"nrm": "2.2"}),
+            ],
+        ),
+        (
+            "2.3",
+            "2.3 \u2014 Superstructure \u2014 Roof",
+            {"nrm": "2.3"},
+            [
+                ("2.3.1", "Roof waterproofing single ply", "m2", 1600, 95.00, {"nrm": "2.3"}),
+                ("2.3.2", "Insulation 200mm PIR", "m2", 1600, 48.00, {"nrm": "2.3"}),
+                ("2.3.3", "Plant deck structural", "m2", 400, 185.00, {"nrm": "2.3"}),
+                ("2.3.4", "Lightning protection", "lsum", 1, 35000.00, {"nrm": "2.3"}),
+            ],
+        ),
+        (
+            "2.5",
+            "2.5 \u2014 External Walls",
+            {"nrm": "2.5"},
+            [
+                ("2.5.1", "Curtain walling unitised", "m2", 8800, 650.00, {"nrm": "2.5"}),
+                ("2.5.2", "Feature entrance glazing", "m2", 480, 1200.00, {"nrm": "2.5"}),
+                ("2.5.3", "Louvres and ventilation panels", "m2", 320, 420.00, {"nrm": "2.5"}),
+                ("2.5.4", "External cladding ground floor", "m2", 600, 380.00, {"nrm": "2.5"}),
+            ],
+        ),
+        (
+            "2.6",
+            "2.6 \u2014 Windows and External Doors",
+            {"nrm": "2.6"},
+            [
+                ("2.6.1", "Opening vents and access doors, curtain wall", "pcs", 48, 1850.00, {"nrm": "2.6"}),
+                ("2.6.2", "Entrance doors revolving", "pcs", 2, 28000.00, {"nrm": "2.6"}),
+                ("2.6.3", "Fire escape doors", "pcs", 16, 2800.00, {"nrm": "2.6"}),
+                ("2.6.4", "Loading bay doors", "pcs", 4, 8500.00, {"nrm": "2.6"}),
+            ],
+        ),
+        (
+            "2.7",
+            "2.7 \u2014 Internal Walls and Partitions",
+            {"nrm": "2.7"},
+            [
+                ("2.7.1", "Drylining to cores", "m2", 4800, 65.00, {"nrm": "2.7"}),
+                ("2.7.2", "Toilet partitions", "m2", 1200, 145.00, {"nrm": "2.7"}),
+                ("2.7.3", "Core fire rated walls", "m2", 2400, 125.00, {"nrm": "2.7"}),
+            ],
+        ),
+        (
+            "2.8",
+            "2.8 \u2014 Internal Doors",
+            {"nrm": "2.8"},
+            [
+                ("2.8.1", "Fire-rated timber doorsets FD30", "pcs", 420, 1350.00, {"nrm": "2.8"}),
+                ("2.8.2", "Fire-rated doorsets FD60 to cores", "pcs", 96, 2100.00, {"nrm": "2.8"}),
+                ("2.8.3", "Ironmongery and door closers", "pcs", 516, 260.00, {"nrm": "2.8"}),
             ],
         ),
         (
             "3",
-            "3 \u2014 Superstructure \u2014 Upper Floors",
+            "3 \u2014 Internal Finishes",
             {"nrm": "3"},
             [
-                ("3.1", "Composite concrete slab 150mm", "m2", 12800, 68.00, {"nrm": "3.1"}),
-                ("3.2", "Raised access floor 150mm", "m2", 11200, 85.00, {"nrm": "3.2"}),
-                ("3.3", "Stair cores RC", "pcs", 4, 45000.00, {"nrm": "3.3"}),
+                ("3.1", "Wall finishes: paint to plaster and drylining", "m2", 38000, 14.50, {"nrm": "3"}),
+                ("3.2", "Floor finishes: tiling to cores and WCs", "m2", 2600, 110.00, {"nrm": "3"}),
+                ("3.3", "Floor finishes: carpet tiles to open floors", "m2", 11200, 38.00, {"nrm": "3"}),
+                ("3.4", "Floor finishes: natural stone to entrance lobby", "m2", 650, 420.00, {"nrm": "3"}),
+                ("3.5", "Ceilings: suspended metal tile", "m2", 12800, 62.00, {"nrm": "3"}),
+                ("3.6", "Ceilings: plasterboard to cores", "m2", 2400, 48.00, {"nrm": "3"}),
             ],
         ),
         (
             "4",
-            "4 \u2014 Superstructure \u2014 Roof",
+            "4 \u2014 Fittings, Furnishings and Equipment",
             {"nrm": "4"},
             [
-                ("4.1", "Roof waterproofing single ply", "m2", 1600, 95.00, {"nrm": "4.1"}),
-                ("4.2", "Insulation 200mm PIR", "m2", 1600, 48.00, {"nrm": "4.2"}),
-                ("4.3", "Plant deck structural", "m2", 400, 185.00, {"nrm": "4.3"}),
-                ("4.4", "Lightning protection", "lsum", 1, 35000.00, {"nrm": "4.4"}),
+                ("4.1", "Reception desk and feature joinery", "lsum", 1, 185000.00, {"nrm": "4"}),
+                ("4.2", "Signage and wayfinding", "lsum", 1, 95000.00, {"nrm": "4"}),
+                ("4.3", "Solar control blinds to facade", "m2", 8800, 45.00, {"nrm": "4"}),
+                ("4.4", "Cycle store and shower fit-out", "lsum", 1, 320000.00, {"nrm": "4"}),
+                ("4.5", "Building maintenance unit (window cleaning cradle)", "lsum", 1, 300000.00, {"nrm": "4"}),
             ],
         ),
         (
             "5",
-            "5 \u2014 External Walls",
+            "5 \u2014 Services (MEP)",
             {"nrm": "5"},
             [
-                ("5.1", "Curtain walling unitised", "m2", 8800, 650.00, {"nrm": "5.1"}),
-                ("5.2", "Feature entrance glazing", "m2", 480, 1200.00, {"nrm": "5.2"}),
-                ("5.3", "Louvres and ventilation panels", "m2", 320, 420.00, {"nrm": "5.3"}),
-                ("5.4", "External cladding ground floor", "m2", 600, 380.00, {"nrm": "5.4"}),
-            ],
-        ),
-        (
-            "6",
-            "6 \u2014 Windows and External Doors",
-            {"nrm": "6"},
-            [
-                ("6.1", "Windows (included within curtain wall)", "lsum", 0, 0.00, {"nrm": "6.1"}),
-                ("6.2", "Entrance doors revolving", "pcs", 2, 28000.00, {"nrm": "6.2"}),
-                ("6.3", "Fire escape doors", "pcs", 16, 2800.00, {"nrm": "6.3"}),
-                ("6.4", "Loading bay doors", "pcs", 4, 8500.00, {"nrm": "6.4"}),
-            ],
-        ),
-        (
-            "7",
-            "7 \u2014 Internal Walls and Partitions",
-            {"nrm": "7"},
-            [
-                ("7.1", "Drylining to cores", "m2", 4800, 65.00, {"nrm": "7.1"}),
-                ("7.2", "Toilet partitions", "m2", 1200, 145.00, {"nrm": "7.2"}),
-                ("7.3", "Core fire rated walls", "m2", 2400, 125.00, {"nrm": "7.3"}),
+                ("5.1", "Mechanical services allowance", "m2", 12800, 280.00, {"nrm": "5"}),
+                ("5.2", "Electrical services allowance", "m2", 12800, 220.00, {"nrm": "5"}),
+                ("5.3", "Lift installations 21-person", "pcs", 6, 185000.00, {"nrm": "5"}),
+                ("5.4", "Fire detection and alarm", "m2", 12800, 35.00, {"nrm": "5"}),
+                ("5.5", "BMS controls", "lsum", 1, 420000.00, {"nrm": "5"}),
+                ("5.6", "Sprinkler installation", "m2", 12800, 45.00, {"nrm": "5"}),
+                ("5.7", "Public health: plumbing and drainage", "m2", 12800, 58.00, {"nrm": "5"}),
+                ("5.8", "Security and access control", "lsum", 1, 380000.00, {"nrm": "5"}),
             ],
         ),
         (
             "8",
-            "8 \u2014 Services (MEP)",
+            "8 \u2014 External Works",
             {"nrm": "8"},
             [
-                ("8.1", "Mechanical services allowance", "m2", 12800, 280.00, {"nrm": "8.1"}),
-                ("8.2", "Electrical services allowance", "m2", 12800, 220.00, {"nrm": "8.2"}),
-                ("8.3", "Lift installations 21-person", "pcs", 6, 185000.00, {"nrm": "8.3"}),
-                ("8.4", "Fire detection and alarm", "m2", 12800, 35.00, {"nrm": "8.4"}),
-                ("8.5", "BMS controls", "lsum", 1, 420000.00, {"nrm": "8.5"}),
-                ("8.6", "Sprinkler installation", "m2", 12800, 45.00, {"nrm": "8.6"}),
+                ("8.1", "Hard landscaping", "m2", 2400, 95.00, {"nrm": "8"}),
+                ("8.2", "Soft landscaping", "m2", 800, 45.00, {"nrm": "8"}),
+                ("8.3", "External drainage", "m", 480, 125.00, {"nrm": "8"}),
+                ("8.4", "External services connections", "lsum", 1, 180000.00, {"nrm": "8"}),
             ],
         ),
         (
             "9",
-            "9 \u2014 External Works",
+            "9 \u2014 Main Contractor's Preliminaries",
             {"nrm": "9"},
             [
-                ("9.1", "Hard landscaping", "m2", 2400, 95.00, {"nrm": "9.1"}),
-                ("9.2", "Soft landscaping", "m2", 800, 45.00, {"nrm": "9.2"}),
-                ("9.3", "External drainage", "m", 480, 125.00, {"nrm": "9.3"}),
-                ("9.4", "External services connections", "lsum", 1, 180000.00, {"nrm": "9.4"}),
+                ("9.1", "Site management and staff", "month", 24, 62000.00, {"nrm": "9"}),
+                ("9.2", "Tower crane hire and operation", "month", 20, 28000.00, {"nrm": "9"}),
+                ("9.3", "Hoists, scaffolding and temporary works", "lsum", 1, 780000.00, {"nrm": "9"}),
+                ("9.4", "Welfare, site security and utilities", "month", 24, 14500.00, {"nrm": "9"}),
+                ("9.5", "Insurances and bonds", "lsum", 1, 520000.00, {"nrm": "9"}),
+            ],
+        ),
+        (
+            "11",
+            "11 \u2014 Project and Design Team Fees",
+            {"nrm": "11"},
+            [
+                ("11.1", "Architect and design team", "lsum", 1, 1100000.00, {"nrm": "11"}),
+                ("11.2", "Project management and cost consultancy", "lsum", 1, 520000.00, {"nrm": "11"}),
+                ("11.3", "Planning, building control and CDM", "lsum", 1, 230000.00, {"nrm": "11"}),
             ],
         ),
     ],
     markups=[
-        ("Main Contractor's Preliminaries", 13.0, "overhead", "direct_cost"),
         ("Main Contractor's Overheads", 5.0, "overhead", "direct_cost"),
         ("Main Contractor's Profit", 5.0, "profit", "direct_cost"),
         ("Design Development Risk", 3.0, "contingency", "cumulative"),
         ("Construction Contingency", 3.0, "contingency", "cumulative"),
-        ("VAT", 20.0, "tax", "cumulative"),
     ],
     total_months=24,
     tender_name="Shell & Core Package",
@@ -1220,6 +1370,57 @@ _LONDON = DemoTemplate(
         "breeam_target": "Excellent",
         "procurement": "Design & Build",
     },
+    # Peppol BIS Billing 3.0 showcase: UK VAT, buyer reference as the PO number.
+    einvoice_showcase={
+        "profile": "peppol",
+        "buyer_contact": {
+            "legal_name": "Vittram Estates plc",
+            "vat_number": "GB284917356",
+            "address": {"street": "25 Canada Square", "city": "London", "postcode": "E14 5LQ"},
+        },
+        "invoice": {
+            "invoice_number": "INV-2026-0147",
+            "notes": "Interim application No. 6, substructure and podium frame",
+            "line_items": [
+                {
+                    "description": "Interim valuation No. 6, piling and basement box",
+                    "quantity": "1",
+                    "unit": "lsum",
+                    "unit_rate": "1784250.00",
+                    "amount": "1784250.00",
+                },
+                {
+                    "description": "Interim valuation No. 6, podium frame and decks",
+                    "quantity": "1",
+                    "unit": "lsum",
+                    "unit_rate": "963400.00",
+                    "amount": "963400.00",
+                },
+            ],
+        },
+        "einvoice": {
+            "vat_rate": "20",
+            "buyer_reference": "PO-EF-24-0318",
+            "seller": {
+                "name": "Brenhall Construction Ltd",
+                "vat_id": "GB417239865",
+                "legal_id": "08241567",
+                "country_code": "GB",
+                "line1": "14 Bow Common Lane",
+                "postcode": "E3 4AP",
+                "city": "London",
+                "contact_name": "Accounts Receivable",
+                "contact_phone": "+44 20 7946 0173",
+                "contact_email": "invoicing@brenhall.example",
+                "electronic_address": "GB417239865",
+                "electronic_address_scheme": "9932",
+            },
+            "payee_iban": "GB29NWBK60161331926819",
+            "payee_account_name": "Brenhall Construction Ltd",
+            "payment_means_code": "30",
+            "payment_terms": "Payable within 30 days of the certified valuation, 3% retention held",
+        },
+    },
 )
 
 # ---------------------------------------------------------------------------
@@ -1231,7 +1432,8 @@ _US_MEDICAL = DemoTemplate(
     project_name="Downtown Medical Center",
     project_description=(
         "New 200-bed medical center with emergency department, surgical suites, "
-        "and diagnostic imaging. 5-story steel frame with concrete podium."
+        "and diagnostic imaging. 5-story steel frame with concrete podium, "
+        "269,100 ft2 gross, about USD 1,000 per ft2."
     ),
     region="United States",
     classification_standard="masterformat",
@@ -1250,7 +1452,7 @@ _US_MEDICAL = DemoTemplate(
         "lng": -95.3973,
     },
     validation_rule_sets=["masterformat", "boq_quality"],
-    project_metadata={"building_type": "hospital", "area_m2": 25000, "stories": 5},
+    project_metadata={"building_type": "hospital", "area_m2": 25000, "area_ft2": 269100, "stories": 5},
     boq_name="Downtown Medical Center \u2014 Full Estimate",
     boq_description="Detailed cost estimate for 200-bed medical center, standard divisions",
     budget_boq_name="Downtown Medical Center - Budget Estimate",
@@ -1259,140 +1461,161 @@ _US_MEDICAL = DemoTemplate(
         "phase": "Detailed Estimate",
         "base_date": "2026-Q3",
         "price_level": "US National Average 2026",
+        "sales_tax_note": (
+            "Texas state 6.25% plus local 2.0% sales and use tax (8.25%) applies to materials and equipment "
+            "installed in the work, about 40% of direct cost, so the markup is 3.3% of direct cost. "
+            "Labour and the contractor's fee are not taxed. Hospitals owned by a tax-exempt entity may "
+            "claim an exemption certificate; this estimate assumes the tax is paid."
+        ),
+        "units": "US customary (ft2, cy, ton, lsum)",
     },
     sections=[
-        # -- 01 General Requirements -------------------------------------------
+        # -- 01 — General Requirements --
         (
             "01",
-            "01 \u2014 General Requirements",
+            "01 — General Requirements",
             {"masterformat": "01"},
             [
-                ("01.001", "General conditions and supervision", "lsum", 1, 850000.00, {"masterformat": "01 00 00"}),
-                ("01.002", "Temporary facilities and controls", "lsum", 1, 425000.00, {"masterformat": "01 50 00"}),
-                ("01.003", "Construction waste management", "lsum", 1, 175000.00, {"masterformat": "01 74 00"}),
+                ("01.001", "General conditions and supervision", "lsum", 1, 11200000.00, {"masterformat": "01 00 00"}),
+                ("01.002", "Temporary facilities and controls", "lsum", 1, 4300000.00, {"masterformat": "01 50 00"}),
+                ("01.003", "Construction waste management", "lsum", 1, 1350000.00, {"masterformat": "01 74 00"}),
             ],
         ),
-        # -- 03 Concrete -------------------------------------------------------
+        # -- 03 — Concrete --
         (
             "03",
-            "03 \u2014 Concrete",
+            "03 — Concrete",
             {"masterformat": "03"},
             [
-                ("03.001", "Foundation mat slab 600mm", "m3", 1200, 385.00, {"masterformat": "03 30 00"}),
-                ("03.002", "Concrete columns and beams", "m3", 850, 425.00, {"masterformat": "03 30 00"}),
-                ("03.003", "Elevated slabs 250mm", "m3", 2400, 365.00, {"masterformat": "03 30 00"}),
-                ("03.004", "Formwork for elevated structures", "m2", 9600, 48.00, {"masterformat": "03 10 00"}),
-                ("03.005", "Reinforcement #4-#8 bars", "kg", 480000, 2.85, {"masterformat": "03 20 00"}),
+                ("03.001", "Foundation mat slab 24 in", "cy", 5200, 620.00, {"masterformat": "03 30 00"}),
+                ("03.002", "Concrete columns and beams", "cy", 4100, 890.00, {"masterformat": "03 30 00"}),
+                ("03.003", "Elevated slabs 10 in", "cy", 7700, 680.00, {"masterformat": "03 30 00"}),
+                ("03.004", "Formwork for elevated structures", "ft2", 290000, 16.50, {"masterformat": "03 10 00"}),
+                ("03.005", "Reinforcement #4-#8 bars", "ton_us", 2400, 2150.00, {"masterformat": "03 20 00"}),
             ],
         ),
-        # -- 05 Metals ---------------------------------------------------------
+        # -- 05 — Metals --
         (
             "05",
-            "05 \u2014 Metals",
+            "05 — Metals",
             {"masterformat": "05"},
             [
-                ("05.001", "Structural steel frame W-shapes", "kg", 620000, 4.25, {"masterformat": "05 12 00"}),
-                ("05.002", 'Steel deck composite 3" 20 ga', "m2", 12000, 68.00, {"masterformat": "05 31 00"}),
-                ("05.003", "Miscellaneous metals and handrails", "lsum", 1, 285000.00, {"masterformat": "05 50 00"}),
-                ("05.004", "Steel stairways 5 flights", "pcs", 5, 42000.00, {"masterformat": "05 51 00"}),
+                ("05.001", "Structural steel frame W-shapes", "ton_us", 3200, 6400.00, {"masterformat": "05 12 00"}),
+                ("05.002", "Steel deck composite 3 in 20 ga", "ft2", 130000, 9.50, {"masterformat": "05 31 00"}),
+                ("05.003", "Miscellaneous metals and handrails", "lsum", 1, 2950000.00, {"masterformat": "05 50 00"}),
+                ("05.004", "Steel stairways 5 flights", "ea", 5, 285000.00, {"masterformat": "05 51 00"}),
             ],
         ),
-        # -- 07 Thermal & Moisture Protection ----------------------------------
+        # -- 07 — Thermal & Moisture Protection --
         (
             "07",
-            "07 \u2014 Thermal & Moisture Protection",
+            "07 — Thermal & Moisture Protection",
             {"masterformat": "07"},
             [
-                ("07.001", "Below-grade waterproofing", "m2", 3200, 45.00, {"masterformat": "07 10 00"}),
-                ("07.002", "Roof membrane TPO single-ply", "m2", 5000, 85.00, {"masterformat": "07 54 00"}),
-                ("07.003", "Exterior insulation system EIFS", "m2", 8500, 95.00, {"masterformat": "07 24 00"}),
+                ("07.001", "Below-grade waterproofing", "ft2", 38000, 14.00, {"masterformat": "07 10 00"}),
+                ("07.002", "Roof membrane TPO single-ply", "ft2", 54000, 22.00, {"masterformat": "07 54 00"}),
+                ("07.003", "Exterior insulation system EIFS", "ft2", 91500, 38.00, {"masterformat": "07 24 00"}),
             ],
         ),
-        # -- 08 Openings -------------------------------------------------------
+        # -- 08 — Openings --
         (
             "08",
-            "08 \u2014 Openings",
+            "08 — Openings",
             {"masterformat": "08"},
             [
-                ("08.001", "Aluminum curtain wall system", "m2", 4200, 380.00, {"masterformat": "08 44 00"}),
-                ("08.002", "Interior hollow metal doors and frames", "pcs", 450, 1250.00, {"masterformat": "08 11 00"}),
-                ("08.003", "Automatic sliding entrance doors", "pcs", 8, 18500.00, {"masterformat": "08 42 00"}),
+                ("08.001", "Aluminum curtain wall system", "ft2", 45000, 142.00, {"masterformat": "08 44 00"}),
+                ("08.002", "Interior hollow metal doors and frames", "ea", 1150, 2650.00, {"masterformat": "08 11 00"}),
+                ("08.003", "Automatic sliding entrance doors", "ea", 14, 38000.00, {"masterformat": "08 42 00"}),
             ],
         ),
-        # -- 09 Finishes -------------------------------------------------------
+        # -- 09 — Finishes --
         (
             "09",
-            "09 \u2014 Finishes",
+            "09 — Finishes",
             {"masterformat": "09"},
             [
-                ("09.001", "Gypsum board partitions", "m2", 18000, 55.00, {"masterformat": "09 21 00"}),
-                ("09.002", "Ceramic tile floor and wall (wet areas)", "m2", 3500, 125.00, {"masterformat": "09 30 00"}),
-                ("09.003", "Vinyl sheet flooring (patient rooms)", "m2", 8000, 75.00, {"masterformat": "09 65 00"}),
-                ("09.004", "Acoustic ceiling tiles 600x600", "m2", 12000, 42.00, {"masterformat": "09 51 00"}),
+                ("09.001", "Gypsum board partitions", "ft2", 600000, 13.50, {"masterformat": "09 21 00"}),
+                (
+                    "09.002",
+                    "Ceramic tile floor and wall (wet areas)",
+                    "ft2",
+                    60000,
+                    32.00,
+                    {"masterformat": "09 30 00"},
+                ),
+                ("09.003", "Vinyl sheet flooring (patient rooms)", "ft2", 140000, 14.50, {"masterformat": "09 65 00"}),
+                ("09.004", "Acoustic ceiling tiles 2x2 ft", "ft2", 230000, 9.00, {"masterformat": "09 51 00"}),
             ],
         ),
-        # -- 14 Conveying Equipment --------------------------------------------
+        # -- 14 — Conveying Equipment --
         (
             "14",
-            "14 \u2014 Conveying Equipment",
+            "14 — Conveying Equipment",
             {"masterformat": "14"},
             [
-                ("14.001", "Passenger elevators 4500 lb", "pcs", 6, 185000.00, {"masterformat": "14 21 00"}),
-                ("14.002", "Service/bed elevators 6000 lb", "pcs", 3, 225000.00, {"masterformat": "14 21 00"}),
+                ("14.001", "Passenger elevators 4500 lb", "ea", 8, 420000.00, {"masterformat": "14 21 00"}),
+                ("14.002", "Service/bed elevators 6000 lb", "ea", 5, 560000.00, {"masterformat": "14 21 00"}),
             ],
         ),
-        # -- 21 Fire Suppression -----------------------------------------------
+        # -- 21 — Fire Suppression --
         (
             "21",
-            "21 \u2014 Fire Suppression",
+            "21 — Fire Suppression",
             {"masterformat": "21"},
             [
-                ("21.001", "Wet sprinkler system complete", "m2", 25000, 35.00, {"masterformat": "21 13 00"}),
-                ("21.002", "Fire pump assembly", "pcs", 2, 95000.00, {"masterformat": "21 12 00"}),
+                ("21.001", "Wet sprinkler system complete", "ft2", 269100, 5.20, {"masterformat": "21 13 00"}),
+                ("21.002", "Fire pump assembly", "ea", 2, 210000.00, {"masterformat": "21 12 00"}),
             ],
         ),
-        # -- 22 Plumbing -------------------------------------------------------
+        # -- 22 — Plumbing --
         (
             "22",
-            "22 \u2014 Plumbing",
+            "22 — Plumbing",
             {"masterformat": "22"},
             [
-                ("22.001", "Domestic water distribution", "lsum", 1, 1250000.00, {"masterformat": "22 10 00"}),
-                ("22.002", "Sanitary drainage system", "lsum", 1, 875000.00, {"masterformat": "22 13 00"}),
-                ("22.003", "Medical gas systems (O2, N2O, vacuum)", "lsum", 1, 650000.00, {"masterformat": "22 63 00"}),
+                ("22.001", "Domestic water distribution", "lsum", 1, 5200000.00, {"masterformat": "22 10 00"}),
+                ("22.002", "Sanitary drainage system", "lsum", 1, 4100000.00, {"masterformat": "22 13 00"}),
+                (
+                    "22.003",
+                    "Medical gas systems (O2, N2O, vacuum)",
+                    "lsum",
+                    1,
+                    5600000.00,
+                    {"masterformat": "22 63 00"},
+                ),
             ],
         ),
-        # -- 23 HVAC -----------------------------------------------------------
+        # -- 23 — HVAC --
         (
             "23",
-            "23 \u2014 HVAC",
+            "23 — HVAC",
             {"masterformat": "23"},
             [
-                ("23.001", "Central plant (chillers, boilers)", "lsum", 1, 2800000.00, {"masterformat": "23 64 00"}),
-                ("23.002", "Air handling units and ductwork", "lsum", 1, 3200000.00, {"masterformat": "23 74 00"}),
-                ("23.003", "Building automation system", "lsum", 1, 850000.00, {"masterformat": "23 09 00"}),
+                ("23.001", "Central plant (chillers, boilers)", "lsum", 1, 17500000.00, {"masterformat": "23 64 00"}),
+                ("23.002", "Air handling units and ductwork", "lsum", 1, 31500000.00, {"masterformat": "23 74 00"}),
+                ("23.003", "Building automation system", "lsum", 1, 5800000.00, {"masterformat": "23 09 00"}),
             ],
         ),
-        # -- 26 Electrical -----------------------------------------------------
+        # -- 26 — Electrical --
         (
             "26",
-            "26 \u2014 Electrical",
+            "26 — Electrical",
             {"masterformat": "26"},
             [
-                ("26.001", "Main electrical distribution", "lsum", 1, 1500000.00, {"masterformat": "26 24 00"}),
-                ("26.002", "Emergency generator 2000kW", "pcs", 2, 425000.00, {"masterformat": "26 32 00"}),
-                ("26.003", "Lighting systems LED", "m2", 25000, 65.00, {"masterformat": "26 51 00"}),
-                ("26.004", "Fire alarm and mass notification", "lsum", 1, 485000.00, {"masterformat": "26 00 00"}),
+                ("26.001", "Main electrical distribution", "lsum", 1, 11500000.00, {"masterformat": "26 24 00"}),
+                ("26.002", "Emergency generator 2000kW", "ea", 4, 1350000.00, {"masterformat": "26 32 00"}),
+                ("26.003", "Lighting systems LED", "ft2", 269100, 28.00, {"masterformat": "26 51 00"}),
+                ("26.004", "Fire alarm and mass notification", "lsum", 1, 3900000.00, {"masterformat": "26 00 00"}),
             ],
         ),
-        # -- 31 Earthwork ------------------------------------------------------
+        # -- 31 — Earthwork --
         (
             "31",
-            "31 \u2014 Earthwork",
+            "31 — Earthwork",
             {"masterformat": "31"},
             [
-                ("31.001", "Excavation and grading", "m3", 18000, 28.00, {"masterformat": "31 23 00"}),
-                ("31.002", "Site utilities (water, sewer, storm)", "lsum", 1, 1450000.00, {"masterformat": "31 00 00"}),
+                ("31.001", "Excavation and grading", "cy", 95000, 24.00, {"masterformat": "31 23 00"}),
+                ("31.002", "Site utilities (water, sewer, storm)", "lsum", 1, 9200000.00, {"masterformat": "31 00 00"}),
             ],
         ),
     ],
@@ -1400,6 +1623,7 @@ _US_MEDICAL = DemoTemplate(
         ("General Overhead", 8.0, "overhead", "direct_cost"),
         ("Profit", 6.0, "profit", "direct_cost"),
         ("Contingency", 10.0, "contingency", "direct_cost"),
+        ("Texas State and Local Sales & Use Tax on Materials (8.25%)", 3.3, "tax", "direct_cost"),
         ("Performance Bond", 1.5, "insurance", "cumulative"),
     ],
     total_months=22,
@@ -1448,10 +1672,10 @@ _US_MEDICAL = DemoTemplate(
         ("Commissioning & Testing", "2028-01-01", "2028-04-30"),
         ("Substantial Completion", "2028-03-15", "2028-05-31"),
     ],
-    planned_budget=25_000_000,
+    planned_budget=252_000_000,
     actual_spend_ratio=0.42,
     spi_override=1.02,
-    cpi_override=0.95,
+    cpi_override=0.98,
 )
 
 # ---------------------------------------------------------------------------
@@ -1465,7 +1689,7 @@ _DUBAI = DemoTemplate(
         "New-build logistics warehouse with 45,000 m\u00b2 GFA, 12m clear height, "
         "8 loading docks, cold storage zone, automated high-bay racking. "
         "LEED Silver target. Fire suppression ESFR. "
-        "Estimated construction cost 15M AED."
+        "Estimated construction cost 25M AED."
     ),
     region="Middle East",
     classification_standard="masterformat",
@@ -1588,6 +1812,56 @@ _DUBAI = DemoTemplate(
         "loading_docks": 8,
         "leed_target": "Silver",
     },
+    # Peppol-based UAE e-invoicing showcase: TRN as tax number, UAE TIN electronic address.
+    einvoice_showcase={
+        "profile": "peppol",
+        "buyer_contact": {
+            "legal_name": "Marsa Gate Logistics FZE",
+            "address": {"street": "Plot JAFZA-S-4417, Jebel Ali Free Zone", "city": "Dubai", "postcode": "17000"},
+        },
+        "invoice": {
+            "invoice_number": "INV-2026-0092",
+            "notes": "Interim payment application No. 4, steel frame and cladding",
+            "line_items": [
+                {
+                    "description": "Interim certificate No. 4, structural steel erection",
+                    "quantity": "1",
+                    "unit": "lsum",
+                    "unit_rate": "3265400.00",
+                    "amount": "3265400.00",
+                },
+                {
+                    "description": "Interim certificate No. 4, roof and wall cladding",
+                    "quantity": "1",
+                    "unit": "lsum",
+                    "unit_rate": "1418750.00",
+                    "amount": "1418750.00",
+                },
+            ],
+        },
+        "einvoice": {
+            "vat_rate": "5",
+            "buyer_reference": "MGL-PO-2026-0215",
+            "seller": {
+                "name": "Rimaya Engineering & Contracting LLC",
+                "tax_number": "100384729100003",
+                "legal_id": "CN-1873642",
+                "country_code": "AE",
+                "line1": "Al Quoz Industrial Area 3",
+                "postcode": "00000",
+                "city": "Dubai",
+                "contact_name": "Accounts Receivable",
+                "contact_phone": "+971 4 555 0184",
+                "contact_email": "invoicing@rimaya.example",
+                "electronic_address": "100384729100003",
+                "electronic_address_scheme": "0235",
+            },
+            "payee_iban": "AE070331234567890123456",
+            "payee_account_name": "Rimaya Engineering & Contracting LLC",
+            "payment_means_code": "30",
+            "payment_terms": "Payable 30 days from the engineer's certificate, 10% retention held",
+        },
+    },
 )
 
 # ---------------------------------------------------------------------------
@@ -1598,10 +1872,10 @@ _PARIS = DemoTemplate(
     demo_id="school-paris",
     project_name="École Primaire Belleville",
     project_description=(
-        "Construction d'une ecole primaire de 15 classes, gymnase, cantine, "
-        "preau, et aires de jeux. Surface de plancher 4.200 m2. "
-        "Batiment passif RE 2020, structure bois-beton (CLT). "
-        "Cout estime 12M EUR."
+        "Construction d'une école primaire de 15 classes, gymnase, cantine, "
+        "préau, et aires de jeux. Surface de plancher 4.200 m2. "
+        "Bâtiment passif RE 2020, structure bois-béton (CLT). "
+        "Coût estimé 10,5 M EUR HT."
     ),
     region="France",
     classification_standard="dpgf",
@@ -1625,24 +1899,24 @@ _PARIS = DemoTemplate(
         "price_level": "Paris 2026",
     },
     sections=[
-        # ── 01 Fondations (Foundations) ───────────────────────────────
+        # ── 01 Fondations ───────────────────────────────
         (
             "01",
-            "Fondations (Foundations)",
+            "Fondations",
             {"dpgf": "01"},
             [
                 (
                     "01.1",
-                    "Debroussaillage et decapage terre vegetale (Site clearance)",
+                    "Débroussaillage et décapage terre végétale",
                     "m2",
                     4500,
                     4.50,
                     {"dpgf": "01"},
                 ),
-                ("01.2", "Terrassement general en deblai (Excavation)", "m3", 4200, 16.50, {"dpgf": "01"}),
+                ("01.2", "Terrassement général en déblai", "m3", 4200, 16.50, {"dpgf": "01"}),
                 (
                     "01.3",
-                    "Beton de proprete C12/15, ep. 10cm (Concrete blinding)",
+                    "Béton de propreté C12/15, ep. 10cm",
                     "m2",
                     1800,
                     14.00,
@@ -1650,27 +1924,27 @@ _PARIS = DemoTemplate(
                 ),
                 (
                     "01.4",
-                    "Semelles filantes beton arme C25/30 (Reinforced strip foundations)",
+                    "Semelles filantes béton armé C25/30",
                     "m3",
                     380,
                     295.00,
                     {"dpgf": "01"},
                 ),
-                ("01.5", "Longrines beton arme (Ground beams)", "m3", 145, 310.00, {"dpgf": "01"}),
+                ("01.5", "Longrines béton armé", "m3", 145, 310.00, {"dpgf": "01"}),
                 (
                     "01.6",
-                    "Etancheite fondations membrane bitumineuse (Waterproofing)",
+                    "Étanchéité fondations membrane bitumineuse",
                     "m2",
                     1800,
                     38.00,
                     {"dpgf": "01"},
                 ),
-                ("01.7", "Drain peripherique PVC DN160 (French drain)", "m", 320, 55.00, {"dpgf": "01"}),
-                ("01.8", "Remblaiement et compactage (Backfill compaction)", "m3", 1400, 18.00, {"dpgf": "01"}),
-                ("01.9", "Traitement anti-termites sol (Anti-termite treatment)", "m2", 2100, 12.00, {"dpgf": "01"}),
+                ("01.7", "Drain périphérique PVC DN160", "m", 320, 55.00, {"dpgf": "01"}),
+                ("01.8", "Remblaiement et compactage", "m3", 1400, 18.00, {"dpgf": "01"}),
+                ("01.9", "Traitement anti-termites sol", "m2", 2100, 12.00, {"dpgf": "01"}),
                 (
                     "01.10",
-                    "Micropieux gymnase d=250mm (Pile foundations gymnasium)",
+                    "Micropieux gymnase d=250mm",
                     "m",
                     640,
                     135.00,
@@ -1678,7 +1952,7 @@ _PARIS = DemoTemplate(
                 ),
                 (
                     "01.11",
-                    "Dallage sur terre-plein beton arme 180mm (Ground slab)",
+                    "Dallage sur terre-plein béton armé 180mm",
                     "m2",
                     2800,
                     62.00,
@@ -1686,7 +1960,7 @@ _PARIS = DemoTemplate(
                 ),
                 (
                     "01.12",
-                    "Caniveaux de collecte eaux pluviales (Stormwater channels)",
+                    "Caniveaux de collecte eaux pluviales",
                     "m",
                     180,
                     85.00,
@@ -1694,26 +1968,26 @@ _PARIS = DemoTemplate(
                 ),
             ],
         ),
-        # ── 02 Structure Bois-Beton (Timber-Concrete Structure) ──────
+        # ── 02 Structure Bois-Beton ──────
         (
             "02",
-            "Structure Bois-Beton (Timber-Concrete Structure)",
+            "Structure Bois-Béton",
             {"dpgf": "02"},
             [
-                ("02.1", "Panneaux muraux CLT ep. 120mm (CLT wall panels)", "m2", 3200, 175.00, {"dpgf": "02"}),
+                ("02.1", "Panneaux muraux CLT ep. 120mm", "m2", 3200, 175.00, {"dpgf": "02"}),
                 (
                     "02.2",
-                    "Planchers CLT bois-beton ep. 200mm (CLT floor panels)",
+                    "Planchers CLT bois-béton ep. 200mm",
                     "m2",
                     4200,
                     198.00,
                     {"dpgf": "02"},
                 ),
-                ("02.3", "Poutres lamelle-colle GL28h (Glulam beams)", "m3", 85, 1350.00, {"dpgf": "02"}),
-                ("02.4", "Connecteurs acier bois-beton SBB (Steel connectors)", "pcs", 4800, 12.50, {"dpgf": "02"}),
+                ("02.3", "Poutres lamellé-collé GL28h", "m3", 85, 1350.00, {"dpgf": "02"}),
+                ("02.4", "Connecteurs acier bois-béton SBB", "pcs", 4800, 12.50, {"dpgf": "02"}),
                 (
                     "02.5",
-                    "Noyau escalier beton arme C30/37 (Concrete staircase cores)",
+                    "Noyau escalier béton armé C30/37",
                     "m3",
                     220,
                     395.00,
@@ -1721,7 +1995,7 @@ _PARIS = DemoTemplate(
                 ),
                 (
                     "02.6",
-                    "Protection incendie peinture intumescente (Fire protection)",
+                    "Protection incendie peinture intumescente",
                     "m2",
                     3200,
                     32.00,
@@ -1729,7 +2003,7 @@ _PARIS = DemoTemplate(
                 ),
                 (
                     "02.7",
-                    "Charpente metallique gymnase portee 18m (Structural steelwork gymnasium)",
+                    "Charpente métallique gymnase portée 18m",
                     "t",
                     55,
                     4500.00,
@@ -1737,37 +2011,37 @@ _PARIS = DemoTemplate(
                 ),
                 (
                     "02.8",
-                    "Linteaux beton precontraint prefabriques (Precast concrete lintels)",
+                    "Linteaux béton précontraint préfabriqués",
                     "m",
                     280,
                     65.00,
                     {"dpgf": "02"},
                 ),
-                ("02.9", "Joints de dilatation (Expansion joints)", "m", 120, 85.00, {"dpgf": "02"}),
+                ("02.9", "Joints de dilatation", "m", 120, 85.00, {"dpgf": "02"}),
                 (
                     "02.10",
-                    "Dalles prefabriquees beton preau (Precast canopy slabs)",
+                    "Dalles préfabriquées béton préau",
                     "m2",
                     600,
                     185.00,
                     {"dpgf": "02"},
                 ),
-                ("02.11", "Ancrage metallique bois-beton (Metal anchoring)", "pcs", 1200, 8.50, {"dpgf": "02"}),
+                ("02.11", "Ancrage métallique bois-béton", "pcs", 1200, 8.50, {"dpgf": "02"}),
             ],
         ),
-        # ── 03 Couverture (Roofing) ──────────────────────────────────
+        # ── 03 Couverture ──────────────────────────────────
         (
             "03",
-            "Couverture (Roofing)",
+            "Couverture",
             {"dpgf": "03"},
             [
-                ("03.1", "Support CLT toiture ep. 140mm (CLT roof deck)", "m2", 2800, 145.00, {"dpgf": "03"}),
-                ("03.2", "Pare-vapeur Sd>100m (Vapour barrier)", "m2", 2200, 8.50, {"dpgf": "03"}),
-                ("03.3", "Isolation PIR 220mm lambda 0,022 (PIR insulation)", "m2", 2800, 55.00, {"dpgf": "03"}),
-                ("03.4", "Membrane EPDM 1,5mm (EPDM membrane)", "m2", 2800, 52.00, {"dpgf": "03"}),
+                ("03.1", "Support CLT toiture ep. 140mm", "m2", 2800, 145.00, {"dpgf": "03"}),
+                ("03.2", "Pare-vapeur Sd>100m", "m2", 2200, 8.50, {"dpgf": "03"}),
+                ("03.3", "Isolation PIR 220mm lambda 0,022", "m2", 2800, 55.00, {"dpgf": "03"}),
+                ("03.4", "Membrane EPDM 1,5mm", "m2", 2800, 52.00, {"dpgf": "03"}),
                 (
                     "03.5",
-                    "Toiture vegetalisee semi-intensive substrat 15cm (Green roof)",
+                    "Toiture végétalisée semi-intensive substrat 15cm",
                     "m2",
                     1200,
                     105.00,
@@ -1775,7 +2049,7 @@ _PARIS = DemoTemplate(
                 ),
                 (
                     "03.6",
-                    "Lanterneaux salles de classe 1,2x1,8m (Skylights classrooms)",
+                    "Lanterneaux salles de classe 1,2x1,8m",
                     "pcs",
                     15,
                     2800.00,
@@ -1783,7 +2057,7 @@ _PARIS = DemoTemplate(
                 ),
                 (
                     "03.7",
-                    "Couverture zinc joint debout gymnase (Zinc standing seam)",
+                    "Couverture zinc joint debout gymnase",
                     "m2",
                     650,
                     110.00,
@@ -1791,17 +2065,17 @@ _PARIS = DemoTemplate(
                 ),
                 (
                     "03.8",
-                    "Cuve de recuperation eaux pluviales 10m3 (Rainwater harvesting)",
+                    "Cuve de récupération eaux pluviales 10m3",
                     "pcs",
                     1,
                     8500.00,
                     {"dpgf": "03"},
                 ),
-                ("03.9", "Trappes d'acces toiture (Roof access hatches)", "pcs", 4, 1200.00, {"dpgf": "03"}),
-                ("03.10", "Panneaux photovoltaiques 120 kWc (PV panels)", "kW", 120, 1150.00, {"dpgf": "03"}),
+                ("03.9", "Trappes d'accès toiture", "pcs", 4, 1200.00, {"dpgf": "03"}),
+                ("03.10", "Panneaux photovoltaïques 120 kWc", "kW", 120, 1150.00, {"dpgf": "03"}),
                 (
                     "03.11",
-                    "Paratonnerre et mise a la terre (Lightning protection)",
+                    "Paratonnerre et mise a la terre",
                     "lsum",
                     1,
                     18000.00,
@@ -1809,24 +2083,24 @@ _PARIS = DemoTemplate(
                 ),
                 (
                     "03.12",
-                    "Cheneaux zinc et descentes EP (Zinc gutters and downpipes)",
+                    "Chéneaux zinc et descentes EP",
                     "m",
                     280,
                     65.00,
                     {"dpgf": "03"},
                 ),
-                ("03.13", "Habillage sous-face debords de toit (Soffit cladding)", "m2", 320, 48.00, {"dpgf": "03"}),
+                ("03.13", "Habillage sous-face débords de toit", "m2", 320, 48.00, {"dpgf": "03"}),
             ],
         ),
-        # ── 04 Menuiseries Exterieures (External Joinery) ────────────
+        # ── 04 Menuiseries Exterieures ────────────
         (
             "04",
-            "Menuiseries Exterieures (External Joinery)",
+            "Menuiseries Extérieures",
             {"dpgf": "04"},
             [
                 (
                     "04.1",
-                    "Fenetres bois-alu triple vitrage Uw<0,9 (Timber-alu windows)",
+                    "Fenêtres bois-alu triple vitrage Uw<0,9",
                     "m2",
                     920,
                     650.00,
@@ -1834,25 +2108,25 @@ _PARIS = DemoTemplate(
                 ),
                 (
                     "04.2",
-                    "Portes d'entree automatiques coulissantes (Entrance doors)",
+                    "Portes d'entrée automatiques coulissantes",
                     "pcs",
                     3,
                     8500.00,
                     {"dpgf": "04"},
                 ),
-                ("04.3", "Portes issues de secours (Fire exit doors)", "pcs", 12, 1800.00, {"dpgf": "04"}),
+                ("04.3", "Portes issues de secours", "pcs", 12, 1800.00, {"dpgf": "04"}),
                 (
                     "04.4",
-                    "Brise-soleil lames aluminium orientables (Sun shading)",
+                    "Brise-soleil lames aluminium orientables",
                     "m2",
                     520,
                     215.00,
                     {"dpgf": "04"},
                 ),
-                ("04.5", "Mur rideau hall d'entree vitrage VEC (Curtain wall)", "m2", 85, 950.00, {"dpgf": "04"}),
+                ("04.5", "Mur rideau hall d'entrée vitrage VEC", "m2", 85, 950.00, {"dpgf": "04"}),
                 (
                     "04.6",
-                    "Grilles aluminium ventilation haute/basse (Aluminium louvres)",
+                    "Grilles aluminium ventilation haute/basse",
                     "m2",
                     85,
                     145.00,
@@ -1860,18 +2134,18 @@ _PARIS = DemoTemplate(
                 ),
                 (
                     "04.7",
-                    "Tablettes interieures bois massif (Window boards interior)",
+                    "Tablettes intérieures bois massif",
                     "m",
                     340,
                     42.00,
                     {"dpgf": "04"},
                 ),
-                ("04.8", "Quincaillerie PMR et antipanique (Ironmongery)", "lsum", 1, 18000.00, {"dpgf": "04"}),
-                ("04.9", "Ferme-portes hydrauliques (Door closers)", "pcs", 48, 85.00, {"dpgf": "04"}),
-                ("04.10", "Cloison vitree hall securit (Glass partition hall)", "m2", 35, 420.00, {"dpgf": "04"}),
+                ("04.8", "Quincaillerie PMR et antipanique", "lsum", 1, 18000.00, {"dpgf": "04"}),
+                ("04.9", "Ferme-portes hydrauliques", "pcs", 48, 85.00, {"dpgf": "04"}),
+                ("04.10", "Cloison vitrée hall sécurit", "m2", 35, 420.00, {"dpgf": "04"}),
                 (
                     "04.11",
-                    "Volets roulants electriques RDC (Electric roller shutters ground floor)",
+                    "Volets roulants électriques RDC",
                     "pcs",
                     12,
                     680.00,
@@ -1879,15 +2153,15 @@ _PARIS = DemoTemplate(
                 ),
             ],
         ),
-        # ── 05 CVC (HVAC) ────────────────────────────────────────────
+        # ── 05 CVC ────────────────────────────────────────────
         (
             "05",
-            "CVC - Chauffage, Ventilation, Climatisation (HVAC)",
+            "CVC - Chauffage, Ventilation, Climatisation",
             {"dpgf": "05"},
             [
                 (
                     "05.1",
-                    "PAC geothermique eau-eau 2x120kW (Ground-source heat pump)",
+                    "PAC géothermique eau-eau 2x120kW",
                     "pcs",
                     2,
                     95000.00,
@@ -1895,7 +2169,7 @@ _PARIS = DemoTemplate(
                 ),
                 (
                     "05.2",
-                    "Plancher chauffant basse temperature toutes salles (Underfloor heating)",
+                    "Plancher chauffant basse température toutes salles",
                     "m2",
                     4200,
                     62.00,
@@ -1903,36 +2177,36 @@ _PARIS = DemoTemplate(
                 ),
                 (
                     "05.3",
-                    "Ventilo-convecteurs gymnase 4 tubes (Fan coil units gymnasium)",
+                    "Ventilo-convecteurs gymnase 4 tubes",
                     "pcs",
                     8,
                     2200.00,
                     {"dpgf": "05"},
                 ),
-                ("05.4", "CTA double flux haut rendement >90% (MVHR units)", "pcs", 6, 35000.00, {"dpgf": "05"}),
+                ("05.4", "CTA double flux haut rendement >90%", "pcs", 6, 35000.00, {"dpgf": "05"}),
                 (
                     "05.5",
-                    "Extraction cuisine professionnelle hotte (Kitchen extract)",
+                    "Extraction cuisine professionnelle hotte",
                     "lsum",
                     1,
                     58000.00,
                     {"dpgf": "05"},
                 ),
-                ("05.6", "Regulation GTB protocole BACnet (BMS controls)", "lsum", 1, 72000.00, {"dpgf": "05"}),
+                ("05.6", "Régulation GTB protocole BACnet", "lsum", 1, 72000.00, {"dpgf": "05"}),
                 (
                     "05.7",
-                    "Silencieux acoustiques circulaires (Acoustic attenuators)",
+                    "Silencieux acoustiques circulaires",
                     "pcs",
                     24,
                     280.00,
                     {"dpgf": "05"},
                 ),
-                ("05.8", "Calorifugeage reseau chauffage (Insulated pipework)", "m", 2400, 38.00, {"dpgf": "05"}),
-                ("05.9", "Vases d'expansion et soupapes (Expansion vessels)", "pcs", 6, 450.00, {"dpgf": "05"}),
-                ("05.10", "Mise en service et equilibrage (Commissioning)", "lsum", 1, 25000.00, {"dpgf": "05"}),
+                ("05.8", "Calorifugeage réseau chauffage", "m", 2400, 38.00, {"dpgf": "05"}),
+                ("05.9", "Vases d'expansion et soupapes", "pcs", 6, 450.00, {"dpgf": "05"}),
+                ("05.10", "Mise en service et équilibrage", "lsum", 1, 25000.00, {"dpgf": "05"}),
                 (
                     "05.11",
-                    "Sondes geothermiques verticales 100m (Ground loop boreholes)",
+                    "Sondes géothermiques verticales 100m",
                     "m",
                     1200,
                     62.00,
@@ -1940,7 +2214,7 @@ _PARIS = DemoTemplate(
                 ),
                 (
                     "05.12",
-                    "Robinetterie sanitaire mitigeuse (Mixer taps sanitary)",
+                    "Robinetterie sanitaire mitigeuse",
                     "pcs",
                     64,
                     185.00,
@@ -1948,63 +2222,63 @@ _PARIS = DemoTemplate(
                 ),
             ],
         ),
-        # ── 06 Electricite (Electrical) ──────────────────────────────
+        # ── 06 Electricite ──────────────────────────────
         (
             "06",
-            "Electricite et Courants Faibles (Electrical)",
+            "Électricité et Courants Faibles",
             {"dpgf": "06"},
             [
-                ("06.1", "TGBT principal 630A (Main switchboard)", "pcs", 1, 28000.00, {"dpgf": "06"}),
+                ("06.1", "TGBT principal 630A", "pcs", 1, 28000.00, {"dpgf": "06"}),
                 (
                     "06.2",
-                    "Tableaux divisionnaires par niveau (Sub-distribution per floor)",
+                    "Tableaux divisionnaires par niveau",
                     "pcs",
                     6,
                     5500.00,
                     {"dpgf": "06"},
                 ),
-                ("06.3", "Chemins de cables et goulottes (Cable containment)", "m", 3200, 32.00, {"dpgf": "06"}),
+                ("06.3", "Chemins de cables et goulottes", "m", 3200, 32.00, {"dpgf": "06"}),
                 (
                     "06.4",
-                    "Eclairage LED encastre 600x600 salles (LED panels classrooms)",
+                    "Éclairage LED encastré 600x600 salles",
                     "pcs",
                     420,
                     195.00,
                     {"dpgf": "06"},
                 ),
-                ("06.5", "Eclairage de securite BAES/BAEH (Emergency lighting)", "pcs", 120, 145.00, {"dpgf": "06"}),
+                ("06.5", "Éclairage de sécurité BAES/BAEH", "pcs", 120, 145.00, {"dpgf": "06"}),
                 (
                     "06.6",
-                    "SSI categorie A - detection + alarme (Fire alarm system)",
+                    "SSI catégorie A - détection + alarme",
                     "lsum",
                     1,
                     85000.00,
                     {"dpgf": "06"},
                 ),
-                ("06.7", "Videosurveillance IP 8 cameras (CCTV cameras)", "pcs", 8, 1200.00, {"dpgf": "06"}),
-                ("06.8", "Reseau VDI Cat6A 180 prises (Data network)", "pcs", 180, 295.00, {"dpgf": "06"}),
+                ("06.7", "Vidéosurveillance IP 8 caméras", "pcs", 8, 1200.00, {"dpgf": "06"}),
+                ("06.8", "Réseau VDI Cat6A 180 prises", "pcs", 180, 295.00, {"dpgf": "06"}),
                 (
                     "06.9",
-                    "Alimentation TBI salles de classe (Interactive whiteboards power)",
+                    "Alimentation TBI salles de classe",
                     "pcs",
                     15,
                     450.00,
                     {"dpgf": "06"},
                 ),
-                ("06.10", "Onduleurs PV et raccordement ENEDIS (PV inverters)", "pcs", 6, 8500.00, {"dpgf": "06"}),
-                ("06.11", "Controle d'acces badges proximite (Access control)", "pcs", 8, 950.00, {"dpgf": "06"}),
+                ("06.10", "Onduleurs PV et raccordement ENEDIS", "pcs", 6, 8500.00, {"dpgf": "06"}),
+                ("06.11", "Contrôle d'accès badges proximité", "pcs", 8, 950.00, {"dpgf": "06"}),
                 (
                     "06.12",
-                    "Sonorisation et appel general (Public address system)",
+                    "Sonorisation et appel général",
                     "lsum",
                     1,
                     15000.00,
                     {"dpgf": "06"},
                 ),
-                ("06.13", "Bornes de recharge VE 7kW (EV charging 4 points)", "pcs", 4, 2200.00, {"dpgf": "06"}),
+                ("06.13", "Bornes de recharge VE 7kW", "pcs", 4, 2200.00, {"dpgf": "06"}),
                 (
                     "06.14",
-                    "Parafoudre et protection surtension (Surge protection)",
+                    "Parafoudre et protection surtension",
                     "pcs",
                     4,
                     450.00,
@@ -2012,7 +2286,7 @@ _PARIS = DemoTemplate(
                 ),
                 (
                     "06.15",
-                    "Horloge et sonnerie ecole (School bell and clock system)",
+                    "Horloge et sonnerie école",
                     "lsum",
                     1,
                     8500.00,
@@ -2020,15 +2294,15 @@ _PARIS = DemoTemplate(
                 ),
             ],
         ),
-        # ── 07 Amenagements Interieurs (Interior Finishes) ───────────
+        # ── 07 Amenagements Interieurs ───────────
         (
             "07",
-            "Amenagements Interieurs (Interior Finishes)",
+            "Aménagements Intérieurs",
             {"dpgf": "07"},
             [
                 (
                     "07.1",
-                    "Revetement sol linoleum salles de classe (Linoleum flooring)",
+                    "Revêtement sol linoleum salles de classe",
                     "m2",
                     3200,
                     58.00,
@@ -2036,7 +2310,7 @@ _PARIS = DemoTemplate(
                 ),
                 (
                     "07.2",
-                    "Carrelage antiderapant sanitaires R11 (Anti-slip tiles)",
+                    "Carrelage antidérapant sanitaires R11",
                     "m2",
                     650,
                     78.00,
@@ -2044,7 +2318,7 @@ _PARIS = DemoTemplate(
                 ),
                 (
                     "07.3",
-                    "Plafonds acoustiques fibres minerales 600x600 (Acoustic ceiling panels)",
+                    "Plafonds acoustiques fibres minérales 600x600",
                     "m2",
                     4200,
                     55.00,
@@ -2052,7 +2326,7 @@ _PARIS = DemoTemplate(
                 ),
                 (
                     "07.4",
-                    "Portes interieures chene plaque avec oculus (Internal doors oak veneer)",
+                    "Portes intérieures chêne plaque avec oculus",
                     "pcs",
                     110,
                     720.00,
@@ -2060,7 +2334,7 @@ _PARIS = DemoTemplate(
                 ),
                 (
                     "07.5",
-                    "Cloisons de distribution placo BA13 (Internal partitions plasterboard)",
+                    "Cloisons de distribution placo BA13",
                     "m2",
                     3600,
                     55.00,
@@ -2068,7 +2342,7 @@ _PARIS = DemoTemplate(
                 ),
                 (
                     "07.6",
-                    "Protection murale bois soubassement h=1,2m (Wall protection dado rails)",
+                    "Protection murale bois soubassement h=1,2m",
                     "m",
                     880,
                     52.00,
@@ -2076,7 +2350,7 @@ _PARIS = DemoTemplate(
                 ),
                 (
                     "07.7",
-                    "Rangements integres bois salles de classe (Built-in storage units)",
+                    "Rangements intégrés bois salles de classe",
                     "pcs",
                     15,
                     4500.00,
@@ -2084,7 +2358,7 @@ _PARIS = DemoTemplate(
                 ),
                 (
                     "07.8",
-                    "Equipement cuisine collective 200 couverts (Kitchen equipment cantine)",
+                    "Équipement cuisine collective 200 couverts",
                     "lsum",
                     1,
                     265000.00,
@@ -2092,7 +2366,7 @@ _PARIS = DemoTemplate(
                 ),
                 (
                     "07.9",
-                    "Cabines sanitaires et appareils (Toilet partitions/sanitaryware)",
+                    "Cabines sanitaires et appareils",
                     "pcs",
                     48,
                     1450.00,
@@ -2100,43 +2374,43 @@ _PARIS = DemoTemplate(
                 ),
                 (
                     "07.10",
-                    "Signaletique et orientation PMR (Signage/wayfinding)",
+                    "Signalétique et orientation PMR",
                     "lsum",
                     1,
                     28000.00,
                     {"dpgf": "07"},
                 ),
-                ("07.11", "Peinture toutes surfaces (Painting all surfaces)", "m2", 12000, 14.00, {"dpgf": "07"}),
+                ("07.11", "Peinture toutes surfaces", "m2", 12000, 14.00, {"dpgf": "07"}),
                 (
                     "07.12",
-                    "Stores interieurs occultants salles (Interior blinds classrooms)",
+                    "Stores intérieurs occultants salles",
                     "pcs",
                     45,
                     320.00,
                     {"dpgf": "07"},
                 ),
-                ("07.13", "Main courante bois escaliers (Timber handrails stairs)", "m", 120, 95.00, {"dpgf": "07"}),
+                ("07.13", "Main courante bois escaliers", "m", 120, 95.00, {"dpgf": "07"}),
             ],
         ),
-        # ── 08 Amenagements Exterieurs (External Works) ──────────────
+        # ── 08 Amenagements Exterieurs ──────────────
         (
             "08",
-            "Amenagements Exterieurs (External Works)",
+            "Aménagements Extérieurs",
             {"dpgf": "08"},
             [
                 (
                     "08.1",
-                    "Sol souple EPDM cour de recreation ep. 40mm (Playground surface)",
+                    "Sol souple EPDM cour de récréation ep. 40mm",
                     "m2",
                     2400,
                     95.00,
                     {"dpgf": "08"},
                 ),
-                ("08.2", "Marquage terrain de sport (Sports court marking)", "lsum", 1, 12000.00, {"dpgf": "08"}),
-                ("08.3", "Cloture perimetrique acier h=2,4m (Perimeter fencing)", "m", 420, 135.00, {"dpgf": "08"}),
+                ("08.2", "Marquage terrain de sport", "lsum", 1, 12000.00, {"dpgf": "08"}),
+                ("08.3", "Clôture périmétrique acier h=2,4m", "m", 420, 135.00, {"dpgf": "08"}),
                 (
                     "08.4",
-                    "Portail automatique coulissant (Entrance gates automatic)",
+                    "Portail automatique coulissant",
                     "pcs",
                     3,
                     8500.00,
@@ -2144,16 +2418,16 @@ _PARIS = DemoTemplate(
                 ),
                 (
                     "08.5",
-                    "Abris velos couverts 48 places (Bicycle parking covered)",
+                    "Abris vélos couverts 48 places",
                     "pcs",
                     3,
                     6200.00,
                     {"dpgf": "08"},
                 ),
-                ("08.6", "Plantation arbres haute tige (Tree planting)", "pcs", 35, 750.00, {"dpgf": "08"}),
+                ("08.6", "Plantation arbres haute tige", "pcs", 35, 750.00, {"dpgf": "08"}),
                 (
                     "08.7",
-                    "Amenagement espaces verts et engazonnement (Soft landscaping)",
+                    "Aménagement espaces verts et engazonnement",
                     "m2",
                     3200,
                     32.00,
@@ -2161,17 +2435,17 @@ _PARIS = DemoTemplate(
                 ),
                 (
                     "08.8",
-                    "Eclairage exterieur LED sur mats (External lighting LED)",
+                    "Éclairage extérieur LED sur mats",
                     "pcs",
                     24,
                     2200.00,
                     {"dpgf": "08"},
                 ),
-                ("08.9", "Mats de drapeaux aluminium (Flag poles)", "pcs", 3, 950.00, {"dpgf": "08"}),
-                ("08.10", "Refection voirie acces (Access road resurfacing)", "m2", 800, 48.00, {"dpgf": "08"}),
+                ("08.9", "Mats de drapeaux aluminium", "pcs", 3, 950.00, {"dpgf": "08"}),
+                ("08.10", "Réfection voirie accès", "m2", 800, 48.00, {"dpgf": "08"}),
                 (
                     "08.11",
-                    "Mobilier exterieur bancs et poubelles (Outdoor furniture benches)",
+                    "Mobilier extérieur bancs et poubelles",
                     "pcs",
                     12,
                     650.00,
@@ -2179,7 +2453,7 @@ _PARIS = DemoTemplate(
                 ),
                 (
                     "08.12",
-                    "Bac a sable et jeux petite enfance (Sandpit and infant play equipment)",
+                    "Bac a sable et jeux petite enfance",
                     "lsum",
                     1,
                     12000.00,
@@ -2187,7 +2461,7 @@ _PARIS = DemoTemplate(
                 ),
                 (
                     "08.13",
-                    "Caniveau a grille acier galvanise (Steel grated drainage channel)",
+                    "Caniveau a grille acier galvanisé",
                     "m",
                     120,
                     95.00,
@@ -2197,15 +2471,15 @@ _PARIS = DemoTemplate(
         ),
     ],
     markups=[
-        ("Frais de chantier (FC)", 10.0, "overhead", "direct_cost"),
-        ("Frais generaux (FG)", 15.0, "overhead", "direct_cost"),
-        ("Benefice et aleas (B&A)", 8.0, "profit", "direct_cost"),
+        ("Frais de chantier (FC)", 8.0, "overhead", "direct_cost"),
+        ("Frais généraux (FG)", 11.0, "overhead", "direct_cost"),
+        ("Bénéfice et aléas (B&A)", 5.5, "profit", "direct_cost"),
         ("TVA", 20.0, "tax", "cumulative"),
     ],
     total_months=18,
-    tender_name="Lot Gros Oeuvre (Structural/Foundations)",
+    tender_name="Lot Gros œuvre",
     tender_companies=[
-        ("Vaurenne Batiment", "appels@vaurenne.example", 0.98),
+        ("Vaurenne Bâtiment", "appels@vaurenne.example", 0.98),
         ("Tholmery Construction", "marches@tholmery.example", 1.05),
         ("Vercelin Construction", "offres@vercelin-construction.example", 1.01),
     ],
@@ -2218,22 +2492,22 @@ _PARIS = DemoTemplate(
         "gymnasium_m2": 600,
         "canteen_capacity": 200,
         "energy_standard": "RE 2020 (passif)",
-        "structure_type": "bois-beton",
+        "structure_type": "bois-béton",
     },
     tender_packages=[
         (
-            "Gros Oeuvre (Structural/Foundations)",
-            "Terrassement, fondations, beton arme, maconnerie",
+            "Gros œuvre",
+            "Terrassement, fondations, béton armé, maçonnerie",
             "evaluating",
             [
-                ("Vaurenne Batiment", "appels@vaurenne.example", 0.98),
+                ("Vaurenne Bâtiment", "appels@vaurenne.example", 0.98),
                 ("Tholmery Construction", "marches@tholmery.example", 1.05),
                 ("Vercelin Construction", "offres@vercelin-construction.example", 1.01),
             ],
         ),
         (
-            "Charpente Bois / Couverture (Timber Structure/Roofing)",
-            "Structure CLT, lamelle-colle, toiture, etancheite, photovoltaique",
+            "Charpente Bois / Couverture",
+            "Structure CLT, lamellé-collé, toiture, étanchéité, photovoltaïque",
             "evaluating",
             [
                 ("Charnay (Groupe Vireval)", "appels@charnay-bois.example", 0.97),
@@ -2242,36 +2516,86 @@ _PARIS = DemoTemplate(
             ],
         ),
         (
-            "CVC Plomberie (HVAC/Plumbing)",
-            "Geothermie, plancher chauffant, ventilation, plomberie sanitaire",
+            "CVC Plomberie",
+            "Géothermie, plancher chauffant, ventilation, plomberie sanitaire",
             "evaluating",
             [
                 ("Calorna (Groupe Enervia)", "appels@calorna.example", 0.99),
                 ("Solvenar Solutions", "marches@solvenar.example", 1.06),
-                ("Novarem Energies", "offres@novarem.example", 1.03),
+                ("Novarem Énergies", "offres@novarem.example", 1.03),
             ],
         ),
         (
-            "Electricite (Electrical)",
-            "Courant fort, courant faible, SSI, photovoltaique raccordement",
+            "Électricité",
+            "Courant fort, courant faible, SSI, photovoltaïque raccordement",
             "evaluating",
             [
-                ("Elvenau (Vercelin Energies)", "appels@elvenau.example", 0.97),
+                ("Elvenau (Vercelin Énergies)", "appels@elvenau.example", 0.97),
                 ("Alvenor France", "marches@alvenor.example", 1.05),
-                ("Tholmery Energie Systemes", "offres@tholmery-energie.example", 1.02),
+                ("Tholmery Énergie Systèmes", "offres@tholmery-energie.example", 1.02),
             ],
         ),
         (
-            "Second Oeuvre / Finitions (Interior Finishes + External)",
-            "Cloisons, revetements sols/murs, menuiseries interieures, amenagements exterieurs",
+            "Second œuvre / Finitions",
+            "Cloisons, revêtements sols/murs, menuiseries intérieures, aménagements extérieurs",
             "evaluating",
             [
                 ("Ravineau (Groupe Tolbiac)", "appels@ravineau.example", 0.98),
                 ("Bregat (Groupe Vercelin)", "marches@bregat.example", 1.04),
-                ("Vaudrey Ile-de-France", "offres@vaudrey-idf.example", 1.01),
+                ("Vaudrey Île-de-France", "offres@vaudrey-idf.example", 1.01),
             ],
         ),
     ],
+    # Factur-X showcase: public buyer, SIREN/SIRET identifiers, service code as buyer reference.
+    einvoice_showcase={
+        "profile": "facturx",
+        "buyer_contact": {
+            "legal_name": "Mairie de Paris - DASCO",
+            "address": {"street": "3 Rue de l'Hôtel de Ville", "city": "Paris", "postcode": "75004"},
+        },
+        "invoice": {
+            "invoice_number": "F-2026-0058",
+            "notes": "Situation de travaux n° 5 - gros œuvre et structure bois",
+            "line_items": [
+                {
+                    "description": "Situation n° 5, fondations et dallage",
+                    "quantity": "1",
+                    "unit": "lsum",
+                    "unit_rate": "538640.00",
+                    "amount": "538640.00",
+                },
+                {
+                    "description": "Situation n° 5, structure bois-béton CLT",
+                    "quantity": "1",
+                    "unit": "lsum",
+                    "unit_rate": "921375.00",
+                    "amount": "921375.00",
+                },
+            ],
+        },
+        "einvoice": {
+            "vat_rate": "20",
+            "buyer_reference": "DASCO-ECOLE-BELLEVILLE",
+            "seller": {
+                "name": "Tholmery Construction SAS",
+                "vat_id": "FR96412345670",
+                "legal_id": "41234567000126",
+                "country_code": "FR",
+                "line1": "28 Rue de Charenton",
+                "postcode": "75012",
+                "city": "Paris",
+                "contact_name": "Service comptabilité clients",
+                "contact_phone": "+33 1 44 76 21 30",
+                "contact_email": "facturation@tholmery.example",
+                "electronic_address": "41234567000126",
+                "electronic_address_scheme": "0009",
+            },
+            "payee_iban": "FR1420041010050500013M02606",
+            "payee_account_name": "Tholmery Construction SAS",
+            "payment_means_code": "30",
+            "payment_terms": "Paiement à 30 jours à compter de la réception de la facture",
+        },
+    },
 )
 
 
@@ -2364,7 +2688,7 @@ DEMO_CATALOG: list[dict] = [
         ),
         "country": "US",
         "currency": "USD",
-        "budget": "$25M",
+        "budget": "$270M",
         "type": "Healthcare",
         "sections": 12,
         "positions": 38,
@@ -2375,7 +2699,7 @@ DEMO_CATALOG: list[dict] = [
         "description": "45,000 m\u00b2 logistics warehouse, high-bay racking, cold storage, 12-month schedule",
         "country": "AE",
         "currency": "AED",
-        "budget": "15M AED",
+        "budget": "25M AED",
         "type": "Industrial",
         "sections": 6,
         "positions": 25,
@@ -2386,7 +2710,7 @@ DEMO_CATALOG: list[dict] = [
         "description": "15-classroom school, gymnasium, canteen, timber-concrete CLT, RE 2020, 18-month schedule",
         "country": "FR",
         "currency": "EUR",
-        "budget": "\u20ac12M",
+        "budget": "\u20ac10.5M",
         "type": "Education",
         "sections": 8,
         "positions": 100,
@@ -2414,6 +2738,8 @@ PACK_DEMO_PROJECT: dict[str, str] = {
     "india-cpwd": "govt-building-delhi",
     "mexico-mx": "mixed-use-mexico-city",
     "pakistan-pk": "bhu-punjab",
+    "hongkong-hk": "hk-gov-office-fitout",
+    "peru-pe": "hospital-lima",
     "modular-prefab": "modular-housing",
     "renewables-epc": "solar-bess-epc",
     "retail-grocery-dach": "retail-market-heilbronn",
@@ -2482,6 +2808,7 @@ _COUNTRY_ISO2: dict[str, str] = {
     "India": "IN",
     "Mexico": "MX",
     "Pakistan": "PK",
+    "Peru": "PE",
     "Netherlands": "NL",
     "Saudi Arabia": "SA",
     "South Africa": "ZA",
@@ -2518,6 +2845,8 @@ _COUNTRY_ISO2: dict[str, str] = {
     "Nigeria": "NG",
     "Portugal": "PT",
     "Singapore": "SG",
+    "Hong Kong SAR": "HK",
+    "Hong Kong": "HK",
     "Romania": "RO",
     "Greece": "GR",
     "Ukraine": "UA",
@@ -2620,9 +2949,12 @@ _PACK_DEMO_TYPE: dict[str, str] = {
     "consultancy-riyadh": "Residential",
     "contractor-jeddah": "Residential",
     "site-development-dammam": "Infrastructure",
+    "survey-riverside-yard": "Infrastructure",
     "full-showcase-riyadh": "Mixed-use",
     "mixed-use-johannesburg": "Mixed-use",
     "mixed-use-mexico-city": "Mixed-use",
+    "hospital-lima": "Healthcare",
+    "school-arequipa": "Education",
     "residential-monterrey": "Residential",
     "infrastructure-capetown": "Infrastructure",
     "commercial-london": "Commercial",
@@ -2630,6 +2962,8 @@ _PACK_DEMO_TYPE: dict[str, str] = {
     "commercial-sacramento": "Commercial",
     "hospital-lyon": "Healthcare",
     "bhu-punjab": "Healthcare",
+    "hk-gov-office-fitout": "Commercial",
+    "hk-residential-tuen-mun": "Residential",
     "school-karachi": "Education",
     "tower-abudhabi": "Mixed-use",
     "condo-toronto": "Residential",
@@ -2722,6 +3056,7 @@ _CURRENCY_SYMBOL: dict[str, str] = {
     "HUF": "Ft",
     "RUB": "₽",
     "SGD": "S$",
+    "HKD": "HK$",
     "CZK": "Kč",
     "IDR": "Rp",
     "NGN": "₦",
@@ -2765,6 +3100,9 @@ _DEMO_COST_LEVEL: dict[str, tuple[float, float]] = {
     "BRL": (5.20, 2.60),
     "ZAR": (17.00, 5.00),
     "MXN": (19.00, 3.20),
+    # Peru: about 4.2 soles to the euro in 2026. Materials are traded and track
+    # the conversion; a Lima operario earns roughly a tenth of a German tradesman.
+    "PEN": (4.30, 1.30),
     "INR": (55.00, 8.00),
     # Pakistan: about 320 rupees to the euro in 2026; labour is roughly a tenth of a German wage.
     "PKR": (200.00, 28.00),
@@ -2797,6 +3135,9 @@ _DEMO_COST_LEVEL: dict[str, tuple[float, float]] = {
     # labour well below European levels. Ireland, Belgium and Portugal
     # price in EUR and need no row.
     "SGD": (1.50, 1.20),
+    # Hong Kong: about 8.5 dollars to the euro in 2026 (USD peg). Materials are imported at
+    # world prices; skilled site wages sit near the German level, so labour stays close.
+    "HKD": (9.00, 7.50),
     "CZK": (25.00, 10.00),
     "IDR": (17000.00, 3500.00),
     "NGN": (1700.00, 250.00),
@@ -2876,6 +3217,19 @@ def _demo_rate(value: float, currency: str, resource_type: str) -> float:
     return round(scaled, 2)
 
 
+def _demo_round_money(value: float) -> float:
+    """Round a derived demo amount to two significant-looking figures a reader can quote."""
+    if value >= 100000:
+        return float(round(value, -3))
+    if value >= 1000:
+        return float(round(value, -1))
+    return round(value, 2)
+
+
+#: Change-order values as a share of the direct contract total, one per generated order.
+_CO_CONTRACT_SHARE = (0.012, 0.006, 0.018, 0.009, 0.004)
+
+
 def _demo_blended_rate(value: float, currency: str) -> float:
     """Level a whole-of-works figure, where material and labour are mixed.
 
@@ -2951,6 +3305,80 @@ def _template_total(template: DemoTemplate) -> float:
                 continue
             total += qty * rate
     return total
+
+
+#: Wording the install writes around a template's own data (bill, programme, budget), by language of the
+#: project locale. English is the default; a template in another language never reads English here.
+_SEED_TEXT: dict[str, dict[str, str]] = {
+    "en": {
+        "budget_suffix": "- Budget",
+        "budget_description": "Budget-level estimate for {project}",
+        "lump_sum": "{section} - Lump Sum",
+        "schedule_name": "Programme — {project}",
+        "schedule_description": "{months}-month construction programme",
+        "phase_description": "Phase {n}: {name}",
+        "phase_default": "Phase {n}",
+        "phase_summary": "{count} pos, {total} {currency}",
+        "phases": "{count} phases",
+        "budget_line": "From BOQ section {ordinal}",
+    },
+    "de": {
+        "budget_suffix": "(Budgetstand)",
+        "budget_description": "Kostenschätzung auf Budgetebene für {project}",
+        "lump_sum": "{section} - Pauschale",
+        "schedule_name": "Terminplan — {project}",
+        "schedule_description": "Bauzeitenplan ({months} Monate)",
+        "phase_description": "Phase {n}: {name}",
+        "phase_default": "Phase {n}",
+        "phase_summary": "{count} Pos., {total} {currency}",
+        "phases": "{count} Phasen",
+        "budget_line": "Aus LV-Abschnitt {ordinal}",
+    },
+    "fr": {
+        "budget_suffix": "- Budget",
+        "budget_description": "Estimation budgétaire pour {project}",
+        "lump_sum": "{section} - Forfait",
+        "schedule_name": "Planning — {project}",
+        "schedule_description": "Planning de travaux sur {months} mois",
+        "phase_description": "Phase {n} : {name}",
+        "phase_default": "Phase {n}",
+        "phase_summary": "{count} postes, {total} {currency}",
+        "phases": "{count} phases",
+        "budget_line": "Issu du lot {ordinal}",
+    },
+}
+
+
+def _seed_text(template: DemoTemplate, key: str, **values: object) -> str:
+    """The wording ``key`` in the template's language (English when the language has no table), filled in."""
+    table = _SEED_TEXT.get((template.locale or "en").lower()[:2], _SEED_TEXT["en"])
+    return table.get(key, _SEED_TEXT["en"][key]).format(**values)
+
+
+def _tie_budget_lines(lines: list[dict], target: float) -> list[dict]:
+    """Scale hand-written budget lines so their original budgets add up to ``target``, the bill's direct cost.
+
+    Every money field of a line moves by the same factor, so the shape of each line (what is committed, spent and
+    forecast against its budget) is kept; the rounding remainder goes to the last line's original budget.
+    """
+    money = ("original_budget", "revised_budget", "committed", "actual", "forecast_final")
+    total = sum((Decimal(str(line["original_budget"])) for line in lines), Decimal(0))
+    goal = Decimal(str(round(target, 2)))
+    # A line set that is already tied, or one sized to a different scope on purpose (far off), stays as written.
+    gap = abs(total - goal) / goal if goal > 0 else Decimal(1)
+    if total <= 0 or gap < Decimal("0.005") or gap > Decimal("0.25"):
+        return lines
+    factor = goal / total
+    tied: list[dict] = []
+    for line in lines:
+        row = dict(line)
+        for key in money:
+            if key in row:
+                row[key] = str((Decimal(str(row[key])) * factor).quantize(Decimal("0.01"), ROUND_HALF_UP))
+        tied.append(row)
+    drift = goal - sum((Decimal(row["original_budget"]) for row in tied), Decimal(0))
+    tied[-1]["original_budget"] = str(Decimal(tied[-1]["original_budget"]) + drift)
+    return tied
 
 
 def _seed_risk_score(probability: float, severity: str) -> str:
@@ -3063,6 +3491,65 @@ async def find_showcase_owner(session: AsyncSession) -> User | None:
         if user is not None:
             return user
     return None
+
+
+def _register_module_rule_sets(rule_sets: list[str]) -> None:
+    """Register rule sets a module owns, for an install run outside the app.
+
+    A module registers its rules in its startup hook, which a CLI or server
+    shell never runs. Each set is looked up as ``app.modules.<set>.validators``
+    with a ``register_<set>_validation_rules`` function.
+    """
+    import importlib
+
+    from app.core.validation.engine import rule_registry
+
+    for name in rule_sets:
+        if rule_registry.has_rules(name) or not name.isidentifier():
+            continue
+        try:
+            module = importlib.import_module(f"app.modules.{name}.validators")
+            getattr(module, f"register_{name}_validation_rules")()
+        except (ImportError, AttributeError):
+            logger.debug("No module registers rule set %s", name)
+
+
+async def _project_owner_ids(session: AsyncSession) -> dict[str, str]:
+    rows = (await session.execute(select(Project.id, Project.owner_id))).all()
+    return {str(pid): str(oid) for pid, oid in rows}
+
+
+async def _claim_global_codes(
+    session: AsyncSession,
+    model: Any,
+    base_codes: list[str],
+    *,
+    owner_id: uuid.UUID,
+    owners_of: Any,
+    legacy_like: tuple[str, ...] = (),
+) -> list[str]:
+    """Clear the installing owner's earlier rows and return the codes this run may write.
+
+    Assemblies, equipment, resources and contracts share registries whose ``code`` is globally
+    unique and which carry no owner of their own, so a second owner installing the same demo used
+    to delete the first owner's rows by code. Rows held by another owner are left alone; when one
+    of them already holds a base code, this owner's codes get a short owner tag instead.
+
+    ``owners_of`` maps the fetched rows to ``{row.id: owner id | None}``; ``None`` means nobody
+    owns the row any more (its project was deleted), which is the stale case the cleanup exists for.
+    """
+    owner_str = str(owner_id)
+    tag = owner_id.hex[:6].upper()
+    tagged = [f"{code}-{tag}" for code in base_codes]
+    clauses = [model.code.in_([*base_codes, *tagged]), *(model.code.like(p) for p in legacy_like)]
+    rows = (await session.execute(select(model).where(or_(*clauses)))).scalars().all()
+    owners = await owners_of(rows)
+    mine = [r.id for r in rows if owners.get(r.id) in (None, owner_str)]
+    foreign_base = any(r.id not in mine and r.code in base_codes for r in rows)
+    if mine:
+        await session.execute(delete(model).where(model.id.in_(mine)))
+        await session.flush()
+    return tagged if foreign_base else list(base_codes)
 
 
 async def _get_or_create_owner(session: AsyncSession) -> uuid.UUID:
@@ -3518,6 +4005,9 @@ _SUPPLIED_PLANT_KEYWORDS = (
     "angiograph",
     "mammograph",
 )
+
+# The shielding of a machine's room is building work in any language the demo packs are written in.
+_SHIELDING_WORDS = ("shield", "plomb", "blindage", "abschirm", "strahlenschutz", "bleiverkleidung")
 
 
 def _enrich_position_metadata(
@@ -5184,7 +5674,7 @@ def _enrich_position_metadata(
             ],
             currency=currency,
         )
-    elif any(k in desc_lower for k in _SUPPLIED_PLANT_KEYWORDS) and "shield" not in desc_lower:
+    elif any(k in desc_lower for k in _SUPPLIED_PLANT_KEYWORDS) and not any(w in desc_lower for w in _SHIELDING_WORDS):
         # Equipment bought in and installed by its maker: a scanner or a
         # prefabricated theatre is priced in millions per piece, almost all of
         # it the machine. The generic split read 45 % of an MRI scanner as
@@ -5482,6 +5972,10 @@ def _generate_module_data(
     proj = template.project_name
     months = max(int(template.total_months or 12), 1)
 
+    def _t(key: str, **values: object) -> str:
+        """The generated wording ``key`` in the project's language (English by default)."""
+        return generated_text(template.locale, key, **values)
+
     def _d(days: int) -> str:
         return (base + timedelta(days=days)).strftime("%Y-%m-%d")
 
@@ -5514,33 +6008,33 @@ def _generate_module_data(
     contacts: list[dict] = [
         {
             "contact_type": "client",
-            "company_name": client_name or f"{proj} Client",
-            "first_name": "Project",
-            "last_name": "Owner",
+            "company_name": client_name or _t("contact_client_name", proj=proj),
+            "first_name": _t("contact_client_first"),
+            "last_name": _t("contact_client_last"),
             "primary_email": _email_for(client_name, "contact") if client_name else "owner@client.example",
             "primary_phone": "",
             "country_code": cc,
-            "notes": "Client / employer representative",
+            "notes": _t("contact_client_notes"),
         },
         {
             "contact_type": "consultant",
-            "company_name": architect_name or "Lead Architects",
-            "first_name": "Lead",
-            "last_name": "Architect",
+            "company_name": architect_name or _t("contact_architect_name"),
+            "first_name": _t("contact_architect_first"),
+            "last_name": _t("contact_architect_last"),
             "primary_email": _email_for(architect_name, "architect"),
             "primary_phone": "",
             "country_code": cc,
-            "notes": "Architect of record",
+            "notes": _t("contact_architect_notes"),
         },
         {
             "contact_type": "consultant",
-            "company_name": structural_name or "Structural Engineering Partners",
-            "first_name": "Structural",
-            "last_name": "Engineer",
+            "company_name": structural_name or _t("contact_structural_name"),
+            "first_name": _t("contact_structural_first"),
+            "last_name": _t("contact_structural_last"),
             "primary_email": _email_for(structural_name, "structures"),
             "primary_phone": "",
             "country_code": cc,
-            "notes": "Structural engineer",
+            "notes": _t("contact_structural_notes"),
         },
     ]
     # E-invoice showcase: the client contact doubles as the buyer of the
@@ -5558,12 +6052,12 @@ def _generate_module_data(
             {
                 "contact_type": "consultant",
                 "company_name": mep_name,
-                "first_name": "MEP",
-                "last_name": "Engineer",
+                "first_name": _t("contact_mep_first"),
+                "last_name": _t("contact_mep_last"),
                 "primary_email": _email_for(mep_name, "mep"),
                 "primary_phone": "",
                 "country_code": cc,
-                "notes": "MEP / building services engineer",
+                "notes": _t("contact_mep_notes"),
             }
         )
     if qs_name:
@@ -5571,12 +6065,12 @@ def _generate_module_data(
             {
                 "contact_type": "consultant",
                 "company_name": qs_name,
-                "first_name": "Quantity",
-                "last_name": "Surveyor",
+                "first_name": _t("contact_qs_first"),
+                "last_name": _t("contact_qs_last"),
                 "primary_email": _email_for(qs_name, "qs"),
                 "primary_phone": "",
                 "country_code": cc,
-                "notes": "Cost consultant / quantity surveyor",
+                "notes": _t("contact_qs_notes"),
             }
         )
     # Unconditional, where this used to be written only when the template named
@@ -5586,17 +6080,17 @@ def _generate_module_data(
     # at. Without this row office-frankfurt seeded a main contract with no
     # counterparty and a punch list that read Unassigned on every line, which is
     # how the gap was found. Same reasoning as the authority contact below.
-    contractor_name = main_contractor_name or "Principal Contractor"
+    contractor_name = main_contractor_name or _t("contact_contractor_name")
     contacts.append(
         {
             "contact_type": "contractor",
             "company_name": contractor_name,
-            "first_name": "Project",
-            "last_name": "Director",
+            "first_name": _t("contact_contractor_first"),
+            "last_name": _t("contact_contractor_last"),
             "primary_email": _email_for(contractor_name, "contact"),
             "primary_phone": "",
             "country_code": cc,
-            "notes": "Main contractor",
+            "notes": _t("contact_contractor_notes"),
         }
     )
     for i, (company, email) in enumerate(firms[:3]):
@@ -5604,12 +6098,12 @@ def _generate_module_data(
             {
                 "contact_type": "subcontractor",
                 "company_name": company,
-                "first_name": "Site",
-                "last_name": "Manager",
+                "first_name": _t("contact_sub_first"),
+                "last_name": _t("contact_sub_last"),
                 "primary_email": email or _email_local(company, i),
                 "primary_phone": "",
                 "country_code": cc,
-                "notes": f"{trades[i][1] if i < len(trades) else 'Works'} subcontractor",
+                "notes": _t("contact_sub_notes", trade=trades[i][1] if i < len(trades) else _t("works")),
             }
         )
 
@@ -5625,32 +6119,35 @@ def _generate_module_data(
         {
             "contact_type": "authority",
             "company_name": (
-                f"{authority_city} Building Control Office" if authority_city else "Local Building Control Office"
+                _t("contact_authority_name", city=authority_city)
+                if authority_city
+                else _t("contact_authority_name_default")
             ),
-            "first_name": "Building",
-            "last_name": "Inspector",
+            "first_name": _t("contact_authority_first"),
+            "last_name": _t("contact_authority_last"),
             "primary_email": f"permits@{authority_slug or 'buildingcontrol'}.example",
             "primary_phone": "",
             "country_code": cc,
-            "notes": "Permitting and inspection authority",
+            "notes": _t("contact_authority_notes"),
         }
     )
 
     # ── Tasks (8-12 across the timeline) ─────────────────────────────────
     task_seeds = [
-        ("task", "Mobilise site and establish welfare facilities", "open", "high", 7),
-        ("task", "Confirm building permit / authority approvals", "in_progress", "high", 14),
-        ("task", "Issue procurement schedule for long-lead items", "in_progress", "high", 21),
-        ("task", "Set up document control and CDE structure", "completed", "normal", 5),
-        ("task", "Baseline programme review with main contractor", "open", "normal", 28),
-        ("topic", "Health & safety induction plan", "in_progress", "high", 10),
-        ("task", "Quality control plan and inspection hold-points", "open", "normal", 35),
-        ("task", "Coordinate temporary works design", "open", "normal", 42),
-        ("task", "Submit insurance and bonds to client", "completed", "high", 12),
-        ("task", "Agree progress claim / valuation cycle", "open", "normal", 30),
+        ("task", 0, "open", "high", 7),
+        ("task", 1, "in_progress", "high", 14),
+        ("task", 2, "in_progress", "high", 21),
+        ("task", 3, "completed", "normal", 5),
+        ("task", 4, "open", "normal", 28),
+        ("topic", 5, "in_progress", "high", 10),
+        ("task", 6, "open", "normal", 35),
+        ("task", 7, "open", "normal", 42),
+        ("task", 8, "completed", "high", 12),
+        ("task", 9, "open", "normal", 30),
     ]
     tasks: list[dict] = []
-    for i, (ttype, title, status, prio, day) in enumerate(task_seeds):
+    for i, (ttype, title_n, status, prio, day) in enumerate(task_seeds):
+        title = _t(f"task_{title_n}")
         # Anchor a few tasks to a real trade for project flavour.
         if i < len(trades) and trades[i][1]:
             title = f"{title} ({trades[i][1]})"
@@ -5658,7 +6155,7 @@ def _generate_module_data(
             {
                 "task_type": ttype,
                 "title": title,
-                "description": f"{title} for {proj}.",
+                "description": _t("task_description", title=title, proj=proj),
                 "status": status,
                 "priority": prio,
                 "due_date": _d(day),
@@ -5672,21 +6169,10 @@ def _generate_module_data(
         code, trade, item = trades[i % len(trades)] if trades else ("", "General works", "")
         firm = firms[i % len(firms)][0]
         answered = i % 2 == 0
-        # A German template gets its RFIs worded in German, as its cost-plan suffix is.
-        if (template.locale or "").lower().startswith("de"):
-            subject = f"{trade} - Klärung zu {item or 'Leistungsumfang'}"
-            question = (
-                f"Bitte das Detail zu '{item or trade}' in Abschnitt {code or trade} klären. "
-                f"Abstimmung mit {firm} vor der Vergabe erforderlich."
-            )
-            response = f"Vorgehen für {trade} bestätigt. Überarbeitetes Detail an {firm} übermittelt."
-        else:
-            subject = f"{trade} - clarification on {item or 'scope'}"
-            question = (
-                f"Please clarify the detail for '{item or trade}' in section {code or trade}. "
-                f"Coordination required with {firm} before procurement."
-            )
-            response = f"Confirmed approach for {trade}. Revised detail issued to {firm}."
+        # Worded in the project's own language, as its cost-plan suffix is.
+        subject = _t("rfi_subject", trade=trade, item=item or _t("rfi_scope"))
+        question = _t("rfi_question", item=item or trade, code=code or trade, firm=firm)
+        response = _t("rfi_response", trade=trade, firm=firm)
         rfis.append(
             {
                 "rfi_number": f"RFI-{i + 1:03d}",
@@ -5702,24 +6188,30 @@ def _generate_module_data(
         )
 
     # ── Meetings (4-5) ───────────────────────────────────────────────────
-    firm_attendees = [{"name": f"{c} rep", "company": c, "status": "present"} for c, _ in firms[:3]]
+    firm_attendees = [
+        {"name": _t("meeting_attendee", company=c), "company": c, "status": "present"} for c, _ in firms[:3]
+    ]
     # First column is the meetings module's own type. It offers kickoff, design,
     # progress, safety, subcontractor, closeout and commercial, so the kick-off,
     # the weeklies and the cost review each say which they are instead of all
     # reading "site".
     meeting_titles = [
-        ("kickoff", "Project kick-off meeting", "completed", 0),
-        ("progress", "Weekly progress meeting #1", "completed", 7),
-        ("design", "Design coordination workshop", "completed", 14),
-        ("progress", "Weekly progress meeting #2", "scheduled", 21),
-        ("commercial", "Commercial / cost review", "scheduled", 35),
+        ("kickoff", 0, "completed", 0),
+        ("progress", 1, "completed", 7),
+        ("design", 2, "completed", 14),
+        ("progress", 3, "scheduled", 21),
+        ("commercial", 4, "scheduled", 35),
     ]
     meetings: list[dict] = []
-    for i, (mtype, title, status, day) in enumerate(meeting_titles):
+    for i, (mtype, title_n, status, day) in enumerate(meeting_titles):
+        title = _t(f"meeting_{title_n}")
         agenda = [
-            {"number": "1", "topic": "Programme and progress review"},
-            {"number": "2", "topic": f"{trades[i % len(trades)][1] if trades else 'Works'} update"},
-            {"number": "3", "topic": "HSE and quality status"},
+            {"number": "1", "topic": _t("meeting_agenda_0")},
+            {
+                "number": "2",
+                "topic": _t("meeting_agenda_1", trade=trades[i % len(trades)][1] if trades else _t("works")),
+            },
+            {"number": "3", "topic": _t("meeting_agenda_2")},
         ]
         meetings.append(
             {
@@ -5727,18 +6219,18 @@ def _generate_module_data(
                 "meeting_type": mtype,
                 "title": title,
                 "meeting_date": _d(day),
-                "location": "Site office",
+                "location": _t("meeting_location"),
                 "status": status,
                 "attendees": firm_attendees,
                 "agenda_items": agenda,
                 "action_items": [
                     {
-                        "description": "Distribute minutes and update action log",
+                        "description": _t("meeting_action"),
                         "due_date": _d(day + 3),
                         "status": "open" if status != "completed" else "completed",
                     }
                 ],
-                "minutes": "Progress on track; actions assigned." if status == "completed" else None,
+                "minutes": _t("meeting_minutes") if status == "completed" else None,
             }
         )
 
@@ -5763,38 +6255,20 @@ def _generate_module_data(
     # so no two projects can collide by construction. Ranking is over the sorted
     # ids, so it does not move when the template literal is reordered, and it is
     # stable across re-seeds of one build.
+    # (type, severity); the title and root cause of entry ``n`` are the table keys ``incident_n`` and
+    # ``incident_cause_n``.
     incident_pool = [
-        ("near_miss", "moderate", "Near miss - material fell from height", "Edge protection gap"),
-        ("injury", "minor", "Minor hand laceration during handling", "Cut-resistant gloves not worn"),
-        ("near_miss", "moderate", "Plant / pedestrian near miss in laydown area", "Segregation not enforced"),
-        ("property_damage", "minor", "Temporary services strike during excavation", "Service scan not refreshed"),
-        (
-            "near_miss",
-            "major",
-            "Load swung outside the exclusion zone during a lift",
-            "Lift plan not re-briefed after the crane moved",
-        ),
-        ("injury", "minor", "Eye irritation from airborne dust", "Water suppression not connected before cutting"),
-        (
-            "property_damage",
-            "moderate",
-            "Stacked materials toppled in high wind",
-            "Stack height above the method statement limit",
-        ),
-        (
-            "environmental",
-            "minor",
-            "Silt-laden runoff reached the site drain",
-            "Bunding not reinstated after the pour",
-        ),
-        ("injury", "moderate", "Slip on a wet access ramp", "Ramp left uncovered after the wash-down"),
-        (
-            "fire",
-            "minor",
-            "Smouldering waste bin beside hot works",
-            "Fire watch stood down before the cooling period ended",
-        ),
-        ("near_miss", "minor", "Scaffold board dislodged underfoot", "Board not clipped after an inspection"),
+        ("near_miss", "moderate"),
+        ("injury", "minor"),
+        ("near_miss", "moderate"),
+        ("property_damage", "minor"),
+        ("near_miss", "major"),
+        ("injury", "minor"),
+        ("property_damage", "moderate"),
+        ("environmental", "minor"),
+        ("injury", "moderate"),
+        ("fire", "minor"),
+        ("near_miss", "minor"),
     ]
     known = sorted(DEMO_TEMPLATES)
     # An id outside the shipped estate still has to land somewhere, so it falls
@@ -5807,7 +6281,8 @@ def _generate_module_data(
     )
     offset = rank % len(incident_pool)
     step = 1 + (rank // len(incident_pool)) % (len(incident_pool) - 1)
-    incident_seeds = [incident_pool[(offset + k * step) % len(incident_pool)] for k in range(4)]
+    incident_picks = [(offset + k * step) % len(incident_pool) for k in range(4)]
+    incident_seeds = [(*incident_pool[n], _t(f"incident_{n}"), _t(f"incident_cause_{n}")) for n in incident_picks]
     safety_incidents: list[dict] = []
     for i, (itype, sev, title, cause) in enumerate(incident_seeds):
         # The most recent incident is still under investigation and the one
@@ -5821,18 +6296,18 @@ def _generate_module_data(
                 "incident_number": f"INC-{i + 1:03d}",
                 "title": title,
                 "incident_date": _d(10 + i * 9),
-                "location": f"{trades[i % len(trades)][1] if trades else 'Site'} area",
+                "location": _t("incident_location", trade=trades[i % len(trades)][1] if trades else _t("site")),
                 "incident_type": itype,
                 "severity": sev,
-                "description": f"{title} during {trades[i % len(trades)][1].lower() if trades else 'works'}.",
+                "description": _t(
+                    "incident_description",
+                    title=title,
+                    trade=trades[i % len(trades)][1].lower() if trades else _t("works").lower(),
+                ),
                 "root_cause": None if last else cause,
                 "corrective_actions": [
                     {
-                        "description": (
-                            "Toolbox talk and re-brief affected crew"
-                            if not last
-                            else "Investigation under way, actions to follow"
-                        ),
+                        "description": _t("incident_action_open" if last else "incident_action_done"),
                         "due_date": _d(13 + i * 9),
                         "status": "completed" if not (last or pending) else "open" if last else "in_progress",
                     }
@@ -5854,15 +6329,16 @@ def _generate_module_data(
     # observation register shows nothing to act on, and the whole point of the
     # register is what is still outstanding.
     obs_seeds = [
-        ("unsafe_condition", 4, 3, "closed", "Scaffold handrail incomplete on working platform"),
-        ("unsafe_act", 3, 4, "closed", "Operative without eye protection during cutting"),
-        ("unsafe_condition", 3, 2, "closed", "Access route partially blocked by stored materials"),
-        ("unsafe_condition", 4, 3, "in_progress", "Unprotected slab edge at leading edge of works"),
-        ("unsafe_condition", 2, 3, "open", "Dust generation during dry cutting"),
-        ("positive", 1, 1, "closed", "Good practice - full PPE and clean work area observed"),
+        ("unsafe_condition", 4, 3, "closed"),
+        ("unsafe_act", 3, 4, "closed"),
+        ("unsafe_condition", 3, 2, "closed"),
+        ("unsafe_condition", 4, 3, "in_progress"),
+        ("unsafe_condition", 2, 3, "open"),
+        ("positive", 1, 1, "closed"),
     ]
     safety_observations: list[dict] = []
-    for i, (otype, sev, lik, ostatus, desc) in enumerate(obs_seeds):
+    for i, (otype, sev, lik, ostatus) in enumerate(obs_seeds):
+        desc = _t(f"observation_{i}")
         positive = otype == "positive"
         done = ostatus == "closed"
         safety_observations.append(
@@ -5870,18 +6346,18 @@ def _generate_module_data(
                 "observation_number": f"OBS-{i + 1:03d}",
                 "observation_type": otype,
                 "description": desc,
-                "location": f"{trades[i % len(trades)][1] if trades else 'Site'} zone",
+                "location": _t("observation_location", trade=trades[i % len(trades)][1] if trades else _t("site")),
                 "severity": sev,
                 "likelihood": lik,
-                "immediate_action": None if positive else "Corrected on the spot",
+                "immediate_action": None if positive else _t("observation_immediate"),
                 # An outstanding observation names what is still to be done
                 # rather than reporting it as already done.
                 "corrective_action": (
                     None
                     if positive
-                    else "Re-brief crew and add to inspection checklist"
+                    else _t("observation_corrective_done")
                     if done
-                    else "Awaiting re-inspection before the entry can be closed"
+                    else _t("observation_corrective_open")
                 ),
                 "status": ostatus,
             }
@@ -5891,22 +6367,26 @@ def _generate_module_data(
     inspections: list[dict] = []
     insp_n = min(max(len(trades), 8), 10)
     for i in range(insp_n):
-        code, trade, item = trades[i % len(trades)] if trades else ("", "General works", "")
+        code, trade, item = trades[i % len(trades)] if trades else ("", _t("general_works"), "")
         done = i % 3 != 2
         inspections.append(
             {
                 "inspection_number": f"INS-{i + 1:03d}",
                 "inspection_type": "general",
-                "title": f"{trade} inspection",
-                "description": f"Hold-point inspection for {item or trade} (section {code or trade}).",
-                "location": f"{trade} area",
+                "title": _t("inspection_title", trade=trade),
+                "description": _t("inspection_description", item=item or trade, code=code or trade),
+                "location": _t("inspection_location", trade=trade),
                 "status": "completed" if done else "scheduled",
                 "result": "pass" if done else None,
                 "inspection_date": _d(20 + i * 7),
                 "checklist_data": [
-                    {"id": "1", "category": "Pre-work", "question": "Approved materials on site?", "response": "yes"},
-                    {"id": "2", "category": "Workmanship", "question": "Work to specification?", "response": "yes"},
-                    {"id": "3", "category": "Records", "question": "Test records complete?", "response": "yes"},
+                    {
+                        "id": str(n + 1),
+                        "category": _t(f"inspection_cat_{n}"),
+                        "question": _t(f"inspection_q_{n}"),
+                        "response": "yes",
+                    }
+                    for n in range(3)
                 ],
             }
         )
@@ -5915,7 +6395,7 @@ def _generate_module_data(
     invoices: list[dict] = []
     inv_n = min(max(len(trades), 6), 8)
     for i in range(inv_n):
-        code, trade, item = trades[i % len(trades)] if trades else ("", "General works", "")
+        code, trade, item = trades[i % len(trades)] if trades else ("", _t("general_works"), "")
         firm = firms[i % len(firms)][0]
         # Derive a plausible amount from the section's priced items.
         amount = 0.0
@@ -5938,14 +6418,15 @@ def _generate_module_data(
                 "due_date": _d(60 + i * 25),
                 "currency_code": cur,
                 "status": status,
-                "notes": f"{firm} - interim valuation, {trade}",
+                "notes": _t("invoice_notes", firm=firm, trade=trade),
+                "retention_pct": 5,
                 # The issuing firm, so the insert can link the invoice to the
                 # subcontractor contact seeded from the same tender list
                 # instead of leaving contact_id empty.
                 "counterparty_company": firm,
                 "line_items": [
                     {
-                        "description": f"{item or trade} - works to date",
+                        "description": _t("invoice_line", item=item or trade),
                         "quantity": "1",
                         "unit": "lsum",
                         "unit_rate": f"{amount:.2f}",
@@ -5977,6 +6458,7 @@ def _generate_module_data(
                 "currency_code": cur,
                 "status": "sent",
                 "notes": ei_row.get("notes"),
+                "retention_pct": 5,
                 "counterparty_company": contacts[0].get("company_name"),
                 "contact_ref": "client",
                 "metadata": {"einvoice": dict(ei_showcase["einvoice"])},
@@ -5984,7 +6466,7 @@ def _generate_module_data(
                     ei_row.get("line_items")
                     or [
                         {
-                            "description": "Interim application for works executed to date",
+                            "description": _t("invoice_receivable_line"),
                             "quantity": "1",
                             "unit": "lsum",
                             "unit_rate": f"{first_amount:.2f}",
@@ -6041,37 +6523,38 @@ def _generate_module_data(
     # generic project hands over with. An empty filter option is a true answer
     # and does not want filling with an invented remark.
     punch_templates = [
-        ("Touch-up required to finished surface", "low", "finishing"),
-        ("Sealant defect at junction to be redone", "medium", "exterior"),
-        ("Minor crack to be monitored / filled", "medium", "structural"),
-        ("Service penetration not fully sealed", "high", "fire_safety"),
-        ("Fixing/bracket missing - to be installed", "medium", "mechanical"),
-        ("Damaged finish to be replaced", "low", "finishing"),
-        ("Snag - door/ironmongery adjustment", "low", "architectural"),
-        ("Leak at connection - retighten and test", "medium", "plumbing"),
-        ("Alignment/level out of tolerance", "medium", "structural"),
-        ("Cleaning required before handover", "low", "general"),
-        ("Paint defect on wall surface", "low", "finishing"),
-        ("Missing label / signage", "low", "general"),
-        ("Tile lippage exceeds tolerance", "medium", "finishing"),
-        ("Loose handrail fixing", "high", "architectural"),
-        ("Incomplete grout to wet area", "medium", "finishing"),
+        ("low", "finishing"),
+        ("medium", "exterior"),
+        ("medium", "structural"),
+        ("high", "fire_safety"),
+        ("medium", "mechanical"),
+        ("low", "finishing"),
+        ("low", "architectural"),
+        ("medium", "plumbing"),
+        ("medium", "structural"),
+        ("low", "general"),
+        ("low", "finishing"),
+        ("low", "general"),
+        ("medium", "finishing"),
+        ("high", "architectural"),
+        ("medium", "finishing"),
     ]
     punchlist: list[dict] = []
-    for i, (title, prio, cat) in enumerate(punch_templates):
-        trade = trades[i % len(trades)][1] if trades else "General"
+    for i, (prio, cat) in enumerate(punch_templates):
+        title = _t(f"punch_{i}")
+        trade = trades[i % len(trades)][1] if trades else _t("general")
         status = ("open", "in_progress", "resolved")[i % 3]
         punchlist.append(
             {
                 "title": title,
-                "description": f"{title} - {trade}.",
+                "description": _t("punch_description", title=title, trade=trade),
                 "priority": prio,
                 "status": status,
                 "category": cat,
                 "trade": trade,
                 "location_x": round(0.1 + (i % 9) * 0.1, 2),
                 "location_y": round(0.15 + (i % 7) * 0.1, 2),
-                "resolution_notes": "Rectified and re-checked" if status == "resolved" else None,
+                "resolution_notes": _t("punch_resolution") if status == "resolved" else None,
             }
         )
 
@@ -6084,7 +6567,7 @@ def _generate_module_data(
     # the same word twice.
     conditions = ["clear", "partly_cloudy", "cloudy", "overcast", "fog", "rain"]
     for i in range(fr_n):
-        trade = trades[i % len(trades)][1] if trades else "General works"
+        trade = trades[i % len(trades)][1] if trades else _t("general_works")
         day = round(i * (months * 30) / fr_n) + 3
         delay = i % 5 == 4
         field_reports.append(
@@ -6093,13 +6576,13 @@ def _generate_module_data(
                 "report_type": "daily",
                 "weather_condition": conditions[i % len(conditions)],
                 "temperature_c": float(12 + (i % 12)),
-                "work_performed": f"{trade} progressing as planned. Materials delivered and inspected.",
+                "work_performed": _t("field_work", trade=trade),
                 "workforce": [
                     {"trade": trade, "headcount": 6 + (i % 6), "hours": "9"},
-                    {"trade": "General labor", "headcount": 4, "hours": "8"},
+                    {"trade": _t("field_labour"), "headcount": 4, "hours": "8"},
                 ],
-                "equipment_on_site": ["Tower crane", "Telehandler", "Excavator"],
-                "delays": "Weather delay - works paused" if delay else None,
+                "equipment_on_site": [_t("field_equipment_0"), _t("field_equipment_1"), _t("field_equipment_2")],
+                "delays": _t("field_delay") if delay else None,
                 "delay_hours": 3.0 if delay else 0.0,
                 "status": "approved",
             }
@@ -6129,28 +6612,29 @@ def _generate_module_data(
     ncrs: list[dict] = []
     ncr_n = min(max(len(trades), 4), 6)
     ncr_causes = [
-        ("workmanship", "workmanship", "Work not executed to specification"),
-        ("material", "material_defect", "Non-conforming material delivered to site"),
-        ("design", "design_error", "Detail clash identified on site"),
-        ("workmanship", "supervision", "Inadequate supervision of subcontracted works"),
-        ("material", "handling", "Damage during handling/storage"),
-        ("workmanship", "workmanship", "Tolerance exceeded at interface"),
+        ("workmanship", "workmanship"),
+        ("material", "material_defect"),
+        ("design", "design_error"),
+        ("workmanship", "supervision"),
+        ("material", "handling"),
+        ("workmanship", "workmanship"),
     ]
     for i in range(ncr_n):
-        code, trade, item = trades[i % len(trades)] if trades else ("", "General works", "")
-        ntype, ncat, desc = ncr_causes[i % len(ncr_causes)]
+        code, trade, item = trades[i % len(trades)] if trades else ("", _t("general_works"), "")
+        ntype, ncat = ncr_causes[i % len(ncr_causes)]
+        desc = _t(f"ncr_cause_{i % len(ncr_causes)}")
         sev = ("minor", "major", "minor", "major")[i % 4]
         ncrs.append(
             {
                 "ncr_number": f"NCR-{i + 1:03d}",
-                "title": f"{trade} non-conformance - {item or 'workmanship'}",
-                "description": f"{desc} for {item or trade} (section {code or trade}).",
+                "title": _t("ncr_title", trade=trade, item=item or _t("ncr_workmanship")),
+                "description": _t("ncr_description", cause=desc, item=item or trade, code=code or trade),
                 "ncr_type": ntype,
                 "severity": sev,
                 "root_cause": desc,
                 "root_cause_category": ncat,
-                "corrective_action": "Rework affected area and re-inspect",
-                "preventive_action": "Add to hold-point checklist and brief crew",
+                "corrective_action": _t("ncr_corrective"),
+                "preventive_action": _t("ncr_preventive"),
                 "status": "corrective_action",
                 "cost_impact": f"{2500 + i * 1500}",
                 "schedule_impact_days": 2 + (i % 3),
@@ -6176,16 +6660,20 @@ def _generate_module_data(
     # reworded. A parser keyed on the word "Authority" would go on producing
     # rows after a rewording, pointing at the wrong contact or at none, and
     # there is no gate that would notice.
-    authority = _AUTHORITY_BY_COUNTRY.get(cc, "the building authority")
+    authority = (
+        authority_text(template.locale, cc)
+        or (_AUTHORITY_BY_COUNTRY.get(cc) if language_of(template.locale) == "en" else None)
+        or _t("the_building_authority")
+    )
     clause = _NOTICE_CLAUSE_BY_COUNTRY.get(cc, "")
 
     def _trade(i: int) -> str:
         """A trade off this project's own bill, or a neutral stand-in."""
-        return trades[i % len(trades)][1] if trades else "the works"
+        return trades[i % len(trades)][1] if trades else _t("the_works")
 
     def _firm(i: int) -> str:
         """A firm off this project's own tender list, or a neutral stand-in."""
-        return firms[i % len(firms)][0] if firms else "the main contractor"
+        return firms[i % len(firms)][0] if firms else _t("the_main_contractor")
 
     def _at(fraction: float) -> int:
         """A day offset at ``fraction`` of the real programme.
@@ -6200,7 +6688,7 @@ def _generate_module_data(
     corr_seeds: list[dict] = [
         {
             "direction": "outgoing",
-            "subject": f"Notice of commencement to {authority}",
+            "subject": _t("corr_commencement", authority=authority),
             "type": "letter",
             "day": 0,
             "party": "authority",
@@ -6208,7 +6696,7 @@ def _generate_module_data(
         },
         {
             "direction": "incoming",
-            "subject": f"{authority} acknowledgement of commencement",
+            "subject": _t("corr_acknowledgement", authority=authority),
             "type": "letter",
             "day": _at(0.03),
             "party": "authority",
@@ -6216,7 +6704,7 @@ def _generate_module_data(
         },
         {
             "direction": "outgoing",
-            "subject": "Submission of insurance certificates and performance bond",
+            "subject": _t("corr_insurance"),
             "type": "letter",
             "day": _at(0.06),
             "party": "client",
@@ -6224,7 +6712,7 @@ def _generate_module_data(
         },
         {
             "direction": "incoming",
-            "subject": f"Client instruction - scope clarification, {_trade(0)}",
+            "subject": _t("corr_client_instruction", trade=_trade(0)),
             "type": "letter",
             "day": _at(0.14),
             "party": "client",
@@ -6232,7 +6720,7 @@ def _generate_module_data(
         },
         {
             "direction": "incoming",
-            "subject": f"Design clarification from the consultant - {_trade(1)}",
+            "subject": _t("corr_design_clarification", trade=_trade(1)),
             "type": "email",
             "day": _at(0.19),
             "party": "consultant",
@@ -6240,7 +6728,7 @@ def _generate_module_data(
         },
         {
             "direction": "outgoing",
-            "subject": f"Drawing transmittal cover - {_trade(2)} package",
+            "subject": _t("corr_transmittal", trade=_trade(2)),
             "type": "memo",
             "day": _at(0.23),
             "party": "consultant",
@@ -6248,7 +6736,7 @@ def _generate_module_data(
         },
         {
             "direction": "outgoing",
-            "subject": f"Monthly progress report to the client, month {max(1, months // 3)}",
+            "subject": _t("corr_progress_report", month=max(1, months // 3)),
             "type": "report",
             "day": _at(0.30),
             "party": "client",
@@ -6256,7 +6744,7 @@ def _generate_module_data(
         },
         {
             "direction": "outgoing",
-            "subject": f"Interim valuation cover letter ({cur})" if cur else "Interim valuation cover letter",
+            "subject": _t("corr_valuation", currency=cur) if cur else _t("corr_valuation_plain"),
             "type": "letter",
             "day": _at(0.36),
             "party": "client",
@@ -6267,7 +6755,7 @@ def _generate_module_data(
             # notice with a live response window. Without it the status column
             # is the same word ten times over and nothing is ever outstanding.
             "direction": "incoming",
-            "subject": f"Early-warning notice from {_firm(0)} - {_trade(3)}",
+            "subject": _t("corr_early_warning", firm=_firm(0), trade=_trade(3)),
             "type": "notice",
             "day": notice_day,
             "party": "subcontractor",
@@ -6277,7 +6765,7 @@ def _generate_module_data(
         },
         {
             "direction": "incoming",
-            "subject": f"{authority} inspection report",
+            "subject": _t("corr_inspection_report", authority=authority),
             "type": "report",
             "day": _at(0.55),
             "party": "authority",
@@ -6320,12 +6808,11 @@ def _generate_module_data(
     variations: list[dict] = []
     var_n = min(max(len(trades), 3), 5)
     for i in range(var_n):
-        code, trade, item = trades[i % len(trades)] if trades else ("", "General works", "")
+        code, trade, item = trades[i % len(trades)] if trades else ("", _t("general_works"), "")
         amount = round(8000.0 + i * 6500.0, 2)
-        if cc == "DE":
-            var_title = f"Nachtrag - {trade}: {item or 'zusätzliche Leistungen'}"
-        else:
-            var_title = f"Variation - {trade}: {item or 'additional works'}"
+        var_title = _t("variation_title", trade=trade, item=item or _t("variation_scope"))
+        if cc == "DE" and not (template.locale or "").lower().startswith(("de", "fr")):
+            var_title = generated_text("de", "variation_title", trade=trade, item=item or "zusätzliche Leistungen")
         variations.append(
             {
                 "code": f"VO-{i + 1:03d}",
@@ -6353,34 +6840,21 @@ def _generate_module_data(
     # fieldreports module's own. Both lists have to move together: the diary
     # note is looked up by the condition, so a word in one and not the other is
     # a KeyError that takes the whole demo install with it.
-    diary_weather_note = {
-        "clear": "Dry and clear, full working day.",
-        "partly_cloudy": "Bright with broken cloud, full working day.",
-        "cloudy": "Cloudy but workable conditions.",
-        "overcast": "Overcast all day, work continued to programme.",
-        "fog": "Morning fog, lifting operations held until visibility improved.",
-        "rain": "Intermittent rain, external works paused in the afternoon.",
-    }
-    diary_activities = [
-        "set out and survey checks completed",
-        "main lift / pour completed to programme",
-        "inspection and sign-off of the previous section",
-        "material deliveries received and checked in",
-        "follow-on trade started behind the leading gang",
-    ]
+    diary_weather_note = {cond: _t(f"diary_weather_{cond}") for cond in conditions}
+    diary_activities = [_t(f"diary_activity_{n}") for n in range(5)]
     for i in range(dd_n):
-        trade = trades[i % len(trades)][1] if trades else "General works"
+        trade = trades[i % len(trades)][1] if trades else _t("general_works")
         day = round(i * (months * 30) / dd_n) + 2
         cond = conditions[i % len(conditions)]
         labour = 12 + (i % 10)
         equip = 3 + (i % 4)
         activity = diary_activities[i % len(diary_activities)]
         delayed = cond == "rain" and i % 3 == 0
-        notes = (
-            f"{diary_weather_note[cond]} {labour} operatives and {equip} items of plant on site. {trade}: {activity}."
+        notes = _t(
+            "diary_notes", weather=diary_weather_note[cond], labour=labour, equip=equip, trade=trade, activity=activity
         )
         if delayed:
-            notes += " Approx. 2 hours lost to weather; recovered against float."
+            notes += _t("diary_delay")
         daily_diary.append(
             {
                 "diary_date": (base + timedelta(days=day)).strftime("%Y-%m-%d"),
@@ -6405,14 +6879,16 @@ def _generate_module_data(
     # family. A bare family word is a document the expiry filter cannot group
     # and the edit form cannot re-select.
     comp_seeds = [
-        ("insurance_umbrella", "Contractor all-risk insurance (CAR)", "Insurer", 5_000_000),
-        ("insurance_general_liability", "Public liability insurance", "Insurer", 10_000_000),
-        ("bond_performance", "Performance bond", "Surety", 1_000_000),
-        ("permit_building", "Building / construction permit", "Local authority", None),
-        ("certification_other", "ISO 9001 quality certification", "Certification body", None),
-        ("permit_other", "Site environmental permit", "Environmental authority", None),
+        ("insurance_umbrella", 5_000_000),
+        ("insurance_general_liability", 10_000_000),
+        ("bond_performance", 1_000_000),
+        ("permit_building", None),
+        ("certification_other", None),
+        ("permit_other", None),
     ]
-    for i, (dtype, name, issuer, cov) in enumerate(comp_seeds):
+    for i, (dtype, cov) in enumerate(comp_seeds):
+        name = _t(f"compliance_name_{i}")
+        issuer = _t(f"compliance_issuer_{i}")
         compliance.append(
             {
                 "doc_type": dtype,
@@ -6424,7 +6900,7 @@ def _generate_module_data(
                 "effective_date": (base - timedelta(days=15)).date(),
                 "expires_at": (base + timedelta(days=365 + i * 10)).date(),
                 "notify_days_before": 30,
-                "notes": f"{name} for {proj}.",
+                "notes": _t("compliance_notes", name=name, proj=proj),
             }
         )
 
@@ -6432,7 +6908,7 @@ def _generate_module_data(
     procurement: list[dict] = []
     po_n = min(max(len(trades), 4), 8)
     for i in range(po_n):
-        code, trade, item = trades[i % len(trades)] if trades else ("", "General works", "")
+        code, trade, item = trades[i % len(trades)] if trades else ("", _t("general_works"), "")
         amount = 0.0
         if trades and (i % len(trades)) < len(template.sections):
             for it in template.sections[i % len(trades)][3][:2]:
@@ -6462,12 +6938,12 @@ def _generate_module_data(
                 # ever got a contact. The writer picks the vendor from the
                 # contacts that exist and composes this note from that same
                 # company, so the prose and the link cannot come apart.
-                "notes_subject": f"supply for {trade}",
+                "notes_subject": _t("po_subject", trade=trade),
                 "party": "subcontractor",
                 "party_index": i,
                 "items": [
                     {
-                        "description": f"{item or trade} - supply",
+                        "description": _t("po_line", item=item or trade),
                         "quantity": "1",
                         "unit": "lsum",
                         "unit_rate": f"{amount:.2f}",
@@ -6484,7 +6960,7 @@ def _generate_module_data(
     contracts.append(
         {
             "code": f"{demo_id}-MAIN",
-            "title": f"Main construction contract - {proj}",
+            "title": _t("contract_main_title", proj=proj),
             "contract_type": "lump_sum",
             # client, not contractor. The contracts module records the
             # counterparty as client or subcontractor, which is a statement of
@@ -6513,7 +6989,7 @@ def _generate_module_data(
                     "party_role": "employer",
                     "party": "client",
                     "party_index": 0,
-                    "display_name": client_name or f"{proj} Client",
+                    "display_name": client_name or _t("contact_client_name", proj=proj),
                     "is_primary": True,
                 },
                 {
@@ -6540,7 +7016,7 @@ def _generate_module_data(
     # is with is settled at seed time against the contacts that exist.
     sub_count = min(3, len(firms))
     for i in range(sub_count):
-        trade = trades[i % len(trades)][1] if trades else "Works"
+        trade = trades[i % len(trades)][1] if trades else _t("works")
         sub_value = round((contract_total * 0.15) + i * _demo_blended_rate(50000.0, cur), 2)
         # The last subcontract is still a draft. Every contract being active
         # left the register with nothing standing at the step between agreeing
@@ -6555,7 +7031,7 @@ def _generate_module_data(
                 # order note above: this list is the template's tender firms,
                 # and the contacts a project ends up with can be a different
                 # list. The writer appends the firm it actually linked.
-                "title_subject": f"Subcontract - {trade}",
+                "title_subject": _t("contract_sub_subject", trade=trade),
                 "contract_type": "remeasurement",
                 "counterparty_type": "subcontractor",
                 # The nth subcontract is the nth seeded subcontractor, so three
@@ -6595,30 +7071,30 @@ def _generate_module_data(
     tr_n = min(max(len(trades), 4), 6)
     purposes = ["for_construction", "for_review", "for_approval", "for_information"]
     for i in range(tr_n):
-        code, trade, item = trades[i % len(trades)] if trades else ("", "General works", "")
+        code, trade, item = trades[i % len(trades)] if trades else ("", _t("general_works"), "")
         transmittals.append(
             {
                 "transmittal_number": f"TR-{base.year}-{i + 1:03d}",
-                "subject": f"{trade} drawings and specifications",
+                "subject": _t("transmittal_subject", trade=trade),
                 "purpose_code": purposes[i % len(purposes)],
                 "issued_date": _d(16 + i * 12),
                 "response_due_date": _d(30 + i * 12),
                 "status": ("issued", "acknowledged", "draft")[i % 3],
-                "cover_note": f"Issue of {item or trade} information for {proj}.",
+                "cover_note": _t("transmittal_cover", item=item or trade, proj=proj),
                 "items": [
-                    {"item_number": 1, "description": f"{trade} general arrangement"},
-                    {"item_number": 2, "description": f"{item or trade} detail"},
+                    {"item_number": 1, "description": _t("transmittal_item_0", trade=trade)},
+                    {"item_number": 2, "description": _t("transmittal_item_1", item=item or trade)},
                 ],
             }
         )
 
     # resources - people / crews / equipment / subcontractors.
     resources: list[dict] = [
-        {"code": f"{demo_id}-PM", "name": "Project Manager", "resource_type": "person", "rate": 95.0},
-        {"code": f"{demo_id}-SM", "name": "Site Manager", "resource_type": "person", "rate": 75.0},
-        {"code": f"{demo_id}-QS", "name": "Quantity Surveyor", "resource_type": "person", "rate": 70.0},
-        {"code": f"{demo_id}-CRANE", "name": "Tower crane", "resource_type": "equipment", "rate": 120.0},
-        {"code": f"{demo_id}-EXC", "name": "Excavator", "resource_type": "equipment", "rate": 85.0},
+        {"code": f"{demo_id}-PM", "name": _t("resource_pm"), "resource_type": "person", "rate": 95.0},
+        {"code": f"{demo_id}-SM", "name": _t("resource_sm"), "resource_type": "person", "rate": 75.0},
+        {"code": f"{demo_id}-QS", "name": _t("resource_qs"), "resource_type": "person", "rate": 70.0},
+        {"code": f"{demo_id}-CRANE", "name": _t("field_equipment_0"), "resource_type": "equipment", "rate": 120.0},
+        {"code": f"{demo_id}-EXC", "name": _t("field_equipment_2"), "resource_type": "equipment", "rate": 85.0},
     ]
     for i, (company, _) in enumerate(firms[:3]):
         resources.append(
@@ -6688,21 +7164,25 @@ def _generate_module_data(
                 # belongs. Nothing is lost by spelling it: the entity is matched
                 # against a model's ``element_type`` and a bill's trade item was
                 # never going to match one either way.
-                "entity": " ".join((item or trade).split())[:120] or "Element",
+                "entity": " ".join((item or trade).split())[:120] or _t("requirement_entity"),
                 "attribute": ("fire_rating", "u_value", "strength_class", "finish")[i % 4],
                 "constraint_type": "equals",
-                "constraint_value": ("F90", "0.24 W/m2K", "C30/37", "as specification")[i % 4],
+                "constraint_value": ("F90", "0.24 W/m2K", "C30/37", _t("requirement_value_spec"))[i % 4],
                 "unit": ("min", "W/m2K", "MPa", "")[i % 4],
-                "category": trade[:100] or "general",
+                "category": trade[:100] or _t("requirement_category"),
                 "priority": "must",
-                "source_ref": f"Section {code or trade}",
+                "source_ref": _t("requirement_source", code=code or trade),
                 "deliverables": _eir_deliverables(i),
             }
         )
     requirements: list[dict] = [
         {
-            "name": f"{template.classification_standard.upper() or 'Project'} requirements - {proj}",
-            "description": f"Employer information and technical requirements for {proj}.",
+            "name": _t(
+                "requirement_set_name",
+                standard=template.classification_standard.upper() or _t("requirement_standard_default"),
+                proj=proj,
+            ),
+            "description": _t("requirement_set_description", proj=proj),
             "source_type": "manual",
             "status": "active",
             "items": req_items,
@@ -6728,13 +7208,13 @@ def _generate_module_data(
         period = _period_label(base, m - 1)
         planned = round(min(100.0, m / months * 100.0), 3)
         actual = round(min(100.0, max(0.0, planned - 5.0)), 3)
-        progress_plan.append({"period_label": period, "planned_pct": planned, "notes": "Planned S-curve"})
+        progress_plan.append({"period_label": period, "planned_pct": planned, "notes": _t("progress_plan_note")})
         if m <= last_actual:
             progress_entries.append(
                 {
                     "period_label": period,
                     "percent_complete": actual,
-                    "notes": f"Cumulative progress at {period}.",
+                    "notes": _t("progress_note", period=period),
                 }
             )
     progress: list[dict] = progress_entries  # primary key the block consumes
@@ -6907,13 +7387,15 @@ def _generate_module_data(
     risk_n = min(max(len(trades), 5), 7)
     for i in range(risk_n):
         cat, base_title, prob, cost_frac, days, sev, mitig, status = risk_seeds[i % len(risk_seeds)]
-        trade = trades[i % len(trades)][1] if trades else "General works"
+        base_title = _t(f"risk_title_{i % len(risk_seeds)}")
+        mitig = _t(f"risk_mitigation_{i % len(risk_seeds)}")
+        trade = trades[i % len(trades)][1] if trades else _t("general_works")
         cost = round(risk_total * cost_frac, 2)
         risks.append(
             (
                 f"R-{i + 1:03d}",
                 f"{base_title} ({trade})",
-                f"{base_title} affecting {trade.lower()} for {proj}.",
+                _t("risk_description", title=base_title, trade=trade.lower(), proj=proj),
                 cat,
                 prob,
                 cost,
@@ -6952,26 +7434,24 @@ def _generate_module_data(
     co_n = min(max(len(trades), 3), 5)
     for i in range(co_n):
         code, trade, item = trades[i % len(trades)] if trades else ("", "General works", "")
-        # Derive a representative unit/rate from the first priced item of the
-        # matching section so the change-order line reads against real pricing.
+        # An order is a share of the contract, priced as one lump sum: one
+        # item's unit rate times a handful of units is a rounding error on a
+        # large project (5 m2 of site clearing on an 880M one).
         unit = "lsum"
-        rate = 12000.0
-        if trades and (i % len(trades)) < len(template.sections):
-            sec_items = template.sections[i % len(trades)][3]
-            if sec_items:
-                first = sec_items[0]
-                try:
-                    unit = str(first[2]) or "lsum"
-                    rate = float(first[4])
-                except (IndexError, TypeError, ValueError):
-                    unit, rate = "lsum", 12000.0
-        add_qty = float(5 + i * 3)
+        add_qty = 1.0
+        rate = float(_demo_round_money(risk_total * _CO_CONTRACT_SHARE[i % len(_CO_CONTRACT_SHARE)]))
         cost_impact = round(add_qty * rate, 2)
         co_reason = co_reasons[i % len(co_reasons)]
         if cc == "DE":
             co_title = f"Nachtrag - {trade}: {item or 'zusätzliche Leistungen'}"
             co_desc = f"{co_reason_labels_de[co_reason]}: Auswirkung auf {trade} - {proj}."
             co_item_desc = f"{item or trade} - Mehrmenge"
+        elif not (template.locale or "en").lower().startswith("en"):
+            # A project whose data is in its own language gets no English
+            # template: the title and note are built from that data alone.
+            co_title = f"{trade}: {item}" if item else trade
+            co_desc = f"{trade} - {proj}"
+            co_item_desc = item or trade
         else:
             co_title = f"Change order - {trade}: {item or 'additional works'}"
             co_desc = f"{co_reason.replace('_', ' ').capitalize()} affecting {trade.lower()} on {proj}."
@@ -7244,7 +7724,7 @@ async def _seed_module_data(
     """
     results: dict[str, int] = {}
     owner_str = str(owner_id)
-    base = datetime(2026, 4, 1)  # project start
+    base = _demo_anchor()  # project start
 
     # Template-derived rows for EVERY module key. The 5 built-ins keep their
     # hand-authored dicts (they win on demo_id match); every other demo (the
@@ -7483,7 +7963,7 @@ async def _seed_module_data(
                 "primary_email": "p.moreau@tholmery.example",
                 "primary_phone": "+33 1 49 29 60 00",
                 "country_code": "FR",
-                "notes": "Gros oeuvre contractor",
+                "notes": "Gros œuvre contractor",
             },
             {
                 "contact_type": "consultant",
@@ -7778,7 +8258,9 @@ async def _seed_module_data(
     contact_companies_by_type: dict[str, list[str]] = {}
 
     try:
-        contact_list = _contacts_for_project(_CONTACTS.get(demo_id), generated.get("contacts", []))
+        contact_list = localise(
+            template.locale, _contacts_for_project(_CONTACTS.get(demo_id), generated.get("contacts", []))
+        )
         for c in contact_list:
             contact_id = _id()
             contact_ids_by_type.setdefault(c["contact_type"], []).append(str(contact_id))
@@ -7996,7 +8478,7 @@ async def _seed_module_data(
             },
             {
                 "task_type": "decision",
-                "title": "Structure bois CLT vs beton",
+                "title": "Structure bois CLT vs béton",
                 "description": "Final decision on CLT timber vs reinforced concrete for superstructure",
                 "status": "completed",
                 "priority": "high",
@@ -8004,7 +8486,7 @@ async def _seed_module_data(
             },
             {
                 "task_type": "topic",
-                "title": "Reunion mairie - planning site",
+                "title": "Réunion mairie - planning site",
                 "description": "Meeting with Mairie to discuss construction phase site logistics",
                 "status": "in_progress",
                 "priority": "normal",
@@ -8020,7 +8502,7 @@ async def _seed_module_data(
             },
             {
                 "task_type": "task",
-                "title": "Etude acoustique gymnase",
+                "title": "Étude acoustique gymnase",
                 "description": "Acoustic study for gymnasium - ensure NRA compliance",
                 "status": "in_progress",
                 "priority": "normal",
@@ -8028,7 +8510,7 @@ async def _seed_module_data(
             },
             {
                 "task_type": "task",
-                "title": "Photovoltaique dimensionnement",
+                "title": "Photovoltaïque dimensionnement",
                 "description": "Size rooftop PV array for 120 kWc target",
                 "status": "completed",
                 "priority": "normal",
@@ -8089,7 +8571,7 @@ async def _seed_module_data(
     }
 
     try:
-        task_list = _TASKS.get(demo_id) or generated.get("tasks", [])
+        task_list = localise(template.locale, _TASKS.get(demo_id) or generated.get("tasks", []))
         for t in task_list:
             session.add(
                 Task(
@@ -8115,22 +8597,23 @@ async def _seed_module_data(
         "residential-berlin": [
             {
                 "rfi_number": "RFI-001",
-                "subject": "Foundation drainage detail at elevator pit",
-                "question": "Drawing S-102 shows drainage channel around elevator pit but does not specify "
-                "pump capacity or sump pit dimensions. Please clarify.",
+                "subject": "Fundamententwässerung an der Aufzugsunterfahrt",
+                "question": "Zeichnung S-102 zeigt eine Entwässerungsrinne um die Aufzugsunterfahrt, gibt aber "
+                "weder Pumpenleistung noch Maße des Pumpensumpfs an. Bitte klären.",
                 "status": "answered",
-                "official_response": "Sump pit 800x800x600mm deep with 2.5 l/s submersible pump. "
-                "See revised detail S-102A.",
+                "official_response": "Pumpensumpf 800x800x600 mm tief mit Tauchpumpe 2,5 l/s. "
+                "Siehe überarbeitetes Detail S-102A.",
                 "cost_impact": False,
                 "schedule_impact": False,
             },
             {
                 "rfi_number": "RFI-002",
-                "subject": "Fire protection upgrade - stairwell pressurisation",
-                "question": "Fire authority comments require smoke pressurisation in stairwells 2 and 3. "
-                "Current design shows natural ventilation only. Is redesign required?",
+                "subject": "Brandschutznachrüstung - Druckbelüftung der Treppenräume",
+                "question": "Die Brandschutzauflagen der Behörde verlangen eine Rauchschutz-Druckbelüftung in den "
+                "Treppenräumen 2 und 3. Die Planung sieht nur natürliche Lüftung vor. Ist eine Umplanung erforderlich?",
                 "status": "answered",
-                "official_response": "Yes, mechanical pressurisation required. CO-002 raised for cost impact.",
+                "official_response": "Ja, mechanische Druckbelüftung erforderlich. Für die Kostenfolge wurde "
+                "Nachtrag CO-002 angelegt.",
                 "cost_impact": True,
                 "cost_impact_value": "35000",
                 "schedule_impact": True,
@@ -8138,18 +8621,18 @@ async def _seed_module_data(
             },
             {
                 "rfi_number": "RFI-003",
-                "subject": "Balcony railing design - glass vs steel",
-                "question": "Architect's drawing shows frameless glass balustrade but specification "
-                "section calls for steel railings. Which applies?",
+                "subject": "Balkongeländer - Glas oder Stahl",
+                "question": "Die Zeichnung des Architekten zeigt eine rahmenlose Glasbrüstung, die "
+                "Leistungsbeschreibung nennt jedoch Stahlgeländer. Was gilt?",
                 "status": "open",
                 "cost_impact": False,
                 "schedule_impact": False,
             },
             {
                 "rfi_number": "RFI-004",
-                "subject": "WDVS junction detail at window reveal",
-                "question": "Window reveal width of 80mm conflicts with 160mm WDVS thickness. "
-                "Please provide revised detail for thermal bridge-free junction.",
+                "subject": "WDVS-Anschluss an der Fensterleibung",
+                "question": "Die Leibungsbreite von 80 mm kollidiert mit der WDVS-Dicke von 160 mm. "
+                "Bitte überarbeitetes Detail für einen wärmebrückenfreien Anschluss liefern.",
                 "status": "open",
                 "cost_impact": False,
                 "schedule_impact": False,
@@ -8237,30 +8720,30 @@ async def _seed_module_data(
         "school-paris": [
             {
                 "rfi_number": "RFI-001",
-                "subject": "CLT panel junction - fire compartmentation detail",
-                "question": "Connection detail between CLT floor panels and concrete core wall "
-                "not shown. Clarify fire stopping requirement at junction.",
+                "subject": "Jonction des panneaux CLT - détail de compartimentage coupe-feu",
+                "question": "Le détail de liaison entre les planchers CLT et le voile du noyau béton n'est pas "
+                "représenté. Préciser l'exigence de calfeutrement coupe-feu à la jonction.",
                 "status": "answered",
-                "official_response": "Intumescent strip + mineral wool packing required. Detail DC-15 issued.",
+                "official_response": "Bande intumescente et garnissage en laine minérale requis. Détail DC-15 émis.",
                 "cost_impact": False,
                 "schedule_impact": False,
             },
             {
                 "rfi_number": "RFI-002",
-                "subject": "Playground surfacing material",
-                "question": "Specification references EPDM safety surfacing but landscape drawing "
-                "shows gravel. Which material applies for EN 1177 compliance?",
+                "subject": "Revêtement de la cour de récréation",
+                "question": "Le CCTP prévoit un sol souple EPDM, mais le plan paysager montre du gravier. "
+                "Quel matériau retenir pour la conformité à la norme EN 1177 ?",
                 "status": "open",
                 "cost_impact": False,
                 "schedule_impact": False,
             },
             {
                 "rfi_number": "RFI-003",
-                "subject": "Canteen kitchen ventilation - grease extract",
-                "question": "Kitchen extract ductwork route conflicts with CLT beams at roof level. "
-                "Alternative routing required.",
+                "subject": "Ventilation de la cuisine de la cantine - extraction des graisses",
+                "question": "Le tracé de la gaine d'extraction de la cuisine entre en conflit avec les poutres CLT "
+                "en toiture. Un autre cheminement est nécessaire.",
                 "status": "answered",
-                "official_response": "Route duct through service corridor. See revised drawing V-205B.",
+                "official_response": "Faire passer la gaine par la circulation technique. Voir plan révisé V-205B.",
                 "cost_impact": True,
                 "cost_impact_value": "8500",
                 "schedule_impact": False,
@@ -8311,7 +8794,7 @@ async def _seed_module_data(
     }
 
     try:
-        rfi_list = _RFIS.get(demo_id) or generated.get("rfis", [])
+        rfi_list = localise(template.locale, _RFIS.get(demo_id) or generated.get("rfis", []))
         rfi_now = datetime.now(UTC).replace(tzinfo=None)
         answered_seen = 0
         open_seen = 0
@@ -8551,7 +9034,7 @@ async def _seed_module_data(
             {
                 "meeting_number": "MTG-001",
                 "meeting_type": "progress",
-                "title": "Reunion de chantier hebdomadaire #1",
+                "title": "Réunion de chantier hebdomadaire #1",
                 "meeting_date": base.strftime("%Y-%m-%d"),
                 "location": "Base vie, Rue de Belleville",
                 "status": "completed",
@@ -8652,7 +9135,7 @@ async def _seed_module_data(
     }
 
     try:
-        meeting_list = _MEETINGS.get(demo_id) or generated.get("meetings", [])
+        meeting_list = localise(template.locale, _MEETINGS.get(demo_id) or generated.get("meetings", []))
         for m in meeting_list:
             session.add(
                 Meeting(
@@ -8893,7 +9376,9 @@ async def _seed_module_data(
     }
 
     try:
-        incident_list = _SAFETY_INCIDENTS.get(demo_id) or generated.get("safety_incidents", [])
+        incident_list = localise(
+            template.locale, _SAFETY_INCIDENTS.get(demo_id) or generated.get("safety_incidents", [])
+        )
         for inc in incident_list:
             session.add(
                 SafetyIncident(
@@ -9044,7 +9529,7 @@ async def _seed_module_data(
                 "observation_type": "unsafe_condition",
                 "description": "Tranchee ouverte sans protection - open trench without barrier "
                 "near school entrance area.",
-                "location": "Acces principal, cote rue",
+                "location": "Accès principal, côté rue",
                 "severity": 4,
                 "likelihood": 4,
                 "immediate_action": "Barriers and warning signs installed",
@@ -9123,7 +9608,7 @@ async def _seed_module_data(
     }
 
     try:
-        obs_list = _OBSERVATIONS.get(demo_id) or generated.get("safety_observations", [])
+        obs_list = localise(template.locale, _OBSERVATIONS.get(demo_id) or generated.get("safety_observations", []))
         for obs in obs_list:
             sev = obs.get("severity", 1)
             lik = obs.get("likelihood", 1)
@@ -9155,129 +9640,144 @@ async def _seed_module_data(
             {
                 "inspection_number": "INS-001",
                 "inspection_type": "concrete",
-                "title": "Bodenplatte Betonage - Slab Pour Inspection",
-                "description": "Inspection of foundation slab concrete pour C30/37",
-                "location": "Foundation zone, full area",
+                "title": "Bodenplatte Betonage - Abnahme der Betonierung",
+                "description": "Abnahme der Betonage der Bodenplatte C30/37",
+                "location": "Gründungsbereich, gesamte Fläche",
                 "status": "completed",
                 "result": "pass",
                 "inspection_date": (base + timedelta(days=28)).strftime("%Y-%m-%d"),
                 "checklist_data": [
                     {
                         "id": "1",
-                        "category": "Pre-pour",
-                        "question": "Formwork clean and oiled?",
+                        "category": "Vor der Betonage",
+                        "question": "Schalung sauber und eingeölt?",
                         "response": "yes",
                         "critical": True,
                     },
                     {
                         "id": "2",
-                        "category": "Pre-pour",
-                        "question": "Rebar as per drawing?",
+                        "category": "Vor der Betonage",
+                        "question": "Bewehrung laut Zeichnung?",
                         "response": "yes",
                         "critical": True,
                     },
                     {
                         "id": "3",
-                        "category": "Concrete",
-                        "question": "Slump test within spec?",
+                        "category": "Beton",
+                        "question": "Setzmaß innerhalb der Vorgabe?",
                         "response": "yes",
-                        "notes": "S4 class, 180mm",
+                        "notes": "Setzmaßklasse S4, 180 mm",
                     },
                     {
                         "id": "4",
-                        "category": "Concrete",
-                        "question": "Cube samples taken?",
+                        "category": "Beton",
+                        "question": "Würfelproben entnommen?",
                         "response": "yes",
-                        "notes": "6 cubes taken",
+                        "notes": "6 Würfel entnommen",
                     },
-                    {"id": "5", "category": "Curing", "question": "Curing compound applied?", "response": "yes"},
+                    {
+                        "id": "5",
+                        "category": "Nachbehandlung",
+                        "question": "Nachbehandlungsmittel aufgebracht?",
+                        "response": "yes",
+                    },
                 ],
             },
             {
                 "inspection_number": "INS-002",
                 "inspection_type": "waterproofing",
-                "title": "Kellerabdichtung - Basement Waterproofing",
-                "description": "Inspection of KMB waterproofing membrane to basement walls",
-                "location": "Basement walls, south and east",
+                "title": "Kellerabdichtung - Abnahme der Abdichtung",
+                "description": "Abnahme der KMB-Abdichtung an den Kellerwänden",
+                "location": "Kellerwände, Süd- und Ostseite",
                 "status": "completed",
                 "result": "pass",
                 "inspection_date": (base + timedelta(days=42)).strftime("%Y-%m-%d"),
                 "checklist_data": [
                     {
                         "id": "1",
-                        "category": "Surface",
-                        "question": "Substrate clean and dry?",
+                        "category": "Oberfläche",
+                        "question": "Untergrund sauber und trocken?",
                         "response": "yes",
                         "critical": True,
                     },
                     {
                         "id": "2",
-                        "category": "Application",
-                        "question": "Correct thickness applied?",
+                        "category": "Verarbeitung",
+                        "question": "Richtige Schichtdicke aufgebracht?",
                         "response": "yes",
-                        "notes": "4mm DFT verified",
+                        "notes": "Trockenschichtdicke 4 mm nachgewiesen",
                     },
-                    {"id": "3", "category": "Details", "question": "Pipe penetrations sealed?", "response": "yes"},
-                    {"id": "4", "category": "Protection", "question": "Protection board installed?", "response": "yes"},
+                    {
+                        "id": "3",
+                        "category": "Details",
+                        "question": "Rohrdurchführungen abgedichtet?",
+                        "response": "yes",
+                    },
+                    {"id": "4", "category": "Schutz", "question": "Schutzschicht eingebaut?", "response": "yes"},
                 ],
             },
             {
                 "inspection_number": "INS-003",
                 "inspection_type": "fire_stopping",
-                "title": "Brandschutz Durchführungen - Fire Stopping",
-                "description": "Inspection of fire stopping at service penetrations Level 1-2",
-                "location": "Levels 1-2, all risers",
+                "title": "Brandschutz Durchführungen - Abschottungen",
+                "description": "Abnahme der Brandabschottungen an Leitungsdurchführungen, Ebenen 1-2",
+                "location": "Ebenen 1-2, alle Steigschächte",
                 "status": "completed",
                 "result": "fail",
                 "inspection_date": (base + timedelta(days=90)).strftime("%Y-%m-%d"),
                 "checklist_data": [
                     {
                         "id": "1",
-                        "category": "Penetrations",
-                        "question": "All penetrations fire stopped?",
+                        "category": "Durchführungen",
+                        "question": "Alle Durchführungen abgeschottet?",
                         "response": "no",
                         "critical": True,
-                        "notes": "3 penetrations in riser R2 missing fire collars",
+                        "notes": "3 Durchführungen in Steigschacht R2 ohne Brandschutzmanschetten",
                     },
                     {
                         "id": "2",
-                        "category": "Documentation",
-                        "question": "Product datasheets available?",
+                        "category": "Dokumentation",
+                        "question": "Produktdatenblätter vorhanden?",
                         "response": "yes",
                     },
                     {
                         "id": "3",
-                        "category": "Installation",
-                        "question": "Installation per manufacturer spec?",
+                        "category": "Einbau",
+                        "question": "Einbau nach Herstellervorgabe?",
                         "response": "partial",
-                        "notes": "Some intumescent strips incorrectly oriented",
+                        "notes": "Einige Brandschutzstreifen falsch ausgerichtet",
                     },
                 ],
             },
             {
                 "inspection_number": "INS-004",
                 "inspection_type": "structural",
-                "title": "Rohbau Abnahme OG 2 - Structural Inspection Level 2",
-                "description": "Structural inspection of completed RC frame Level 2",
-                "location": "Level 2, full floor",
+                "title": "Rohbauabnahme 2. OG",
+                "description": "Abnahme des fertiggestellten Stahlbetonrohbaus im 2. OG",
+                "location": "2. OG, gesamte Geschossfläche",
                 "status": "completed",
                 "result": "pass",
                 "inspection_date": (base + timedelta(days=65)).strftime("%Y-%m-%d"),
                 "checklist_data": [
                     {
                         "id": "1",
-                        "category": "Geometry",
-                        "question": "Column positions within tolerance?",
+                        "category": "Geometrie",
+                        "question": "Stützenlagen innerhalb der Toleranz?",
                         "response": "yes",
                     },
-                    {"id": "2", "category": "Geometry", "question": "Slab level within ±5mm?", "response": "yes"},
-                    {"id": "3", "category": "Quality", "question": "No honeycombing visible?", "response": "yes"},
+                    {
+                        "id": "2",
+                        "category": "Geometrie",
+                        "question": "Höhenlage der Platte innerhalb ±5 mm?",
+                        "response": "yes",
+                    },
+                    {"id": "3", "category": "Qualität", "question": "Keine Kiesnester sichtbar?", "response": "yes"},
                     {
                         "id": "4",
-                        "category": "Cover",
-                        "question": "Concrete cover verified?",
+                        "category": "Deckung",
+                        "question": "Betondeckung geprüft?",
                         "response": "yes",
-                        "notes": "Covermeter readings all >30mm",
+                        "notes": "Alle Messwerte des Deckungsmessgeräts > 30 mm",
                     },
                 ],
             },
@@ -9456,55 +9956,60 @@ async def _seed_module_data(
             {
                 "inspection_number": "INS-001",
                 "inspection_type": "structural",
-                "title": "CLT Panel Installation - Level 1",
-                "description": "Inspection of CLT panel erection and connections",
-                "location": "Level 1, full floor",
+                "title": "Pose des panneaux CLT - Niveau 1",
+                "description": "Contrôle du montage et des liaisons des panneaux CLT",
+                "location": "Niveau 1, plancher complet",
                 "status": "completed",
                 "result": "pass",
                 "inspection_date": (base + timedelta(days=60)).strftime("%Y-%m-%d"),
                 "checklist_data": [
                     {
                         "id": "1",
-                        "category": "Panels",
-                        "question": "Panel grade GL28h verified?",
+                        "category": "Panneaux",
+                        "question": "Classe des panneaux GL28h vérifiée ?",
                         "response": "yes",
                         "critical": True,
                     },
                     {
                         "id": "2",
-                        "category": "Connections",
-                        "question": "Steel angle connectors torqued?",
+                        "category": "Liaisons",
+                        "question": "Équerres métalliques serrées au couple ?",
                         "response": "yes",
                     },
-                    {"id": "3", "category": "Tolerance", "question": "Panel alignment within 3mm?", "response": "yes"},
+                    {
+                        "id": "3",
+                        "category": "Tolérance",
+                        "question": "Alignement des panneaux à 3 mm près ?",
+                        "response": "yes",
+                    },
                 ],
             },
             {
                 "inspection_number": "INS-002",
                 "inspection_type": "general",
-                "title": "Gymnase Isolation Acoustique",
-                "description": "Acoustic testing of gymnasium wall and ceiling treatment",
-                "location": "Gymnasium",
+                "title": "Isolation acoustique du gymnase",
+                "description": "Essais acoustiques du traitement des murs et du plafond du gymnase",
+                "location": "Gymnase",
                 "status": "scheduled",
                 "result": None,
                 "inspection_date": (base + timedelta(days=150)).strftime("%Y-%m-%d"),
                 "checklist_data": [
                     {
                         "id": "1",
-                        "category": "Walls",
-                        "question": "Acoustic panels installed per spec?",
+                        "category": "Murs",
+                        "question": "Panneaux acoustiques posés conformément au CCTP ?",
                         "critical": True,
                     },
                     {
                         "id": "2",
-                        "category": "Ceiling",
-                        "question": "Suspended baffles at correct spacing?",
+                        "category": "Plafond",
+                        "question": "Baffles suspendus à l'entraxe prescrit ?",
                         "critical": True,
                     },
                     {
                         "id": "3",
-                        "category": "Testing",
-                        "question": "Reverberation time < 1.2s at 500Hz?",
+                        "category": "Essais",
+                        "question": "Temps de réverbération < 1,2 s à 500 Hz ?",
                         "critical": True,
                     },
                 ],
@@ -9513,8 +10018,8 @@ async def _seed_module_data(
                 "inspection_number": "INS-003",
                 "inspection_type": "fire_stopping",
                 "title": "Recoupement coupe-feu CLT",
-                "description": "Fire compartmentation inspection at CLT junctions",
-                "location": "All CLT junctions, Levels 0-2",
+                "description": "Contrôle du recoupement coupe-feu aux jonctions CLT",
+                "location": "Toutes les jonctions CLT, niveaux 0 à 2",
                 "status": "completed",
                 "result": "pass",
                 "inspection_date": (base + timedelta(days=85)).strftime("%Y-%m-%d"),
@@ -9522,14 +10027,14 @@ async def _seed_module_data(
                     {
                         "id": "1",
                         "category": "Joints",
-                        "question": "Intumescent strips at all CLT joints?",
+                        "question": "Bandes intumescentes à tous les joints CLT ?",
                         "response": "yes",
                         "critical": True,
                     },
                     {
                         "id": "2",
-                        "category": "Penetrations",
-                        "question": "Service penetrations fire stopped?",
+                        "category": "Traversées",
+                        "question": "Traversées de réseaux calfeutrées coupe-feu ?",
                         "response": "yes",
                     },
                 ],
@@ -9745,7 +10250,7 @@ async def _seed_module_data(
     }
 
     try:
-        insp_list = _INSPECTIONS.get(demo_id) or generated.get("inspections", [])
+        insp_list = localise(template.locale, _INSPECTIONS.get(demo_id) or generated.get("inspections", []))
         for insp in insp_list:
             session.add(
                 QualityInspection(
@@ -9994,14 +10499,14 @@ async def _seed_module_data(
                 "notes": "Tholmery - Situation 1 - Terrassement et fondations",
                 "line_items": [
                     {
-                        "description": "Terrassement general 1200 m3",
+                        "description": "Terrassement général 1200 m3",
                         "quantity": "1200",
                         "unit": "m3",
                         "unit_rate": "18.00",
                         "amount": "21600.00",
                     },
                     {
-                        "description": "Fondations beton 85 m3",
+                        "description": "Fondations béton 85 m3",
                         "quantity": "85",
                         "unit": "m3",
                         "unit_rate": "285.00",
@@ -10094,16 +10599,20 @@ async def _seed_module_data(
     }
 
     try:
-        inv_list = _INVOICES.get(demo_id) or generated.get("invoices", [])
+        inv_list = localise(template.locale, _INVOICES.get(demo_id) or generated.get("invoices", []))
         for inv in inv_list:
             items_data = inv.pop("line_items", [])
             subtotal = sum(float(li["amount"]) for li in items_data)
-            tax_rate = (
-                0.19
-                if template.currency == "EUR"
-                else (0.20 if template.currency == "GBP" else (0.05 if template.currency == "AED" else 0.0))
+            tax = round(subtotal * float(demo_vat_rate(template.currency, _country_code_for(template))), 2)
+            # A progress claim holds back retention; a sent or paid document is
+            # never dated after the day the demo is installed.
+            retention = round(
+                subtotal
+                * float(inv.get("retention_pct") or (5 if str(inv["invoice_number"]).startswith("IPC") else 0))
+                / 100,
+                2,
             )
-            tax = round(subtotal * tax_rate, 2)
+            issued_on = min(str(inv["invoice_date"]), datetime.now(UTC).strftime("%Y-%m-%d"))
             # Link the invoice to its counterparty: an explicit role reference
             # ("contact_ref", used by the e-invoice showcase to bill the
             # client) wins, else the company the row names. Both resolve to
@@ -10119,12 +10628,12 @@ async def _seed_module_data(
                 project_id=project_id,
                 invoice_direction=inv["invoice_direction"],
                 invoice_number=inv["invoice_number"],
-                invoice_date=inv["invoice_date"],
+                invoice_date=issued_on,
                 due_date=inv.get("due_date"),
                 currency_code=inv.get("currency_code", template.currency),
                 amount_subtotal=str(round(subtotal, 2)),
                 tax_amount=str(tax),
-                retention_amount="0",
+                retention_amount=str(retention),
                 amount_total=str(round(subtotal + tax, 2)),
                 status=inv["status"],
                 notes=inv.get("notes"),
@@ -10134,6 +10643,20 @@ async def _seed_module_data(
             )
             session.add(inv_obj)
             await session.flush()
+            if inv["status"] == "paid":
+                # One payment settles each paid invoice, dated no earlier than
+                # the invoice and never after the install day.
+                today_iso = datetime.now(UTC).strftime("%Y-%m-%d")
+                paid_on = max(issued_on, min(str(inv.get("due_date") or issued_on), today_iso))
+                session.add(
+                    Payment(
+                        id=_id(),
+                        invoice_id=inv_obj.id,
+                        payment_date=paid_on,
+                        amount=Decimal(inv_obj.amount_total),
+                        currency_code=inv_obj.currency_code,
+                    )
+                )
             for li_idx, li in enumerate(items_data):
                 session.add(
                     InvoiceLineItem(
@@ -10309,7 +10832,7 @@ async def _seed_module_data(
                 "forecast_final": "840000",
             },
             {
-                "category": "Structure CLT/Beton",
+                "category": "Structure CLT/Béton",
                 "original_budget": "3200000",
                 "revised_budget": "3200000",
                 "committed": "2800000",
@@ -10325,7 +10848,7 @@ async def _seed_module_data(
                 "forecast_final": "1820000",
             },
             {
-                "category": "Equipements techniques",
+                "category": "Équipements techniques",
                 "original_budget": "2400000",
                 "revised_budget": "2400000",
                 "committed": "800000",
@@ -10451,7 +10974,12 @@ async def _seed_module_data(
     }
 
     try:
-        budget_list = _BUDGETS.get(demo_id) or generated.get("finance_budgets", [])
+        budget_list = _BUDGETS.get(demo_id)
+        if budget_list:
+            # A template that states its approved budget owns that figure; only the others follow the bill.
+            budget_list = _tie_budget_lines(budget_list, template.planned_budget or _template_total(template))
+        else:
+            budget_list = generated.get("finance_budgets", [])
         # ProjectBudget.currency_code carries no DB default - the model
         # requires the writer to supply it from the project context. Neither
         # the hand-authored _BUDGETS dicts nor the generated ones carry one,
@@ -10670,7 +11198,7 @@ async def _seed_module_data(
                 "trade": "Doors",
             },
             {
-                "title": "Peinture ecaillee hall entree",
+                "title": "Peinture écaillée hall d'entrée",
                 "description": "Paint peeling in entrance hall near external door - moisture ingress suspected.",
                 "priority": "medium",
                 "status": "open",
@@ -10743,7 +11271,7 @@ async def _seed_module_data(
             },
             {
                 "title": "M-003 Ebenheitsabweichung Bodenplatte Kassenzone (slab flatness deviation, checkout zone)",
-                "description": "4 mm/2 m, DIN 18202 Tab. 3 Z. 3 überschritten. Ausgleichsspachtelung vor Industrieboden T23. Linked to NCR-02. Fällig 2026-07-10.",
+                "description": "6 mm/1 m gemessen, Grenzwert 4 mm (DIN 18202 Tab. 3 Z. 3, Messpunktabstand 1 m) überschritten. Ausgleichsspachtelung vor Industrieboden T23. Linked to NCR-02. Fällig 2026-07-10.",
                 "priority": "medium",
                 "status": "open",
                 "category": "structural",
@@ -10825,7 +11353,7 @@ async def _seed_module_data(
     }
 
     try:
-        punch_list = _PUNCHLIST.get(demo_id) or generated.get("punchlist", [])
+        punch_list = localise(template.locale, _PUNCHLIST.get(demo_id) or generated.get("punchlist", []))
         for p in punch_list:
             session.add(
                 PunchItem(
@@ -10986,7 +11514,7 @@ async def _seed_module_data(
     }
 
     try:
-        fr_list = _FIELD_REPORTS.get(demo_id) or generated.get("field_reports", [])
+        fr_list = localise(template.locale, _FIELD_REPORTS.get(demo_id) or generated.get("field_reports", []))
         for fr in fr_list:
             session.add(
                 FieldReport(
@@ -11149,7 +11677,7 @@ async def _seed_module_data(
     }
 
     try:
-        sub_list = _SUBMITTALS.get(demo_id) or generated.get("submittals", [])
+        sub_list = localise(template.locale, _SUBMITTALS.get(demo_id) or generated.get("submittals", []))
         for s in sub_list:
             session.add(
                 Submittal(
@@ -11183,13 +11711,13 @@ async def _seed_module_data(
             {
                 "ncr_number": "NCR-001",
                 "title": "Brandschutz Durchführungen fehlend",
-                "description": "3 fire stopping penetrations missing in riser R2 (identified in INS-003).",
+                "description": "3 Brandabschottungen im Steigschacht R2 fehlen (festgestellt in INS-003).",
                 "ncr_type": "workmanship",
                 "severity": "major",
-                "root_cause": "Subcontractor skipped fire collar installation on small-diameter pipes",
+                "root_cause": "Der Nachunternehmer hat den Einbau der Brandschutzmanschetten an Rohren kleinen Durchmessers ausgelassen",
                 "root_cause_category": "workmanship",
-                "corrective_action": "Install missing fire collars, re-inspect all risers",
-                "preventive_action": "Add fire stopping to mandatory hold-point inspection list",
+                "corrective_action": "Fehlende Brandschutzmanschetten einbauen, alle Steigschächte erneut prüfen",
+                "preventive_action": "Brandabschottung in die verbindliche Haltepunktliste der Abnahmen aufnehmen",
                 "status": "corrective_action",
                 "cost_impact": "4500",
                 "schedule_impact_days": 3,
@@ -11230,13 +11758,13 @@ async def _seed_module_data(
         "school-paris": [
             {
                 "ncr_number": "NCR-001",
-                "title": "CLT panel surface defect - salle 1.02",
-                "description": "Visible joint gap in CLT panel in classroom 1.02. Not meeting exposed finish spec.",
+                "title": "Défaut d'aspect d'un panneau CLT - salle 1.02",
+                "description": "Joint ouvert visible sur un panneau CLT de la salle de classe 1.02. Non conforme au CCTP pour la finition apparente.",
                 "ncr_type": "material",
                 "severity": "minor",
-                "root_cause": "Panel manufactured with visible knot at junction",
+                "root_cause": "Panneau fabriqué avec un nœud apparent à la jonction",
                 "root_cause_category": "material_defect",
-                "corrective_action": "Fill and sand joint, apply matching finish",
+                "corrective_action": "Reboucher et poncer le joint, appliquer une finition assortie",
                 "status": "corrective_action",
                 "cost_impact": "800",
                 "schedule_impact_days": 1,
@@ -11295,7 +11823,7 @@ async def _seed_module_data(
     }
 
     try:
-        ncr_list = _NCRS.get(demo_id) or generated.get("ncrs", [])
+        ncr_list = localise(template.locale, _NCRS.get(demo_id) or generated.get("ncrs", []))
         for n in ncr_list:
             session.add(
                 NCR(
@@ -11442,7 +11970,7 @@ async def _seed_module_data(
         return []
 
     try:
-        corr_list = _CORRESPONDENCE.get(demo_id) or generated.get("correspondence", [])
+        corr_list = localise(template.locale, _CORRESPONDENCE.get(demo_id) or generated.get("correspondence", []))
         for corr_position, c in enumerate(corr_list):
             # Which contact this letter is with. The seed names a role and the
             # id is resolved here, because the ids are minted a few blocks up
@@ -11598,7 +12126,8 @@ async def _seed_module_data(
             po_subject = str(po.get("notes_subject") or "")
             po_notes = f"{po_vendor} - {po_subject}" if po_vendor and po_subject else (po_subject or None)
             po_items = po.get("items", [])
-            subtotal = sum(float(li.get("amount", 0)) for li in po_items)
+            po_net = sum((Decimal(str(li.get("amount", 0))) for li in po_items), Decimal(0)).quantize(Decimal("0.01"))
+            po_tax = (po_net * demo_vat_rate(template.currency, _country_code_for(template))).quantize(Decimal("0.01"))
             po_obj = PurchaseOrder(
                 id=_id(),
                 project_id=project_id,
@@ -11607,9 +12136,9 @@ async def _seed_module_data(
                 issue_date=po.get("issue_date"),
                 delivery_date=po.get("delivery_date"),
                 currency_code=po.get("currency_code", template.currency),
-                amount_subtotal=f"{round(subtotal, 2)}",
-                tax_amount="0",
-                amount_total=f"{round(subtotal, 2)}",
+                amount_subtotal=str(po_net),
+                tax_amount=str(po_tax),
+                amount_total=str(po_net + po_tax),
                 status=po.get("status", "draft"),
                 notes=po.get("notes") or po_notes,
                 vendor_contact_id=po_vendor_id,
@@ -11641,6 +12170,19 @@ async def _seed_module_data(
         from app.modules.contracts.models import Contract, ContractParty
 
         contract_list = generated.get("contracts", [])
+        _ct_base = [str(ct["code"]) for ct in contract_list if ct.get("code")]
+        if _ct_base:
+            _ct_project_owner = await _project_owner_ids(session)
+
+            async def _contract_owners(rows: list[Any]) -> dict[Any, str | None]:
+                return {r.id: r.created_by or _ct_project_owner.get(str(r.project_id)) for r in rows}
+
+            _ct_use = await _claim_global_codes(
+                session, Contract, _ct_base, owner_id=owner_id, owners_of=_contract_owners
+            )
+            _ct_code_map = dict(zip(_ct_base, _ct_use, strict=True))
+        else:
+            _ct_code_map = {}
         for ct in contract_list:
             ct_slot = int(ct.get("party_index", 0) or 0)
             ct_cycle = bool(ct.get("party_cycle"))
@@ -11682,7 +12224,7 @@ async def _seed_module_data(
                 Contract(
                     id=contract_pk,
                     project_id=project_id,
-                    code=ct["code"],
+                    code=_ct_code_map.get(str(ct["code"]), ct["code"]),
                     title=ct_title,
                     contract_type=ct.get("contract_type", "lump_sum"),
                     counterparty_type=ct.get("counterparty_type", "client"),
@@ -11753,13 +12295,22 @@ async def _seed_module_data(
         # the dependent resource rows (assignments, skills, etc.).
         res_codes = [r["code"] for r in res_list if r.get("code")]
         if res_codes:
-            await session.execute(delete(Resource).where(Resource.code.in_(res_codes)))
-            await session.flush()
+            _res_owner_of = await _project_owner_ids(session)
+
+            async def _resource_owners(rows: list[Any]) -> dict[Any, str | None]:
+                return {r.id: _res_owner_of.get(str(r.home_project_id)) for r in rows}
+
+            _res_use = await _claim_global_codes(
+                session, Resource, res_codes, owner_id=owner_id, owners_of=_resource_owners
+            )
+            _res_code_map = dict(zip(res_codes, _res_use, strict=True))
+        else:
+            _res_code_map = {}
         for r in res_list:
             session.add(
                 Resource(
                     id=_id(),
-                    code=r["code"],
+                    code=_res_code_map.get(r["code"], r["code"]),
                     name=r["name"],
                     resource_type=r.get("resource_type", "person"),
                     home_project_id=project_id,
@@ -11946,16 +12497,18 @@ async def _seed_module_data(
             ),
         ]
         _asm_codes = [f"{_demo_slug}-ASM{i + 1}" for i in range(len(_asm_specs))]
-        await session.execute(
-            delete(Assembly).where(
-                or_(
-                    Assembly.code.in_(_asm_codes),
-                    Assembly.code.like(f"{_legacy_code_prefix}ASM%"),
-                    Assembly.code.like(f"{_legacy_slug_prefix}ASM%"),
-                ),
-            ),
+
+        async def _assembly_owners(rows: list[Any]) -> dict[Any, str | None]:
+            return {r.id: str(r.owner_id) if r.owner_id else None for r in rows}
+
+        _asm_codes = await _claim_global_codes(
+            session,
+            Assembly,
+            _asm_codes,
+            owner_id=owner_id,
+            owners_of=_assembly_owners,
+            legacy_like=(f"{_legacy_code_prefix}ASM%", f"{_legacy_slug_prefix}ASM%"),
         )
-        await session.flush()
         asm_count = 0
         for a_idx, (a_name, a_unit, comps) in enumerate(_asm_specs):
             a_total = Decimal("0")
@@ -12024,16 +12577,34 @@ async def _seed_module_data(
         # equipment unit. Clear by code to keep the re-seed idempotent, and
         # clear the pre-slug codes too so an existing install does not keep a
         # fleet unit this run will never write to again.
-        await session.execute(
-            delete(Equipment).where(
-                or_(
-                    Equipment.code.in_(_eq_codes),
-                    Equipment.code.like(f"{_legacy_code_prefix}EQ%"),
-                    Equipment.code.like(f"{_legacy_slug_prefix}EQ%"),
-                ),
-            ),
+        _eq_project_owner = await _project_owner_ids(session)
+
+        async def _equipment_owners(rows: list[Any]) -> dict[Any, str | None]:
+            ids = [r.id for r in rows]
+            rented = (
+                (
+                    await session.execute(
+                        select(EquipmentRental.equipment_id, EquipmentRental.project_id).where(
+                            EquipmentRental.equipment_id.in_(ids)
+                        )
+                    )
+                ).all()
+                if ids
+                else []
+            )
+            out: dict[Any, str | None] = {}
+            for eq_id, rental_project in rented:
+                out.setdefault(eq_id, _eq_project_owner.get(str(rental_project)))
+            return out
+
+        _eq_codes = await _claim_global_codes(
+            session,
+            Equipment,
+            _eq_codes,
+            owner_id=owner_id,
+            owners_of=_equipment_owners,
+            legacy_like=(f"{_legacy_code_prefix}EQ%", f"{_legacy_slug_prefix}EQ%"),
         )
-        await session.flush()
         rental_count = 0
         for e_idx, (e_name, e_type, day_rate, hour_rate) in enumerate(_eq_specs):
             eq = Equipment(
@@ -12098,7 +12669,11 @@ async def _seed_module_data(
         # on the project id also cleans up after a force_reinstall, which mints
         # a new project and used to leave the previous row behind.
         _prior_subs = (await session.execute(select(Subcontractor))).scalars().all()
-        _stale_sub_ids = [s.id for s in _prior_subs if (s.metadata_ or {}).get("demo_id") == demo_id]
+        _stale_sub_ids = [
+            s.id
+            for s in _prior_subs
+            if (s.metadata_ or {}).get("demo_id") == demo_id and s.created_by in (None, owner_str)
+        ]
         if _stale_sub_ids:
             await session.execute(delete(Subcontractor).where(Subcontractor.id.in_(_stale_sub_ids)))
             await session.flush()
@@ -12275,6 +12850,37 @@ async def _seed_module_data(
     except Exception:
         logger.debug("Full EVM module not loaded, skipping demo forecasts", exc_info=True)
 
+    # ── Cost control: a cost line under every budget line, commitments bound to them ──
+    try:
+        from app.modules.costmodel.cost_control_demo import link_showcase_cost_control
+
+        linked = await link_showcase_cost_control(session, project_id)
+        if linked:
+            results["cost_lines"] = linked
+    except Exception:
+        logger.debug("Cost control not loaded, skipping demo cost lines", exc_info=True)
+
+    # ── Currency policy: one currency end to end, so the FX panel opens configured ──
+    try:
+        from app.modules.fx import repository as fx_repo
+
+        ccy = (template.currency or "EUR").upper()[:3]
+        if len(ccy) == 3 and ccy.isalpha():
+            await fx_repo.upsert_policy(
+                session,
+                project_id,
+                estimating_currency=ccy,
+                procurement_currency=ccy,
+                reporting_currency=ccy,
+                rate_mode="live",
+                pinned_rate_set_id=None,
+                max_rate_age_days=30,
+                note="",
+            )
+            results["fx_policy"] = 1
+    except Exception:
+        logger.debug("FX module not loaded, skipping demo currency policy", exc_info=True)
+
     # ── Statutory payment clocks (Germany: § 16 VOB/B deadlines) ──────
     # German projects only. The regimes elsewhere in the catalogue have no
     # hand-authored demo chain yet, and a clock seeded under the wrong
@@ -12282,6 +12888,10 @@ async def _seed_module_data(
     # project. Dates are anchored to the installation day inside the seeder:
     # a payment clock is about deadlines relative to now.
     try:
+        # The catalogue is reference data; a read-only demo cannot seed it on first read.
+        from app.modules.payment_clock.service import ensure_regimes as _ensure_regimes
+
+        await _ensure_regimes(session)
         if _country_code_for(template) == "DE":
             from app.modules.payment_clock.demo import seed_demo_payment_clocks
 
@@ -12345,6 +12955,18 @@ async def _seed_module_data(
             results["captured_quotes"] = quote_count
     except Exception:
         logger.debug("Quote capture module not loaded, skipping demo quotes", exc_info=True)
+    # ── Accounting sync: a sandbox ledger log and a DATEV export ─────────
+    # After finance and guarantees, so the log names the project's invoices.
+    try:
+        from app.modules.accounting_sync.demo import seed_demo_accounting_sync
+
+        sync_rows = await seed_demo_accounting_sync(
+            session, project_id=project_id, currency=template.currency, created_by=owner_str
+        )
+        if sync_rows:
+            results["accounting_sync"] = sync_rows
+    except Exception:
+        logger.debug("Accounting sync module not loaded, skipping demo connections", exc_info=True)
 
     # ── Formwork (catalogue + this project's priced assignments) ────────
     # Nothing seeded the formwork catalogue before, so the system chooser had
@@ -12408,7 +13030,7 @@ async def _seed_requisitions(
         PurchaseOrder,
     )
 
-    base = datetime(2026, 4, 1)
+    base = _demo_anchor()
     scopes = _package_scopes(template.tender_packages, items)
     orders = (
         (
@@ -12490,6 +13112,17 @@ async def _seed_requisitions(
     return created
 
 
+# Arbitrary constant key for the PostgreSQL advisory lock that serialises demo installs.
+_DEMO_INSTALL_LOCK_KEY = 726_104_113
+
+
+async def _lock_demo_installs(session: AsyncSession) -> None:
+    """Take a transaction-scoped advisory lock, released on commit or rollback (PostgreSQL only)."""
+    bind = session.get_bind()
+    if bind.dialect.name == "postgresql":
+        await session.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": _DEMO_INSTALL_LOCK_KEY})
+
+
 async def install_demo_project(
     session: AsyncSession,
     demo_id: str,
@@ -12534,6 +13167,10 @@ async def install_demo_project(
         return {"demo_id": demo_id, "retired": True, "already_installed": False}
 
     # ── 0. Duplicate check ────────────────────────────────────────────
+    # Serialise installs: the boot seed and an API call can run in separate
+    # sessions, and the loser's existence check cannot see the winner's
+    # uncommitted rows, so both inserted the same project and shared rows.
+    await _lock_demo_installs(session)
     existing_rows = (await session.execute(select(Project))).scalars().all()
     existing_demo = [
         p for p in existing_rows if isinstance(p.metadata_, dict) and p.metadata_.get("demo_id") == demo_id
@@ -12608,6 +13245,16 @@ async def install_demo_project(
     session.add(project)
     await session.flush()
 
+    # The Team Strip lists members on every project page, and the read-only
+    # demo refuses the write a missing default team would need.
+    from app.modules.teams.models import Team, TeamMembership
+
+    default_team = Team(project_id=project.id, name="Default Team", is_default=True)
+    session.add(default_team)
+    await session.flush()
+    session.add(TeamMembership(team_id=default_team.id, user_id=owner_id, role="lead"))
+    await session.flush()
+
     # ── 2. BOQ ────────────────────────────────────────────────────────
     boq_id = _id()
     boq = BOQ(
@@ -12652,7 +13299,7 @@ async def install_demo_project(
             )
             pos_meta.update(copy.deepcopy(template.position_metadata))
             # Every 8th position gets a warning status for visual variety
-            v_status = "warning" if pos_counter % 8 == 0 else "valid"
+            v_status = "warnings" if pos_counter % 8 == 0 else "passed"
             pos = _make_position(
                 boq_id=boq_id,
                 parent_id=section.id,
@@ -12674,7 +13321,8 @@ async def install_demo_project(
 
     # ── 4. Markups ────────────────────────────────────────────────────
     markups: list[BOQMarkup] = []
-    for idx, (m_name, m_pct, m_cat, m_apply) in enumerate(template.markups):
+    for idx, entry in enumerate(template.markups):
+        m_name, m_pct, m_cat, m_apply = entry[:4]
         mu = _make_markup(
             boq_id=boq_id,
             name=m_name,
@@ -12682,6 +13330,7 @@ async def install_demo_project(
             category=m_cat,
             sort_order=idx + 1,
             apply_to=m_apply,
+            metadata=entry[4] if len(entry) > 4 else None,
         )
         markups.append(mu)
         session.add(mu)
@@ -12700,17 +13349,13 @@ async def install_demo_project(
         # in the template's own language: a German cost plan gets "(Budgetstand)"
         # rather than an English tail one dash away from its sibling's name.
         budget_boq_id = _id()
-        budget_suffix = "(Budgetstand)" if (template.locale or "").lower().startswith("de") else "- Budget"
+        budget_suffix = _seed_text(template, "budget_suffix")
         budget_boq_name = template.budget_boq_name or f"{template.boq_name} {budget_suffix}"
         budget_boq = BOQ(
             id=budget_boq_id,
             project_id=project.id,
             name=budget_boq_name,
-            description=(
-                f"Kostenschätzung auf Budgetebene für {template.project_name}"
-                if (template.locale or "").lower().startswith("de")
-                else f"Budget-level estimate for {template.project_name}"
-            ),
+            description=_seed_text(template, "budget_description", project=template.project_name),
             # "final", not "approved". The seeder writes this column directly and
             # so is the one writer that never meets ``BOQUpdate``'s pattern, which
             # permits draft / final / archived. "approved" was a fourth spelling
@@ -12767,7 +13412,7 @@ async def install_demo_project(
                     boq_id=budget_boq_id,
                     parent_id=b_sec.id,
                     ordinal=f"{sec.ordinal}.01",
-                    description=f"{sec.description} - Lump Sum",
+                    description=_seed_text(template, "lump_sum", section=sec.description),
                     unit="LS",
                     quantity=1.0,
                     unit_rate=b_rate,
@@ -12777,7 +13422,10 @@ async def install_demo_project(
                 )
                 session.add(b_pos)
 
-        for idx, (m_name, m_pct, m_cat, m_apply) in enumerate(template.budget_markups):
+        # The budget bill is the approved version of the detailed one, so it carries the same markups
+        # unless the template words its own.
+        for idx, entry in enumerate(template.budget_markups or template.markups):
+            m_name, m_pct, m_cat, m_apply = entry[:4]
             session.add(
                 _make_markup(
                     boq_id=budget_boq_id,
@@ -12786,6 +13434,7 @@ async def install_demo_project(
                     category=m_cat,
                     sort_order=idx + 1,
                     apply_to=m_apply,
+                    metadata=entry[4] if len(entry) > 4 else None,
                 )
             )
 
@@ -12803,6 +13452,7 @@ async def install_demo_project(
         # Idempotent: populates the registry on first call, no-op thereafter.
         register_builtin_rules()
         rule_sets = template.validation_rule_sets or ["boq_quality"]
+        _register_module_rule_sets(rule_sets)
         await ValidationModuleService(session).run_validation(
             project_id=project.id,
             boq_id=boq.id,
@@ -12814,13 +13464,13 @@ async def install_demo_project(
 
     # ── 5. Schedule (4D) ──────────────────────────────────────────────
     total_months = template.total_months
-    start = datetime(2026, 4, 1)
+    start = _demo_anchor()
 
     schedule = Schedule(
         id=_id(),
         project_id=project.id,
-        name=f"Programme \u2014 {template.project_name}",
-        description=f"{total_months}-month construction programme",
+        name=_seed_text(template, "schedule_name", project=template.project_name),
+        description=_seed_text(template, "schedule_description", months=total_months),
         start_date=start.strftime("%Y-%m-%d"),
         end_date=(start + timedelta(days=total_months * 30)).strftime("%Y-%m-%d"),
         status="active",
@@ -12863,9 +13513,9 @@ async def install_demo_project(
     if template.schedule_activities:
         # Explicit schedule activities defined in template
         prev_id = None
-        for i, (act_name, act_start, act_end) in enumerate(template.schedule_activities):
-            s_start = datetime.strptime(act_start, "%Y-%m-%d")
-            s_end = datetime.strptime(act_end, "%Y-%m-%d")
+        for i, (act_name, s_start, s_end) in enumerate(_anchored_schedule_spans(template.schedule_activities, start)):
+            act_start = s_start.strftime("%Y-%m-%d")
+            act_end = s_end.strftime("%Y-%m-%d")
             dur = (s_end - s_start).days
             # Read off the phase's own dates, the same way the generated branch
             # below does. Computing it from the row index instead put every
@@ -12882,7 +13532,7 @@ async def install_demo_project(
                 parent_id=summary.id,
                 sort_order=i + 1,
                 name=act_name,
-                description=f"Phase {i + 1}: {act_name}",
+                description=_seed_text(template, "phase_description", n=i + 1, name=act_name),
                 wbs_code=f"1.{i + 1}",
                 start_date=act_start,
                 end_date=act_end,
@@ -12910,13 +13560,13 @@ async def install_demo_project(
             sec_items = [p for p in items_list if str(p.parent_id) == str(sec.id)]
             sec_total = sum(float(p.total or 0) for p in sec_items)
             pct = sec_total / grand_total if grand_total else 1 / max(len(sections_list), 1)
-            dur = max(14, int(total_months * 30 * pct))
+            # Each phase depends on the previous one finish-to-start with a one-day
+            # lag, so the lags come off the nominal length instead of stretching it.
+            lag_days = 1
+            dur = max(14, int((total_months * 30 - lag_days * max(len(sections_list) - 1, 0)) * pct))
 
             if i > 0:
-                # Overlap with the previous phase but never start before the
-                # programme window opens. A large phase after a short one could
-                # otherwise be backdated and pick up a false "delayed" status.
-                current_start = max(start, current_start - timedelta(days=int(dur * 0.35)))
+                current_start = current_start + timedelta(days=lag_days)
 
             end_date = current_start + timedelta(days=dur)
             # Progress relative to the current date so finished phases read
@@ -12928,8 +13578,14 @@ async def install_demo_project(
                 schedule_id=schedule.id,
                 parent_id=summary.id,
                 sort_order=i + 1,
-                name=sec.description or f"Phase {i + 1}",
-                description=f"{len(sec_items)} pos, {sec_total:,.0f} {template.currency}",
+                name=sec.description or _seed_text(template, "phase_default", n=i + 1),
+                description=_seed_text(
+                    template,
+                    "phase_summary",
+                    count=len(sec_items),
+                    total=f"{sec_total:,.0f}",
+                    currency=template.currency,
+                ),
                 # Numbered under the summary; the BOQ section the phase was
                 # built from stays readable in the metadata and the links.
                 wbs_code=f"1.{i + 1}",
@@ -12961,7 +13617,11 @@ async def install_demo_project(
         summary.duration_days = (span_end - span_start).days
         summary.progress_pct = str(summary_prog)
         summary.status = summary_status
-        summary.description = f"{len(phase_spans)} phases"
+        summary.description = _seed_text(template, "phases", count=len(phase_spans))
+        # The programme header reads off the activities it holds, so the two
+        # never disagree when a template declares its own dates.
+        schedule.start_date = summary.start_date
+        schedule.end_date = summary.end_date
 
     # ── 6. Budget Lines (5D) ──────────────────────────────────────────
     for i, sec in enumerate(sections_list):
@@ -12979,7 +13639,7 @@ async def install_demo_project(
             # StringDataRightTruncation on PostgreSQL and poison the whole
             # install transaction, so clamp defensively.
             category=(sec.description or f"Category {i + 1}")[:100],
-            description=f"From BOQ section {sec.ordinal}",
+            description=_seed_text(template, "budget_line", ordinal=sec.ordinal),
             planned_amount=str(round(planned, 2)),
             committed_amount=str(round(committed, 2)),
             actual_amount=str(round(actual, 2)),
@@ -13029,7 +13689,14 @@ async def install_demo_project(
         cpi = template.cpi_override if template.cpi_override else 1.0
         ev = pv * spi
         ac = round(ev / cpi, 2) if cpi else ev
-        if template.actual_spend_ratio:
+        if template.actual_spend_ratio and template.spi_override and template.cpi_override:
+            # All three given: the booked actual is the anchor and the earned and planned values follow
+            # from the two indices, so SPI = EV/PV and CPI = EV/AC hold at the stated values and the
+            # three figures are shares of the budget at completion rather than the whole of it.
+            ac = planned * template.actual_spend_ratio
+            ev = ac * cpi
+            pv = ev / spi
+        elif template.actual_spend_ratio:
             # Prefer the explicit booked-actual ratio; keep CPI consistent (EV/AC).
             ac = planned * template.actual_spend_ratio
             cpi = round(ev / ac, 2) if ac else 1.0
@@ -13183,38 +13850,38 @@ async def install_demo_project(
         "residential-berlin": [
             (
                 "R-001",
-                "Ground contamination",
-                "Potential soil contamination from former industrial use requiring remediation",
+                "Bodenkontamination",
+                "Mögliche Bodenverunreinigung durch frühere gewerbliche Nutzung, Sanierung erforderlich",
                 "technical",
                 0.3,
                 150000,
                 30,
                 "high",
-                "Conduct additional soil testing before foundation work",
+                "Zusätzliche Bodenuntersuchung vor Beginn der Gründungsarbeiten durchführen",
                 "open",
             ),
             (
                 "R-002",
-                "Material price escalation",
-                "Steel and concrete prices volatile due to supply chain disruptions",
+                "Materialpreissteigerung",
+                "Stahl- und Betonpreise schwanken wegen gestörter Lieferketten",
                 "financial",
                 0.6,
                 280000,
                 0,
                 "medium",
-                "Lock in prices with early procurement contracts",
+                "Preise durch frühzeitige Beschaffungsverträge sichern",
                 "monitoring",
             ),
             (
                 "R-003",
-                "Winter weather delays",
-                "Foundation work may be delayed by frost conditions Nov-Feb",
+                "Verzögerungen durch Winterwetter",
+                "Gründungsarbeiten können durch Frost von November bis Februar verzögert werden",
                 "schedule",
                 0.4,
                 0,
                 45,
                 "medium",
-                "Plan critical concrete pours before November",
+                "Kritische Betonierabschnitte vor November einplanen",
                 "monitoring",
             ),
         ],
@@ -13309,38 +13976,38 @@ async def install_demo_project(
         "school-paris": [
             (
                 "R-001",
-                "Archaeological findings",
-                "Potential archaeological remains in Belleville area",
+                "Découvertes archéologiques",
+                "Vestiges archéologiques possibles dans le quartier de Belleville",
                 "regulatory",
                 0.2,
                 120000,
                 90,
                 "high",
-                "Commission pre-excavation archaeological survey",
+                "Commander un diagnostic archéologique préalable aux terrassements",
                 "open",
             ),
             (
                 "R-002",
-                "Asbestos in adjacent buildings",
-                "Demolition of existing structure may expose asbestos",
+                "Amiante dans les bâtiments voisins",
+                "La démolition de l'existant peut mettre à nu de l'amiante",
                 "safety",
                 0.4,
                 85000,
                 30,
                 "medium",
-                "Pre-demolition asbestos survey mandatory",
+                "Repérage amiante avant démolition obligatoire",
                 "mitigated",
             ),
             (
                 "R-003",
-                "School year deadline",
-                "Must be operational by September 2027 for school year",
+                "Échéance de la rentrée scolaire",
+                "L'école doit être opérationnelle pour la rentrée de septembre 2027",
                 "schedule",
                 0.3,
                 0,
                 0,
                 "critical",
-                "Build 4-week float into master schedule",
+                "Prévoir 4 semaines de marge dans le planning directeur",
                 "monitoring",
             ),
         ],
@@ -13704,15 +14371,15 @@ async def install_demo_project(
         "residential-berlin": [
             (
                 "CO-001",
-                "Additional balcony waterproofing",
-                "Client requested upgraded waterproofing system for all balconies after design review",
+                "Zusätzliche Balkonabdichtung",
+                "Der Bauherr beauftragte nach der Planungsprüfung ein höherwertiges Abdichtungssystem für alle Balkone",
                 "client_request",
                 "approved",
                 48500,
                 10,
                 [
                     (
-                        "Upgrade balcony membrane from PVC to liquid applied",
+                        "Balkonabdichtung von PVC-Bahn auf Flüssigabdichtung umstellen",
                         "modified",
                         "960",
                         "960",
@@ -13720,21 +14387,29 @@ async def install_demo_project(
                         "85.00",
                         "m2",
                     ),
-                    ("Additional edge detail flashings", "added", "0", "480", "0", "32.00", "m"),
+                    ("Zusätzliche Randanschlussbleche", "added", "0", "480", "0", "32.00", "m"),
                 ],
             ),
             (
                 "CO-002",
-                "Underground parking ventilation upgrade",
-                "Fire authority required enhanced CO detection and ventilation capacity",
+                "Lüftung der Tiefgarage - Leistungserhöhung",
+                "Die Brandschutzbehörde forderte eine erweiterte CO-Erkennung und höhere Lüftungsleistung",
                 "regulatory",
                 "approved",
                 62000,
                 5,
                 [
-                    ("CO detection sensors additional", "added", "0", "24", "0", "850.00", "pcs"),
-                    ("Jet fan upgrade to higher capacity", "modified", "6", "6", "4800.00", "7200.00", "pcs"),
-                    ("BMS integration for CO monitoring", "added", "0", "1", "0", "18400.00", "lsum"),
+                    ("Zusätzliche CO-Sensoren", "added", "0", "24", "0", "850.00", "pcs"),
+                    (
+                        "Strahlventilatoren auf höhere Leistung umrüsten",
+                        "modified",
+                        "6",
+                        "6",
+                        "4800.00",
+                        "7200.00",
+                        "pcs",
+                    ),
+                    ("GLT-Anbindung der CO-Überwachung", "added", "0", "1", "0", "18400.00", "lsum"),
                 ],
             ),
         ],
@@ -13818,27 +14493,27 @@ async def install_demo_project(
         "school-paris": [
             (
                 "CO-001",
-                "Photovoltaic array expansion",
-                "Municipality increased renewable energy target from 80 to 120 kWc",
+                "Extension de la centrale photovoltaïque",
+                "La municipalité a relevé l'objectif d'énergie renouvelable de 80 à 120 kWc",
                 "client_request",
                 "approved",
                 46000,
                 5,
                 [
-                    ("Additional PV panels 40 kWc", "added", "0", "40", "0", "1150.00", "kW"),
+                    ("Panneaux photovoltaïques supplémentaires 40 kWc", "added", "0", "40", "0", "1150.00", "kW"),
                 ],
             ),
             (
                 "CO-002",
-                "Acoustic upgrade gymnasium",
-                "Acoustic consultant recommended enhanced wall treatment",
+                "Renforcement acoustique du gymnase",
+                "L'acousticien a recommandé un traitement mural renforcé",
                 "design_change",
                 "approved",
                 28500,
                 0,
                 [
-                    ("Acoustic wall panels timber slat", "added", "0", "350", "0", "65.00", "m2"),
-                    ("Suspended acoustic baffles", "added", "0", "24", "0", "220.00", "pcs"),
+                    ("Panneaux acoustiques muraux à lamelles bois", "added", "0", "350", "0", "65.00", "m2"),
+                    ("Baffles acoustiques suspendus", "added", "0", "24", "0", "220.00", "pcs"),
                 ],
             ),
         ],
@@ -14031,7 +14706,7 @@ async def install_demo_project(
         "residential-berlin": [
             (
                 "Bauantrag_Berlin-Mitte.pdf",
-                "Building permit application with all annexes",
+                "Bauantrag mit allen Anlagen",
                 "permit",
                 "application/pdf",
                 4_500_000,
@@ -14039,7 +14714,7 @@ async def install_demo_project(
             ),
             (
                 "Statik_Berechnung_v2.pdf",
-                "Structural calculation report",
+                "Statische Berechnung",
                 "engineering",
                 "application/pdf",
                 8_200_000,
@@ -14047,7 +14722,7 @@ async def install_demo_project(
             ),
             (
                 "Energieausweis_KfW55.pdf",
-                "Energy performance certificate KfW 55",
+                "Energieausweis KfW 55",
                 "certificate",
                 "application/pdf",
                 1_200_000,
@@ -14117,7 +14792,7 @@ async def install_demo_project(
         "school-paris": [
             (
                 "Permis_Construire_Belleville.pdf",
-                "Permis de construire with annexes",
+                "Permis de construire avec ses annexes",
                 "permit",
                 "application/pdf",
                 5_200_000,
@@ -14125,7 +14800,7 @@ async def install_demo_project(
             ),
             (
                 "Etude_Thermique_RE2020.pdf",
-                "RE 2020 thermal study report",
+                "Rapport de l'étude thermique RE 2020",
                 "engineering",
                 "application/pdf",
                 3_800_000,
@@ -14133,7 +14808,7 @@ async def install_demo_project(
             ),
             (
                 "Rapport_Geotechnique.pdf",
-                "Geotechnical investigation report",
+                "Rapport de l'étude géotechnique",
                 "engineering",
                 "application/pdf",
                 2_600_000,
@@ -14486,6 +15161,31 @@ async def install_demo_project(
                 module_data.update(await seed_real_estate_demo(session, project.id, owner_id, demo_id))
     except Exception:
         logger.warning("Demo real estate data not seeded for %s", demo_id, exc_info=True)
+    try:
+        from app.modules.surfaces_volumes.demo import SURVEY_DEMOS, seed_survey_demo
+
+        if demo_id in SURVEY_DEMOS:
+            async with session.begin_nested():
+                module_data.update(await seed_survey_demo(session, project.id, str(owner_id)))
+    except Exception:
+        logger.warning("Demo survey data not seeded for %s", demo_id, exc_info=True)
+    try:
+        from app.modules.pointcloud.survey_demo import seed_riverside_scan
+        from app.modules.surfaces_volumes.demo import SURVEY_DEMOS
+
+        if demo_id in SURVEY_DEMOS:
+            async with session.begin_nested():
+                module_data.update(await seed_riverside_scan(session, project.id, uuid.UUID(str(owner_id))))
+    except Exception:
+        logger.warning("Demo pad scan not seeded for %s", demo_id, exc_info=True)
+    try:
+        from app.modules.survey_core.plan_demo import PLAN_DEMOS, seed_plan_demo
+
+        if demo_id in PLAN_DEMOS:
+            async with session.begin_nested():
+                module_data.update(await seed_plan_demo(session, project.id, str(owner_id)))
+    except Exception:
+        logger.warning("Demo survey plan codes not seeded for %s", demo_id, exc_info=True)
 
     # ── 14. Real BIM geometry + downloadable PDF (baked assets, no convert) ─
     # Attach a real BIM model with real geometry and a real plan-set PDF from

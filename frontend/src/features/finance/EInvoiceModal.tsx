@@ -26,10 +26,11 @@
  *
  * Self-contained; FinancePage only opens it.
  */
+import { EInvoiceCard } from '@/features/einvoice-clearance/EInvoiceCard';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, CheckCircle2, Download, Info, ShieldAlert } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Info, ShieldAlert, Upload } from 'lucide-react';
 import { WideModal, WideModalSection, WideModalField } from '@/shared/ui/WideModal';
 import { Button } from '@/shared/ui';
 import { downloadWithAuth, getErrorMessage } from '@/shared/lib/api';
@@ -72,6 +73,8 @@ export interface EInvoiceModalProps {
    * (UBL-TR only). The caller passes what it already has loaded.
    */
   returnCandidates?: EInvoiceReturnCandidate[];
+  /** When set, the clearance card (status, deadline, next action) shows on top. */
+  projectId?: string;
 }
 
 /** The profile checked when the registry names none for the seller's country. */
@@ -83,7 +86,7 @@ const SYNTAX_UBL_TR = 'ubl_tr';
 const NO_CANDIDATES: EInvoiceReturnCandidate[] = [];
 
 const selectCls =
-  'h-10 w-full appearance-none rounded-lg border border-border bg-surface-primary px-3 text-sm ' +
+  'oe-select oe-input-lg w-full' +
   'text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue';
 
 export function EInvoiceModal({
@@ -92,6 +95,7 @@ export function EInvoiceModal({
   invoiceId,
   invoiceNumber,
   returnCandidates = NO_CANDIDATES,
+  projectId,
 }: EInvoiceModalProps) {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
@@ -383,7 +387,7 @@ export function EInvoiceModal({
               disabled={!canExport}
               loading={downloading === 'pdf'}
             >
-              <Download size={14} className="mr-1.5" />
+              <Upload size={14} className="mr-1.5" />
               {t('finance.einvoice.downloadPdf')}
             </Button>
           )}
@@ -394,12 +398,13 @@ export function EInvoiceModal({
             loading={downloading === 'xml'}
             aria-describedby={blockedReason ? 'einvoice-blocked-reason' : undefined}
           >
-            <Download size={14} className="mr-1.5" />
+            <Upload size={14} className="mr-1.5" />
             {isTr ? t('einvoice.tr.download') : t('finance.einvoice.downloadXml')}
           </Button>
         </div>
       }
     >
+      {projectId && <EInvoiceCard projectId={projectId} invoiceId={invoiceId} />}
       <WideModalSection title={t('finance.einvoice.formatSection')}>
         <p className="mb-3 text-xs text-content-tertiary">{t('finance.einvoice.formatHint')}</p>
         <WideModalField label={t('finance.einvoice.profile')}>
@@ -484,7 +489,7 @@ export function EInvoiceModal({
                   heading: a number interpolated into a countable noun needs a
                   plural form per CLDR category of every language, and the ones
                   that lack it fall through to English. */}
-              <h4 className="text-sm font-semibold text-content-primary">
+              <h4 className="oe-card-title">
                 {t('finance.einvoice.blockingTitle')}
               </h4>
               <span className="rounded-full bg-semantic-error px-2 py-0.5 text-xs font-semibold text-content-inverse">
@@ -501,7 +506,7 @@ export function EInvoiceModal({
                   <code className="font-mono text-xs font-semibold text-semantic-error">{v.rule_id}</code>
                   <span className="text-sm text-content-primary">{ruleText(v)}</span>
                   {v.term && (
-                    <code className="font-mono text-[11px] text-content-tertiary">{v.term}</code>
+                    <code className="font-mono text-2xs text-content-tertiary">{v.term}</code>
                   )}
                   {jumpButton(v)}
                 </li>
@@ -514,7 +519,7 @@ export function EInvoiceModal({
           <div className="mt-3 space-y-2">
             <div className="flex items-center gap-2">
               <Info size={16} className="shrink-0 text-semantic-warning" />
-              <h4 className="text-sm font-semibold text-content-primary">
+              <h4 className="oe-card-title">
                 {t('finance.einvoice.advisoryTitle')}
               </h4>
               <span className="rounded-full bg-semantic-warning px-2 py-0.5 text-xs font-semibold text-content-inverse">
@@ -545,7 +550,7 @@ export function EInvoiceModal({
           <div className="mt-3 space-y-2">
             <div className="flex items-center gap-2">
               <Info size={16} className="shrink-0 text-content-tertiary" />
-              <h4 className="text-sm font-semibold text-content-primary">{t('einvoice.tr.info_title')}</h4>
+              <h4 className="oe-card-title">{t('einvoice.tr.info_title')}</h4>
               <span className="rounded-full bg-surface-secondary px-2 py-0.5 text-xs font-semibold text-content-secondary">
                 {informative.length}
               </span>

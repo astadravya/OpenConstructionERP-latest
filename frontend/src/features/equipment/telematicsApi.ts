@@ -23,6 +23,7 @@ export interface UtilisationMachine {
   co2_kg: string;
   hire_cost: string;
   days: number;
+  counter_reset_days?: number;
   utilisation_pct: string;
   idle_pct: string;
   project_ids: string[];
@@ -60,6 +61,8 @@ export interface TelematicsDevice {
   token_prefix: string;
   active: boolean;
   last_seen_at: string | null;
+  /** Whole hours without a reading while the machine is hired to a project; null when it reports. */
+  silent_hours?: number | null;
   token?: string | null;
 }
 
@@ -123,4 +126,39 @@ export async function importTelematics(kind: ImportKind, file: File): Promise<Im
   const payload: unknown = await res.json().catch(() => null);
   if (!res.ok) throw new ApiError(res.status, res.statusText, payload);
   return payload as ImportResult;
+}
+
+export type CostSuggestion = 'keep' | 'return' | 'rent' | 'review' | 'no_data';
+
+export interface CostBoardMachine {
+  equipment_id: string;
+  code: string;
+  name: string;
+  ownership: string;
+  currency: string;
+  owning_cost: string;
+  operating_cost: string;
+  total_cost: string;
+  used_hours: string;
+  billed_hours: string;
+  idle_pct: string | null;
+  utilisation_pct: string | null;
+  cost_per_used_hour: string | null;
+  market_hour_rate: string | null;
+  recovery_pct: string | null;
+  suggestion: CostSuggestion;
+  reason: string;
+}
+
+export interface CostBoard {
+  date_from: string;
+  date_to: string;
+  machines: CostBoardMachine[];
+  totals_by_currency: Record<string, { owning_cost: string; operating_cost: string; total_cost: string; hire_cost: string }>;
+  results: RuleResult[];
+  failed: number;
+}
+
+export function fetchCostBoard(dateFrom: string, dateTo: string): Promise<CostBoard> {
+  return apiGet<CostBoard>(`/v1/equipment/telematics/cost-board/?date_from=${dateFrom}&date_to=${dateTo}`);
 }

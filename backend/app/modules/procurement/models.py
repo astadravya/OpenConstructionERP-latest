@@ -46,6 +46,7 @@ class PurchaseOrder(Base):
             "po_number",
             name="uq_procurement_po_project_number",
         ),
+        UniqueConstraint("legacy_source", "legacy_id", name="uq_procurement_po_legacy"),
         # Hot filter: both the supplier scorecard (vendor_contact_id == X AND
         # created_at >= cutoff) and the PO-list ``vendor_contact_id`` filter
         # scan on this column, which was previously unindexed - a full table
@@ -125,6 +126,8 @@ class PurchaseOrder(Base):
     invoice_tolerance_pct: Mapped[str | None] = mapped_column(String(20), nullable=True)
     invoice_tolerance_abs: Mapped[str | None] = mapped_column(String(50), nullable=True)
     payment_terms: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    # Where the goods go (site, gate, contact); printed on the order the supplier receives.
+    delivery_address: Mapped[str | None] = mapped_column(String(500), nullable=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_by: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True)
     metadata_: Mapped[dict] = mapped_column(  # type: ignore[assignment]
@@ -136,6 +139,11 @@ class PurchaseOrder(Base):
     )
 
     # Relationships
+    # Where an order copied from another module came from; null for an order
+    # raised here. The pair is unique, so a copy can be run twice safely.
+    legacy_source: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    legacy_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
+
     items: Mapped[list["PurchaseOrderItem"]] = relationship(
         back_populates="purchase_order",
         cascade="all, delete-orphan",
@@ -183,6 +191,7 @@ class PurchaseOrderItem(Base):
     """A single line item within a purchase order."""
 
     __tablename__ = "oe_procurement_po_item"
+    __table_args__ = (UniqueConstraint("legacy_source", "legacy_id", name="uq_procurement_po_item_legacy"),)
 
     po_id: Mapped[uuid.UUID] = mapped_column(
         GUID(),
@@ -200,6 +209,11 @@ class PurchaseOrderItem(Base):
     # ── Cost Spine linkage (v6.4) ────────────────────────────────────────
     # Additive nullable link to the cost line this PO item commits against.
     cost_line_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True, index=True)
+    # The budget line (cost code x cost type) the buyer booked this line to.
+    # When set, the line's committed value rolls into that budget line rather
+    # than being shared over every budget line of its cost line. Plain GUID, no
+    # FK: cost control is another module.
+    budget_line_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True, index=True)
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     # The requisition line this order line was converted from (issue #516).
     # Written only by the requisition-to-order conversion and carried through
@@ -207,6 +221,13 @@ class PurchaseOrderItem(Base):
     # from there to the BOQ positions it was raised from. A plain column, like
     # the requisition's own provenance, so a deleted line does not erase it.
     requisition_item_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True, index=True)
+    # Stock identity of the line: the catalogue item it buys and the warehouse it
+    # is delivered to. Plain ids (the catalogue is an optional module); a line
+    # without them is a service or a direct-to-site delivery and moves no stock.
+    catalog_item_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True, index=True)
+    warehouse_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True)
+    legacy_source: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    legacy_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
 
     # ── Receiving requirements (BF-01) ───────────────────────────────────
     # What the delivery of this line must arrive with. The certificate type is
@@ -274,6 +295,7 @@ class GoodsReceipt(Base):
     """A goods receipt recorded against a purchase order."""
 
     __tablename__ = "oe_procurement_goods_receipt"
+    __table_args__ = (UniqueConstraint("legacy_source", "legacy_id", name="uq_procurement_gr_legacy"),)
 
     po_id: Mapped[uuid.UUID] = mapped_column(
         GUID(),
@@ -298,6 +320,8 @@ class GoodsReceipt(Base):
     # live in optional modules.
     approval_instance_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True)
     inspection_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True)
+    legacy_source: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    legacy_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     metadata_: Mapped[dict] = mapped_column(  # type: ignore[assignment]
         "metadata",
         JSON,
@@ -358,6 +382,31 @@ class GoodsReceiptItem(Base):
 
     def __repr__(self) -> str:
         return f"<GoodsReceiptItem recv={self.quantity_received} rej={self.quantity_rejected}>"
+
+
+def accepted_quantity(received: object, rejected: object) -> Decimal:
+    """Received minus rejected on one receipt line, never below zero: what stays on site."""
+
+    def _dec(raw: object) -> Decimal:
+        try:
+            return Decimal(str(raw or "0"))
+        except (InvalidOperation, ValueError, TypeError):
+            return Decimal("0")
+
+    return max(_dec(received) - _dec(rejected), Decimal("0"))
+
+
+def accepted_quantity_sql():
+    """SQL twin of :func:`accepted_quantity` for receipt sums (float, like ``numeric_value``)."""
+    from sqlalchemy import func
+
+    from app.core.sql_numeric import numeric_value
+
+    return func.greatest(
+        func.coalesce(numeric_value(GoodsReceiptItem.quantity_received), 0)
+        - func.coalesce(numeric_value(GoodsReceiptItem.quantity_rejected), 0),
+        0,
+    )
 
 
 class GoodsReceiptCertificate(Base):
@@ -610,6 +659,8 @@ class ProcurementProjectSettings(Base):
     outside purchasing system orders, and OCERP only reconciles what it
     reports). Award subscribers read it and draft no order when it is
     ``external``. ``default_approval_chain`` is copied onto new requisitions.
+    ``approval_bands`` (``{"currency", "bands": [{"from_amount", "approvers"}]}``)
+    adds approvers at submission once the requisition value crosses a band.
     """
 
     __tablename__ = "oe_procurement_project_settings"
@@ -617,6 +668,7 @@ class ProcurementProjectSettings(Base):
     project_id: Mapped[uuid.UUID] = mapped_column(GUID(), nullable=False, unique=True, index=True)
     order_owner: Mapped[str] = mapped_column(String(20), nullable=False, default="ocerp", server_default="ocerp")
     default_approval_chain: Mapped[list | None] = mapped_column(JSON, nullable=True)  # type: ignore[assignment]
+    approval_bands: Mapped[dict | None] = mapped_column(JSON, nullable=True)  # type: ignore[assignment]
     updated_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
 
     def __repr__(self) -> str:

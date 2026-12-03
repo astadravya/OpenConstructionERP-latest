@@ -45,6 +45,7 @@ export interface Contact {
   website: string | null;
   country_code: string | null;
   address: Record<string, unknown> | null;
+  billing_address?: Record<string, unknown> | null;
   prequalification_status: PrequalificationStatus | null;
   payment_terms_days: string | null;
   notes: string | null;
@@ -117,6 +118,8 @@ export interface ContactFilters {
   search?: string;
   limit?: number;
   tags?: string[];
+  /** Only contacts recorded against this project (`metadata.project_id`). */
+  project_id?: string;
 }
 
 export interface TagFacet {
@@ -146,6 +149,7 @@ export interface CreateContactPayload {
   website?: string;
   country_code?: string;
   address?: Record<string, unknown>;
+  billing_address?: Record<string, unknown>;
   payment_terms_days?: string;
   prequalification_status?: PrequalificationStatus;
   notes?: string;
@@ -179,6 +183,7 @@ export interface UpdateContactPayload {
   website?: string | null;
   country_code?: string | null;
   address?: Record<string, unknown> | null;
+  billing_address?: Record<string, unknown> | null;
   payment_terms_days?: string | null;
   prequalification_status?: PrequalificationStatus;
   notes?: string | null;
@@ -203,6 +208,7 @@ export async function fetchContacts(filters?: ContactFilters): Promise<Page<Cont
   if (filters?.country) params.set('country', filters.country);
   if (filters?.search) params.set('search', filters.search);
   if (filters?.limit) params.set('limit', String(filters.limit));
+  if (filters?.project_id) params.set('project_id', filters.project_id);
   if (filters?.tags && filters.tags.length > 0) {
     for (const tag of filters.tags) {
       params.append('tag', tag);
@@ -230,8 +236,9 @@ export async function fetchContactTags(): Promise<TagFacet[]> {
 }
 
 /** Aggregate directory stats (total, by-type, top countries, expiring prequal). */
-export async function fetchContactStats(): Promise<ContactStats> {
-  return apiGet<ContactStats>(`/v1/contacts/stats/`);
+export async function fetchContactStats(projectId?: string | null): Promise<ContactStats> {
+  const qs = projectId ? `?project_id=${encodeURIComponent(projectId)}` : '';
+  return apiGet<ContactStats>(`/v1/contacts/stats/${qs}`);
 }
 
 export async function createContact(data: CreateContactPayload): Promise<Contact> {

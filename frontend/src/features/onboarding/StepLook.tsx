@@ -8,7 +8,7 @@
 
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
+import { ArrowRight, Check } from 'lucide-react';
 import { Button } from '@/shared/ui';
 import { apiPut } from '@/shared/lib/api';
 import {
@@ -24,17 +24,23 @@ import { MENU_PRESETS, matchMenuPreset, type MenuLook } from '@/shared/lib/menuA
 import { useAppearanceStore } from '@/stores/useAppearanceStore';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useBrandingStore } from '@/stores/useBrandingStore';
+import { useThemeStore } from '@/stores/useThemeStore';
 import { useToastStore } from '@/stores/useToastStore';
 import { BrandDraftSection, type BrandDraft } from './BrandDraft';
+import { StepHeader, StepNav } from './StepChrome';
 
 const RADIUS_PX: Record<Appearance['radius'], number> = { sharp: 2, standard: 6, round: 12 };
 
 export const PRESET_NAME: Record<string, string> = {
+  standard: 'Standard',
   classic: 'Classic',
   studio: 'Studio',
   engineering: 'Engineering',
   warm: 'Warm',
   executive: 'Executive',
+  site: 'Site',
+  night: 'Night',
+  presentation: 'Presentation',
   blueprint: 'Blueprint',
   site_office: 'Site office',
   focus: 'Focus',
@@ -56,7 +62,7 @@ function MenuSchematic({ look, accent, k = 1, fill = false }: { look: MenuLook; 
       style={{ width }}
     >
       <div
-        className={`flex h-full flex-col ${floating ? 'rounded-md border border-border-light bg-surface-elevated shadow-sm' : ''}`}
+        className={`flex h-full flex-col ${floating ? 'rounded-lg border border-border-light bg-surface-elevated shadow-sm' : ''}`}
         style={{ padding: 3 * k, gap }}
       >
         {look.headers !== 'none' && !rail && (
@@ -146,7 +152,7 @@ function LookPreview({
             {brand.logo ? (
               <img src={brand.logo} alt="" className="block max-h-5 w-auto max-w-full object-contain" draggable={false} />
             ) : (
-              <span className="truncate text-[10px] font-extrabold text-content-primary">{brand.name.trim()}</span>
+              <span className="truncate text-2xs font-semibold text-content-primary">{brand.name.trim()}</span>
             )}
           </div>
         )}
@@ -156,14 +162,14 @@ function LookPreview({
       </div>
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex h-8 items-center justify-between border-b border-border-light bg-surface-elevated px-2.5">
-          <span className="truncate text-[11px] font-semibold text-content-primary">
+          <span className="truncate text-2xs font-semibold text-content-primary">
             {t('onboarding.look_mock_header', { defaultValue: 'Project overview' })}
           </span>
           <span aria-hidden className="h-3 w-3 rounded-full" style={{ background: accent }} />
         </div>
         <div className="flex-1" style={{ padding: pad }}>
           <div className="border border-border-light bg-surface-elevated" style={{ borderRadius: r, padding: pad }}>
-            <span className="block truncate text-[11px] font-semibold text-content-primary">
+            <span className="block truncate text-2xs font-semibold text-content-primary">
               {t('onboarding.look_mock_card', { defaultValue: 'Budget' })}
             </span>
             <span aria-hidden className="mt-2 block h-1.5 w-full rounded-full bg-border-light">
@@ -291,6 +297,9 @@ export function StepLook({ onNext, onBack }: { onNext: () => void; onBack: () =>
   const apply = async () => {
     const store = useAppearanceStore.getState();
     store.setAppearance(style);
+    // A preset carries its theme (Night is dark); a custom mix keeps the current one.
+    const preset = APPEARANCE_PRESETS.find((p) => p.id === styleId);
+    if (preset?.theme) useThemeStore.getState().setTheme(preset.theme);
     store.setMenu(menu);
     if (isAdmin) {
       setSaving(true);
@@ -320,21 +329,19 @@ export function StepLook({ onNext, onBack }: { onNext: () => void; onBack: () =>
 
   return (
     <div>
-      <h2 className="text-2xl font-bold text-content-primary">
-        {t('onboarding.look_title', { defaultValue: 'How your platform will look' })}
-      </h2>
-      <p className="mt-1 text-sm text-content-secondary">
-        {t('onboarding.look_subtitle', {
+      <StepHeader
+        title={t('onboarding.look_title', { defaultValue: 'How your platform will look' })}
+        subtitle={t('onboarding.look_subtitle', {
           defaultValue: 'Pick a style and a menu. The preview shows the result before anything is applied. This step is optional.',
         })}
-      </p>
+      />
 
       <div className="mt-5 grid gap-6 md:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]">
         <div className="min-w-0 space-y-5">
           {isAdmin && <BrandDraftSection draft={brand} onChange={setBrand} />}
 
           <section>
-            <h3 className="mb-2 text-sm font-semibold text-content-primary">{stylesLabel}</h3>
+            <h3 className="oe-card-title mb-2">{stylesLabel}</h3>
             <RadioRow label={stylesLabel} className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
               {APPEARANCE_PRESETS.map((p, i) => (
                 <CardRadio
@@ -349,7 +356,7 @@ export function StepLook({ onNext, onBack }: { onNext: () => void; onBack: () =>
                     className="flex h-10 items-end gap-1 border border-border-light bg-surface-elevated p-1.5"
                     style={{ borderRadius: RADIUS_PX[p.value.radius] + 2, fontFamily: FONT_STACK[p.value.font] }}
                   >
-                    <span className="text-sm font-bold leading-none text-content-primary">Aa</span>
+                    <span className="text-sm font-semibold leading-none text-content-primary">Aa</span>
                     <span className="ms-auto h-3 w-5" style={{ background: ACCENT_SWATCH[p.value.accent], borderRadius: RADIUS_PX[p.value.radius] }} />
                   </span>
                 </CardRadio>
@@ -358,7 +365,7 @@ export function StepLook({ onNext, onBack }: { onNext: () => void; onBack: () =>
           </section>
 
           <section>
-            <h3 className="mb-2 text-sm font-semibold text-content-primary">{menusLabel}</h3>
+            <h3 className="oe-card-title mb-2">{menusLabel}</h3>
             <RadioRow label={menusLabel} className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
               {MENU_PRESETS.map((p, i) => (
                 <CardRadio
@@ -381,7 +388,7 @@ export function StepLook({ onNext, onBack }: { onNext: () => void; onBack: () =>
           </section>
 
           <section>
-            <h3 className="mb-2 text-sm font-semibold text-content-primary">{accentLabel}</h3>
+            <h3 className="oe-card-title mb-2">{accentLabel}</h3>
             <RadioRow label={accentLabel} className="flex flex-wrap gap-2">
               {ACCENTS.map((a) => {
                 const name = t(`settings.style_accent_${a}`, { defaultValue: a });
@@ -411,7 +418,7 @@ export function StepLook({ onNext, onBack }: { onNext: () => void; onBack: () =>
         </div>
 
         <div className="min-w-0">
-          <h3 className="mb-2 text-sm font-semibold text-content-primary">{previewLabel}</h3>
+          <h3 className="oe-card-title mb-2">{previewLabel}</h3>
           <LookPreview style={style} menu={menu} label={previewLabel} brand={isAdmin ? brand : undefined} />
         </div>
       </div>
@@ -430,10 +437,7 @@ export function StepLook({ onNext, onBack }: { onNext: () => void; onBack: () =>
         )}
       </p>
 
-      <div className="mt-4 flex flex-wrap items-center gap-3">
-        <Button variant="ghost" onClick={onBack} icon={<ArrowLeft size={16} className="rtl:rotate-180" />}>
-          {t('common.back', { defaultValue: 'Back' })}
-        </Button>
+      <StepNav onBack={onBack}>
         <Button variant="secondary" onClick={onNext} disabled={saving}>
           {t('onboarding.look_skip', { defaultValue: 'Skip' })}
         </Button>
@@ -446,7 +450,7 @@ export function StepLook({ onNext, onBack }: { onNext: () => void; onBack: () =>
         >
           {t('onboarding.look_apply', { defaultValue: 'Apply' })}
         </Button>
-      </div>
+      </StepNav>
     </div>
   );
 }

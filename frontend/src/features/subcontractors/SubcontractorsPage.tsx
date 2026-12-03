@@ -9,12 +9,12 @@ import {
   HardHat,
   Plus,
   Search,
-  X,
   Loader2,
   Star,
   FileText,
   Award,
   DollarSign,
+  Percent,
   ClipboardList,
   Pencil,
   Trash2,
@@ -46,9 +46,11 @@ import {
   WideModal,
   WideModalSection,
   WideModalField,
+  SideDrawer,
 } from '@/shared/ui';
 import { Toggle } from '@/shared/ui/Toggle';
 import { MoneyDisplay } from '@/shared/ui/MoneyDisplay';
+import { SubcontractTermsPanel } from './SubcontractTermsPanel';
 import { DateDisplay } from '@/shared/ui/DateDisplay';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { TruncationNotice } from '@/shared/ui/TruncationNotice';
@@ -56,6 +58,9 @@ import { PrequalModal } from './PrequalModal';
 import { RatingStars } from './RatingStars';
 import { ScorecardTile } from './ScorecardTile';
 import { LienWaiverPanel } from './LienWaiverPanel';
+import { AgreementDocumentsPanel } from './AgreementDocumentsPanel';
+import { CertificateReview } from './CertificateReview';
+import { DocumentPolicyPanel } from './DocumentPolicyPanel';
 import { AwardEligibilityBanner } from './AwardEligibilityBanner';
 import { InsuranceStatusPanel } from './InsuranceStatusPanel';
 import { PaymentRowActions } from './PaymentInsuranceGate';
@@ -64,6 +69,8 @@ import { subcontractorsGuide } from './subcontractorsGuide';
 import { InsightsPanel, InsightsToggleButton, useModuleInsights } from '@/features/insights';
 import { buildSubcontractorsInsights } from './subcontractorsInsights';
 import { useToastStore } from '@/stores/useToastStore';
+import { useAuthStore } from '@/stores/useAuthStore';
+import { BudgetLinePicker } from '@/features/costmodel/BudgetLinePicker';
 import { getErrorMessage } from '@/shared/lib/api';
 import {
   listSubcontractors,
@@ -95,6 +102,7 @@ import {
 import { WorkPackageSovPicker } from './WorkPackageSovPicker';
 import { certTypeLabel, describeComplianceReasons } from './complianceReasons';
 import { AgreementFormModal, PaymentApplicationFormModal, SignAgreementButton } from './AgreementForms';
+import { AgreementChangesSection } from './AgreementChangesSection';
 import { UnlinkedTwinBanner } from './UnlinkedTwinBanner';
 import { PayAppAmount } from './PaymentApprovalActions';
 import {
@@ -105,9 +113,9 @@ import {
 } from '@/features/contracts/hakedis';
 import { fmtPercent, fmtFixed } from '@/shared/lib/formatters';
 
-type DrawerTab = 'scope' | 'payments' | 'ratings' | 'retention';
+type DrawerTab = 'scope' | 'payments' | 'deductions' | 'ratings' | 'retention';
 
-const DRAWER_TABS: readonly DrawerTab[] = ['scope', 'payments', 'ratings', 'retention'];
+const DRAWER_TABS: readonly DrawerTab[] = ['scope', 'payments', 'deductions', 'ratings', 'retention'];
 
 function isDrawerTab(value: string | null): value is DrawerTab {
   return value !== null && (DRAWER_TABS as readonly string[]).includes(value);
@@ -142,7 +150,7 @@ const PAYMENT_VARIANT: Record<
 };
 
 const inputCls =
-  'h-9 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue';
+  'oe-input';
 
 function toNum(n: number | string | null | undefined): number {
   if (n === null || n === undefined) return 0;
@@ -269,7 +277,7 @@ function HowSubcontractorsWork() {
   return (
     <CollapsibleSection
       storageKey="subcontractors.how"
-      icon={<Network size={15} className="text-oe-blue" />}
+      icon={<Network size={16} className="text-oe-blue" />}
       title={t('subcontractors.flow_title', {
         defaultValue: 'How the subcontractor register fits together',
       })}
@@ -281,12 +289,12 @@ function HowSubcontractorsWork() {
         })}
       </p>
 
-      <ol className="mt-3 flex flex-col gap-2 lg:flex-row lg:items-stretch">
+      <ol className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 2xl:flex 2xl:flex-row 2xl:items-stretch">
         {steps.map((s, i) => (
           <Fragment key={s.title}>
             <li className="flex-1 rounded-lg border border-border-light bg-surface-secondary/40 p-3">
               <div className="flex items-center gap-2">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-oe-blue-subtle text-2xs font-bold text-oe-blue-text">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-oe-blue-subtle text-2xs font-semibold text-oe-blue-text">
                   {i + 1}
                 </span>
                 <span className="flex items-center gap-1 text-xs font-semibold text-content-primary">
@@ -299,7 +307,7 @@ function HowSubcontractorsWork() {
             {i < steps.length - 1 && (
               <li
                 aria-hidden="true"
-                className="hidden shrink-0 items-center self-center text-content-quaternary lg:flex"
+                className="hidden shrink-0 items-center self-center text-content-quaternary 2xl:flex"
               >
                 <ArrowRight size={16} />
               </li>
@@ -317,7 +325,7 @@ function HowSubcontractorsWork() {
             {t('nav.procurement', { defaultValue: 'Procurement' })}
           </ModLink>{' '}
           ·{' '}
-          <ModLink to="/tendering">
+          <ModLink to="/tenders">
             {t('nav.tendering', { defaultValue: 'Tendering' })}
           </ModLink>{' '}
           ·{' '}
@@ -415,7 +423,7 @@ export function SubcontractorsPage() {
   // (money lives on the per-firm Agreement, which this page does not load), so
   // the charts use the register's own fields - trade, prequalification status,
   // insurance, rating.
-  const insights = useModuleInsights('subcontractors', { defaultOpen: true });
+  const insights = useModuleInsights('subcontractors');
   const { datasets: insightDatasets, builtins: insightBuiltins } = useMemo(
     () => buildSubcontractorsInsights(subsQ.data?.items ?? [], '', t),
     [subsQ.data, t],
@@ -532,7 +540,7 @@ export function SubcontractorsPage() {
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
-          className={clsx(inputCls, 'max-w-[200px]')}
+          className={clsx('oe-select', 'max-w-[200px]')}
           aria-label={t('subcontractors.filter_by_status', {
             defaultValue: 'Filter by prequalification status',
           })}
@@ -622,25 +630,25 @@ function SubcontractorTable({
   const { t } = useTranslation();
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-sm">
-        <thead className="bg-surface-secondary text-content-tertiary text-xs uppercase tracking-wide">
+      <table className="oe-table">
+        <thead>
           <tr>
-            <th className="px-4 py-2.5 text-left">
+            <th>
               {t('subcontractors.col_name', { defaultValue: 'Name' })}
             </th>
-            <th className="px-4 py-2.5 text-left">
+            <th>
               {t('subcontractors.col_trades', { defaultValue: 'Trades' })}
             </th>
-            <th className="px-4 py-2.5 text-left">
+            <th>
               {t('subcontractors.col_status', { defaultValue: 'Status' })}
             </th>
-            <th className="px-4 py-2.5 text-left">
+            <th>
               {t('subcontractors.col_insurance', { defaultValue: 'Insurance' })}
             </th>
-            <th className="px-4 py-2.5 text-left">
+            <th>
               {t('subcontractors.col_rating', { defaultValue: 'Rating' })}
             </th>
-            <th className="px-4 py-2.5 text-left">
+            <th>
               {t('subcontractors.col_country', { defaultValue: 'Country' })}
             </th>
           </tr>
@@ -650,9 +658,9 @@ function SubcontractorTable({
             <tr
               key={r.id}
               onClick={() => onSelect(r.id)}
-              className="border-t border-border-light hover:bg-surface-secondary cursor-pointer"
+              className="cursor-pointer"
             >
-              <td className="px-4 py-2">
+              <td>
                 <div className="flex items-center gap-2 min-w-0">
                   <div className="font-medium text-content-primary truncate max-w-[260px]">
                     {r.legal_name}
@@ -672,7 +680,7 @@ function SubcontractorTable({
                   </div>
                 )}
               </td>
-              <td className="px-4 py-2 text-xs text-content-secondary">
+              <td className="text-content-secondary">
                 <div className="flex flex-wrap gap-1">
                   {r.trade_categories.slice(0, 3).map((c) => (
                     <span
@@ -689,18 +697,18 @@ function SubcontractorTable({
                   )}
                 </div>
               </td>
-              <td className="px-4 py-2">
+              <td>
                 <Badge variant={PREQUAL_VARIANT[r.prequalification_status]} dot>
                   {r.prequalification_status}
                 </Badge>
               </td>
-              <td className="px-4 py-2">
+              <td>
                 <InsuranceChip expiry={r.insurance_expiry_date} />
               </td>
-              <td className="px-4 py-2">
+              <td>
                 <RatingStars score={r.rating_score} />
               </td>
-              <td className="px-4 py-2 text-content-secondary text-xs">
+              <td className="text-content-secondary">
                 {r.country || '—'}
               </td>
             </tr>
@@ -866,95 +874,55 @@ function DetailDrawer({ id, onClose }: { id: string; onClose: () => void }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end" onClick={onClose}>
-      <div className="absolute inset-0 bg-black/30" />
-      <div
-        className="relative h-full w-full max-w-2xl overflow-y-auto bg-surface-elevated shadow-xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-border-light bg-surface-elevated px-5 py-3 gap-3">
-          <div className="min-w-0 flex-1">
-            <h2 className="text-base font-semibold truncate">
-              {sub?.legal_name || t('common.loading', { defaultValue: 'Loading…' })}
-            </h2>
-            {sub?.trade_name && (
-              <p className="text-xs text-content-tertiary truncate">{sub.trade_name}</p>
+    <>
+    <SideDrawer
+      open
+      onClose={onClose}
+      widthClass="max-w-2xl"
+      title={<>{sub?.legal_name || t('common.loading', { defaultValue: 'Loading…' })}</>}
+      subtitle={sub?.trade_name && sub.trade_name !== sub.legal_name ? sub.trade_name : undefined}
+      headerActions={
+        <>
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<ClipboardCheck size={14} />}
+            onClick={() => setPrequalOpen(true)}
+            disabled={!sub}
+          >
+            {t('subcontractors.prequalify', { defaultValue: 'Prequalify' })}
+            {typeof sub?.prequal_score === 'number' && (
+              <span className="tabular-nums text-content-tertiary">({sub.prequal_score})</span>
             )}
-          </div>
-          {/* Action toolbar — Edit + Delete + Close. Disabled while the
-              subcontractor record is still loading so the buttons cannot
-              fire against an undefined id. Edit reopens the form modal in
-              edit mode; Delete is danger-confirmed. */}
-          <div className="flex items-center gap-1 shrink-0">
-            {/* Prequalify — opens the questionnaire modal. Available regardless
-                of the current prequalification_status so the user can re-run
-                the assessment and update the score over time. */}
-            <button
-              type="button"
-              onClick={() => setPrequalOpen(true)}
-              disabled={!sub}
-              className="inline-flex items-center gap-1.5 rounded-md border border-border-light bg-surface-primary px-2.5 py-1.5 text-xs font-medium text-content-secondary hover:text-oe-blue-text hover:border-oe-blue hover:bg-oe-blue-subtle transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              aria-label={t('subcontractors.prequalify', {
-                defaultValue: 'Prequalify',
-              })}
-            >
-              <ClipboardCheck size={12} />
-              {t('subcontractors.prequalify', { defaultValue: 'Prequalify' })}
-              {typeof sub?.prequal_score === 'number' && (
-                <span className="ml-0.5 tabular-nums text-content-tertiary">
-                  ({sub.prequal_score})
-                </span>
-              )}
-            </button>
-            {/* Block / Unblock — single button, label flips by current state.
-                Block prompts for a reason; unblock clears. Both invalidate
-                the subcontractors query so the row badge refreshes. */}
-            <button
-              type="button"
-              onClick={handleBlockToggle}
-              disabled={!sub || blockBusy}
-              className={clsx(
-                'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed',
-                sub?.is_blocked
-                  ? 'border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-950/30 dark:border-emerald-900/40 dark:text-emerald-200'
-                  : 'border-border-light bg-surface-primary text-content-secondary hover:text-rose-600 hover:border-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/30',
-              )}
-            >
-              {sub?.is_blocked ? <CheckCircle2 size={12} /> : <Ban size={12} />}
-              {sub?.is_blocked
-                ? t('subcontractors.unblock_button', { defaultValue: 'Unblock' })
-                : t('subcontractors.block_button', { defaultValue: 'Block' })}
-            </button>
-            <button
-              type="button"
-              onClick={() => setEditOpen(true)}
-              disabled={!sub}
-              className="inline-flex items-center gap-1.5 rounded-md border border-border-light bg-surface-primary px-2.5 py-1.5 text-xs font-medium text-content-secondary hover:text-oe-blue-text hover:border-oe-blue hover:bg-oe-blue-subtle transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              aria-label={t('common.edit', { defaultValue: 'Edit' })}
-            >
-              <Pencil size={12} />
-              {t('common.edit', { defaultValue: 'Edit' })}
-            </button>
-            <button
-              type="button"
-              onClick={() => setDeleteOpen(true)}
-              disabled={!sub}
-              className="inline-flex items-center gap-1.5 rounded-md border border-border-light bg-surface-primary px-2.5 py-1.5 text-xs font-medium text-content-secondary hover:text-rose-600 hover:border-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              aria-label={t('common.delete', { defaultValue: 'Delete' })}
-            >
-              <Trash2 size={12} />
-              {t('common.delete', { defaultValue: 'Delete' })}
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="ml-1 rounded p-1 hover:bg-surface-secondary"
-              aria-label={t('common.close', { defaultValue: 'Close' })}
-            >
-              <X size={16} />
-            </button>
-          </div>
-        </div>
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={sub?.is_blocked ? <CheckCircle2 size={14} /> : <Ban size={14} />}
+            onClick={handleBlockToggle}
+            disabled={!sub || blockBusy}
+            className={sub?.is_blocked ? 'text-semantic-success' : 'hover:text-semantic-error'}
+          >
+            {sub?.is_blocked
+              ? t('subcontractors.unblock_button', { defaultValue: 'Unblock' })
+              : t('subcontractors.block_button', { defaultValue: 'Block' })}
+          </Button>
+          <Button variant="secondary" size="sm" icon={<Pencil size={14} />} onClick={() => setEditOpen(true)} disabled={!sub}>
+            {t('common.edit', { defaultValue: 'Edit' })}
+          </Button>
+          <Button
+            variant="secondary"
+            size="sm"
+            icon={<Trash2 size={14} />}
+            onClick={() => setDeleteOpen(true)}
+            disabled={!sub}
+            className="hover:text-semantic-error"
+          >
+            {t('common.delete', { defaultValue: 'Delete' })}
+          </Button>
+        </>
+      }
+    >
 
         {/* Compliance banner — only when expiry or block conditions hit.
             Shows at the very top of the drawer below the action toolbar
@@ -965,8 +933,8 @@ function DetailDrawer({ id, onClose }: { id: string; onClose: () => void }) {
             className={clsx(
               'border-b px-5 py-2.5 flex items-start gap-2 text-xs',
               dashboard.blocked || dashboard.expired_certificates > 0
-                ? 'border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-900/40 dark:bg-rose-950/20 dark:text-rose-200'
-                : 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-200',
+                ? 'border-semantic-error/30 bg-semantic-error-bg text-semantic-error'
+                : 'border-semantic-warning/30 bg-semantic-warning-bg text-semantic-warning',
             )}
           >
             <ShieldAlert size={14} className="mt-0.5 shrink-0" />
@@ -1069,7 +1037,7 @@ function DetailDrawer({ id, onClose }: { id: string; onClose: () => void }) {
               />
             </div>
             {sub.is_blocked && sub.blocked_reason && (
-              <div className="border-b border-rose-200 bg-rose-50 px-5 py-2.5 text-xs text-rose-800 dark:border-rose-900/40 dark:bg-rose-950/20 dark:text-rose-200">
+              <div className="border-b border-semantic-error/30 bg-semantic-error-bg px-5 py-2.5 text-xs text-semantic-error">
                 <span className="font-semibold">
                   {t('subcontractors.blocked_label', {
                     defaultValue: 'Blocked:',
@@ -1101,7 +1069,7 @@ function DetailDrawer({ id, onClose }: { id: string; onClose: () => void }) {
               </span>
               <Link
                 to="/bid-management"
-                className="inline-flex items-center gap-1 rounded-md border border-border-light px-2 py-1 text-content-secondary hover:text-oe-blue hover:border-oe-blue transition-colors"
+                className="inline-flex items-center gap-1 rounded-lg border border-border-light px-2 py-1 text-content-secondary hover:text-oe-blue hover:border-oe-blue transition-colors"
               >
                 {t('subcontractors.invite_to_bid', {
                   defaultValue: 'Invite to a bid package',
@@ -1111,7 +1079,7 @@ function DetailDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                   to it as the counterparty so the agreement is one click away. */}
               <Link
                 to={`/contracts?counterparty=${sub.id}`}
-                className="inline-flex items-center gap-1 rounded-md border border-border-light px-2 py-1 text-content-secondary hover:text-oe-blue hover:border-oe-blue transition-colors"
+                className="inline-flex items-center gap-1 rounded-lg border border-border-light px-2 py-1 text-content-secondary hover:text-oe-blue hover:border-oe-blue transition-colors"
               >
                 <FileSignature size={12} />
                 {t('subcontractors.subcontract', {
@@ -1124,7 +1092,7 @@ function DetailDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                 to={`/portal?invite=1&role=subcontractor&name=${encodeURIComponent(
                   sub.legal_name,
                 )}`}
-                className="inline-flex items-center gap-1 rounded-md border border-border-light px-2 py-1 text-content-secondary hover:text-oe-blue hover:border-oe-blue transition-colors"
+                className="inline-flex items-center gap-1 rounded-lg border border-border-light px-2 py-1 text-content-secondary hover:text-oe-blue hover:border-oe-blue transition-colors"
               >
                 <Send size={12} />
                 {t('subcontractors.invite_to_portal', {
@@ -1148,6 +1116,13 @@ function DetailDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                         defaultValue: 'Payments',
                       }),
                       icon: DollarSign,
+                    },
+                    {
+                      id: 'deductions',
+                      label: t('subcontractors.tab_deductions', {
+                        defaultValue: 'Deductions',
+                      }),
+                      icon: Percent,
                     },
                     {
                       id: 'ratings',
@@ -1200,6 +1175,7 @@ function DetailDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                   agreements={agreements}
                 />
               )}
+              {tab === 'deductions' && <SubcontractTermsPanel agreements={agreements} />}
               {tab === 'ratings' && (
                 <RatingsTab
                   subcontractorId={sub.id}
@@ -1224,33 +1200,10 @@ function DetailDrawer({ id, onClose }: { id: string; onClose: () => void }) {
                     defaultValue: 'Certificates',
                   })}
                 </p>
-                <div className="flex flex-wrap gap-2">
-                  {(certsQ.data ?? []).map((c) => {
-                    const today = new Date().toISOString().slice(0, 10);
-                    const isExpired = !!c.valid_until && c.valid_until < today;
-                    const expiresSoon =
-                      !!c.valid_until &&
-                      !isExpired &&
-                      c.valid_until <=
-                        new Date(Date.now() + 60 * 86_400_000)
-                          .toISOString()
-                          .slice(0, 10);
-                    return (
-                      <Badge
-                        key={c.id}
-                        variant={
-                          c.revoked || isExpired
-                            ? 'error'
-                            : expiresSoon
-                              ? 'warning'
-                              : 'success'
-                        }
-                      >
-                        {certTypeLabel(c.cert_type, t)}
-                        {c.valid_until ? ` · ${c.valid_until}` : ''}
-                      </Badge>
-                    );
-                  })}
+                <div className="flex flex-col gap-2">
+                  {(certsQ.data ?? []).map((c) => (
+                    <CertificateReview key={c.id} cert={c} label={certTypeLabel(c.cert_type, t)} />
+                  ))}
                 </div>
               </div>
             )}
@@ -1262,7 +1215,7 @@ function DetailDrawer({ id, onClose }: { id: string; onClose: () => void }) {
             </div>
           </>
         )}
-      </div>
+    </SideDrawer>
 
       {/* Edit modal — only mounts when the user clicks "Edit" AND the
           subcontractor record has finished loading. Reuses CreateModal
@@ -1303,7 +1256,7 @@ function DetailDrawer({ id, onClose }: { id: string; onClose: () => void }) {
         onCancel={() => setDeleteOpen(false)}
         loading={deleting}
       />
-    </div>
+    </>
   );
 }
 
@@ -1343,6 +1296,9 @@ function ScopeTab({
           {agreements.map((a) => (
             <AgreementRow key={a.id} agreement={a} />
           ))}
+          <Card padding="sm">
+            <DocumentPolicyPanel projectId={agreements[0]?.project_id} />
+          </Card>
         </>
       )}
       {creating && (
@@ -1391,7 +1347,10 @@ function AgreementRow({ agreement }: { agreement: Agreement }) {
           />
         </span>
       </div>
+      <AgreementBudgetLine agreement={agreement} />
       <LienWaiverRequirementToggle agreement={agreement} />
+      <AgreementChangesSection agreementId={agreement.id} />
+      <AgreementDocumentsPanel agreement={agreement} />
       {packages.length > 0 && (
         <div className="mt-3 border-t border-border-light pt-3 space-y-1.5">
           {packages.map((wp) => (
@@ -1409,6 +1368,52 @@ function AgreementRow({ agreement }: { agreement: Agreement }) {
         </div>
       )}
     </Card>
+  );
+}
+
+/**
+ * Budget line (cost code x cost type) an agreement commits against. Editors
+ * change it; read-only roles see the same control disabled with the reason.
+ */
+function AgreementBudgetLine({ agreement }: { agreement: Agreement }) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const addToast = useToastStore((s) => s.addToast);
+  const userRole = useAuthStore((s) => s.userRole);
+  const canEdit = userRole === 'admin' || userRole === 'manager' || userRole === 'editor';
+
+  const mutation = useMutation({
+    mutationFn: (budgetLineId: string | null) =>
+      updateAgreement(agreement.id, { budget_line_id: budgetLineId }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['subcontractors'] });
+      qc.invalidateQueries({ queryKey: ['costmodel'] });
+    },
+    onError: (err) => addToast({ type: 'error', title: getErrorMessage(err) }),
+  });
+
+  return (
+    <div className="mt-3 flex items-center justify-between gap-3 border-t border-border-light pt-3">
+      <span className="text-xs text-content-secondary">
+        {t('costmodel.ctg_pick_label', { defaultValue: 'Budget line' })}
+      </span>
+      <div className="min-w-0 max-w-[60%] flex-1">
+        <BudgetLinePicker
+          projectId={agreement.project_id}
+          value={agreement.budget_line_id ?? null}
+          onChange={(id) => mutation.mutate(id)}
+          disabled={!canEdit || mutation.isPending}
+          disabledReason={
+            canEdit
+              ? undefined
+              : t('costmodel.ctg_pick_readonly', {
+                  defaultValue: 'Your role can read budget lines but not change this link.',
+                })
+          }
+          data-testid="agreement-budget-line-inline"
+        />
+      </div>
+    </div>
   );
 }
 
@@ -1446,7 +1451,7 @@ function LienWaiverRequirementToggle({ agreement }: { agreement: Agreement }) {
   return (
     <div className="mt-3 flex items-center justify-between gap-3 border-t border-border-light pt-3">
       <span className="flex items-center gap-1.5 text-xs text-content-secondary">
-        <FileSignature size={13} className="text-content-tertiary" />
+        <FileSignature size={14} className="text-content-tertiary" />
         {t('subcontractors.require_lien_waiver', {
           defaultValue: 'Require signed lien waiver before payment',
         })}
@@ -1538,7 +1543,7 @@ function PaymentsTab({
         <select
           value={effectiveId}
           onChange={(e) => setAgreementId(e.target.value)}
-          className={inputCls}
+          className="oe-select"
         >
           {agreements.map((a) => (
             <option key={a.id} value={a.id}>
@@ -1620,51 +1625,51 @@ function PaymentList({
   const hakedisAvailable = hakedisProbe.isSuccess;
   return (
     <div className="overflow-x-auto rounded-lg border border-border-light">
-      <table className="w-full text-xs">
-        <thead className="bg-surface-secondary text-content-tertiary uppercase tracking-wide">
+      <table className="oe-table-compact">
+        <thead>
           <tr>
-            <th className="px-3 py-2 text-left">
+            <th>
               {t('subcontractors.payment_no', { defaultValue: 'App #' })}
             </th>
-            <th className="px-3 py-2 text-left">
+            <th>
               {t('subcontractors.period', { defaultValue: 'Period' })}
             </th>
-            <th className="px-3 py-2 text-right">
+            <th className="text-right">
               {t('subcontractors.gross', { defaultValue: 'Gross' })}
             </th>
-            <th className="px-3 py-2 text-right">
+            <th className="text-right">
               {t('subcontractors.net', { defaultValue: 'Net' })}
             </th>
-            <th className="px-3 py-2 text-left">
+            <th>
               {t('subcontractors.col_status', { defaultValue: 'Status' })}
             </th>
-            <th className="px-3 py-2 text-left">
+            <th>
               {t('common.actions', { defaultValue: 'Actions' })}
             </th>
           </tr>
         </thead>
         <tbody>
           {rows.map((p) => (
-            <tr key={p.id} className="border-t border-border-light">
-              <td className="px-3 py-2 font-mono">{p.application_number}</td>
-              <td className="px-3 py-2 text-content-secondary">
+            <tr key={p.id}>
+              <td className="font-mono">{p.application_number}</td>
+              <td className="text-content-secondary">
                 {p.period_start || '—'} → {p.period_end || '—'}
               </td>
-              <td className="px-3 py-2 text-right">
+              <td className="text-right">
                 <PayAppAmount
                   claimed={p.gross_amount}
                   approved={p.approved_gross_amount}
                   currency={p.currency}
                 />
               </td>
-              <td className="px-3 py-2 text-right font-medium">
+              <td className="text-right">
                 <PayAppAmount
                   claimed={p.net_amount}
                   approved={p.approved_net_amount}
                   currency={p.currency}
                 />
               </td>
-              <td className="px-3 py-2">
+              <td>
                 <div className="flex flex-wrap items-center gap-1.5">
                   <Badge variant={PAYMENT_VARIANT[p.status]} dot>
                     {p.status}
@@ -1674,7 +1679,7 @@ function PaymentList({
                   )}
                 </div>
               </td>
-              <td className="px-3 py-2">
+              <td>
                 <PaymentRowActions
                   payment={p}
                   requiresWaiver={requiresWaiver}
@@ -1726,7 +1731,7 @@ function ComputeRatingButton({ subcontractorId }: { subcontractorId: string }) {
       size="sm"
       loading={mutation.isPending}
       onClick={() => mutation.mutate()}
-      icon={<Star size={13} />}
+      icon={<Star size={14} />}
     >
       {t('subcontractors.compute_rating', {
         defaultValue: 'Recompute this month',
@@ -1751,14 +1756,14 @@ function RatingSourceLinks({ subName }: { subName: string }) {
       </span>
       <Link
         to={`/ncr?sub=${q}`}
-        className="inline-flex items-center gap-1 rounded-md border border-border-light px-2 py-1 text-content-secondary hover:text-oe-blue hover:border-oe-blue transition-colors"
+        className="inline-flex items-center gap-1 rounded-lg border border-border-light px-2 py-1 text-content-secondary hover:text-oe-blue hover:border-oe-blue transition-colors"
       >
         <ShieldCheck size={12} />
         {t('subcontractors.quality_ncrs', { defaultValue: 'Quality NCRs' })}
       </Link>
       <Link
         to={`/safety?sub=${q}`}
-        className="inline-flex items-center gap-1 rounded-md border border-border-light px-2 py-1 text-content-secondary hover:text-oe-blue hover:border-oe-blue transition-colors"
+        className="inline-flex items-center gap-1 rounded-lg border border-border-light px-2 py-1 text-content-secondary hover:text-oe-blue hover:border-oe-blue transition-colors"
       >
         <HeartPulse size={12} />
         {t('subcontractors.hse_incidents', { defaultValue: 'HSE incidents' })}
@@ -1809,46 +1814,46 @@ function RatingsTab({
       <RatingSourceLinks subName={subName} />
       <ScorecardTile ratings={data} />
       <div className="overflow-x-auto rounded-lg border border-border-light">
-      <table className="w-full text-xs">
-        <thead className="bg-surface-secondary text-content-tertiary uppercase tracking-wide">
+      <table className="oe-table-compact">
+        <thead>
           <tr>
-            <th className="px-3 py-2 text-left">
+            <th>
               {t('subcontractors.period', { defaultValue: 'Period' })}
             </th>
-            <th className="px-3 py-2 text-right">
+            <th className="text-right">
               {t('subcontractors.quality', { defaultValue: 'Quality' })}
             </th>
-            <th className="px-3 py-2 text-right">
+            <th className="text-right">
               {t('subcontractors.hse', { defaultValue: 'HSE' })}
             </th>
-            <th className="px-3 py-2 text-right">
+            <th className="text-right">
               {t('subcontractors.schedule', { defaultValue: 'Schedule' })}
             </th>
-            <th className="px-3 py-2 text-right">
+            <th className="text-right">
               {t('subcontractors.cost', { defaultValue: 'Cost' })}
             </th>
-            <th className="px-3 py-2 text-right">
+            <th className="text-right">
               {t('subcontractors.overall', { defaultValue: 'Overall' })}
             </th>
           </tr>
         </thead>
         <tbody>
           {data.map((r) => (
-            <tr key={r.id} className="border-t border-border-light">
-              <td className="px-3 py-2 font-mono">{r.period}</td>
-              <td className="px-3 py-2 text-right tabular-nums">
+            <tr key={r.id}>
+              <td className="font-mono">{r.period}</td>
+              <td className="text-right tabular-nums">
                 {fmtFixed(toNum(r.quality_score), 0)}
               </td>
-              <td className="px-3 py-2 text-right tabular-nums">
+              <td className="text-right tabular-nums">
                 {fmtFixed(toNum(r.hse_score), 0)}
               </td>
-              <td className="px-3 py-2 text-right tabular-nums">
+              <td className="text-right tabular-nums">
                 {fmtFixed(toNum(r.schedule_score), 0)}
               </td>
-              <td className="px-3 py-2 text-right tabular-nums">
+              <td className="text-right tabular-nums">
                 {fmtFixed(toNum(r.cost_score), 0)}
               </td>
-              <td className="px-3 py-2 text-right font-semibold tabular-nums">
+              <td className="text-right tabular-nums">
                 {fmtFixed(toNum(r.overall_score), 0)}
               </td>
             </tr>
@@ -1902,7 +1907,7 @@ function RetentionTab({
       <select
         value={effectiveId}
         onChange={(e) => setAgreementId(e.target.value)}
-        className={inputCls}
+        className="oe-select"
       >
         {agreements.map((a) => (
           <option key={a.id} value={a.id}>
@@ -1951,42 +1956,42 @@ function RetentionTab({
       )}
       {entries.length > 0 && (
         <div className="overflow-x-auto rounded-lg border border-border-light">
-          <table className="w-full text-xs">
-            <thead className="bg-surface-secondary text-content-tertiary uppercase tracking-wide">
+          <table className="oe-table-compact">
+            <thead>
               <tr>
-                <th className="px-3 py-2 text-left">
+                <th>
                   {t('subcontractors.released_at', { defaultValue: 'Released at' })}
                 </th>
-                <th className="px-3 py-2 text-right">
+                <th className="text-right">
                   {t('subcontractors.accrued', { defaultValue: 'Accrued' })}
                 </th>
-                <th className="px-3 py-2 text-right">
+                <th className="text-right">
                   {t('subcontractors.released', { defaultValue: 'Released' })}
                 </th>
-                <th className="px-3 py-2 text-left">
+                <th>
                   {t('subcontractors.reason', { defaultValue: 'Reason' })}
                 </th>
               </tr>
             </thead>
             <tbody>
               {entries.map((e) => (
-                <tr key={e.id} className="border-t border-border-light">
-                  <td className="px-3 py-2 text-content-secondary">
+                <tr key={e.id}>
+                  <td className="text-content-secondary">
                     {e.released_at ? <DateDisplay value={e.released_at} /> : '—'}
                   </td>
-                  <td className="px-3 py-2 text-right tabular-nums">
+                  <td className="text-right tabular-nums">
                     <MoneyDisplay
                       amount={toNum(e.accrued_amount)}
                       currency={currency}
                     />
                   </td>
-                  <td className="px-3 py-2 text-right tabular-nums">
+                  <td className="text-right tabular-nums">
                     <MoneyDisplay
                       amount={toNum(e.released_amount)}
                       currency={currency}
                     />
                   </td>
-                  <td className="px-3 py-2 text-content-secondary">
+                  <td className="text-content-secondary">
                     {e.release_reason || '—'}
                   </td>
                 </tr>
@@ -2002,7 +2007,7 @@ function RetentionTab({
 function KV({ label, value }: { label: React.ReactNode; value: React.ReactNode }) {
   return (
     <div>
-      <p className="text-[10px] uppercase tracking-wide text-content-tertiary">
+      <p className="text-2xs uppercase tracking-wide text-content-tertiary">
         {label}
       </p>
       <p className="mt-0.5 text-sm text-content-primary">{value}</p>
@@ -2220,7 +2225,7 @@ function SubcontractorFormModal({
           <select
             value={form.party_kind}
             onChange={(e) => set('party_kind', e.target.value as SubcontractorFormState['party_kind'])}
-            className={inputCls}
+            className="oe-select"
           >
             <option value="">{t('contacts.party_kind_unset', { defaultValue: 'Not stated' })}</option>
             <option value="natural_person">
@@ -2296,7 +2301,7 @@ function SubcontractorFormModal({
             onChange={(e) =>
               set('prequalification_status', e.target.value as PrequalStatus)
             }
-            className={inputCls}
+            className="oe-select"
           >
             {(['pending', 'approved', 'suspended', 'rejected'] as PrequalStatus[]).map(
               (s) => (
@@ -2317,7 +2322,7 @@ function SubcontractorFormModal({
             value={form.notes}
             onChange={(e) => set('notes', e.target.value)}
             rows={3}
-            className={clsx(inputCls, 'h-auto py-2')}
+            className="oe-textarea"
           />
         </WideModalField>
       </WideModalSection>

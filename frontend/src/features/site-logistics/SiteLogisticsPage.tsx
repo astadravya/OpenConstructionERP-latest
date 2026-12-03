@@ -20,7 +20,6 @@ import {
   CheckCircle2,
   LogIn,
   Pencil,
-  Download,
   Printer,
   AlertTriangle,
   CalendarClock,
@@ -31,6 +30,7 @@ import {
   Unlink,
   ClipboardList,
   Route,
+  Upload,
 } from 'lucide-react';
 import {
   Button,
@@ -42,6 +42,7 @@ import {
   RecoveryCard,
   MoneyDisplay,
   QuantityDisplay,
+  WideModal,
 } from '@/shared/ui';
 import { TruncationNotice } from '@/shared/ui/TruncationNotice';
 import { PageHeader } from '@/shared/ui/PageHeader';
@@ -53,7 +54,9 @@ import { FlowSelect } from './plan/FlowSelect';
 import { SiteClockNotice } from './plan/SiteClockNotice';
 import { GateLimits } from './plan/GateLimits';
 import { BoardCanNotice, useBoardCreate } from './plan/boardCan';
-import { denied, humanise, offered, reasonText, shown } from './plan/rules';
+import { absent, denied, humanise, offered, reasonText } from './plan/rules';
+import { roleReasonText } from '@/shared/lib/permissionReason';
+import type { Verdict } from './plan/api';
 import { served, type TFn } from './plan/texts';
 import { DismissibleInfo } from '@/shared/ui/DismissibleInfo';
 import { RequiresProject } from '@/shared/auth/RequiresProject';
@@ -114,7 +117,7 @@ const STATUS_ORDER: DeliveryStatus[] = [
 const STATUS_CONFIG: Record<DeliveryStatus, { label: string; cls: string }> = {
   requested: {
     label: 'Requested',
-    cls: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400',
+    cls: 'bg-semantic-warning-bg text-semantic-warning',
   },
   approved: {
     label: 'Approved',
@@ -126,11 +129,11 @@ const STATUS_CONFIG: Record<DeliveryStatus, { label: string; cls: string }> = {
   },
   completed: {
     label: 'Completed',
-    cls: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400',
+    cls: 'bg-semantic-success-bg text-semantic-success',
   },
   rejected: {
     label: 'Rejected',
-    cls: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400',
+    cls: 'bg-semantic-error-bg text-semantic-error',
   },
 };
 
@@ -371,34 +374,16 @@ function BillPositionPicker({
   const rows = data?.rows ?? [];
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 backdrop-blur-lg animate-fade-in">
-      <div
-        className="w-full max-w-3xl bg-surface-elevated rounded-xl shadow-xl border border-border animate-card-in mx-4 max-h-[85vh] flex flex-col"
-        role="dialog"
-        aria-label={t('siteLogistics.pick_from_bill', { defaultValue: 'Pick from the bill' })}
-      >
-        <div className="flex items-center justify-between px-6 py-4 border-b border-border-light">
-          <div>
-            <h2 className="text-lg font-semibold text-content-primary">
-              {t('siteLogistics.pick_from_bill', { defaultValue: 'Pick from the bill' })}
-            </h2>
-            <p className="text-xs text-content-tertiary">
-              {t('siteLogistics.pick_from_bill_hint', {
-                defaultValue:
-                  'Every line shows what is still outstanding against the estimate.',
-              })}
-            </p>
-          </div>
-          <button
-            onClick={onClose}
-            aria-label={t('common.close', { defaultValue: 'Close' })}
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-content-tertiary hover:bg-surface-secondary hover:text-content-primary transition-colors"
-          >
-            <X size={18} />
-          </button>
-        </div>
-
-        <div className="px-6 py-3 border-b border-border-light">
+    <WideModal
+      open
+      onClose={onClose}
+      size="lg"
+      title={t('siteLogistics.pick_from_bill', { defaultValue: 'Pick from the bill' })}
+      subtitle={t('siteLogistics.pick_from_bill_hint', {
+        defaultValue: 'Every line shows what is still outstanding against the estimate.',
+      })}
+    >
+        <div className="border-b border-border-light">
           <div className="relative">
             <Search
               size={14}
@@ -416,14 +401,13 @@ function BillPositionPicker({
             />
           </div>
         </div>
-
-        <div className="flex-1 overflow-y-auto">
+        <div className="-mx-1 max-h-[55vh] overflow-y-auto">
           {isLoading ? (
-            <div className="p-4">
+            <div className="p-2">
               <SkeletonTable rows={6} />
             </div>
           ) : isError ? (
-            <p className="px-6 py-8 text-center text-sm text-semantic-error">
+            <p className="px-3 py-8 text-center text-sm text-semantic-error">
               {t('siteLogistics.bill_load_failed', {
                 defaultValue: 'Could not read the bill for this project',
               })}
@@ -450,7 +434,7 @@ function BillPositionPicker({
                       onClick={() => onPick(row)}
                       disabled={picked}
                       className={clsx(
-                        'flex w-full items-center gap-3 px-6 py-2.5 text-left transition-colors',
+                        'flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors',
                         picked
                           ? 'cursor-not-allowed opacity-50'
                           : 'hover:bg-surface-secondary/60',
@@ -488,14 +472,12 @@ function BillPositionPicker({
             </ul>
           )}
         </div>
-
         {data && (
-          <div className="border-t border-border-light px-6 py-2">
+          <div className="border-t border-border-light pt-2">
             <TruncationNotice page={{ items: data.rows, total: data.total }} />
           </div>
         )}
-      </div>
-    </div>
+    </WideModal>
   );
 }
 
@@ -590,24 +572,35 @@ function BookDeliveryModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-lg animate-fade-in">
-      <div
-        className="w-full max-w-2xl bg-surface-elevated rounded-xl shadow-xl border border-border animate-card-in mx-4 max-h-[90vh] overflow-y-auto"
-        role="dialog"
-        aria-label={title}
-      >
-        <div className="flex items-center justify-between px-6 py-4 border-b border-border-light">
-          <h2 className="text-lg font-semibold text-content-primary">{title}</h2>
-          <button
-            onClick={onClose}
-            aria-label={t('common.close', { defaultValue: 'Close' })}
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-content-tertiary hover:bg-surface-secondary hover:text-content-primary transition-colors"
-          >
-            <X size={18} />
-          </button>
-        </div>
-
-        <div className="px-6 py-4 space-y-4">
+    <>
+    <WideModal
+      open
+      onClose={onClose}
+      size="md"
+      title={title}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={isPending}>
+            {t('common.cancel', { defaultValue: 'Cancel' })}
+          </Button>
+          <Button variant="primary" onClick={submit} disabled={isPending || !canSubmit}>
+            {isPending ? (
+              <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent mr-2 shrink-0" />
+            ) : isEdit ? (
+              <Check size={16} className="mr-1.5 shrink-0" />
+            ) : (
+              <Truck size={16} className="mr-1.5 shrink-0" />
+            )}
+            <span>
+              {isEdit
+                ? t('siteLogistics.save_changes', { defaultValue: 'Save changes' })
+                : t('siteLogistics.book_delivery', { defaultValue: 'Book delivery' })}
+            </span>
+          </Button>
+        </>
+      }
+    >
+        <div className="space-y-4">
           {errorMessage && (
             <div
               className="rounded-lg border border-semantic-error/30 bg-semantic-error/5 px-3 py-2 text-sm text-semantic-error"
@@ -619,7 +612,7 @@ function BookDeliveryModal({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium text-content-primary mb-1.5">
+              <label className="oe-label">
                 {t('siteLogistics.field_supplier', { defaultValue: 'Supplier' })}{' '}
                 <span className="text-semantic-error">*</span>
               </label>
@@ -634,7 +627,7 @@ function BookDeliveryModal({
                 })}
                 className={clsx(
                   inputCls,
-                  supplierError && 'border-semantic-error focus:ring-red-300',
+                  supplierError && 'border-semantic-error focus:ring-semantic-error/30',
                 )}
                 autoFocus
               />
@@ -647,7 +640,7 @@ function BookDeliveryModal({
               )}
             </div>
             <div>
-              <label className="block text-sm font-medium text-content-primary mb-1.5">
+              <label className="oe-label">
                 {t('siteLogistics.field_gate', { defaultValue: 'Gate' })}
               </label>
               <select
@@ -670,7 +663,7 @@ function BookDeliveryModal({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium text-content-primary mb-1.5">
+              <label className="oe-label">
                 {t('siteLogistics.field_window_start', { defaultValue: 'Window start' })}{' '}
                 <span className="text-semantic-error">*</span>
               </label>
@@ -685,7 +678,7 @@ function BookDeliveryModal({
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-content-primary mb-1.5">
+              <label className="oe-label">
                 {t('siteLogistics.field_window_end', { defaultValue: 'Window end' })}{' '}
                 <span className="text-semantic-error">*</span>
               </label>
@@ -710,7 +703,7 @@ function BookDeliveryModal({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium text-content-primary mb-1.5">
+              <label className="oe-label">
                 {t('siteLogistics.field_vehicle', { defaultValue: 'Vehicle type' })}
               </label>
               <input
@@ -723,7 +716,7 @@ function BookDeliveryModal({
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-content-primary mb-1.5">
+              <label className="oe-label">
                 {t('siteLogistics.field_po', { defaultValue: 'PO reference' })}
               </label>
               <input
@@ -746,7 +739,7 @@ function BookDeliveryModal({
               estimate line prices - a skip, a welfare unit, a tool delivery. */}
           <div>
             <div className="mb-1.5 flex items-center justify-between gap-2">
-              <label className="block text-sm font-medium text-content-primary">
+              <label className="oe-label">
                 {t('siteLogistics.field_bill_lines', { defaultValue: 'Bill positions delivered' })}
               </label>
               <Button
@@ -755,7 +748,7 @@ function BookDeliveryModal({
                 onClick={() => setPicking(true)}
                 disabled={!projectId}
               >
-                <Table2 size={13} className="mr-1 shrink-0" />
+                <Table2 size={14} className="mr-1 shrink-0" />
                 {t('siteLogistics.add_from_bill', { defaultValue: 'Add from bill' })}
               </Button>
             </div>
@@ -800,11 +793,7 @@ function BookDeliveryModal({
                       aria-label={t('siteLogistics.line_quantity', {
                         defaultValue: 'Quantity delivered',
                       })}
-                      className={`h-8 w-24 shrink-0 rounded-lg border bg-surface-primary px-2 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-oe-blue/30 ${
-                        touched && !(Number(line.quantity) > 0)
-                          ? 'border-semantic-error'
-                          : 'border-border'
-                      }`}
+                      className="oe-input w-24 shrink-0 tabular-nums" aria-invalid={!!(touched && !(Number(line.quantity) > 0))}
                     />
                     <span className="w-12 shrink-0 text-2xs text-content-tertiary">
                       {line.unit}
@@ -815,7 +804,7 @@ function BookDeliveryModal({
                       aria-label={t('siteLogistics.remove_line', { defaultValue: 'Remove line' })}
                       className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-content-tertiary hover:bg-semantic-error/10 hover:text-semantic-error transition-colors"
                     >
-                      <X size={13} />
+                      <X size={14} />
                     </button>
                   </li>
                 ))}
@@ -832,7 +821,7 @@ function BookDeliveryModal({
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-content-primary mb-1.5">
+            <label className="oe-label">
               {t('siteLogistics.field_materials', { defaultValue: 'Materials' })}
             </label>
             <input
@@ -853,7 +842,7 @@ function BookDeliveryModal({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium text-content-primary mb-1.5">
+              <label className="oe-label">
                 {t('siteLogistics.field_contact_name', { defaultValue: 'Contact name' })}
               </label>
               <input
@@ -863,7 +852,7 @@ function BookDeliveryModal({
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-content-primary mb-1.5">
+              <label className="oe-label">
                 {t('siteLogistics.field_contact_phone', { defaultValue: 'Contact phone' })}
               </label>
               <input
@@ -875,42 +864,21 @@ function BookDeliveryModal({
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-content-primary mb-1.5">
+            <label className="oe-label">
               {t('siteLogistics.field_notes', { defaultValue: 'Notes' })}
             </label>
             <textarea
               value={form.notes}
               onChange={(e) => set('notes', e.target.value)}
               rows={2}
-              className="w-full rounded-lg border border-border bg-surface-primary px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue resize-none"
+              className="oe-textarea resize-none"
               placeholder={t('siteLogistics.notes_placeholder', {
                 defaultValue: 'Access, offloading, escort...',
               })}
             />
           </div>
         </div>
-
-        <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-border-light">
-          <Button variant="ghost" onClick={onClose} disabled={isPending}>
-            {t('common.cancel', { defaultValue: 'Cancel' })}
-          </Button>
-          <Button variant="primary" onClick={submit} disabled={isPending || !canSubmit}>
-            {isPending ? (
-              <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent mr-2 shrink-0" />
-            ) : isEdit ? (
-              <Check size={16} className="mr-1.5 shrink-0" />
-            ) : (
-              <Truck size={16} className="mr-1.5 shrink-0" />
-            )}
-            <span>
-              {isEdit
-                ? t('siteLogistics.save_changes', { defaultValue: 'Save changes' })
-                : t('siteLogistics.book_delivery', { defaultValue: 'Book delivery' })}
-            </span>
-          </Button>
-        </div>
-      </div>
-
+    </WideModal>
       {picking && projectId && (
         <BillPositionPicker
           projectId={projectId}
@@ -919,7 +887,7 @@ function BookDeliveryModal({
           onClose={() => setPicking(false)}
         />
       )}
-    </div>
+    </>
   );
 }
 
@@ -948,8 +916,8 @@ export function DeliveryRow({
   const navigate = useNavigate();
   // The server says what may be done with this delivery, and why not.
   const can = delivery.can ?? {};
-  const canEdit = offered(can.edit);
-  const canDelete = offered(can.delete);
+  const editReason = whyNot(t as TFn, can.edit);
+  const deleteReason = whyNot(t as TFn, can.delete);
   const cfg = STATUS_CONFIG[delivery.status] ?? STATUS_CONFIG.requested;
   const lines = delivery.lines ?? [];
 
@@ -957,7 +925,7 @@ export function DeliveryRow({
     <div className="flex flex-wrap items-center gap-3 px-4 py-3 border-b border-border-light last:border-b-0 hover:bg-surface-secondary/40 transition-colors">
       {/* Time window */}
       <div className="flex items-center gap-1.5 w-32 shrink-0 font-mono text-sm text-content-secondary tabular-nums">
-        <Clock size={13} className="text-content-tertiary shrink-0" />
+        <Clock size={14} className="text-content-tertiary shrink-0" />
         {fmtTime(delivery.window_start)}-{fmtTime(delivery.window_end)}
       </div>
 
@@ -978,7 +946,7 @@ export function DeliveryRow({
                 return (
                   <span
                     key={line.id}
-                    className="inline-flex items-center gap-0.5 rounded border border-border px-1 py-0.5 text-[9px] font-semibold text-content-tertiary"
+                    className="inline-flex items-center gap-0.5 rounded border border-border px-1 py-0.5 text-2xs font-semibold text-content-tertiary"
                     title={t('siteLogistics.detached_line_hint', {
                       defaultValue:
                         'The estimate line this was booked against has been deleted. The delivery record stands.',
@@ -1001,7 +969,7 @@ export function DeliveryRow({
                     defaultValue: 'Open {{description}} in the bill',
                     description: line.description,
                   })}
-                  className="inline-flex items-center gap-0.5 rounded border border-oe-blue/30 bg-oe-blue-subtle px-1 py-0.5 text-[9px] font-semibold text-oe-blue-text hover:bg-oe-blue/10 transition-colors"
+                  className="inline-flex items-center gap-0.5 rounded border border-oe-blue/30 bg-oe-blue-subtle px-1 py-0.5 text-2xs font-semibold text-oe-blue-text hover:bg-oe-blue/10 transition-colors"
                 >
                   <Table2 size={9} className="shrink-0" />
                   {label}
@@ -1019,7 +987,7 @@ export function DeliveryRow({
             className="mt-0.5 flex items-center gap-1 text-2xs text-semantic-warning"
             data-testid="delivery-warning"
           >
-            <AlertTriangle size={11} className="shrink-0" aria-hidden />
+            <AlertTriangle size={12} className="shrink-0" aria-hidden />
             {served(t as TFn, `site_logistics.errors.${w.code}`, humanise(w.code))}
           </p>
         ))}
@@ -1049,71 +1017,74 @@ export function DeliveryRow({
 
       {/* Actions */}
       <div className="flex items-center gap-1.5 shrink-0">
-        {shown(can.approve) && (delivery.status === 'requested' || delivery.status === 'rejected') && (
+        {!absent(can.approve) && (delivery.status === 'requested' || delivery.status === 'rejected') && (
           <Button
             variant="primary"
             size="sm"
             disabled={busy || denied(can.approve)}
-            title={reasonText(t as TFn, can.approve)}
+            title={whyNot(t as TFn, can.approve)}
             onClick={() => onApprove(delivery)}
           >
-            <Check size={13} className="mr-1" />
+            <Check size={14} className="mr-1" />
             {t('siteLogistics.action_approve', { defaultValue: 'Approve' })}
           </Button>
         )}
-        {shown(can.reject) && (delivery.status === 'requested' || delivery.status === 'approved') && (
+        {!absent(can.reject) && (delivery.status === 'requested' || delivery.status === 'approved') && (
           <Button
             variant="ghost"
             size="sm"
             disabled={busy || denied(can.reject)}
-            title={reasonText(t as TFn, can.reject)}
+            title={whyNot(t as TFn, can.reject)}
             onClick={() => onReject(delivery)}
           >
-            <Ban size={13} className="mr-1" />
+            <Ban size={14} className="mr-1" />
             {t('siteLogistics.action_reject', { defaultValue: 'Reject' })}
           </Button>
         )}
-        {canEdit && delivery.status === 'approved' && (
+        {!absent(can.edit) && delivery.status === 'approved' && (
           <Button
             variant="ghost"
             size="sm"
+            disabledReason={editReason}
             disabled={busy}
             onClick={() => onAdvance(delivery, 'arrived')}
             title={t('siteLogistics.action_mark_arrived', { defaultValue: 'Mark arrived' })}
           >
-            <LogIn size={13} className="mr-1" />
+            <LogIn size={14} className="mr-1" />
             {t('siteLogistics.action_mark_arrived', { defaultValue: 'Mark arrived' })}
           </Button>
         )}
-        {canEdit && delivery.status === 'arrived' && (
+        {!absent(can.edit) && delivery.status === 'arrived' && (
           <Button
             variant="ghost"
             size="sm"
+            disabledReason={editReason}
             disabled={busy}
             onClick={() => onAdvance(delivery, 'completed')}
             title={t('siteLogistics.action_mark_completed', { defaultValue: 'Mark completed' })}
           >
-            <CheckCircle2 size={13} className="mr-1" />
+            <CheckCircle2 size={14} className="mr-1" />
             {t('siteLogistics.action_mark_completed', { defaultValue: 'Mark completed' })}
           </Button>
         )}
-        {canEdit && (
+        {!absent(can.edit) && (
           <button
             onClick={() => onEdit(delivery)}
-            disabled={busy}
+            disabled={busy || !!editReason}
             aria-label={t('siteLogistics.action_edit', { defaultValue: 'Edit delivery' })}
-            title={t('siteLogistics.action_edit', { defaultValue: 'Edit delivery' })}
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-content-tertiary hover:bg-surface-secondary hover:text-content-primary transition-colors disabled:opacity-40"
+            title={editReason ?? t('siteLogistics.action_edit', { defaultValue: 'Edit delivery' })}
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-content-tertiary hover:bg-surface-secondary hover:text-content-primary transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <Pencil size={14} />
           </button>
         )}
-        {canDelete && (
+        {!absent(can.delete) && (
           <button
             onClick={() => onDelete(delivery)}
-            disabled={busy}
+            disabled={busy || !!deleteReason}
             aria-label={t('common.delete', { defaultValue: 'Delete' })}
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-content-tertiary hover:bg-semantic-error/10 hover:text-semantic-error transition-colors disabled:opacity-40"
+            title={deleteReason}
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-content-tertiary hover:bg-semantic-error/10 hover:text-semantic-error transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <Trash2 size={14} />
           </button>
@@ -1332,12 +1303,11 @@ function DeliveryBoard({
                 })
           }
           action={
-            !day && !gateFilter && !statusFilter && offered(mayBook)
-              ? {
-                  label: t('siteLogistics.book_delivery', { defaultValue: 'Book delivery' }),
-                  onClick: onBook,
-                }
-              : undefined
+            !day && !gateFilter && !statusFilter && !absent(mayBook) ? (
+              <Button variant="primary" disabledReason={whyNot(t as TFn, mayBook)} onClick={onBook}>
+                {t('siteLogistics.book_delivery', { defaultValue: 'Book delivery' })}
+              </Button>
+            ) : undefined
           }
         />
       ) : (
@@ -1346,7 +1316,7 @@ function DeliveryBoard({
             <div key={key}>
               <div className="flex items-center gap-2 mb-2">
                 <Calendar size={14} className="text-content-tertiary" />
-                <h3 className="text-sm font-semibold text-content-secondary">
+                <h3 className="oe-card-title text-content-secondary">
                   {fmtDateHeader(items[0]!.window_start)}
                 </h3>
                 <span className="text-2xs text-content-tertiary tabular-nums">
@@ -1385,7 +1355,9 @@ function GatesPanel({ projectId }: { projectId: string }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const addToast = useToastStore((s) => s.addToast);
-  const canCreate = offered(useBoardCreate(projectId, 'gate'));
+  const createVerdict = useBoardCreate(projectId, 'gate');
+  const canCreate = offered(createVerdict);
+  const createReason = whyNot(t as TFn, createVerdict);
 
   const [name, setName] = useState('');
   const [openTime, setOpenTime] = useState('07:00');
@@ -1458,8 +1430,9 @@ function GatesPanel({ projectId }: { projectId: string }) {
   return (
     <div className="space-y-4">
       {del.dialog}
-      {canCreate && (
+      {!absent(createVerdict) && (
         <Card padding="none" className="p-4">
+          <fieldset disabled={!canCreate} title={createReason} className="m-0 min-w-0 border-0 p-0">
           <p className="text-sm font-medium text-content-primary mb-3">
             {t('siteLogistics.add_gate', { defaultValue: 'Add a gate' })}
           </p>
@@ -1519,6 +1492,7 @@ function GatesPanel({ projectId }: { projectId: string }) {
               })}
             </p>
           )}
+          </fieldset>
         </Card>
       )}
 
@@ -1565,7 +1539,8 @@ function GateCard({
 }) {
   const { t } = useTranslation();
   const canEdit = offered(gate.can?.edit);
-  const canDelete = offered(gate.can?.delete);
+  const editReason = whyNot(t as TFn, gate.can?.edit);
+  const deleteReason = whyNot(t as TFn, gate.can?.delete);
   const [editing, setEditing] = useState(false);
 
   if (editing) {
@@ -1590,25 +1565,26 @@ function GateCard({
           <span className="text-sm font-semibold text-content-primary truncate">{gate.name}</span>
         </div>
         <div className="flex items-center gap-1 shrink-0">
-          {canEdit && (
+          {!absent(gate.can?.edit) && (
             <button
               onClick={() => setEditing(true)}
-              disabled={busy}
+              disabled={busy || !!editReason}
               aria-label={t('siteLogistics.edit_gate', { defaultValue: 'Edit gate' })}
-              title={t('siteLogistics.edit_gate', { defaultValue: 'Edit gate' })}
+              title={editReason ?? t('siteLogistics.edit_gate', { defaultValue: 'Edit gate' })}
               className="flex h-7 w-7 items-center justify-center rounded-lg text-content-tertiary hover:bg-surface-secondary hover:text-content-primary transition-colors disabled:opacity-40"
             >
-              <Pencil size={13} />
+              <Pencil size={14} />
             </button>
           )}
-          {canDelete && (
+          {!absent(gate.can?.delete) && (
             <button
               onClick={onDelete}
-              disabled={busy}
+              disabled={busy || !!deleteReason}
+              title={deleteReason}
               aria-label={t('common.delete', { defaultValue: 'Delete' })}
               className="flex h-7 w-7 items-center justify-center rounded-lg text-content-tertiary hover:bg-semantic-error/10 hover:text-semantic-error transition-colors disabled:opacity-40"
             >
-              <Trash2 size={13} />
+              <Trash2 size={14} />
             </button>
           )}
         </div>
@@ -1624,7 +1600,7 @@ function GateCard({
         })}
       </div>
       {gate.notes && <p className="text-2xs text-content-tertiary">{gate.notes}</p>}
-      <GateLimits gate={gate} canEdit={canEdit} />
+      <GateLimits gate={gate} canEdit={canEdit} editReason={editReason} />
     </Card>
   );
 }
@@ -1729,7 +1705,7 @@ function GateEditForm({
           {t('common.cancel', { defaultValue: 'Cancel' })}
         </Button>
         <Button variant="primary" size="sm" onClick={submit} disabled={!canSave}>
-          <Check size={13} className="mr-1" />
+          <Check size={14} className="mr-1" />
           {t('common.save', { defaultValue: 'Save' })}
         </Button>
       </div>
@@ -1743,7 +1719,9 @@ function LaydownPanel({ projectId }: { projectId: string }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const addToast = useToastStore((s) => s.addToast);
-  const canCreate = offered(useBoardCreate(projectId, 'zone'));
+  const createVerdict = useBoardCreate(projectId, 'zone');
+  const canCreate = offered(createVerdict);
+  const createReason = whyNot(t as TFn, createVerdict);
 
   const [name, setName] = useState('');
   const [capacityDesc, setCapacityDesc] = useState('');
@@ -1819,8 +1797,9 @@ function LaydownPanel({ projectId }: { projectId: string }) {
   return (
     <div className="space-y-4">
       {del.dialog}
-      {canCreate && (
+      {!absent(createVerdict) && (
         <Card padding="none" className="p-4">
+          <fieldset disabled={!canCreate} title={createReason} className="m-0 min-w-0 border-0 p-0">
           <p className="text-sm font-medium text-content-primary mb-3">
             {t('siteLogistics.add_zone', { defaultValue: 'Add a laydown zone' })}
           </p>
@@ -1860,6 +1839,7 @@ function LaydownPanel({ projectId }: { projectId: string }) {
               {t('siteLogistics.add_zone', { defaultValue: 'Add a laydown zone' })}
             </Button>
           </div>
+          </fieldset>
         </Card>
       )}
 
@@ -1905,8 +1885,8 @@ function LaydownCard({
   savePending: boolean;
 }) {
   const { t } = useTranslation();
-  const canEdit = offered(zone.can?.edit);
-  const canDelete = offered(zone.can?.delete);
+  const editReason = whyNot(t as TFn, zone.can?.edit);
+  const deleteReason = whyNot(t as TFn, zone.can?.delete);
   const [editing, setEditing] = useState(false);
 
   if (editing) {
@@ -1927,29 +1907,30 @@ function LaydownCard({
     <Card padding="none" className="p-4 flex flex-col gap-2">
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          <MapPin size={16} className="text-emerald-600 shrink-0" />
+          <MapPin size={16} className="text-semantic-success shrink-0" />
           <span className="text-sm font-semibold text-content-primary truncate">{zone.name}</span>
         </div>
         <div className="flex items-center gap-1 shrink-0">
-          {canEdit && (
+          {!absent(zone.can?.edit) && (
             <button
               onClick={() => setEditing(true)}
-              disabled={busy}
+              disabled={busy || !!editReason}
               aria-label={t('siteLogistics.edit_zone', { defaultValue: 'Edit zone' })}
-              title={t('siteLogistics.edit_zone', { defaultValue: 'Edit zone' })}
+              title={editReason ?? t('siteLogistics.edit_zone', { defaultValue: 'Edit zone' })}
               className="flex h-7 w-7 items-center justify-center rounded-lg text-content-tertiary hover:bg-surface-secondary hover:text-content-primary transition-colors disabled:opacity-40"
             >
-              <Pencil size={13} />
+              <Pencil size={14} />
             </button>
           )}
-          {canDelete && (
+          {!absent(zone.can?.delete) && (
             <button
               onClick={onDelete}
-              disabled={busy}
+              disabled={busy || !!deleteReason}
+              title={deleteReason}
               aria-label={t('common.delete', { defaultValue: 'Delete' })}
               className="flex h-7 w-7 items-center justify-center rounded-lg text-content-tertiary hover:bg-semantic-error/10 hover:text-semantic-error transition-colors disabled:opacity-40"
             >
-              <Trash2 size={13} />
+              <Trash2 size={14} />
             </button>
           )}
         </div>
@@ -1999,7 +1980,7 @@ function LaydownEditForm({
   return (
     <Card padding="none" className="p-4 flex flex-col gap-3">
       <div className="flex items-center gap-2 text-sm font-semibold text-content-primary">
-        <Pencil size={14} className="text-emerald-600 shrink-0" />
+        <Pencil size={14} className="text-semantic-success shrink-0" />
         {t('siteLogistics.edit_zone', { defaultValue: 'Edit zone' })}
       </div>
       <input
@@ -2032,7 +2013,7 @@ function LaydownEditForm({
           {t('common.cancel', { defaultValue: 'Cancel' })}
         </Button>
         <Button variant="primary" size="sm" onClick={submit} disabled={!canSave}>
-          <Check size={13} className="mr-1" />
+          <Check size={14} className="mr-1" />
           {t('common.save', { defaultValue: 'Save' })}
         </Button>
       </div>
@@ -2098,7 +2079,7 @@ function OccupancyChip({
       className={clsx(
         'inline-flex items-center gap-0.5 rounded-md px-1.5 py-0.5 text-2xs font-semibold tabular-nums shrink-0',
         over
-          ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400'
+          ? 'bg-semantic-warning-bg text-semantic-warning'
           : 'bg-surface-secondary text-content-secondary',
       )}
       title={
@@ -2280,7 +2261,7 @@ function GateTimeline({
       `${title} ${day}`,
     )}</title><style>body{font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;margin:24px;color:#111}h1{font-size:18px;margin:0 0 4px}p{margin:0 0 16px;color:#555;font-size:13px}table{border-collapse:collapse;width:100%;font-size:12px}th,td{border:1px solid #ccc;padding:6px 8px;text-align:left;vertical-align:top}th{background:#f3f4f6}@media print{@page{margin:14mm}}</style></head><body><h1>${escHtml(
       title,
-    )}</h1><p>${escHtml(day)}</p><table><thead><tr>${headHtml}</tr></thead><tbody>${rowsHtml}</tbody></table></body></html>`;
+    )}</h1><p>${escHtml(day)}</p><table className="oe-table"><thead><tr>${headHtml}</tr></thead><tbody>${rowsHtml}</tbody></table></body></html>`;
     const w = window.open('', '_blank', 'width=1024,height=720');
     if (!w) {
       addToast({
@@ -2337,7 +2318,7 @@ function GateTimeline({
         </div>
         <div className="flex items-center gap-1.5">
           <Button variant="ghost" size="sm" onClick={exportCsv} disabled={!sortedActive.length}>
-            <Download size={14} className="mr-1" />
+            <Upload size={14} className="mr-1" />
             {t('siteLogistics.export_csv', { defaultValue: 'Export CSV' })}
           </Button>
           <Button variant="ghost" size="sm" onClick={printDay} disabled={!sortedActive.length}>
@@ -2362,12 +2343,11 @@ function GateTimeline({
               'Add a gate and book deliveries to see the day laid out gate by gate, hour by hour.',
           })}
           action={
-            offered(mayBook)
-              ? {
-                  label: t('siteLogistics.book_delivery', { defaultValue: 'Book delivery' }),
-                  onClick: onBook,
-                }
-              : undefined
+            !absent(mayBook) ? (
+              <Button variant="primary" disabledReason={whyNot(t as TFn, mayBook)} onClick={onBook}>
+                {t('siteLogistics.book_delivery', { defaultValue: 'Book delivery' })}
+              </Button>
+            ) : undefined
           }
         />
       ) : (
@@ -2473,7 +2453,7 @@ function GateTimeline({
                                 delivery.window_end,
                               )}  ${delivery.supplier_name}`}
                               className={clsx(
-                                'absolute rounded-md border border-black/5 px-1.5 py-1 text-left overflow-hidden',
+                                'absolute rounded-lg border border-black/5 px-1.5 py-1 text-left overflow-hidden',
                                 cfg.cls,
                                 canEdit
                                   ? 'cursor-pointer hover:shadow-md hover:ring-1 hover:ring-oe-blue/40 transition-shadow'
@@ -2506,7 +2486,7 @@ function GateTimeline({
           {/* Legend + empty-day hint */}
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-2xs text-content-tertiary">
             <span className="inline-flex items-center gap-1">
-              <AlertTriangle size={11} className="text-amber-600" />
+              <AlertTriangle size={12} className="text-semantic-warning" />
               {t('siteLogistics.timeline_legend_over', {
                 defaultValue: 'Amber occupancy means the gate is over capacity at some point',
               })}
@@ -2595,7 +2575,7 @@ function BillCoveragePanel({ projectId }: { projectId: string }) {
                 defaultValue: 'Positions with deliveries',
               })}
             </span>
-            <span className="mt-1 text-2xl font-bold tabular-nums text-content-primary">
+            <span className="mt-1 text-2xl font-semibold tabular-nums text-content-primary">
               {data.linked_position_count}
             </span>
           </div>
@@ -2603,7 +2583,7 @@ function BillCoveragePanel({ projectId }: { projectId: string }) {
             <span className="text-2xs font-medium uppercase tracking-wide text-content-tertiary">
               {t('siteLogistics.stat_value_on_site', { defaultValue: 'Value on site' })}
             </span>
-            <span className="mt-1 text-2xl font-bold tabular-nums text-content-primary">
+            <span className="mt-1 text-2xl font-semibold tabular-nums text-content-primary">
               <MoneyDisplay amount={data.delivered_value_total} currency={currency} />
             </span>
           </div>
@@ -2612,7 +2592,7 @@ function BillCoveragePanel({ projectId }: { projectId: string }) {
               <span className="text-2xs font-medium uppercase tracking-wide text-content-tertiary">
                 {t('siteLogistics.stat_detached_lines', { defaultValue: 'Lines off the bill' })}
               </span>
-              <span className="mt-1 flex items-center gap-1.5 text-2xl font-bold tabular-nums text-content-primary">
+              <span className="mt-1 flex items-center gap-1.5 text-2xl font-semibold tabular-nums text-content-primary">
                 <Unlink size={16} className="shrink-0 text-content-tertiary" />
                 {data.detached_line_count}
               </span>
@@ -2644,28 +2624,28 @@ function BillCoveragePanel({ projectId }: { projectId: string }) {
           />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="oe-table">
               <thead>
-                <tr className="border-b border-border-light text-2xs uppercase tracking-wide text-content-tertiary">
-                  <th className="px-4 py-2 text-left font-medium">
+                <tr className="text-2xs uppercase tracking-wide text-content-tertiary">
+                  <th>
                     {t('siteLogistics.col_item', { defaultValue: 'Item' })}
                   </th>
-                  <th className="px-4 py-2 text-left font-medium">
+                  <th>
                     {t('siteLogistics.col_description', { defaultValue: 'Description' })}
                   </th>
-                  <th className="px-4 py-2 text-right font-medium">
+                  <th className="text-right">
                     {t('siteLogistics.col_bill_quantity', { defaultValue: 'In the bill' })}
                   </th>
-                  <th className="px-4 py-2 text-right font-medium">
+                  <th className="text-right">
                     {t('siteLogistics.col_booked', { defaultValue: 'Booked in' })}
                   </th>
-                  <th className="px-4 py-2 text-right font-medium">
+                  <th className="text-right">
                     {t('siteLogistics.col_delivered', { defaultValue: 'On site' })}
                   </th>
-                  <th className="px-4 py-2 text-right font-medium">
+                  <th className="text-right">
                     {t('siteLogistics.col_outstanding', { defaultValue: 'Outstanding' })}
                   </th>
-                  <th className="px-4 py-2 text-right font-medium">
+                  <th className="text-right">
                     {t('siteLogistics.col_value_on_site', { defaultValue: 'Value on site' })}
                   </th>
                 </tr>
@@ -2679,7 +2659,7 @@ function BillCoveragePanel({ projectId }: { projectId: string }) {
                       row.over_delivered && 'bg-semantic-warning/5',
                     )}
                   >
-                    <td className="px-4 py-2 align-top">
+                    <td className="align-top">
                       <button
                         type="button"
                         onClick={() =>
@@ -2694,7 +2674,7 @@ function BillCoveragePanel({ projectId }: { projectId: string }) {
                         {row.ordinal || '-'}
                       </button>
                     </td>
-                    <td className="px-4 py-2 align-top text-content-primary">
+                    <td className="align-top">
                       <span className="line-clamp-2">{row.description}</span>
                       {row.over_delivered && (
                         <span className="mt-0.5 flex items-center gap-1 text-2xs text-semantic-warning">
@@ -2705,13 +2685,13 @@ function BillCoveragePanel({ projectId }: { projectId: string }) {
                         </span>
                       )}
                     </td>
-                    <td className="px-4 py-2 text-right align-top tabular-nums text-content-secondary">
+                    <td className="text-right align-top tabular-nums text-content-secondary">
                       <QuantityDisplay value={row.bill_quantity} unit={row.unit} />
                     </td>
-                    <td className="px-4 py-2 text-right align-top tabular-nums text-content-secondary">
+                    <td className="text-right align-top tabular-nums text-content-secondary">
                       <QuantityDisplay value={row.booked_quantity} unit={row.unit} />
                     </td>
-                    <td className="px-4 py-2 text-right align-top tabular-nums font-medium text-content-primary">
+                    <td className="text-right align-top tabular-nums">
                       <QuantityDisplay value={row.delivered_quantity} unit={row.unit} />
                     </td>
                     <td
@@ -2724,7 +2704,7 @@ function BillCoveragePanel({ projectId }: { projectId: string }) {
                     >
                       <QuantityDisplay value={row.outstanding_quantity} unit={row.unit} />
                     </td>
-                    <td className="px-4 py-2 text-right align-top tabular-nums text-content-primary">
+                    <td className="text-right align-top tabular-nums">
                       <MoneyDisplay amount={row.delivered_value} currency={currency} />
                     </td>
                   </tr>
@@ -2778,6 +2758,12 @@ function useConfirmDelete() {
 type TabKey = 'deliveries' | 'timeline' | 'coverage' | 'gates' | 'laydown' | 'plan';
 
 const TAB_KEYS: TabKey[] = ['deliveries', 'timeline', 'coverage', 'gates', 'laydown', 'plan'];
+
+/** Why this reader may not take an action that exists: the server's reason, else the plain role sentence. */
+function whyNot(t: TFn, verdict: Verdict | undefined): string | undefined {
+  if (!denied(verdict)) return undefined;
+  return reasonText(t, verdict) ?? roleReasonText(t as unknown as Parameters<typeof roleReasonText>[0], 'editor');
+}
 
 export function SiteLogisticsPage() {
   const { t } = useTranslation();
@@ -2974,7 +2960,7 @@ export function SiteLogisticsPage() {
     : [];
 
   return (
-    <div className="space-y-5 animate-fade-in bg-surface-page rounded-2xl p-4 sm:p-5">
+    <div className="space-y-5 animate-fade-in">
       <Breadcrumb
         items={[
           ...(projectName ? [{ label: projectName, to: `/projects/${projectId}` }] : []),
@@ -3043,7 +3029,7 @@ export function SiteLogisticsPage() {
               <span className="text-2xs font-medium uppercase tracking-wide text-content-tertiary">
                 {c.label}
               </span>
-              <span className="mt-1 text-2xl font-bold tabular-nums text-content-primary">
+              <span className="mt-1 text-2xl font-semibold tabular-nums text-content-primary">
                 {c.value}
               </span>
             </div>

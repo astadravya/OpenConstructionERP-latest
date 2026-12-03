@@ -17,6 +17,7 @@ Stateless service layer. Handles:
 - Activity log queries
 """
 
+import copy
 import logging
 import math
 import re
@@ -24,14 +25,16 @@ import uuid
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from decimal import Decimal, InvalidOperation
+from decimal import ROUND_HALF_EVEN, Context, Decimal, InvalidOperation
+from functools import cache
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, Any, Final, NamedTuple
+from typing import TYPE_CHECKING, Any, Final, Literal, NamedTuple
 
 from fastapi import HTTPException, status
 
 if TYPE_CHECKING:
     from app.modules.boq.schemas import PositionLinksResponse
+from sqlalchemy import inspect as sa_inspect
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -41,6 +44,7 @@ from app.core.events import event_bus, publish_after_commit
 from app.core.i18n import get_locale
 from app.core.stats import percentile
 from app.core.validation.messages import translate
+from app.database import GUID
 
 # ── CWICR variant snapshot helpers ───────────────────────────────────────
 #
@@ -67,6 +71,31 @@ from app.core.validation.messages import translate
 # rewrite the BOQ position's price.  Callers re-stamp the snapshot only when
 # ``variant`` or ``variant_default`` actually changes - a no-op patch leaves
 # the existing snapshot intact.
+
+
+# Same bound as app.core.decimal_types.FiniteDecimal (|v| < 1e22).
+_FX_RATE_LIMIT = Decimal(10) ** 22
+_SNAPSHOT_RATE_TOLERANCE = Decimal("0.005")
+_SNAPSHOT_RATE_QUANTUM = Decimal("0.0001")
+# Default context (28 digits) makes quantize raise on rates above ~1e24.
+_SNAPSHOT_RATE_CONTEXT = Context(prec=80, rounding=ROUND_HALF_EVEN)
+# Position columns a snapshot does not copy: restore owns the row identity, the
+# tree and the peer link, and the stamps belong to the row, not to the bill.
+_SNAPSHOT_POSITION_SKIP = frozenset(
+    {"id", "boq_id", "parent_id", "created_at", "updated_at", "version", "link_group_id", "link_role"}
+)
+# Required columns without a model default, for snapshots that predate them.
+_SNAPSHOT_POSITION_FALLBACKS: dict[str, Any] = {"unit": "pcs", "classification": {}, "metadata": {}}
+
+
+def _snapshot_rate(value: object) -> float:
+    """Unit rate for a variant snapshot: exact Decimal, 4dp half-even, float only for the JSON edge."""
+    return float(_to_decimal(value).quantize(_SNAPSHOT_RATE_QUANTUM, context=_SNAPSHOT_RATE_CONTEXT))
+
+
+def _snapshot_rate_unchanged(stored: object, new_rate: float) -> bool:
+    """Whether a stored snapshot rate is within half a cent of the new one."""
+    return abs(_to_decimal(stored) - _to_decimal(new_rate)) < _SNAPSHOT_RATE_TOLERANCE
 
 
 def _stamp_variant_snapshot(
@@ -110,11 +139,7 @@ def _stamp_variant_snapshot(
 
     # Numeric rate - quantise lightly so the snapshot never carries a
     # full-precision Decimal that won't survive JSON round-trip.
-    try:
-        rate_val = float(unit_rate) if unit_rate is not None else 0.0
-    except (TypeError, ValueError):
-        rate_val = 0.0
-    rate_val = round(rate_val, 4)
+    rate_val = _snapshot_rate(unit_rate)
 
     if has_user_pick:
         label = str(variant["label"])
@@ -128,7 +153,7 @@ def _stamp_variant_snapshot(
         isinstance(existing, dict)
         and existing.get("label") == label
         and existing.get("source") == source
-        and abs(float(existing.get("rate", 0)) - rate_val) < 0.005
+        and _snapshot_rate_unchanged(existing.get("rate"), rate_val)
     ):
         # No-op patch - preserve the original captured_at timestamp so the
         # immutability marker doesn't drift on every unrelated metadata
@@ -185,11 +210,7 @@ def _stamp_resource_variant_snapshots(
         if not (has_user_pick or has_default):
             continue
 
-        try:
-            rate_val = float(resource.get("unit_rate", 0) or 0)
-        except (TypeError, ValueError):
-            rate_val = 0.0
-        rate_val = round(rate_val, 4)
+        rate_val = _snapshot_rate(resource.get("unit_rate"))
 
         if has_user_pick:
             label = str(variant["label"])
@@ -203,7 +224,7 @@ def _stamp_resource_variant_snapshots(
             isinstance(existing, dict)
             and existing.get("label") == label
             and existing.get("source") == source
-            and abs(float(existing.get("rate", 0)) - rate_val) < 0.005
+            and _snapshot_rate_unchanged(existing.get("rate"), rate_val)
         ):
             continue
 
@@ -286,9 +307,11 @@ async def _safe_audit(
 # move. The table itself lives in a module the methodology catalogue can import.
 from app.modules.boq.activity_text import activity_description
 from app.modules.boq.base_date import ACCEPTED_SHAPES, price_base_day, tax_point
+from app.modules.boq.gaeb_common import is_excluded_from_total
 from app.modules.boq.markup_templates import (
     CONSTRUCTION_TIER_COUNTRIES,
     CONSTRUCTION_TIER_TAX_CODE,
+    EDITION_REGIONS,
     region_key_for_country,
     resolve_region_lines,
 )
@@ -301,6 +324,16 @@ from app.modules.boq.models import (
     Position,
     QuantityLink,
 )
+from app.modules.boq.peer_lines import (
+    MAX_PEER_LINK_IDS,
+    PEER,
+    PEER_FIELDS,
+    PEER_META_KEYS,
+    changed_meta_keys,
+    peer_metadata,
+    same_rate,
+    same_unit,
+)
 from app.modules.boq.price_list_carry import PRICE_LIST_KEY, carry_from_link, linked_cost_item_id
 from app.modules.boq.repository import (
     ActivityLogRepository,
@@ -309,11 +342,20 @@ from app.modules.boq.repository import (
     PositionRepository,
     QuantityLinkRepository,
 )
+from app.modules.boq.resource_basis import (
+    BASIS_KEY,
+    PER_POSITION,
+    ROW_POSITION_QUANTITY_KEY,
+    apply_resource_basis,
+    resource_basis,
+    rows_at_position_quantities,
+)
 from app.modules.boq.resource_norms import (
     clear_unit_rate_kept,
     stamp_unit_rate_kept,
     untrusted_buildup_reason,
 )
+from app.modules.boq.restructure import plan_restructure, to_position_fields, to_section_fields
 from app.modules.boq.schemas import (
     ActivityLogList,
     ActivityLogResponse,
@@ -347,13 +389,17 @@ from app.modules.boq.schemas import (
     QuantityLinkRefreshResponse,
     QuantityLinkRefreshRow,
     QuantityLinkResponse,
+    QuantityLinkUpdate,
     ResourceCodeLookupResponse,
     ResourceCodeMatch,
+    RestructureRequest,
+    RestructureResult,
     ScenarioCreate,
     SectionCreate,
     SectionResponse,
     SheetEditRequest,
     TemplateInfo,
+    check_markup_sign,
 )
 from app.modules.boq.templates import TEMPLATES
 from app.modules.costs.repository import CostItemRepository
@@ -370,6 +416,14 @@ logger = logging.getLogger(__name__)
 # They are re-exported above so every existing reader keeps working, and they
 # left this file because the methodology catalogue now derives its country
 # templates from them and cannot import a module that pulls in SQLAlchemy.
+
+
+def _float_or_none(value: object) -> float | None:
+    """Read a stored percentage string as a float, None when it is not a number."""
+    try:
+        return float(str(value))
+    except (TypeError, ValueError):
+        return None
 
 
 def _to_decimal(
@@ -505,6 +559,13 @@ def _compute_total(
     return str(_quantize_money(q * r))
 
 
+def _resource_line_total(
+    quantity: str | int | float | Decimal | None, rate: str | int | float | Decimal | None
+) -> Decimal:
+    """One resource line total (qty x rate) in exact Decimal, 4dp like a position total."""
+    return _quantize_money(_to_decimal(quantity) * _to_decimal(rate))
+
+
 def _str_to_float(value: str | None) -> float:
     """Convert a string-stored numeric value to float, defaulting to 0.0.
 
@@ -548,9 +609,52 @@ def _is_section(position: Position) -> bool:
     This enables multi-level BOQ hierarchies (3-4+ levels).
     """
     unit = (position.unit or "").strip().lower()
-    qty = _str_to_float(position.quantity)
-    rate = _str_to_float(position.unit_rate)
-    return unit in SECTION_UNITS and qty == 0.0 and rate == 0.0
+    return unit in SECTION_UNITS and _to_decimal(position.quantity) == 0 and _to_decimal(position.unit_rate) == 0
+
+
+@dataclass
+class _LinkComputation:
+    """One evaluation of a quantity-link rule against one model."""
+
+    quantity: Decimal
+    contributing: list[str]
+    missing: list[str]
+    # Variables the left-out elements lacked (Issue #592), never a silent zero.
+    missing_variables: list[str]
+    values: list[Decimal]
+
+
+def _as_uuid(value: Any) -> uuid.UUID | None:
+    """A UUID out of a UUID or its string; None for anything else."""
+    if value is None or isinstance(value, uuid.UUID):
+        return value
+    try:
+        return uuid.UUID(str(value))
+    except (ValueError, TypeError):
+        return None
+
+
+@cache
+def _snapshot_position_columns() -> tuple[tuple[str, str, bool], ...]:
+    """(attribute, snapshot key, holds a UUID) for every Position column a snapshot carries."""
+    return tuple(
+        (attr.key, attr.columns[0].name, isinstance(attr.columns[0].type, GUID))
+        for attr in sa_inspect(Position).column_attrs
+        if attr.columns[0].name not in _SNAPSHOT_POSITION_SKIP
+    )
+
+
+def _decimal_overrides(raw: Mapping[str, Any] | None) -> dict[str, Decimal]:
+    """Imposed formula variables as exact Decimals; unreadable entries are ignored."""
+    out: dict[str, Decimal] = {}
+    for key, value in (raw or {}).items():
+        try:
+            number = Decimal(str(value).strip())
+        except (InvalidOperation, ValueError, TypeError):
+            continue
+        if number.is_finite():
+            out[str(key)] = number
+    return out
 
 
 def is_empty_position(position: Any) -> bool:
@@ -583,7 +687,7 @@ def is_empty_position(position: Any) -> bool:
     if _is_section(position):
         return False
     description = (getattr(position, "description", "") or "").strip()
-    return not description and _str_to_float(getattr(position, "quantity", 0)) == 0.0
+    return not description and _to_decimal(getattr(position, "quantity", 0)) == 0
 
 
 def exportable_positions(positions: Iterable[Any]) -> list[Any]:
@@ -700,6 +804,28 @@ def _resource_total_in_base(
     return total
 
 
+def _derived_unit_rate_str(
+    resources: list[dict[str, Any]],
+    metadata: Any,
+    quantity: Any,
+    fx_rates_map: dict[str, str] | None,
+    base_currency: str,
+) -> str:
+    """The unit rate a position's resource rows derive, quantised for storage.
+
+    Per-unit rows (the default): ``sum(quantity * unit_rate)``. Rows entered for
+    the whole position (``resource_basis.PER_POSITION``): their total divided
+    by the position quantity, computed from the entered quantities so a norm
+    that does not terminate never enters the sum. A quantity of zero falls back
+    to the per-unit sum, which the stored norms still carry.
+    """
+    qty = _to_decimal(quantity)
+    if resource_basis(metadata) == PER_POSITION and qty > 0:
+        position_sum = _resource_total_in_base(rows_at_position_quantities(resources), fx_rates_map, base_currency)
+        return _quantize_money_str(position_sum / qty)
+    return _quantize_money_str(_resource_total_in_base(resources, fx_rates_map, base_currency))
+
+
 def _detect_resource_fx_warnings(
     resources: list[dict[str, Any]] | None,
     fx_rates_map: dict[str, str] | None,
@@ -742,7 +868,7 @@ def resource_fx_factor(
     currency: str | None,
     base_currency: str | None,
     fx_rates_map: dict[str, str] | None,
-) -> float | None:
+) -> Decimal | None:
     """The multiplier that converts ``currency`` into ``base_currency``.
 
     This is the project's FX policy stated once, so callers stop restating it.
@@ -778,16 +904,13 @@ def resource_fx_factor(
     code = (currency or "").strip().upper()
     base = (base_currency or "").strip().upper()
     if not code or not base or code == base:
-        return 1.0
+        return Decimal("1")
 
     raw = (fx_rates_map or {}).get(code)
     if raw is None:
         return None
-    try:
-        rate = float(raw)
-    except (ValueError, TypeError):
-        return None
-    if not math.isfinite(rate) or rate <= 0.0:
+    rate = _to_decimal(raw, default=Decimal("-1"))
+    if rate <= 0 or rate >= _FX_RATE_LIMIT:
         return None
     return rate
 
@@ -856,7 +979,7 @@ def _position_total_in_base(
     if factor is None:
         return Decimal("0")
     if code and base and code != base:
-        amount *= _to_decimal((fx_rates_map or {}).get(code))
+        amount *= factor
     return amount
 
 
@@ -895,6 +1018,9 @@ def _leaf_total_base_with_resources(
     Pure function - no DB I/O.  Safe to call from the structured rollup,
     compare, and export paths.
     """
+    if is_excluded_from_total(pos):
+        # A Bedarfsposition ohne Gesamtbetrag is priced but never summed.
+        return Decimal("0")
     meta = getattr(pos, "metadata_", None)
     if not isinstance(meta, dict):
         meta = getattr(pos, "metadata", None)
@@ -1646,16 +1772,41 @@ def _without_unresolved_escalation(markups: list[BOQMarkup], unresolved: Mapping
 IMPORT_DEDUCTIONS_ROLE = "import_deductions"
 
 
+def _markup_meta(markup: BOQMarkup) -> dict:
+    """A markup's ``metadata_`` dict, or ``{}`` when the row has none (or is a lightweight stand-in)."""
+    meta = getattr(markup, "metadata_", None)
+    return meta if isinstance(meta, dict) else {}
+
+
 def _is_import_deductions_line(markup: BOQMarkup) -> bool:
     """Whether a markup is the bill-wide deductions line an import wrote."""
-    meta = markup.metadata_
-    return isinstance(meta, dict) and meta.get("role") == IMPORT_DEDUCTIONS_ROLE and markup.scope_position_id is None
+    meta = _markup_meta(markup)
+    return meta.get("role") == IMPORT_DEDUCTIONS_ROLE and getattr(markup, "scope_position_id", None) is None
+
+
+def _markup_threshold(markup: BOQMarkup) -> Decimal | None:
+    """The value a line's base must exceed before the line charges anything, or None.
+
+    A statutory levy charged only on works above a value (``metadata.threshold_amount``)
+    is zero at or below it and charged on the whole base above it, not on the excess.
+    """
+    meta = _markup_meta(markup)
+    raw = meta.get("threshold_amount")
+    if raw in (None, ""):
+        return None
+    try:
+        return Decimal(str(raw))
+    except (InvalidOperation, ValueError, TypeError):
+        return None
 
 
 def _calculate_markup_amounts(
     direct_cost: Decimal,
     markups: list[BOQMarkup],
     escalation_factors: Mapping[uuid.UUID, Decimal] | None = None,
+    tax_inclusive_cost: Decimal = Decimal("0"),
+    threshold_bases: Mapping[int, Decimal] | None = None,
+    bases_out: dict[int, Decimal] | None = None,
 ) -> list[tuple[BOQMarkup, Decimal]]:
     """Compute the dollar amount for each active markup line.
 
@@ -1718,6 +1869,11 @@ def _calculate_markup_amounts(
             a total that quietly absorbs an unknown is a number nobody can
             check. If this ever produces a zero for a live line, the caller
             skipped the resolution step.
+        tax_inclusive_cost: The part of ``direct_cost`` priced with its tax
+            already in it (a position flagged ``tax_inclusive``, such as a
+            specialist prime-cost sum). It stays in every base except the base
+            of a ``tax`` line, so tax is not charged on it a second time. Zero,
+            the default, is the bill exactly as before the flag.
 
     Returns:
         List of (markup, computed_amount) tuples preserving input order.
@@ -1741,6 +1897,8 @@ def _calculate_markup_amounts(
             base = direct_cost + running_sum
         else:
             base = direct_cost
+        if tax_inclusive_cost and (markup.category or "").lower() == "tax":
+            base -= tax_inclusive_cost
 
         # Calculate amount based on type
         markup_type = (markup.markup_type or "percentage").lower()
@@ -1750,7 +1908,7 @@ def _calculate_markup_amounts(
         elif markup_type == "fixed":
             amount = Decimal(str(markup.fixed_amount or "0"))
         elif markup_type == "banded":
-            amount = _banded_amount(base, markup.metadata_)
+            amount = _banded_amount(base, _markup_meta(markup))
         elif markup_type == "escalation":
             # ``factor - 1`` because the markup line IS the increase. The base
             # is already in the bill; multiplying by the factor outright would
@@ -1761,10 +1919,29 @@ def _calculate_markup_amounts(
             # per_unit and unknown types default to zero
             amount = Decimal("0")
 
-        running_sum += amount
+        if bases_out is not None:
+            bases_out[id(markup)] = base
+        threshold = _markup_threshold(markup)
+        if threshold is not None:
+            # A scoped bill measures the threshold against the whole bill's base for the line.
+            measured = (threshold_bases or {}).get(id(markup), base)
+            if measured <= threshold:
+                amount = Decimal("0")
+
+        # A levy on the contract value is not part of the value a later line is a
+        # percentage of (``metadata.not_compounded``).
+        meta = _markup_meta(markup)
+        if not meta.get("not_compounded"):
+            running_sum += amount
         results.append((markup, amount))
 
     return results
+
+
+def _is_tax_inclusive(position: Position) -> bool:
+    """Whether a position is priced with its tax already in it (``metadata.tax_inclusive``)."""
+    meta = getattr(position, "metadata_", None)
+    return isinstance(meta, dict) and meta.get("tax_inclusive") is True
 
 
 def _scope_chain(
@@ -1909,8 +2086,10 @@ def _calculate_markup_amounts_scoped(
     scope_ids: set[uuid.UUID] = {
         m.scope_position_id for m in markups if m.scope_position_id is not None and m.is_active
     }
+    amount_of = leaf_amount or (lambda p: Decimal(str(_str_to_float(p.total))))
     if not scope_ids:
-        return _calculate_markup_amounts(direct_cost, markups, escalation_factors)
+        inclusive = sum((amount_of(p) for p in positions if not _is_section(p) and _is_tax_inclusive(p)), Decimal("0"))
+        return _calculate_markup_amounts(direct_cost, markups, escalation_factors, inclusive)
 
     bill_wide = [m for m in markups if m.scope_position_id is None]
     overrides_by_scope: dict[uuid.UUID, list[BOQMarkup]] = {}
@@ -1919,9 +2098,9 @@ def _calculate_markup_amounts_scoped(
             overrides_by_scope.setdefault(markup.scope_position_id, []).append(markup)
 
     parent_of: dict[uuid.UUID, uuid.UUID | None] = {p.id: p.parent_id for p in positions}
-    amount_of = leaf_amount or (lambda p: Decimal(str(_str_to_float(p.total))))
 
     buckets: dict[tuple[uuid.UUID, ...], Decimal] = {}
+    inclusive_by_bucket: dict[tuple[uuid.UUID, ...], Decimal] = {}
     walked = Decimal("0")
     for position in positions:
         if _is_section(position):
@@ -1929,6 +2108,8 @@ def _calculate_markup_amounts_scoped(
         amount = amount_of(position)
         key = _scope_chain(position.id, parent_of, scope_ids)  # type: ignore[arg-type]
         buckets[key] = buckets.get(key, Decimal("0")) + amount
+        if _is_tax_inclusive(position):
+            inclusive_by_bucket[key] = inclusive_by_bucket.get(key, Decimal("0")) + amount
         walked += amount
 
     # The caller's direct cost wins over the tree walk. They can legitimately
@@ -1943,9 +2124,18 @@ def _calculate_markup_amounts_scoped(
     # across bucket stacks, and a caller may hand us lines that were never
     # flushed and so have no id yet.
     earned: dict[int, Decimal] = {id(m): Decimal("0") for m in markups}
+    bill_bases: dict[int, Decimal] = {}
+    _calculate_markup_amounts(
+        direct_cost,
+        bill_wide,
+        escalation_factors,
+        sum(inclusive_by_bucket.values(), Decimal("0")),
+        bases_out=bill_bases,
+    )
     for key, bucket_cost in buckets.items():
         stack = _effective_stack(bill_wide, overrides_by_scope, key)
-        for markup, amount in _calculate_markup_amounts(bucket_cost, stack, escalation_factors):
+        inclusive = inclusive_by_bucket.get(key, Decimal("0"))
+        for markup, amount in _calculate_markup_amounts(bucket_cost, stack, escalation_factors, inclusive, bill_bases):
             earned[id(markup)] = earned.get(id(markup), Decimal("0")) + amount
 
     return [(m, earned.get(id(m), Decimal("0"))) for m in markups]
@@ -2243,6 +2433,59 @@ class BOQService:
         self.activity_repo = ActivityLogRepository(session)
         self.quantity_link_repo = QuantityLinkRepository(session)
 
+    async def lock_boq(self, boq_id: uuid.UUID, user_id: Any, *, reason: str = "Locked via /boqs/{id}/lock") -> bool:
+        """Lock a bill: approver, final status, audit row, quantity baseline and budget lines.
+
+        A single compare-and-swap UPDATE closes the race of two concurrent lockers (audit B7 / CC4).
+        Returns ``False`` without side effects when the bill is missing or already locked.
+        """
+        from sqlalchemy import update as sa_update
+
+        now_iso = datetime.now(UTC).isoformat()
+        stmt = (
+            sa_update(BOQ)
+            .where(BOQ.id == boq_id)
+            .where(BOQ.is_locked == False)  # noqa: E712 - SQLAlchemy needs explicit ==
+            .values(is_locked=True, approved_by=user_id, approved_at=now_iso, status="final")
+        )
+        result = await self.session.execute(stmt)
+        await self.session.flush()
+        self.session.expire_all()
+        if result.rowcount == 0:  # type: ignore[union-attr]
+            return False
+
+        try:
+            from app.core.audit_log import log_activity
+
+            await log_activity(
+                self.session,
+                actor_id=str(user_id),
+                entity_type="boq",
+                entity_id=str(boq_id),
+                action="status_changed",
+                from_status="draft",
+                to_status="final",
+                reason=reason,
+                metadata={"approved_at": now_iso, "approved_by": str(user_id)},
+            )
+        except Exception:
+            logger.exception("FSM audit write skipped for BOQ %s lock", boq_id)
+
+        # The first lock freezes the contract quantities the quantity check reads; a bill that
+        # already names a baseline keeps it, and a failed capture leaves the lock standing.
+        from app.modules.boq.quantity_baseline import capture_baseline_on_lock
+
+        await capture_baseline_on_lock(self.session, boq_id, user_id=user_id)
+
+        boq = await self.boq_repo.get_by_id(boq_id)
+        try:
+            from app.modules.costmodel.service import CostModelService
+
+            await CostModelService(self.session).generate_budget_from_boq(boq.project_id, boq_id)
+        except Exception:
+            logger.exception("Budget line generation skipped for BOQ %s lock", boq_id)
+        return True
+
     async def _ensure_not_locked(self, boq_id: uuid.UUID) -> BOQ:
         """Load a BOQ and raise 409 Conflict if it is locked.
 
@@ -2299,7 +2542,7 @@ class BOQService:
         if row is None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail="BOQ not found",
+                detail=translate("errors.boq_not_found", locale=get_locale()),
             )
         if row[0]:
             raise HTTPException(
@@ -2646,7 +2889,7 @@ class BOQService:
         # matching instance children (group id alone can't - every node in
         # the subtree shares it). Standalone copies (no group) get no marker.
         _root_meta = _copy_definition_metadata(source.metadata_)
-        if link_group_id is not None:
+        if link_group_id is not None and link_role != PEER:
             _root_meta["_link_src"] = str(source.id)
 
         # Issue #457: a clone of a norm-priced line was priced from that norm.
@@ -2819,7 +3062,7 @@ class BOQService:
         if boq is None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail="BOQ not found",
+                detail=translate("errors.boq_not_found", locale=get_locale()),
             )
         return boq
 
@@ -3269,6 +3512,7 @@ class BOQService:
         # replacing the whole column - a PATCH that carries only a couple of
         # keys must not wipe every other key (silent JSON data loss). Mirrors
         # the merge pattern used in update_position above.
+        tax_included = fields.pop("tax_included_in_prices", None)
         if "metadata" in fields:
             incoming_meta = fields.pop("metadata")
             existing_meta = boq.metadata_ if isinstance(boq.metadata_, dict) else {}
@@ -3276,6 +3520,11 @@ class BOQService:
                 fields["metadata_"] = {**existing_meta, **incoming_meta}
             else:
                 fields["metadata_"] = incoming_meta
+        if tax_included is not None:
+            base_meta = fields.get("metadata_")
+            if not isinstance(base_meta, dict):
+                base_meta = boq.metadata_ if isinstance(boq.metadata_, dict) else {}
+            fields["metadata_"] = {**base_meta, "tax_included_in_prices": bool(tax_included)}
 
         if fields:
             await self.boq_repo.update_fields(boq_id, **fields)
@@ -4273,6 +4522,14 @@ class BOQService:
         _link_role_before = getattr(position, "link_role", None)
         _link_group_before = getattr(position, "link_group_id", None)
         _ref_code_before = getattr(position, "reference_code", None)
+        # Issue #593: a peer sends the other lines what the write changed, so
+        # the definition before the write is kept as plain values.
+        _peer_before: dict[str, Any] | None = None
+        if _link_role_before == PEER and _link_group_before is not None:
+            _peer_before = {f: copy.deepcopy(getattr(position, f, None)) for f in PEER_FIELDS}
+            _peer_before["metadata_"] = copy.deepcopy(
+                position.metadata_ if isinstance(position.metadata_, dict) else {}
+            )
 
         fields = data.model_dump(exclude_unset=True)
 
@@ -4280,6 +4537,19 @@ class BOQService:
         # update (PositionUpdate documents it as ignored). Drop it before it
         # reaches the column writer.
         fields.pop("link_mode", None)
+        # Langtext lives in ``metadata.gaeb_long_text`` (GAEB export, bid portal
+        # read it there); the top-level field saves it without a metadata echo.
+        if "long_text" in fields:
+            long_text = (fields.pop("long_text") or "").replace("\r\n", "\n").strip()
+            sent_meta = fields.get("metadata")
+            stored_meta = position.metadata_ if isinstance(position.metadata_, dict) else {}
+            merged_meta = dict(sent_meta if isinstance(sent_meta, dict) else stored_meta)
+            if long_text:
+                merged_meta["gaeb_long_text"] = long_text
+            else:
+                merged_meta.pop("gaeb_long_text", None)
+            if merged_meta != stored_meta or isinstance(sent_meta, dict):
+                fields["metadata"] = merged_meta
         # Which DEFINITION fields did the client explicitly set? (used for
         # propagate-from-master / unlink-instance). Snapshot the *requested*
         # keys now, before the metadata/cost-item merge logic mutates
@@ -4528,6 +4798,49 @@ class BOQService:
             if existing_resources != meta["resources"]:
                 triggered_by_resources = True
 
+        # ── Resource quantity basis (issue #555) ──────────────────────────
+        # Rows entered as totals for the whole position keep those totals as
+        # entered and store norms derived from them (see ``resource_basis``),
+        # so every reader of the norms stays right. A quantity edit on such a
+        # position re-derives the norms and the unit rate, it does not scale
+        # the resources; a switch of basis converts the rows once.
+        _stored_meta_basis = position.metadata_ if isinstance(position.metadata_, dict) else {}
+        _basis = resource_basis(meta if isinstance(meta, dict) else _stored_meta_basis)
+        _basis_switched = isinstance(meta, dict) and _basis != resource_basis(_stored_meta_basis)
+        if _basis == PER_POSITION and triggered_by_qty and not isinstance(meta, dict):
+            _stored_rows = _stored_meta_basis.get("resources")
+            if isinstance(_stored_rows, list) and _has_contributing_resources(_stored_rows):
+                meta = {
+                    **_stored_meta_basis,
+                    "resources": [dict(r) if isinstance(r, dict) else r for r in _stored_rows],
+                }
+                fields["metadata_"] = meta
+        # Issue #593: a peer shares its norms with the group, so a new quantity
+        # rescales its whole-line resource quantities and keeps the group's
+        # price, unless the same request changed the resources themselves.
+        _peer_keep_rate = False
+        if (
+            _peer_before is not None
+            and _basis == PER_POSITION
+            and triggered_by_qty
+            and isinstance(meta, dict)
+            and isinstance(meta.get("resources"), list)
+            and meta["resources"] == _stored_meta_basis.get("resources")
+        ):
+            meta["resources"] = [
+                {k: v for k, v in r.items() if k != ROW_POSITION_QUANTITY_KEY} if isinstance(r, dict) else r
+                for r in meta["resources"]
+            ]
+            _peer_keep_rate = "unit_rate" not in fields
+        if (
+            isinstance(meta, dict)
+            and (_basis == PER_POSITION or _basis_switched)
+            and apply_resource_basis(meta, new_quantity)
+        ):
+            triggered_by_resources = True
+        if _basis == PER_POSITION and triggered_by_qty and isinstance(meta, dict):
+            triggered_by_resources = True
+
         # ── FX context (resolved once, reused below for warning detection) ──
         # Resolving the project FX table here lets the resource→unit_rate
         # derivation convert each foreign-currency resource into the project
@@ -4586,7 +4899,13 @@ class BOQService:
                 # currencies into the stored rate (Issue #88 / #157). Mirrors the
                 # read-side ``_resource_total_in_base`` so the persisted value and
                 # the FX-aware rollup agree.
-                new_unit_rate = _quantize_money_str(_resource_total_in_base(resources, _fx_map, _fx_base_ccy or ""))
+                # Rows entered for the whole position divide by the position
+                # quantity instead (issue #555, ``_derived_unit_rate_str``).
+                new_unit_rate = _derived_unit_rate_str(resources, meta, new_quantity, _fx_map, _fx_base_ccy or "")
+                if _peer_keep_rate:
+                    # The norms did not change, so the rate is the group's;
+                    # re-deriving it through whole-line quantities only adds rounding.
+                    new_unit_rate = position.unit_rate
                 fields["unit_rate"] = new_unit_rate
 
         # OC-21: when the user directly patches unit_rate WITHOUT changing
@@ -5236,6 +5555,30 @@ class BOQService:
                     position_id,
                 )
 
+        # ── Issue #593: a peer edit reaches the other lines of its group ──
+        # Only what this write changed travels: the definition columns whose
+        # stored value moved and the definition metadata keys that differ.
+        _peer_propagated = 0
+        if _peer_before is not None and fields:
+            _peer_cols = {
+                f
+                for f in PEER_FIELDS
+                if not (
+                    same_rate(getattr(position, f, None), _peer_before[f])
+                    if f == "unit_rate"
+                    else getattr(position, f, None) == _peer_before[f]
+                )
+            }
+            _peer_keys = changed_meta_keys(_peer_before["metadata_"], position.metadata_)
+            # No catch-all here: a group left half rewritten would price the
+            # same work twice in one bill, so a failure fails the edit.
+            if _peer_cols or _peer_keys:
+                _peer_propagated = await self._propagate_to_peers(
+                    position, group_id=_link_group_before, columns=_peer_cols, meta_keys=_peer_keys
+                )
+                if _peer_propagated:
+                    await self.session.refresh(position)
+
         # ── BUG-AUDIT01: build the field-level diff payload ──────────────
         # ``_audit_before`` snapshotted attributes BEFORE the UPDATE; we
         # snapshot again now to compose ``{"field": {"old": ..., "new": ...}}``
@@ -5367,12 +5710,13 @@ class BOQService:
         # locked bill is reported even when nothing else was written, so the
         # editor never reads silence as "every bill took the change".
         _skip_info = _locked_skips.as_info()
-        if _propagated_count or _did_unlink_instance or _resource_propagated or _skip_info:
+        if _propagated_count or _did_unlink_instance or _resource_propagated or _skip_info or _peer_propagated:
             try:
                 position._link_propagation_info = {  # type: ignore[attr-defined]
                     "propagated_to": _propagated_count,
                     "unlinked": _did_unlink_instance,
                     "resource_propagated_to": _resource_propagated,
+                    "peer_propagated_to": _peer_propagated,
                     **_skip_info,
                 }
             except Exception:  # noqa: BLE001 - purely cosmetic
@@ -5464,7 +5808,11 @@ class BOQService:
                     fields["quantity"] = float(_quantize_money(_to_decimal(fields["quantity"], default=Decimal("0"))))
                 if fields.get("unit_rate") is not None:
                     fields["unit_rate"] = _quantize_money(_to_decimal(fields["unit_rate"], default=Decimal("0")))
-                data = PositionUpdate(**fields, version=edit.version)
+                # Every version was checked above; a row whose version moved since
+                # was rewritten by an earlier edit of this batch (a linked
+                # occurrence, issue #593), not by another writer.
+                _version = edit.version if int(loaded[edit.id].version or 0) == edit.version else None
+                data = PositionUpdate(**fields, version=_version)
                 updated.append(await self.update_position(edit.id, data, actor_id=actor_id))
 
         log_id: uuid.UUID | None = None
@@ -5543,10 +5891,42 @@ class BOQService:
                 )
             positions[pid] = row
 
+        # A link-group master propagates its rate to its instances, so an
+        # instance whose master is in the same request must not be written twice.
+        master_groups = {
+            row.link_group_id
+            for row in positions.values()
+            if getattr(row, "link_role", None) == "master" and row.link_group_id is not None
+        }
+
+        # Issue #593: an edit of one occurrence already reached its linked
+        # occurrences, so a definition change is applied once per peer group
+        # (a rate factor applied per line would compound). Quantities stay per line.
+        _definition_style = payload.quantity_factor is None and not (
+            payload.updates is not None and not ({*PEER_FIELDS, "metadata"} & set(payload.updates))
+        )
+        _peer_groups_done: set[uuid.UUID] = set()
+
         # Materialise the per-row PositionUpdate payload.
         for pid, row in positions.items():
+            _peer_group = row.link_group_id if getattr(row, "link_role", None) == PEER else None
+            if _definition_style and _peer_group is not None and _peer_group in _peer_groups_done:
+                updated += 1
+                continue
             try:
-                if payload.updates is not None:
+                if payload.set_rate is not None:
+                    if (
+                        _is_section(row)
+                        or _has_contributing_resources((row.metadata_ or {}).get("resources"))
+                        or (getattr(row, "link_role", None) == "instance" and row.link_group_id in master_groups)
+                    ):
+                        unchanged += 1
+                        continue
+                    if _to_decimal(row.unit_rate, default=Decimal("0")) == payload.set_rate:
+                        unchanged += 1
+                        continue
+                    update_data = PositionUpdate(unit_rate=payload.set_rate)
+                elif payload.updates is not None:
                     update_data = PositionUpdate(**payload.updates)
                 elif payload.rate_factor is not None:
                     current = _to_decimal(row.unit_rate, default=Decimal("0"))
@@ -5591,6 +5971,8 @@ class BOQService:
                     update_data = PositionUpdate(quantity=float(_quantize_money(new_q)))
                 await self.update_position(pid, update_data, actor_id=actor_id)
                 updated += 1
+                if _peer_group is not None:
+                    _peer_groups_done.add(_peer_group)
             except HTTPException:
                 failed_ids.append(pid)
             except ValueError:
@@ -5607,6 +5989,8 @@ class BOQService:
                     if payload.rate_factor is not None
                     else "quantity_factor"
                     if payload.quantity_factor is not None
+                    else "set_rate"
+                    if payload.set_rate is not None
                     else "find_replace"
                 )
                 entry = await self.log_activity(
@@ -5626,6 +6010,7 @@ class BOQService:
                         "updates": payload.updates,
                         "rate_factor": payload.rate_factor,
                         "quantity_factor": payload.quantity_factor,
+                        "set_rate": str(payload.set_rate) if payload.set_rate is not None else None,
                         "find_replace": (
                             {
                                 "field": payload.find_replace.field,
@@ -5887,11 +6272,7 @@ class BOQService:
         full_label = chosen.get("full_label")
         if isinstance(full_label, str) and full_label.strip():
             target_resource["name"] = full_label.strip()[:400]
-        try:
-            qty_val = float(target_resource.get("quantity", 0) or 0)
-        except (TypeError, ValueError):
-            qty_val = 0.0
-        target_resource["total"] = round(qty_val * new_price, 4)
+        target_resource["total"] = float(_resource_line_total(target_resource.get("quantity"), new_price))
         # Drop the old snapshot so ``_stamp_resource_variant_snapshots``
         # writes a fresh ``captured_at`` for the changed resource. Other
         # resources still carry their original snapshots and remain idempotent.
@@ -5914,13 +6295,11 @@ class BOQService:
         # Recalculate the position-level unit_rate from per-unit resource
         # subtotals. Mirrors the convention in ``update_position``:
         #   unit_rate(position) = Σ(r.quantity × r.unit_rate)
-        new_unit_rate = round(
+        new_unit_rate = _quantize_money(
             sum(
-                (float(r.get("quantity", 0) or 0) * float(r.get("unit_rate", 0) or 0))
-                for r in resources
-                if isinstance(r, dict)
-            ),
-            4,
+                (_resource_line_total(r.get("quantity"), r.get("unit_rate")) for r in resources if isinstance(r, dict)),
+                Decimal("0"),
+            )
         )
         new_total = _compute_total(position.quantity, str(new_unit_rate))
 
@@ -6094,6 +6473,9 @@ class BOQService:
                 )
 
         await self.position_repo.delete(position_id)
+        # Issue #593: an occurrence group left with one line is dissolved.
+        await self.session.flush()
+        await self._dissolve_lone_peer_groups_in_bill(uuid.UUID(boq_id))
 
         # Clean up Activity references to deleted positions so the schedule
         # module doesn't retain dead IDs in Activity.boq_position_ids JSON arrays.
@@ -6179,6 +6561,59 @@ class BOQService:
                 boq_id,
                 exc,
             )
+
+    async def restructure_positions(self, boq_id: uuid.UUID, data: RestructureRequest) -> RestructureResult:
+        """Rebuild the bill's sections from one level per row, in document order.
+
+        Every row of the bill must be listed once. A row that becomes a
+        section keeps its figures under ``metadata.converted_from_position``;
+        a section that becomes a position gets them back, or an unpriced
+        lump sum when it never had any.
+
+        Raises:
+            HTTPException 409: BOQ is locked.
+            HTTPException 422: rows missing, unknown, repeated, too deep, or a
+                linked line would become a section.
+        """
+        await self._ensure_not_locked(boq_id)
+        existing = {row.id: row for row in await self.position_repo.list_all_for_boq(boq_id)}
+        requested = [r.position_id for r in data.rows]
+        if set(requested) != set(existing) or len(requested) != len(existing):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="List every row of the bill exactly once, in document order.",
+            )
+        try:
+            plan = plan_restructure([(r.position_id, r.level) for r in data.rows], MAX_NESTING_DEPTH)
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
+
+        result = RestructureResult()
+        for item in plan:
+            row = existing[item.position_id]
+            was_section = _is_section(row)
+            if item.is_section and not was_section:
+                if row.link_group_id is not None:
+                    raise HTTPException(
+                        status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                        detail=f"Linked line {row.ordinal} cannot become a section; unlink it first.",
+                    )
+                for key, value in to_section_fields(row).items():
+                    setattr(row, key, value)
+                result.converted_to_section += 1
+            elif was_section and not item.is_section:
+                for key, value in to_position_fields(row).items():
+                    setattr(row, key, value)
+                result.converted_to_position += 1
+            row.parent_id = item.parent_id
+            row.sort_order = item.sort_order
+            if item.is_section:
+                result.sections += 1
+            else:
+                result.positions += 1
+        await self.session.flush()
+        logger.info("Restructured BOQ %s: %s", boq_id, result.model_dump())
+        return result
 
     async def reorder_positions(self, boq_id: uuid.UUID, position_ids: list[uuid.UUID]) -> None:
         """Reorder positions within a BOQ.
@@ -6560,6 +6995,15 @@ class BOQService:
                 merged_meta,
             )
 
+        if "percentage" in fields or "category" in fields:
+            try:
+                check_markup_sign(
+                    fields.get("category", markup.category),
+                    fields.get("percentage", _float_or_none(markup.percentage)),
+                )
+            except ValueError as exc:
+                raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from exc
+
         # Convert float values to strings for storage
         if "percentage" in fields:
             fields["percentage"] = str(fields["percentage"])
@@ -6850,6 +7294,30 @@ class BOQService:
         # a truthiness test here would send both back to the Gulf region's 5.
         return _SeededVat(resolution.combined_rate_pct)
 
+    async def _edition_region(self, project: Any, region_key: str) -> str:
+        """The stack of the project's bill standard edition, when its region has one per edition.
+
+        A region whose older edition prices differently names that edition's
+        stack in :data:`EDITION_REGIONS`. The edition is the one stored on the
+        project's tax profile, or, when none is stored, the edition in force on
+        the day the project was created, so a project begun under the old
+        edition is never seeded with the new one's heads.
+        """
+        by_edition = EDITION_REGIONS.get(region_key)
+        if not by_edition:
+            return region_key
+        try:
+            from app.modules.project_tax import repository as tax_repo
+            from app.modules.project_tax import service as tax_service
+
+            async with self.session.begin_nested():
+                row = await tax_repo.get_for_project(self.session, project.id)
+            edition = tax_service.to_response(project, row).standard_edition
+        except Exception:  # noqa: BLE001 - no tax profile module or table: the region's own stack
+            logger.debug("edition lookup failed for project %s", getattr(project, "id", None), exc_info=True)
+            return region_key
+        return by_edition.get(edition or "", region_key)
+
     async def apply_default_markups(self, boq_id: uuid.UUID, region: str | None = None) -> list[BOQMarkup]:
         """Replace all markups on a BOQ with the default template for a region.
 
@@ -6918,6 +7386,7 @@ class BOQService:
             country_code = getattr(project, "country_code", None)
             if region is None:
                 region_key = region_key_for_country(country_code)
+                region_key = await self._edition_region(project, region_key)
 
         # Where the VAT number comes from, in precedence order, and the answer
         # is recorded on the line rather than only used. A region serves many
@@ -6958,6 +7427,10 @@ class BOQService:
             metadata: dict[str, object] = {}
             if entry["vat_override"]:
                 metadata["vat_override"] = True
+            if entry.get("threshold_amount") not in (None, ""):
+                metadata["threshold_amount"] = str(entry["threshold_amount"])
+            if entry.get("not_compounded"):
+                metadata["not_compounded"] = True
             if entry["category"] == "tax":
                 metadata["vat_rate_source"] = rate_source if entry["vat_override"] else "region_template"
                 if unanswered_on is not None and not entry["vat_override"]:
@@ -7067,12 +7540,12 @@ class BOQService:
         # from rather than reloading a row an earlier iteration rewrote, which
         # raises MissingGreenlet (only reproduced with ≥2 resource-loaded
         # positions).
-        snapshots: list[tuple[uuid.UUID, list[dict[str, Any]], str | None]] = []
+        snapshots: list[tuple[uuid.UUID, list[dict[str, Any]], str | None, str]] = []
         for pos in positions:
             meta = pos.metadata_ or {}
             resources = meta.get("resources") or []
             resources = [r for r in resources if isinstance(r, dict)]
-            snapshots.append((pos.id, resources, pos.quantity))
+            snapshots.append((pos.id, resources, pos.quantity, resource_basis(meta)))
 
         # Resolve the project FX table once so foreign-currency resources are
         # converted to the project BASE currency before summing, exactly as
@@ -7082,14 +7555,17 @@ class BOQService:
 
         updated = 0
         skipped = 0
-        for pos_id, resources, pos_qty_raw in snapshots:
+        for pos_id, resources, pos_qty_raw, basis in snapshots:
             if resources:
                 # Per-unit norm: unit_rate = Σ(r.qty × r.rate in base), NO
-                # division by position quantity (mirrors update_position).
+                # division by position quantity (mirrors update_position);
+                # rows entered for the whole position divide by it (#555).
                 # Each resource is converted from its own currency to the
                 # project base before summing so the stored rate never blends
                 # currencies (Issue #88 / #157).
-                new_unit_rate = _quantize_money_str(_resource_total_in_base(resources, fx_map, fx_base_ccy or ""))
+                new_unit_rate = _derived_unit_rate_str(
+                    resources, {BASIS_KEY: basis}, pos_qty_raw, fx_map, fx_base_ccy or ""
+                )
                 if _to_decimal(new_unit_rate) > 0:
                     new_total = _compute_total(pos_qty_raw, new_unit_rate)
                     await self.position_repo.update_fields(
@@ -7130,6 +7606,8 @@ class BOQService:
         source_base_date = source_boq.base_date
         source_tax_date = source_boq.tax_date
         source_metadata = dict(source_boq.metadata_) if source_boq.metadata_ else {}
+        # A copy is not the source's formal revision; only "Create revision" numbers one.
+        source_metadata.pop("revision", None)
         # Issue #435: a revision or scenario of a variation request's bill is
         # still that request's bill. Dropping the link here would quietly turn
         # the copy into a bill of the project at large - it would appear in the
@@ -7164,8 +7642,14 @@ class BOQService:
         # flush/bulk_create that may expire the ORM objects (MissingGreenlet fix).
         captured_positions: list[dict] = []
         new_positions: list[Position] = []
+        # Issue #593: linked occurrences live in one bill, so the copy gets
+        # groups of its own with the same members.
+        peer_groups: dict[uuid.UUID, uuid.UUID] = {}
         for pos in positions:
             pos_id = pos.id
+            pos_peer_group: uuid.UUID | None = None
+            if getattr(pos, "link_role", None) == PEER and pos.link_group_id is not None:
+                pos_peer_group = peer_groups.setdefault(pos.link_group_id, uuid.uuid4())
             pos_parent_id = pos.parent_id
             pos_ordinal = pos.ordinal
             pos_description = pos.description
@@ -7217,6 +7701,8 @@ class BOQService:
                 norm_work_key=pos_norm_work_key,
                 validation_status="pending",
                 reference_code=pos_reference_code,
+                link_group_id=pos_peer_group,
+                link_role=PEER if pos_peer_group is not None else None,
                 metadata_=pos_metadata,
                 sort_order=pos_sort_order,
             )
@@ -7233,6 +7719,15 @@ class BOQService:
         for cap, new_id in zip(captured_positions, new_ids, strict=False):
             if cap["parent_id"] is not None and cap["parent_id"] in old_to_new:
                 await self.position_repo.update_fields(new_id, parent_id=old_to_new[cap["parent_id"]])
+
+        # Issue #592: the live model quantity links follow their positions, so
+        # a revision or branch keeps re-pulling from the model like its source.
+        source_links = [self._link_snapshot(link) for link in await self.quantity_link_repo.list_for_boq(boq_id)]
+        await self._copy_quantity_links(
+            source_links,
+            boq_id=new_boq_id,
+            position_map={str(old): new for old, new in old_to_new.items()},
+        )
 
         # Carry each position's cost vector (its cost line, or its split over
         # several) onto the copy. Cost control is a module of its own: without
@@ -7454,14 +7949,20 @@ class BOQService:
             _dup_ordinal = _base_ordinal
         _project_id = await self.position_repo.project_id_for_boq(source.boq_id)
         _fresh_code = await self._resolve_create_reference_code(_project_id, None)
+        # Issue #593: a copy of a linked occurrence is one more occurrence of
+        # the same work, so it joins the group (a peer has no sub-lines).
+        _peer_group = None
+        if getattr(source, "link_role", None) == PEER and source.link_group_id is not None:
+            if not await self.position_repo.list_children(position_id):
+                _peer_group = source.link_group_id
         new_position = await self._clone_subtree(
             source,
             boq_id=source.boq_id,
             new_parent_id=source.parent_id,
             ordinal=_dup_ordinal,
             quantity=source.quantity,
-            link_group_id=None,
-            link_role=None,
+            link_group_id=_peer_group,
+            link_role=PEER if _peer_group is not None else None,
             reference_code=_fresh_code,
         )
 
@@ -7483,6 +7984,212 @@ class BOQService:
             source.boq_id,
         )
         return new_position
+
+    # ── Issue #593: linked occurrences of a recurring line ────────────────
+
+    async def _propagate_to_peers(
+        self,
+        source: Position,
+        *,
+        group_id: uuid.UUID,
+        columns: set[str] | frozenset[str],
+        meta_keys: set[str] | frozenset[str],
+        target_ids: set[uuid.UUID] | None = None,
+    ) -> int:
+        """Send ``columns`` and ``meta_keys`` of ``source`` to the other peers of its group.
+
+        Each target keeps its quantity and recomputes its own total; see
+        :mod:`app.modules.boq.peer_lines` for what travels. A target that
+        already holds the values is not written.
+
+        Returns:
+            The number of lines rewritten.
+        """
+        src = {f: copy.deepcopy(getattr(source, f, None)) for f in PEER_FIELDS}
+        src_meta = copy.deepcopy(source.metadata_ if isinstance(source.metadata_, dict) else {})
+        src_id, src_boq_id = source.id, source.boq_id
+        group = await self.position_repo.list_link_group(group_id)
+        snap = [
+            {
+                "id": g.id,
+                "role": g.link_role,
+                "boq_id": g.boq_id,
+                "ordinal": g.ordinal,
+                "quantity": g.quantity,
+                "unit_rate": g.unit_rate,
+                "version": int(g.version or 0),
+                "values": {f: getattr(g, f, None) for f in PEER_FIELDS},
+                "meta": copy.deepcopy(g.metadata_) if isinstance(g.metadata_, dict) else {},
+            }
+            for g in group
+        ]
+        count = 0
+        for s in snap:
+            if s["id"] == src_id or s["role"] != PEER or s["boq_id"] != src_boq_id:
+                continue
+            if target_ids is not None and s["id"] not in target_ids:
+                continue
+            upd: dict[str, Any] = {}
+            for f in columns:
+                same = same_rate(s["values"][f], src[f]) if f == "unit_rate" else s["values"][f] == src[f]
+                if not same:
+                    upd[f] = copy.deepcopy(src[f])
+            if meta_keys:
+                new_meta = peer_metadata(s["meta"], src_meta, meta_keys, s["quantity"])
+                if new_meta != s["meta"]:
+                    upd["metadata_"] = new_meta
+            if not upd:
+                continue
+            upd["total"] = _compute_total(s["quantity"], upd.get("unit_rate", s["unit_rate"]))
+            upd["version"] = s["version"] + 1
+            await self.position_repo.update_fields(s["id"], **upd)
+            count += 1
+            await _safe_publish(
+                "boq.position.updated",
+                {
+                    "position_id": str(s["id"]),
+                    "boq_id": str(s["boq_id"]),
+                    "ordinal": s["ordinal"],
+                    "changes": {"propagated_from": str(src_id)},
+                    "kind": "peer_propagation",
+                },
+                source_module="oe_boq",
+                session=self.session,
+            )
+        if count:
+            await self.session.flush()
+        return count
+
+    async def link_peer_lines(
+        self,
+        boq_id: uuid.UUID,
+        ids: Sequence[uuid.UUID],
+        source_id: uuid.UUID,
+        *,
+        actor_id: uuid.UUID | None = None,
+    ) -> dict[str, Any]:
+        """Link lines of one bill as occurrences of the same work.
+
+        The lines take the definition of ``source_id`` (description, unit,
+        rate, classification, resources, cost item) and keep their own
+        quantity, model elements, measurements and reference code. When the
+        source already belongs to a peer group the lines join it, which is how
+        a detached occurrence is reconnected.
+
+        Raises:
+            HTTPException 404: a line is not in this bill.
+            HTTPException 409: the bill is locked, or a line belongs to a
+                master/instance group or to another peer group.
+            HTTPException 422: a section, a line with sub-lines, a unit other
+                than the source's, or more than ``MAX_PEER_LINK_IDS`` lines.
+        """
+        await self._ensure_boq_writable(boq_id)
+        wanted = list(dict.fromkeys([source_id, *ids]))
+        if len(wanted) > MAX_PEER_LINK_IDS:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"At most {MAX_PEER_LINK_IDS} lines can be linked at once.",
+            )
+        rows = {r.id: r for r in await self.position_repo.list_by_ids(wanted)}
+        for pid in wanted:
+            row = rows.get(pid)
+            if row is None or row.boq_id != boq_id:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail=f"Position {pid} not found in BOQ {boq_id}",
+                )
+        source = rows[source_id]
+        source_group = source.link_group_id if source.link_role == PEER else None
+        parents = set(
+            (await self.session.execute(select(Position.parent_id).where(Position.parent_id.in_(wanted)).distinct()))
+            .scalars()
+            .all()
+        )
+        for pid in wanted:
+            row = rows[pid]
+            if _is_section(row) or pid in parents:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail=f"Line {row.ordinal} is a section or has sub-lines; only single lines can be linked.",
+                )
+            if row.link_role in ("master", "instance") and row.link_group_id is not None:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=f"Line {row.ordinal} follows a shared code; unlink it before linking it here.",
+                )
+            if row.link_role == PEER and row.link_group_id is not None and row.link_group_id != source_group:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=f"Line {row.ordinal} is already linked to other lines; unlink it first.",
+                )
+            if not same_unit(row.unit, source.unit):
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail=f"Line {row.ordinal} is measured in '{row.unit}', not '{source.unit}'.",
+                )
+        joining = {
+            pid
+            for pid in wanted
+            if pid != source_id and (source_group is None or rows[pid].link_group_id != source_group)
+        }
+        if not joining:
+            return {"link_group_id": source_group, "linked": 0, "member_count": 0}
+        group_id = source_group or uuid.uuid4()
+        if source_group is None:
+            await self.position_repo.update_fields(
+                source_id, link_group_id=group_id, link_role=PEER, version=int(source.version or 0) + 1
+            )
+        for pid in joining:
+            await self.position_repo.update_fields(
+                pid, link_group_id=group_id, link_role=PEER, version=int(rows[pid].version or 0) + 1
+            )
+        await self.session.flush()
+        source = await self.position_repo.get_by_id(source_id) or source
+        await self._propagate_to_peers(
+            source,
+            group_id=group_id,
+            columns=set(PEER_FIELDS),
+            meta_keys=PEER_META_KEYS,
+            target_ids=joining,
+        )
+        member_count = len(await self.position_repo.list_link_group(group_id))
+        if actor_id is not None:
+            try:
+                await self.log_activity(
+                    user_id=actor_id,
+                    action="position.peers_linked",
+                    target_type="position",
+                    description=f"Linked {len(joining)} occurrence(s) to line {source.ordinal}",
+                    project_id=await self.position_repo.project_id_for_boq(boq_id),
+                    boq_id=boq_id,
+                    target_id=source_id,
+                    changes={"ids": sorted(str(i) for i in joining)},
+                    metadata_={"link_group_id": str(group_id)},
+                )
+            except Exception:  # noqa: BLE001 - best-effort
+                logger.debug("Activity-log for peer link failed", exc_info=True)
+        return {"link_group_id": group_id, "linked": len(joining), "member_count": member_count}
+
+    async def _dissolve_lone_peer_groups(self, group_ids: set[uuid.UUID]) -> None:
+        """A peer group left with one line is no group: clear that line's link."""
+        for gid in group_ids:
+            members = [m for m in await self.position_repo.list_link_group(gid) if m.link_role == PEER]
+            if len(members) == 1:
+                await self.position_repo.update_fields(members[0].id, link_group_id=None, link_role=None)
+
+    async def _dissolve_lone_peer_groups_in_bill(self, boq_id: uuid.UUID) -> None:
+        """Clear the link of every peer left alone in its group in one bill (after a delete)."""
+        from sqlalchemy import func
+
+        stmt = (
+            select(Position.link_group_id)
+            .where(Position.boq_id == boq_id, Position.link_role == PEER, Position.link_group_id.is_not(None))
+            .group_by(Position.link_group_id)
+            .having(func.count(Position.id) == 1)
+        )
+        lone = {gid for gid in (await self.session.execute(stmt)).scalars().all() if gid is not None}
+        if lone:
+            await self._dissolve_lone_peer_groups(lone)
 
     # ── Issue #127: explicit link management ──────────────────────────────
 
@@ -7550,6 +8257,8 @@ class BOQService:
             link_role=None,
             version=_pos_version + 1,
         )
+        if role == PEER:
+            await self._dissolve_lone_peer_groups({group_id})
         await self.session.flush()
         # Re-fetch the position so the return value + router serialization
         # (``_position_to_response``) report the unlinked state written above.
@@ -7660,6 +8369,7 @@ class BOQService:
 
         members = [_info(p) for p in members_src]
         instance_count = sum(1 for p in members_src if getattr(p, "link_role", None) == "instance")
+        peer_count = sum(1 for p in members_src if getattr(p, "link_role", None) == PEER)
         return PositionLinksResponse(
             reference_code=ref_code,
             link_group_id=group_id,
@@ -7667,6 +8377,7 @@ class BOQService:
             master_id=master_id,
             total_count=len(members_src),
             instance_count=instance_count,
+            peer_count=peer_count,
             members=members,
         )
 
@@ -7921,12 +8632,14 @@ class BOQService:
                             break
                     if not delta:
                         continue
+                    # A line that already holds the new values (a linked
+                    # occurrence the peer pass just rewrote) is not counted again.
+                    if all(_same_resource_value(f, r.get(f), v) for f, v in delta.items()):
+                        continue
                     for f, v in delta.items():
                         r[f] = v
                     # Recompute THIS resource's total against ITS OWN qty.
-                    r_qty = _str_to_float(r.get("quantity"))
-                    r_rate = _str_to_float(r.get("unit_rate"))
-                    r["total"] = round(r_qty * r_rate, 2)
+                    r["total"] = float(_resource_line_total(r.get("quantity"), r.get("unit_rate")))
                     touched = True
                 if not touched:
                     continue
@@ -7943,7 +8656,7 @@ class BOQService:
                 # update_position / recalculate_rates so this propagation path
                 # never blends currencies into the stored rate (Issue #88 / #157).
                 res_dicts = [r for r in new_res if isinstance(r, dict)]
-                derived_rate = _quantize_money_str(_resource_total_in_base(res_dicts, fx_map, fx_base_ccy or ""))
+                derived_rate = _derived_unit_rate_str(res_dicts, new_meta, s["quantity"], fx_map, fx_base_ccy or "")
                 new_total = _compute_total(s["quantity"], derived_rate)
                 writes.append(
                     {
@@ -8047,7 +8760,9 @@ class BOQService:
         # of three times, which is most of its time on the event loop.
         boq = await self.boq_repo.get_header(boq_id)
         if boq is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="BOQ not found")
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail=translate("errors.boq_not_found", locale=get_locale())
+            )
         positions = await self.position_repo.list_all_for_boq(boq_id)
 
         # Build position responses + count. Section headers carry no unit and
@@ -8315,7 +9030,12 @@ class BOQService:
 
             embed_markups = embed_enabled(structured.metadata)
         if embed_markups:
-            return (await self.embed_markups_in_export(structured))[0].payload
+            structured = (await self.embed_markups_in_export(structured))[0].payload
+        # The one place every export format reads markup names from: a risk line says which run backs it.
+        from app.modules.boq.risk_contingency import export_label
+
+        for markup in structured.markups:
+            markup.name = export_label(markup.name, markup.metadata)
         return structured
 
     async def embed_markups_in_export(self, structured: BOQWithSections) -> tuple[Any, Any]:
@@ -8391,7 +9111,7 @@ class BOQService:
         if await self.boq_repo.get_header(boq_id) is None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail="BOQ not found",
+                detail=translate("errors.boq_not_found", locale=get_locale()),
             )
         all_positions = await self.position_repo.list_all_for_boq(boq_id)
 
@@ -8460,7 +9180,7 @@ class BOQService:
                     factor = resource_fx_factor(res_currency, base_currency, fx_map)
                     if factor is None:
                         continue
-                    weight *= factor
+                    weight *= float(factor)
                     shares.append(
                         (
                             self._normalize_resource_category(str(res.get("type", "other")).lower()),
@@ -8485,7 +9205,7 @@ class BOQService:
                 # No usable resource split: classify the whole position by its
                 # description keywords (fast heuristic).
                 cat = self._classify_position_category(pos.description)
-                short_name = pos.description[:60] if pos.description else "Position"
+                short_name = pos.description[:60] if pos.description else ""
                 _add(cat, short_name, pos_total_base, pos.id)
 
         # Build categories sorted by amount descending
@@ -8532,14 +9252,15 @@ class BOQService:
                         CostBreakdownMarkup(
                             name=markup_obj.name,
                             percentage=_str_to_float(markup_obj.percentage),
-                            amount=round(float(amount), 2),
+                            amount=_round_currency(amount),
                         )
                     )
-                    markup_total += amount
+                    markup_total += _round_currency(amount)
 
         # OC-47: keep as str-serialised Decimal so openpyxl writes a clean
         # number without binary-float tails like 30695.000000000004.
-        grand_total = direct_cost_val + markup_total
+        # Sum the rounded parts so direct cost + markup lines add up to the grand total to the cent.
+        grand_total = _round_currency(direct_cost_val) + markup_total
 
         # Top 10 resources by cost
         top_resources: list[CostBreakdownResource] = []
@@ -8598,7 +9319,8 @@ class BOQService:
 
         for pos in items:
             total_val = _str_to_float(pos.total)
-            direct_cost += Decimal(str(total_val))
+            if not is_excluded_from_total(pos):
+                direct_cost += Decimal(str(total_val))
 
             rate = _str_to_float(pos.unit_rate)
             qty = _str_to_float(pos.quantity)
@@ -8891,6 +9613,11 @@ class BOQService:
         for template_id, tpl in TEMPLATES.items():
             section_count = len(tpl["sections"])
             position_count = sum(len(sec["positions"]) for sec in tpl["sections"])
+            avg_cost_per_m2 = sum(
+                float(p.get("rate", 0) or 0) * float(p.get("qty_factor", 0) or 0)
+                for sec in tpl["sections"]
+                for p in sec["positions"]
+            )
             result.append(
                 TemplateInfo(
                     id=template_id,
@@ -8899,11 +9626,13 @@ class BOQService:
                     icon=tpl["icon"],
                     section_count=section_count,
                     position_count=position_count,
+                    avg_cost_per_m2=round(avg_cost_per_m2, 2),
+                    currency=str(tpl.get("currency") or "EUR"),
                 )
             )
         return result
 
-    async def create_boq_from_template(self, data: BOQFromTemplateRequest) -> BOQ:
+    async def create_boq_from_template(self, data: BOQFromTemplateRequest, owner_id: str | None = None) -> BOQ:
         """Create a complete BOQ from a built-in template.
 
         Creates the BOQ, section headers, and all positions with quantities
@@ -8920,12 +9649,23 @@ class BOQService:
             HTTPException 400 if template_id is unknown.
         """
         template = TEMPLATES.get(data.template_id)
+        if template is None and owner_id is not None:
+            from app.modules.boq.template_service import TemplateService
+
+            row = await TemplateService(self.session).get_row(data.template_id, owner_id)
+            if row is not None:
+                return await self._create_boq_from_user_template(data, row)
         if template is None:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"Unknown template: {data.template_id}. Available: {', '.join(TEMPLATES.keys())}",
             )
 
+        if data.area_m2 is None:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="area_m2 is required for a built-in template",
+            )
         boq_name = data.boq_name or template["name"]
 
         # Create the BOQ shell
@@ -9007,6 +9747,88 @@ class BOQService:
         )
         return boq
 
+    async def _create_boq_from_user_template(self, data: BOQFromTemplateRequest, row: Any) -> BOQ:
+        """Expand a user template: fixed quantities, or ``area_m2 * qty_factor`` where a factor is set."""
+        from app.modules.boq.user_templates import expand_quantity, to_decimal
+
+        area = Decimal(str(data.area_m2)) if data.area_m2 is not None else None
+        boq = await self.boq_repo.create(
+            BOQ(
+                project_id=data.project_id,
+                name=data.boq_name or row.name,
+                description=row.description,
+                status="draft",
+                metadata_={"template_id": str(row.id), "area_m2": data.area_m2},
+            )
+        )
+        sort_order = 0
+        for section_def in row.sections or []:
+            section = await self.position_repo.create(
+                Position(
+                    boq_id=boq.id,
+                    parent_id=None,
+                    ordinal=section_def.get("ordinal", ""),
+                    description=section_def.get("description", ""),
+                    unit="section",
+                    quantity="0",
+                    unit_rate="0",
+                    total="0",
+                    classification=dict(section_def.get("classification") or {}),
+                    source="template",
+                    cad_element_ids=[],
+                    metadata_={},
+                    sort_order=sort_order,
+                )
+            )
+            sort_order += 1
+            for pos_def in section_def.get("positions") or []:
+                quantity = expand_quantity(pos_def, area)
+                unit_rate = to_decimal(pos_def.get("rate")) or Decimal(0)
+                await self.position_repo.create(
+                    Position(
+                        boq_id=boq.id,
+                        parent_id=section.id,
+                        ordinal=pos_def.get("ordinal", ""),
+                        description=pos_def.get("description", ""),
+                        unit=pos_def.get("unit", ""),
+                        quantity=str(quantity),
+                        unit_rate=str(unit_rate),
+                        total=str(quantity * unit_rate),
+                        classification=dict(pos_def.get("classification") or {}),
+                        source="template",
+                        cad_element_ids=[],
+                        metadata_={},
+                        sort_order=sort_order,
+                    )
+                )
+                sort_order += 1
+        for idx, markup_def in enumerate(row.markups or []):
+            await self.markup_repo.create(
+                BOQMarkup(
+                    boq_id=boq.id,
+                    name=markup_def["name"],
+                    markup_type=markup_def.get("markup_type", "percentage"),
+                    category=markup_def.get("category", "overhead"),
+                    percentage=str(markup_def.get("percentage", "0")),
+                    fixed_amount=str(markup_def.get("fixed_amount", "0")),
+                    apply_to=markup_def.get("apply_to", "direct_cost"),
+                    sort_order=idx,
+                    is_active=True,
+                )
+            )
+        await _safe_publish(
+            "boq.boq.created_from_template",
+            {
+                "boq_id": str(boq.id),
+                "project_id": str(data.project_id),
+                "template_id": str(row.id),
+                "area_m2": data.area_m2,
+            },
+            source_module="oe_boq",
+            session=self.session,
+        )
+        return boq
+
     # ── Activity log operations ────────────────────────────────────────────
 
     async def log_activity(
@@ -9072,12 +9894,16 @@ class BOQService:
         await self.get_boq(boq_id)
 
         entries, total = await self.activity_repo.list_for_boq(boq_id, offset=offset, limit=limit)
+        from app.modules.boq.revisions import display_names
+
+        names = await display_names(self.session, (e.user_id for e in entries))
         items = [
             ActivityLogResponse(
                 id=e.id,
                 project_id=e.project_id,
                 boq_id=e.boq_id,
                 user_id=e.user_id,
+                user_name=names.get(e.user_id) if e.user_id else None,
                 action=e.action,
                 target_type=e.target_type,
                 target_id=e.target_id,
@@ -9167,7 +9993,7 @@ class BOQService:
         if row is None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail="BOQ not found",
+                detail=translate("errors.boq_not_found", locale=get_locale()),
             )
 
         # Resolve classification system from the project's country.
@@ -9242,21 +10068,22 @@ class BOQService:
         grand_total = Decimal("0")
         positions_data = []
         for p in boq.positions:
+            fields = {}
+            for attr, key, is_uuid in _snapshot_position_columns():
+                value = getattr(p, attr)
+                fields[key] = str(value) if is_uuid and value is not None else value
             positions_data.append(
                 {
+                    **fields,
                     "id": str(p.id),
-                    "ordinal": p.ordinal,
-                    "description": p.description,
-                    "unit": p.unit,
-                    "quantity": p.quantity,
-                    "unit_rate": p.unit_rate,
-                    "total": p.total,
                     "parent_id": str(p.parent_id) if p.parent_id else None,
-                    "classification": p.classification,
-                    "source": p.source,
-                    "metadata": p.metadata_,
-                    "sort_order": p.sort_order,
-                    "reference_code": p.reference_code,
+                    # Issue #593: linked occurrences come back linked. Only peer
+                    # groups: they live in this bill, a shared code does not.
+                    "peer_group": (
+                        str(p.link_group_id)
+                        if getattr(p, "link_role", None) == PEER and p.link_group_id is not None
+                        else None
+                    ),
                 }
             )
             grand_total += _to_decimal(p.total)
@@ -9266,6 +10093,10 @@ class BOQService:
         for m in boq.markups:
             markups_data.append(
                 {
+                    "id": str(m.id),
+                    "scope_position_id": str(m.scope_position_id) if m.scope_position_id else None,
+                    "overrides_id": str(m.overrides_id) if m.overrides_id else None,
+                    "metadata": dict(m.metadata_ or {}),
                     "name": m.name,
                     "markup_type": m.markup_type,
                     "category": m.category,
@@ -9284,6 +10115,10 @@ class BOQService:
             "positions": positions_data,
             "markups": markups_data,
             "position_count": pos_count,
+            "quantity_links": [
+                self._serialisable_link(self._link_snapshot(link))
+                for link in await self.quantity_link_repo.list_for_boq(boq_id)
+            ],
         }
 
         auto_name = name or f"Snapshot ({pos_count} positions)"
@@ -9456,21 +10291,22 @@ class BOQService:
     async def restore_snapshot(self, boq_id: uuid.UUID, snapshot_id: uuid.UUID) -> BOQWithPositions:
         """Restore a BOQ to a previous snapshot state.
 
-        Deletes all current positions and markups, then recreates them from
-        the snapshot - including hierarchical parent_id relationships and
-        markup lines.
+        A line the snapshot brings back is rewritten in place, so whatever hangs
+        off it (cost allocations, progress, change flags) survives; lines the
+        snapshot lacks are deleted and the rest recreated. Markups, quantity
+        links and the section hierarchy are rebuilt from the snapshot.
 
         Raises:
             HTTPException 404: BOQ or snapshot not found.
             HTTPException 409: BOQ is locked and cannot be modified.
         """
         from sqlalchemy import delete as sa_delete
-        from sqlalchemy import select
+        from sqlalchemy import update as sa_update
 
-        # Restore replaces every position and markup, so a locked bill refuses
+        # Restore rewrites every position and markup, so a locked bill refuses
         # it. The one-column guard on purpose: ``_ensure_not_locked`` loads the
         # BOQ with both selectin collections, which would sit in the identity
-        # map across the bulk DELETE below.
+        # map across the bulk statements below.
         await self._ensure_boq_writable(boq_id)
 
         # Load snapshot
@@ -9484,76 +10320,124 @@ class BOQService:
             raise HTTPException(status_code=404, detail="Snapshot not found")
 
         data = snap.snapshot_data
+        snapshot_positions = [p for p in data.get("positions", []) if isinstance(p, dict)]
+        columns = _snapshot_position_columns()
 
-        # Capture the current position IDs BEFORE wiping them. Restore
-        # recreates every position with a FRESH UUID, so any Schedule
-        # Activity.boq_position_ids JSON array that referenced the old rows
-        # would be left pointing at IDs that no longer exist. Scrub those
-        # dangling references - the same orphan guard ``delete_position`` /
-        # ``delete_boq`` apply. (The BOQ row survives, so the helper resolves
-        # the project scope from ``boq_id`` itself.)
-        old_position_ids = [
-            str(pid)
-            for pid in (await self.session.execute(select(Position.id).where(Position.boq_id == boq_id)))
-            .scalars()
-            .all()
-        ]
+        current = {
+            str(row.id): row
+            for row in await self.session.execute(
+                select(Position.id, Position.parent_id, Position.link_role).where(Position.boq_id == boq_id)
+            )
+        }
+        snapshot_ids = {str(p["id"]) for p in snapshot_positions if p.get("id")}
 
-        # Delete current positions AND markups
-        await self.session.execute(sa_delete(Position).where(Position.boq_id == boq_id))
+        # Issue #592: the quantity links are rebuilt from the snapshot. A
+        # snapshot that recorded its links brings those back; an older one
+        # gets back the current links of the positions it still names.
+        current_links = [self._link_snapshot(link) for link in await self.quantity_link_repo.list_for_boq(boq_id)]
+        await self.session.execute(sa_delete(QuantityLink).where(QuantityLink.boq_id == boq_id))
         await self.session.execute(sa_delete(BOQMarkup).where(BOQMarkup.boq_id == boq_id))
+
+        # A current line the snapshot does not bring back goes, and any Schedule
+        # Activity.boq_position_ids entry naming it is scrubbed - the same
+        # orphan guard ``delete_position`` / ``delete_boq`` apply.
+        gone_ids = [pid for pid in current if pid not in snapshot_ids]
+        if gone_ids:
+            await self.session.execute(
+                sa_delete(Position)
+                .where(Position.id.in_([uuid.UUID(pid) for pid in gone_ids]))
+                .execution_options(synchronize_session="fetch")
+            )
+            await self._scrub_activity_position_refs(boq_id, gone_ids)
         await self.session.flush()
 
-        if old_position_ids:
-            await self._scrub_activity_position_refs(boq_id, old_position_ids)
-
-        # Recreate positions from snapshot. Keep a map from each snapshot
-        # position's OLD id to the freshly created row so the parent links can
-        # be re-threaded in a second pass below.
-        old_to_new: dict[str, Position] = {}
-        for pdata in data.get("positions", []):
-            # Issue #457. Derived from the snapshot's metadata rather than
-            # added to what ``create_snapshot`` captures, which recovers the
-            # provenance from snapshots taken before the column existed too.
-            _snap_norm_id, _snap_norm_key = _norm_provenance_from_metadata(pdata.get("metadata"))
-            pos = Position(
-                boq_id=boq_id,
-                ordinal=pdata["ordinal"],
-                description=pdata["description"],
-                unit=pdata.get("unit", "pcs"),
-                quantity=pdata.get("quantity", "0"),
-                unit_rate=pdata.get("unit_rate", "0"),
-                total=pdata.get("total", "0"),
-                classification=pdata.get("classification", {}),
-                source=pdata.get("source", "manual"),
-                norm_id=_snap_norm_id,
-                norm_work_key=_snap_norm_key,
-                metadata_=pdata.get("metadata", {}),
-                sort_order=pdata.get("sort_order", 0),
-                reference_code=pdata.get("reference_code"),
+        # A recreated line keeps its snapshot id when no other bill took it, so
+        # budget and cost lines that point at it by plain UUID still find it.
+        free_ids = snapshot_ids - current.keys()
+        if free_ids:
+            taken = await self.session.execute(
+                select(Position.id).where(Position.id.in_([uuid.UUID(i) for i in free_ids]))
             )
-            self.session.add(pos)
-            old_id = pdata.get("id")
-            if old_id:
-                old_to_new[old_id] = pos
+            free_ids -= {str(pid) for pid in taken.scalars().all()}
 
+        old_to_new: dict[str, uuid.UUID] = {}
+        parent_now: dict[uuid.UUID, uuid.UUID | None] = {}
+        restored_peer_groups: dict[str, uuid.UUID] = {}
+        for pdata in snapshot_positions:
+            old_id = str(pdata["id"]) if pdata.get("id") else None
+            kept = current.get(old_id) if old_id else None
+            values: dict[str, Any] = {}
+            for attr, key, is_uuid in columns:
+                if key in pdata:
+                    values[attr] = _as_uuid(pdata[key]) if is_uuid else pdata[key]
+                elif kept is None and key in _SNAPSHOT_POSITION_FALLBACKS:
+                    values[attr] = copy.deepcopy(_SNAPSHOT_POSITION_FALLBACKS[key])
+            if "norm_id" not in pdata:
+                # Issue #457: snapshots from before the column still carry the
+                # provenance in their metadata.
+                values["norm_id"], values["norm_work_key"] = _norm_provenance_from_metadata(pdata.get("metadata"))
+            # Issue #593: linked occurrences come back linked. A kept line
+            # outside a peer group keeps whatever shared-code link it has.
+            if pdata.get("peer_group"):
+                values["link_group_id"] = restored_peer_groups.setdefault(str(pdata["peer_group"]), uuid.uuid4())
+                values["link_role"] = PEER
+            elif kept is None or kept.link_role == PEER:
+                values["link_group_id"] = None
+                values["link_role"] = None
+
+            if kept is not None:
+                pos_id = kept.id
+                await self.session.execute(
+                    sa_update(Position)
+                    .where(Position.id == pos_id)
+                    .values(**values, version=Position.version + 1)
+                    .execution_options(synchronize_session="fetch")
+                )
+                parent_now[pos_id] = kept.parent_id
+            else:
+                pos_id = uuid.UUID(old_id) if old_id in free_ids else uuid.uuid4()
+                self.session.add(Position(id=pos_id, boq_id=boq_id, **values))
+                parent_now[pos_id] = None
+            if old_id:
+                old_to_new[old_id] = pos_id
         await self.session.flush()
 
         # Re-thread the section hierarchy from the captured parent_id links.
         # get_boq_structured groups children under their section strictly by
-        # parent_id (not by ordinal), so without this every restored row would
-        # come back parent-less, flattening the tree and zeroing section
-        # subtotals. Snapshots written before "id" was serialized lack the map
-        # and simply restore flat (the previous behavior) instead of failing.
-        for pdata in data.get("positions", []):
-            old_id = pdata.get("id")
-            old_parent = pdata.get("parent_id")
-            if old_id and old_parent and old_id in old_to_new and old_parent in old_to_new:
-                old_to_new[old_id].parent_id = old_to_new[old_parent].id
+        # parent_id (not by ordinal). Snapshots written before "id" was
+        # serialized lack the map and restore flat.
+        for pdata in snapshot_positions:
+            pos_id = old_to_new.get(str(pdata.get("id")))
+            if pos_id is None:
+                continue
+            parent_id = old_to_new.get(str(pdata.get("parent_id")))
+            if parent_now[pos_id] != parent_id:
+                await self.session.execute(
+                    sa_update(Position)
+                    .where(Position.id == pos_id)
+                    .values(parent_id=parent_id)
+                    .execution_options(synchronize_session="fetch")
+                )
         await self.session.flush()
 
-        # Recreate markups from snapshot
+        links_to_restore = data.get("quantity_links")
+        if not isinstance(links_to_restore, list):
+            links_to_restore = current_links
+        await self._copy_quantity_links(
+            [link for link in links_to_restore if isinstance(link, dict)],
+            boq_id=boq_id,
+            position_map=old_to_new,
+        )
+
+        # Recreate markups. A line scoped to a position that did not come back
+        # goes with it; overrides are re-pointed once every line has its id.
+        markup_map: dict[str, BOQMarkup] = {}
+        overrides: list[tuple[BOQMarkup, str]] = []
         for mdata in data.get("markups", []):
+            scope = mdata.get("scope_position_id")
+            scope_id = old_to_new.get(str(scope)) if scope else None
+            if scope and scope_id is None:
+                continue
             markup = BOQMarkup(
                 boq_id=boq_id,
                 name=mdata["name"],
@@ -9564,10 +10448,26 @@ class BOQService:
                 apply_to=mdata.get("apply_to", "direct_cost"),
                 sort_order=mdata.get("sort_order", 0),
                 is_active=mdata.get("is_active", True),
+                scope_position_id=scope_id,
+                metadata_=dict(mdata.get("metadata") or {}),
             )
             self.session.add(markup)
+            if mdata.get("id"):
+                markup_map[str(mdata["id"])] = markup
+            if mdata.get("overrides_id"):
+                overrides.append((markup, str(mdata["overrides_id"])))
 
         await self.session.flush()
+        for markup, target in overrides:
+            if target in markup_map:
+                markup.overrides_id = markup_map[target].id
+        await self.session.flush()
+        # The bulk UPDATEs sync columns only; a kept line already in the
+        # session would otherwise keep its old parent and children.
+        restored = set(old_to_new.values())
+        for obj in list(self.session.identity_map.values()):
+            if isinstance(obj, Position) and sa_inspect(obj).identity[0] in restored:
+                self.session.expire(obj, ["parent", "children"])
         return await self.get_boq_with_positions(boq_id)
 
     # ── Feature 1: live model→BOQ quantity links ──────────────────────────
@@ -9634,7 +10534,24 @@ class BOQService:
             current_id = successor[0]
         return current_id, version
 
-    async def _compute_link_quantity(
+    async def _fill_formula_variables(self, wants: list[tuple[Any, list[str]]]) -> list[dict[str, str]]:
+        """Sidecar values for the formula variables each element row lacks.
+
+        The import keeps at most 30 properties per element row; the Parquet
+        sidecar keeps every column. The sidecar is a second source, never a
+        reason for a refresh to fail, so any error reads as "nothing found".
+        """
+        if not wants:
+            return []
+        try:
+            from app.modules.bim_hub.rule_properties import fill_formula_variables
+
+            return await fill_formula_variables(self.session, wants)
+        except Exception:  # noqa: BLE001 - see docstring
+            logger.warning("quantity link: sidecar lookup for formula variables failed", exc_info=True)
+            return [{} for _ in wants]
+
+    async def _compute_link_detail(
         self,
         *,
         model_id: uuid.UUID,
@@ -9643,50 +10560,71 @@ class BOQService:
         aggregation: str,
         projection_mode: str = "field",
         formula: str | None = None,
-    ) -> tuple[Decimal, list[str], list[str]]:
+        variable_overrides: Mapping[str, Any] | None = None,
+    ) -> _LinkComputation:
         """Evaluate a link's extraction rule against current model elements.
 
-        Reads the canonical ``quantities`` map off every bound element in
-        the target model, projects ``quantity_field`` out of each, and
-        aggregates. Elements that no longer exist (model revised away) or
-        that lack the requested field are reported as ``missing`` so the
-        caller can surface a precise review message.
+        Reads the canonical ``quantities`` map off every bound element in the
+        target model and projects ``quantity_field`` out of each ('field'
+        mode), or evaluates ``formula`` per element ('formula' mode, Issue
+        #347). A formula variable is read from the element row first, then
+        from the model's Parquet sidecar (the row keeps at most 30 properties),
+        and an imposed value in ``variable_overrides`` wins over both. Elements
+        that no longer exist or lack what the rule reads are reported as
+        ``missing``, with the variable names they lacked, never as zero.
 
         Takes plain primitives (NOT the ORM ``QuantityLink``) so callers can
         snapshot a link's scalar fields up front and keep evaluating against
         that snapshot while the surrounding loop rewrites links, instead of
         reading an attribute back and raising MissingGreenlet under the async
         session - the same pattern ``duplicate_boq`` uses.
-
-        Args:
-            model_id: The model to read elements from (callers pass the
-                resolved *latest* version).
-            stable_ids: Bound element ``stable_id``s, in order.
-            quantity_field: Canonical quantity key to project per element.
-            aggregation: One of sum / max / min / count / first.
-
-        Returns:
-            ``(aggregated_quantity, contributing_stable_ids, missing_ids)``.
         """
         from app.modules.bim_hub.repository import BIMElementRepository
         from app.modules.boq.quantity_formula import (
             FormulaError,
+            UnknownVariableError,
             build_element_vars,
             evaluate_formula,
+            list_formula_vars,
         )
 
-        # Issue #347: 'formula' mode evaluates ``formula`` per element against
-        # that element's variables; 'field' mode reads ``quantity_field``.
         use_formula = projection_mode == "formula" and bool((formula or "").strip())
+        overrides = _decimal_overrides(variable_overrides)
+        needed: list[str] = []
+        if use_formula:
+            try:
+                needed = list_formula_vars(formula or "")
+            except FormulaError:
+                needed = []
 
         ids = list(stable_ids or [])
         elem_repo = BIMElementRepository(self.session)
         elements = await elem_repo.list_by_stable_ids(model_id, ids)
         by_sid = {e.stable_id: e for e in elements}
 
+        # Variables the row lacks, looked up in the sidecar in one read.
+        extras: dict[str, dict[str, str]] = {}
+        if use_formula and aggregation != "count" and needed:
+            wants: list[tuple[str, Any, list[str]]] = []
+            for sid in ids:
+                elem = by_sid.get(sid)
+                if elem is None:
+                    continue
+                row_vars = build_element_vars(
+                    elem.quantities if isinstance(elem.quantities, dict) else {},
+                    elem.properties if isinstance(elem.properties, dict) else {},
+                )
+                lacking = [v for v in needed if v not in row_vars and v not in overrides]
+                if lacking:
+                    wants.append((sid, elem, lacking))
+            if wants:
+                found = await self._fill_formula_variables([(e, lacking) for _sid, e, lacking in wants])
+                extras = {sid: values for (sid, _e, _l), values in zip(wants, found, strict=False) if values}
+
         values: list[Decimal] = []
         contributing: list[str] = []
         missing: list[str] = []
+        missing_vars: list[str] = []
         for sid in ids:
             elem = by_sid.get(sid)
             if elem is None:
@@ -9700,31 +10638,228 @@ class BOQService:
             quantities = elem.quantities if isinstance(elem.quantities, dict) else {}
             if use_formula:
                 properties = elem.properties if isinstance(elem.properties, dict) else {}
-                element_vars = build_element_vars(quantities, properties)
+                # Row first, then the sidecar, then the imposed values.
+                element_vars = build_element_vars(quantities, {**extras.get(sid, {}), **properties})
+                element_vars.update(overrides)
                 try:
                     values.append(evaluate_formula(formula or "", element_vars))
+                except UnknownVariableError:
+                    missing.append(sid)
+                    for var in needed:
+                        if var not in element_vars and var not in missing_vars:
+                            missing_vars.append(var)
+                    continue
                 except FormulaError:
-                    # The formula references a variable this element lacks, or
-                    # hit a math error (e.g. division by zero). Surface it as a
-                    # missing contribution rather than a silent zero.
+                    # A math error (e.g. division by zero) on this element.
                     missing.append(sid)
                     continue
                 contributing.append(sid)
                 continue
             if quantity_field not in quantities:
                 missing.append(sid)
+                if quantity_field and quantity_field not in missing_vars:
+                    missing_vars.append(quantity_field)
                 continue
-            raw = quantities.get(quantity_field)
-            values.append(_to_decimal(raw))
+            values.append(_to_decimal(quantities.get(quantity_field)))
             contributing.append(sid)
 
         if aggregation == "count":
-            # ``count`` is the number of RESOLVED elements (the classic
-            # "number of doors" takeoff) - independent of any field value.
             aggregated = Decimal(len(contributing))
         else:
             aggregated = self._aggregate_quantities(values, aggregation)
-        return aggregated, contributing, missing
+        return _LinkComputation(aggregated, contributing, missing, missing_vars, values)
+
+    async def _compute_link_quantity(
+        self,
+        *,
+        model_id: uuid.UUID,
+        stable_ids: list[str],
+        quantity_field: str,
+        aggregation: str,
+        projection_mode: str = "field",
+        formula: str | None = None,
+        variable_overrides: Mapping[str, Any] | None = None,
+    ) -> tuple[Decimal, list[str], list[str]]:
+        """``(aggregated_quantity, contributing_stable_ids, missing_ids)`` of a rule.
+
+        See :meth:`_compute_link_detail`, which also names the variables the
+        left-out elements lacked.
+        """
+        detail = await self._compute_link_detail(
+            model_id=model_id,
+            stable_ids=stable_ids,
+            quantity_field=quantity_field,
+            aggregation=aggregation,
+            projection_mode=projection_mode,
+            formula=formula,
+            variable_overrides=variable_overrides,
+        )
+        return detail.quantity, detail.contributing, detail.missing
+
+    async def _position_model_elements(
+        self, position_id: uuid.UUID, cad_element_ids: Iterable[Any] | None
+    ) -> dict[uuid.UUID, list[str]]:
+        """The model elements a position is linked to, as ``{model_id: [stable_id]}``.
+
+        Reads the element links of the BIM side and the ids on the position
+        itself (a copied bill carries ``cad_element_ids`` but not the links),
+        in that order, without duplicates.
+        """
+        from app.modules.bim_hub.models import BIMElement, BOQElementLink
+
+        rows = list(
+            (
+                await self.session.execute(
+                    select(BIMElement.model_id, BIMElement.stable_id)
+                    .join(BOQElementLink, BOQElementLink.bim_element_id == BIMElement.id)
+                    .where(BOQElementLink.boq_position_id == position_id)
+                    .order_by(BOQElementLink.created_at)
+                )
+            ).all()
+        )
+        element_ids: list[uuid.UUID] = []
+        for raw in cad_element_ids or []:
+            try:
+                element_ids.append(uuid.UUID(str(raw)))
+            except (ValueError, TypeError):
+                continue
+        if element_ids:
+            rows.extend(
+                (
+                    await self.session.execute(
+                        select(BIMElement.model_id, BIMElement.stable_id).where(BIMElement.id.in_(element_ids))
+                    )
+                ).all()
+            )
+        out: dict[uuid.UUID, list[str]] = {}
+        for model_id, stable_id in rows:
+            bucket = out.setdefault(model_id, [])
+            if stable_id and stable_id not in bucket:
+                bucket.append(stable_id)
+        return {m: sids for m, sids in out.items() if sids}
+
+    async def _inherit_source(self, position_id: uuid.UUID) -> tuple[uuid.UUID | None, dict[uuid.UUID, list[str]]]:
+        """The nearest ancestor linked to model elements, and its elements.
+
+        Walks ``parent_id`` upwards; an ancestor with no elements (a plain
+        sub-section) is transparent. Returns ``(None, {})`` when no ancestor
+        is linked.
+        """
+        position = await self.position_repo.get_by_id(position_id)
+        parent_id = position.parent_id if position is not None else None
+        seen: set[uuid.UUID] = {position_id}
+        while parent_id is not None and parent_id not in seen and len(seen) < 64:
+            seen.add(parent_id)
+            ancestor = await self.position_repo.get_by_id(parent_id)
+            if ancestor is None:
+                break
+            ancestor_id = ancestor.id
+            next_parent = ancestor.parent_id
+            elements = await self._position_model_elements(ancestor_id, list(ancestor.cad_element_ids or []))
+            if elements:
+                return ancestor_id, elements
+            parent_id = next_parent
+        return None, {}
+
+    @staticmethod
+    def _link_snapshot(link: QuantityLink) -> dict[str, Any]:
+        """Plain copy of a link's fields, safe to read after the row is rewritten."""
+        return {
+            "id": link.id,
+            "position_id": link.position_id,
+            "boq_id": link.boq_id,
+            "model_id": link.model_id,
+            "element_stable_ids": list(link.element_stable_ids or []),
+            "quantity_field": link.quantity_field,
+            "target_field": link.target_field,
+            "aggregation": link.aggregation,
+            "projection_mode": getattr(link, "projection_mode", None) or "field",
+            "formula": getattr(link, "formula", None),
+            "element_source": getattr(link, "element_source", None) or "own",
+            "variable_overrides": dict(getattr(link, "variable_overrides", None) or {}),
+            "status": link.status,
+            "source_model_version": link.source_model_version,
+            "last_applied_quantity": link.last_applied_quantity,
+            "last_pulled_at": link.last_pulled_at,
+            "last_applied_at": link.last_applied_at,
+            "created_by": link.created_by,
+            "applied_by": link.applied_by,
+            "metadata": dict(link.metadata_ or {}),
+        }
+
+    async def _evaluate_link(self, snap: Mapping[str, Any]) -> dict[str, Any]:
+        """Compute one link against the latest model versions, with its health.
+
+        An 'own' link reads its own elements; an 'inherit' link (Issue #592)
+        reads those of the nearest BIM-linked ancestor, now, so an element
+        linked to the section later reaches the line on the next refresh.
+        """
+        inherit = snap.get("element_source") == "inherit"
+        ancestor_id: uuid.UUID | None = None
+        if inherit:
+            ancestor_id, by_model = await self._inherit_source(snap["position_id"])
+        else:
+            by_model = {snap["model_id"]: list(snap["element_stable_ids"])}
+
+        quantity = Decimal("0")
+        contributing: list[str] = []
+        missing: list[str] = []
+        missing_vars: list[str] = []
+        values: list[Decimal] = []
+        stable_ids: list[str] = []
+        latest_model_id: uuid.UUID = snap["model_id"]
+        latest_version = ""
+        for index, (model_id, sids) in enumerate(by_model.items()):
+            resolved_id, version = await self._resolve_latest_model_id(model_id)
+            if index == 0:
+                latest_model_id, latest_version = resolved_id, version
+            detail = await self._compute_link_detail(
+                model_id=resolved_id,
+                stable_ids=sids,
+                quantity_field=snap["quantity_field"],
+                aggregation=snap["aggregation"],
+                projection_mode=snap.get("projection_mode") or "field",
+                formula=snap.get("formula"),
+                variable_overrides=snap.get("variable_overrides"),
+            )
+            stable_ids.extend(sids)
+            contributing.extend(detail.contributing)
+            missing.extend(detail.missing)
+            values.extend(detail.values)
+            missing_vars.extend(v for v in detail.missing_variables if v not in missing_vars)
+            if len(by_model) == 1:
+                quantity = detail.quantity
+        if len(by_model) > 1:
+            if snap["aggregation"] == "count":
+                quantity = Decimal(len(contributing))
+            else:
+                quantity = self._aggregate_quantities(values, snap["aggregation"])
+
+        health = {
+            "kept": len(contributing),
+            "left_out": len(missing),
+            "missing_variables": missing_vars,
+            "ancestor_position_id": str(ancestor_id) if ancestor_id else None,
+            "ancestor_has_elements": (not inherit) or bool(by_model),
+            "checked_at": datetime.now(UTC).isoformat(),
+        }
+        return {
+            "quantity": quantity,
+            "contributing": contributing,
+            "missing": missing,
+            "missing_variables": missing_vars,
+            "stable_ids": stable_ids,
+            "latest_model_id": latest_model_id,
+            "latest_version": latest_version,
+            "ancestor_id": ancestor_id,
+            "health": health,
+        }
+
+    async def _store_link_health(self, snap: Mapping[str, Any], health: dict[str, Any], **fields: Any) -> None:
+        """Persist the health of a compute in ``metadata["health"]`` (plus any fields)."""
+        meta = dict(snap.get("metadata") or {})
+        meta["health"] = health
+        await self.quantity_link_repo.update_fields(snap["id"], metadata_=meta, **fields)
 
     async def create_quantity_link(
         self,
@@ -9740,9 +10875,19 @@ class BOQService:
         position and model exist and live in the same project so a link
         can never cross a tenancy boundary.
 
+        An ``inherit`` link (Issue #592) names no elements: it reads those of
+        the nearest ancestor section linked to the model. A line that still
+        has elements or links of its own would then have two sources for one
+        quantity, so it is refused unless ``replace_own`` is set, in which case
+        the own element links, ``cad_element_ids`` and quantity links are
+        removed in the same transaction.
+
         Raises:
             HTTPException 404: position or model not found.
-            HTTPException 400: model belongs to a different project.
+            HTTPException 400: model belongs to a different project, or an
+                inherit link on a section or below no BIM-linked section.
+            HTTPException 409: inherit link on a line with own elements or
+                links and ``replace_own`` not set.
         """
         position = await self.position_repo.get_by_id(position_id)
         if position is None:
@@ -9750,14 +10895,43 @@ class BOQService:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail=translate("errors.position_not_found", locale=get_locale()),
             )
-        boq = await self.get_boq(position.boq_id)
+        position_boq_id = position.boq_id
+        position_is_section = _is_section(position)
+        position_cad_ids = list(position.cad_element_ids or [])
+        boq = await self.get_boq(position_boq_id)
+        boq_project_id = boq.project_id
 
         from app.modules.bim_hub.models import BIMModel
 
-        model = (await self.session.execute(select(BIMModel).where(BIMModel.id == data.model_id))).scalar_one_or_none()
+        model_id = data.model_id
+        if data.element_source == "inherit":
+            if position_is_section:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="A section has no quantity of its own; link the lines under it",
+                )
+            _ancestor_id, by_model = await self._inherit_source(position_id)
+            if not by_model:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="No section above this position is linked to model elements",
+                )
+            model_id = next(iter(by_model))
+            own_links = await self.quantity_link_repo.list_for_position(position_id)
+            own_link_ids = [link.id for link in own_links]
+            own_elements = await self._position_model_elements(position_id, position_cad_ids)
+            if own_link_ids or own_elements or position_cad_ids:
+                if not data.replace_own:
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail="This position has model elements or quantity links of its own",
+                    )
+                await self._drop_own_model_links(position_id, own_link_ids)
+
+        model = (await self.session.execute(select(BIMModel).where(BIMModel.id == model_id))).scalar_one_or_none()
         if model is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="BIM model not found")
-        if model.project_id != boq.project_id:
+        if model.project_id != boq_project_id:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Model belongs to a different project than the BOQ",
@@ -9765,8 +10939,8 @@ class BOQService:
 
         link = QuantityLink(
             position_id=position_id,
-            boq_id=position.boq_id,
-            model_id=data.model_id,
+            boq_id=position_boq_id,
+            model_id=model_id,
             element_stable_ids=list(data.element_stable_ids),
             # Issue #347: formula-mode links leave quantity_field empty (the
             # schema validator normalises None -> "") since the column is NOT NULL.
@@ -9775,27 +10949,166 @@ class BOQService:
             aggregation=data.aggregation,
             projection_mode=data.projection_mode,
             formula=data.formula,
+            element_source=data.element_source,
+            variable_overrides=dict(data.variable_overrides),
             status="active",
             source_model_version=str(model.version) if model.version else None,
             created_by=created_by,
             metadata_={},
         )
         link = await self.quantity_link_repo.create(link)
+        snap = self._link_snapshot(link)
+        await self._refresh_link_health(snap)
         await _safe_publish(
             "boq.quantity_link.created",
             {
-                "link_id": str(link.id),
+                "link_id": str(snap["id"]),
                 "position_id": str(position_id),
-                "model_id": str(data.model_id),
+                "model_id": str(model_id),
+                "element_source": data.element_source,
             },
             session=self.session,
         )
-        return QuantityLinkResponse.model_validate(link)
+        refreshed = await self.quantity_link_repo.get_by_id(snap["id"])
+        return QuantityLinkResponse.model_validate(refreshed)
+
+    async def _refresh_link_health(self, snap: Mapping[str, Any]) -> None:
+        """Compute a link now and store its health; a failure never blocks the caller."""
+        try:
+            async with self.session.begin_nested():
+                result = await self._evaluate_link(snap)
+                await self._store_link_health(snap, result["health"])
+        except Exception:  # noqa: BLE001 - health is advisory, the link itself stands
+            logger.warning("quantity link %s: health check failed", snap.get("id"), exc_info=True)
+
+    async def _drop_own_model_links(self, position_id: uuid.UUID, link_ids: list[uuid.UUID]) -> None:
+        """Remove a line's own element links, model ids and quantity links (replace_own)."""
+        from sqlalchemy import delete as sa_delete
+
+        from app.modules.bim_hub.models import BOQElementLink
+
+        await self.session.execute(sa_delete(BOQElementLink).where(BOQElementLink.boq_position_id == position_id))
+        for link_id in link_ids:
+            await self.quantity_link_repo.delete(link_id)
+        await self.position_repo.update_fields(position_id, cad_element_ids=[], cad_model_id=None)
+
+    async def update_quantity_link(self, link_id: uuid.UUID, data: QuantityLinkUpdate) -> QuantityLinkResponse:
+        """Replace the imposed variables of a link (and optionally its formula).
+
+        Changing the rule never changes the position quantity: the next
+        refresh shows the new figure for review, and apply writes it.
+
+        Raises:
+            HTTPException 404: link not found.
+        """
+        link = await self.quantity_link_repo.get_by_id(link_id)
+        if link is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Quantity link not found")
+        fields: dict[str, Any] = {"variable_overrides": dict(data.variable_overrides)}
+        if data.formula is not None:
+            fields["formula"] = data.formula
+            fields["projection_mode"] = "formula"
+            fields["quantity_field"] = ""
+        if data.aggregation is not None:
+            fields["aggregation"] = data.aggregation
+        snap = self._link_snapshot(link)
+        await self.quantity_link_repo.update_fields(link_id, **fields)
+        snap.update(fields)
+        await self._refresh_link_health(snap)
+        refreshed = await self.quantity_link_repo.get_by_id(link_id)
+        return QuantityLinkResponse.model_validate(refreshed)
 
     async def list_quantity_links(self, position_id: uuid.UUID) -> list[QuantityLinkResponse]:
         """List every quantity link bound to a single position."""
         links = await self.quantity_link_repo.list_for_position(position_id)
         return [QuantityLinkResponse.model_validate(link) for link in links]
+
+    async def list_boq_quantity_links(self, boq_id: uuid.UUID) -> list[QuantityLinkResponse]:
+        """Every quantity link of a bill with its last health, for the grid warnings."""
+        await self.get_boq(boq_id)  # 404 guard
+        links = await self.quantity_link_repo.list_for_boq(boq_id)
+        return [QuantityLinkResponse.model_validate(link) for link in links]
+
+    async def quantity_link_rule_block(self, boq_id: uuid.UUID) -> list[dict[str, Any]]:
+        """Inherit links in the shape the ``boq.quantity_link.*`` rules read.
+
+        The ancestor is resolved now (cheap, database only); the missing
+        variables are those the last compute recorded.
+        """
+        out: list[dict[str, Any]] = []
+        for link in await self.quantity_link_repo.list_for_boq(boq_id):
+            snap = self._link_snapshot(link)
+            if snap["element_source"] != "inherit":
+                continue
+            ancestor_id, by_model = await self._inherit_source(snap["position_id"])
+            health = snap["metadata"].get("health") if isinstance(snap["metadata"].get("health"), dict) else {}
+            out.append(
+                {
+                    "link_id": str(snap["id"]),
+                    "position_id": str(snap["position_id"]),
+                    "ancestor_position_id": str(ancestor_id) if ancestor_id else None,
+                    "ancestor_has_elements": bool(by_model),
+                    "missing_variables": list(health.get("missing_variables") or []),
+                    "left_out": int(health.get("left_out") or 0),
+                    "kept": int(health.get("kept") or 0),
+                }
+            )
+        return out
+
+    async def _copy_quantity_links(
+        self,
+        links: list[dict[str, Any]],
+        *,
+        boq_id: uuid.UUID,
+        position_map: Mapping[str, uuid.UUID],
+    ) -> int:
+        """Recreate link snapshots on remapped positions; links of unmapped positions are dropped."""
+        created = 0
+        for snap in links:
+            new_position_id = position_map.get(str(snap.get("position_id")))
+            if new_position_id is None:
+                continue
+            try:
+                model_id = uuid.UUID(str(snap.get("model_id")))
+            except (ValueError, TypeError):
+                continue
+            self.session.add(
+                QuantityLink(
+                    position_id=new_position_id,
+                    boq_id=boq_id,
+                    model_id=model_id,
+                    element_stable_ids=list(snap.get("element_stable_ids") or []),
+                    quantity_field=snap.get("quantity_field") or "",
+                    target_field=snap.get("target_field") or "quantity",
+                    aggregation=snap.get("aggregation") or "sum",
+                    projection_mode=snap.get("projection_mode") or "field",
+                    formula=snap.get("formula"),
+                    element_source=snap.get("element_source") or "own",
+                    variable_overrides=dict(snap.get("variable_overrides") or {}),
+                    status=snap.get("status") or "active",
+                    source_model_version=snap.get("source_model_version"),
+                    last_applied_quantity=snap.get("last_applied_quantity"),
+                    last_pulled_at=snap.get("last_pulled_at"),
+                    last_applied_at=snap.get("last_applied_at"),
+                    created_by=_as_uuid(snap.get("created_by")),
+                    applied_by=_as_uuid(snap.get("applied_by")),
+                    metadata_=dict(snap.get("metadata") or {}),
+                )
+            )
+            created += 1
+        if created:
+            await self.session.flush()
+        return created
+
+    @staticmethod
+    def _serialisable_link(snap: Mapping[str, Any]) -> dict[str, Any]:
+        """A link snapshot as JSON for ``BOQSnapshot.snapshot_data``."""
+        out: dict[str, Any] = {}
+        for key, value in snap.items():
+            if key in {"id", "boq_id"}:
+                continue
+            out[key] = str(value) if isinstance(value, uuid.UUID) else value
+        return out
 
     async def delete_quantity_link(self, link_id: uuid.UUID) -> None:
         """Delete a quantity link. Idempotent - 404s an unknown id.
@@ -9817,7 +11130,7 @@ class BOQService:
         differs are flipped to ``stale`` (persisted) and surfaced in the
         review payload. NOTHING is written to the position here - applying
         the pull is an explicit, human-confirmed second step (the architecture guide
-        §7).
+        §7). The health of each compute is stored on the link.
 
         Returns:
             A review payload: per link the old/new/delta + the elements
@@ -9828,23 +11141,8 @@ class BOQService:
 
         # Snapshot every link's scalar fields BEFORE the loop so each iteration
         # reviews the link as it was when the run started and never reloads one
-        # a previous ``update_fields`` touched, which raises MissingGreenlet -
-        # the same pattern ``duplicate_boq`` uses.
-        snapshots = [
-            {
-                "id": link.id,
-                "position_id": link.position_id,
-                "model_id": link.model_id,
-                "element_stable_ids": list(link.element_stable_ids or []),
-                "quantity_field": link.quantity_field,
-                "target_field": link.target_field,
-                "aggregation": link.aggregation,
-                "projection_mode": getattr(link, "projection_mode", None) or "field",
-                "formula": getattr(link, "formula", None),
-                "source_model_version": link.source_model_version,
-            }
-            for link in links
-        ]
+        # a previous ``update_fields`` touched, which raises MissingGreenlet.
+        snapshots = [self._link_snapshot(link) for link in links]
 
         rows: list[QuantityLinkRefreshRow] = []
         stale_count = 0
@@ -9858,22 +11156,24 @@ class BOQService:
                 # belt-and-braces for any orphan).
                 await self.quantity_link_repo.delete(snap["id"])
                 continue
+            pos_ordinal = position.ordinal
+            pos_description = position.description
+            pos_unit = position.unit
+            pos_quantity = position.quantity
 
-            latest_model_id, latest_version = await self._resolve_latest_model_id(snap["model_id"])
-            new_qty, contributing, missing = await self._compute_link_quantity(
-                model_id=latest_model_id,
-                stable_ids=snap["element_stable_ids"],
-                quantity_field=snap["quantity_field"],
-                aggregation=snap["aggregation"],
-                projection_mode=snap.get("projection_mode") or "field",
-                formula=snap.get("formula"),
-            )
-            old_qty = _to_decimal(position.quantity)
-            new_qty_q = _to_decimal(_quantize_money_str(new_qty))
+            result = await self._evaluate_link(snap)
+            contributing = result["contributing"]
+            missing = result["missing"]
+            old_qty = _to_decimal(pos_quantity)
+            new_qty_q = _to_decimal(_quantize_money_str(result["quantity"]))
             delta = new_qty_q - old_qty
             changed = delta != 0
 
-            if not contributing and missing:
+            if not result["health"]["ancestor_has_elements"]:
+                new_status = "broken"
+                message = "No section above this position is linked to model elements"
+                changed = False
+            elif not contributing and missing:
                 new_status = "broken"
                 message = "No bound elements resolve in the latest model version"
             elif changed:
@@ -9883,16 +11183,13 @@ class BOQService:
                 new_status = "active"
                 message = ""
 
-            pos_ordinal = position.ordinal
-            pos_description = position.description
-            pos_unit = position.unit
-
-            # Persist status + provenance of this probe (never the value).
-            await self.quantity_link_repo.update_fields(
-                snap["id"],
+            # Persist status, health and provenance of this probe (never the value).
+            await self._store_link_health(
+                snap,
+                result["health"],
                 status=new_status,
                 last_pulled_at=now_iso,
-                source_model_version=(latest_version or snap["source_model_version"]),
+                source_model_version=(result["latest_version"] or snap["source_model_version"]),
             )
             if new_status == "stale":
                 stale_count += 1
@@ -9915,6 +11212,9 @@ class BOQService:
                     contributing_elements=contributing,
                     missing_element_ids=missing,
                     message=message,
+                    element_source=snap["element_source"],
+                    inherited_from_position_id=result["ancestor_id"],
+                    missing_variables=result["missing_variables"],
                 )
             )
 
@@ -9949,32 +11249,16 @@ class BOQService:
         await self._ensure_not_locked(boq_id)
         # Snapshot link scalar fields up front so each iteration works from the
         # pre-run values rather than reloading a link the per-iteration
-        # ``update_fields`` rewrote, which raises MissingGreenlet (same pattern
-        # ``duplicate_boq`` uses).
+        # ``update_fields`` rewrote, which raises MissingGreenlet.
         snap_by_id: dict[uuid.UUID, dict] = {
-            link.id: {
-                "id": link.id,
-                "position_id": link.position_id,
-                "model_id": link.model_id,
-                "element_stable_ids": list(link.element_stable_ids or []),
-                "quantity_field": link.quantity_field,
-                "aggregation": link.aggregation,
-                "projection_mode": getattr(link, "projection_mode", None) or "field",
-                "formula": getattr(link, "formula", None),
-                "source_model_version": link.source_model_version,
-            }
-            for link in await self.quantity_link_repo.list_for_boq(boq_id)
+            link.id: self._link_snapshot(link) for link in await self.quantity_link_repo.list_for_boq(boq_id)
         }
 
         # v4.2.2 Round 2 Wave C: snapshot every bound position's scalar
         # state in ONE bulk query up front so the per-link loop doesn't
-        # fan out into N ``get_by_id`` round-trips. We copy the scalar
-        # fields the loop actually reads into plain dicts (mirrors the
-        # link snapshot pattern above), then look up by id without ever
-        # touching the ORM, so a position mutated by an earlier iteration
-        # is re-read deliberately rather than read half-updated. The
-        # common case (each link binds a distinct position, none mutated
-        # twice) costs ONE bulk query total instead of N round-trips.
+        # fan out into N ``get_by_id`` round-trips. A position mutated by an
+        # earlier iteration is re-read deliberately rather than read
+        # half-updated.
         position_ids_to_load: list[uuid.UUID] = []
         seen_position_ids: set[uuid.UUID] = set()
         for link_id in link_ids:
@@ -9996,9 +11280,6 @@ class BOQService:
             }
             for p in await self.position_repo.list_by_ids(position_ids_to_load)
         }
-        # Tracks positions this batch already mutated - a later
-        # iteration that touches the same position must re-read from DB
-        # (the snapshot's ``quantity`` / ``metadata_`` are stale).
         mutated_position_ids: set[uuid.UUID] = set()
 
         results: list[QuantityLinkApplyResultRow] = []
@@ -10024,17 +11305,10 @@ class BOQService:
                 continue
 
             position_id = snap["position_id"]
-            # Use the cached scalar snapshot unless this position was
-            # already mutated in this batch (then its snapshot is stale)
-            # or was never in the bulk fetch (concurrent delete race).
             position: Any
             if position_id in mutated_position_ids or position_id not in pos_snap_by_id:
                 position = await self.position_repo.get_by_id(position_id)
             else:
-                # SimpleNamespace gives ``position.ordinal`` / ``.quantity``
-                # / ``.unit_rate`` / ``.metadata_`` attribute access that's
-                # drop-in compatible with the ORM ``Position`` reads the
-                # downstream code performs - no lazy loads possible.
                 position = SimpleNamespace(**pos_snap_by_id[position_id])
             if position is None:
                 skipped += 1
@@ -10051,18 +11325,14 @@ class BOQService:
                 )
                 continue
 
-            latest_model_id, latest_version = await self._resolve_latest_model_id(snap["model_id"])
-            new_qty, contributing, missing = await self._compute_link_quantity(
-                model_id=latest_model_id,
-                stable_ids=snap["element_stable_ids"],
-                quantity_field=snap["quantity_field"],
-                aggregation=snap["aggregation"],
-                projection_mode=snap.get("projection_mode") or "field",
-                formula=snap.get("formula"),
-            )
+            result = await self._evaluate_link(snap)
+            new_qty = result["quantity"]
+            contributing = result["contributing"]
+            missing = result["missing"]
             pos_ordinal = position.ordinal
-            if not contributing and missing:
+            if not result["health"]["ancestor_has_elements"] or (not contributing and missing):
                 skipped += 1
+                await self._store_link_health(snap, result["health"])
                 results.append(
                     QuantityLinkApplyResultRow(
                         link_id=link_id,
@@ -10087,15 +11357,19 @@ class BOQService:
             provenance = {
                 "link_id": str(snap["id"]),
                 "model_id": str(snap["model_id"]),
-                "resolved_model_id": str(latest_model_id),
-                "model_version": latest_version,
+                "resolved_model_id": str(result["latest_model_id"]),
+                "model_version": result["latest_version"],
                 "quantity_field": snap["quantity_field"],
                 "aggregation": snap["aggregation"],
                 "projection_mode": snap.get("projection_mode") or "field",
                 "formula": snap.get("formula"),
-                "element_stable_ids": list(snap["element_stable_ids"]),
+                "element_source": snap["element_source"],
+                "inherited_from_position_id": str(result["ancestor_id"]) if result["ancestor_id"] else None,
+                "variable_overrides": dict(snap.get("variable_overrides") or {}),
+                "element_stable_ids": list(result["stable_ids"]),
                 "contributing_elements": contributing,
                 "missing_element_ids": missing,
+                "missing_variables": result["missing_variables"],
                 "old_quantity": old_qty_str,
                 "new_quantity": new_qty_str,
                 "applied_at": now_iso,
@@ -10111,16 +11385,15 @@ class BOQService:
                 total=new_total,
                 metadata_=meta,
             )
-            # This position now differs from the up-front snapshot; any later
-            # iteration that touches it must re-read from DB.
             mutated_position_ids.add(snap["position_id"])
-            await self.quantity_link_repo.update_fields(
-                snap["id"],
+            await self._store_link_health(
+                snap,
+                result["health"],
                 status="active",
                 last_applied_quantity=new_qty_str,
                 last_applied_at=now_iso,
                 applied_by=applied_by,
-                source_model_version=(latest_version or snap["source_model_version"]),
+                source_model_version=(result["latest_version"] or snap["source_model_version"]),
             )
             applied += 1
             results.append(
@@ -11007,7 +12280,9 @@ class BOQService:
         # Fetch BOQ positions
         boq = await self.boq_repo.get_by_id(boq_id)
         if not boq:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="BOQ not found")
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail=translate("errors.boq_not_found", locale=get_locale())
+            )
 
         # Unbounded read: the analysis reports total_positions and summarises the
         # whole BOQ, so the paginated list_for_boq (1000-row cap, returns a tuple)
@@ -11206,10 +12481,10 @@ class BOQService:
         self,
         project_id: uuid.UUID,
         *,
-        group: str = "cost",
+        group: Literal["cost"] = "cost",
         top_n: int = 20,
     ) -> list[dict[str, Any]]:
-        """Top-N line items by cost for the Pareto widget (RFC 25)."""
+        """Top-N line items by cost for the Pareto widget (RFC 25). ``group`` is always 'cost'."""
         top_n = max(1, min(top_n, 200))
         positions = await self._list_positions_for_project(project_id)
         if not positions:

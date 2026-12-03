@@ -71,6 +71,11 @@ RULE_SET_DESCRIPTIONS: dict[str, str] = {
         "uploaded sheet set - flags missing sheets (error), extra sheets and revision "
         "mismatches (warning)."
     ),
+    "sheet_intake": (
+        "Sheet intake: every uploaded sheet has a number, a number and revision appears once per "
+        "upload, a held sheet does not step back from a newer current revision, and machine-read "
+        "title blocks are confirmed by a person."
+    ),
     "project_completeness": (
         "Project completeness (universal): the project names its country and currency "
         "(errors), has a priced bill whose rows are in that currency, a base date on "
@@ -99,26 +104,42 @@ class ValidationModuleService:
         user_id: uuid.UUID | None = None,
         source: str | None = None,
     ) -> ValidationReport:
-        """Store a finished BOQ validation run and publish ``validation.report.created``.
+        """Store a finished BOQ validation run; see :meth:`record_report`."""
+        return await self.record_report(
+            project_id, "boq", str(boq_id), engine_report, rule_sets, user_id=user_id, source=source
+        )
 
-        Every path that validates a whole BOQ writes through here, so the
-        stored row has one shape whoever ran it: the validation page, or the
-        Validate button in the BOQ editor. A run that is not stored is
-        invisible to everything that reads reports (the validation page, the
-        dashboard, the cross-project status), so an estimate that was checked
-        would read as never checked.
+    async def record_report(
+        self,
+        project_id: uuid.UUID,
+        target_type: str,
+        target_id: str,
+        engine_report: EngineReport,
+        rule_sets: list[str],
+        *,
+        user_id: uuid.UUID | None = None,
+        source: str | None = None,
+    ) -> ValidationReport:
+        """Store a finished validation run and publish ``validation.report.created``.
+
+        Every path that validates a whole target writes through here, so the
+        stored row has one shape whoever ran it: the validation page, the
+        Validate button in the BOQ editor, or another module's project-wide
+        rule set (``design_project``). A run that is not stored is invisible to
+        everything that reads reports (the validation page, the dashboard, the
+        cross-project status).
 
         This writes the report only. Escalation (``validation.results.errors_found``,
         which raises an NCR per report) stays with the caller.
 
         Args:
-            project_id: Project owning the BOQ.
-            boq_id: The validated BOQ.
+            project_id: Project owning the target.
+            target_type: What was validated (``boq``, ``design_project``).
+            target_id: Its id.
             engine_report: The engine's report for the run.
             rule_sets: The rule sets the run was asked for.
             user_id: Who ran it, if known.
-            source: Where the run came from, kept in the metadata
-                (for example ``boq_editor``).
+            source: Where the run came from, kept in the metadata.
 
         Returns:
             The stored report row (flushed, not committed).
@@ -150,8 +171,8 @@ class ValidationModuleService:
         db_report = ValidationReport(
             id=uuid.uuid4(),
             project_id=project_id,
-            target_type="boq",
-            target_id=str(boq_id),
+            target_type=target_type,
+            target_id=target_id,
             rule_set="+".join(rule_sets),
             status=engine_report.status.value,
             score=(None if engine_report.score is None else str(round(engine_report.score, 4))),
@@ -176,8 +197,8 @@ class ValidationModuleService:
                 {
                     "report_id": str(db_report.id),
                     "project_id": str(project_id),
-                    "target_type": "boq",
-                    "target_id": str(boq_id),
+                    "target_type": target_type,
+                    "target_id": target_id,
                     "status": engine_report.status.value,
                 },
                 source_module="oe_validation",
@@ -330,31 +351,43 @@ class ValidationModuleService:
     ) -> dict[str, Any]:
         """Run the ``sheet_completeness`` rule set and persist a document report.
 
-        Generic (non-BOQ) validation path. The caller (documents.SheetService)
-        has already parsed the drawing index into ``expected`` and loaded the
-        actual ``Sheet`` rows into ``actual``; this runs the rule set over them,
-        persists a :class:`ValidationReport` with ``target_type='document'`` and
-        the reconciliation snapshot in ``metadata.sheet_completeness``, and
-        returns the same summary shape as the BOQ path plus a ``completeness``
-        block. Keeping parsing in documents and persistence here mirrors how the
-        BOQ path splits position loading from :meth:`run_validation`.
+        The caller (documents.SheetService) has already parsed the drawing index
+        into ``expected`` and loaded the actual ``Sheet`` rows into ``actual``.
+        The reconciliation snapshot is stored under ``metadata.sheet_completeness``
+        and echoed back as ``completeness``.
+        """
+        return await self.run_document_rule_set(
+            project_id,
+            rule_set="sheet_completeness",
+            target_id=target_id,
+            data={"expected": expected, "actual": actual},
+            source_meta=source_meta,
+            meta_key="sheet_completeness",
+            user_id=user_id,
+        )
 
-        Args:
-            project_id: Project owning the sheets (authorisation scope).
-            target_id: 36-char UUID string - the index document id, or the
-                project id for pasted-list mode (fits ``target_id String(36)``).
-            expected: Parsed expected sheets (``ExpectedSheet.__dict__`` shape).
-            actual: Actual ``Sheet`` rows as dicts (sheet_number/revision/...).
-            source_meta: Reconciliation snapshot stored under
-                ``metadata.sheet_completeness`` and echoed back as
-                ``completeness``.
-            user_id: Optional user who triggered the run.
+    async def run_document_rule_set(
+        self,
+        project_id: uuid.UUID,
+        *,
+        rule_set: str,
+        target_id: str,
+        data: dict[str, Any],
+        source_meta: dict[str, Any],
+        meta_key: str,
+        user_id: uuid.UUID | None = None,
+    ) -> dict[str, Any]:
+        """Run one document rule set over ``data`` and persist a document report.
+
+        The generic path under :meth:`run_sheet_completeness`; the snapshot in
+        ``source_meta`` is stored under ``metadata[meta_key]`` and echoed back
+        as ``completeness``.
         """
         from app.core.i18n import get_locale
 
         engine_report: EngineReport = await validation_engine.validate(
-            data={"expected": expected, "actual": actual},
-            rule_sets=["sheet_completeness"],
+            data=data,
+            rule_sets=[rule_set],
             target_type="document",
             target_id=target_id,
             project_id=str(project_id),
@@ -382,7 +415,7 @@ class ValidationModuleService:
             project_id=project_id,
             target_type="document",
             target_id=target_id,
-            rule_set="sheet_completeness",
+            rule_set=rule_set,
             status=engine_report.status.value,
             score=(None if engine_report.score is None else str(round(engine_report.score, 4))),
             total_rules=len(engine_report.results),
@@ -393,10 +426,10 @@ class ValidationModuleService:
             created_by=user_id,
             metadata_={
                 "duration_ms": engine_report.duration_ms,
-                "rule_sets": ["sheet_completeness"],
+                "rule_sets": [rule_set],
                 "supported_rule_sets": engine_report.supported_rule_sets,
                 "unsupported_rule_sets": engine_report.unsupported_rule_sets,
-                "sheet_completeness": source_meta,
+                meta_key: source_meta,
             },
         )
         await self.repo.create(db_report)
@@ -433,7 +466,7 @@ class ValidationModuleService:
             "warning_count": len(engine_report.warnings),
             "error_count": len(engine_report.errors),
             "info_count": len(engine_report.infos),
-            "rule_sets": ["sheet_completeness"],
+            "rule_sets": [rule_set],
             "supported_rule_sets": engine_report.supported_rule_sets,
             "unsupported_rule_sets": engine_report.unsupported_rule_sets,
             "duration_ms": engine_report.duration_ms,
@@ -766,6 +799,8 @@ class ValidationModuleService:
                     # position or reported the data missing. Both readings were
                     # about the loader and neither was about the bill.
                     "metadata": pmeta,
+                    "link_role": pos.link_role,
+                    "link_group_id": str(pos.link_group_id) if pos.link_group_id else None,
                 }
             )
         return positions_data

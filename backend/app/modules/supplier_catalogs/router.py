@@ -40,6 +40,7 @@ from app.modules.supplier_catalogs.schemas import (
     KYCDocumentCreate,
     KYCDocumentResponse,
     MatchResult,
+    MigrationPreview,
     PeppolIngestResult,
     POCreateExt,
     POResponseExt,
@@ -902,6 +903,20 @@ async def post_goods_receipt(
     return GRResponse.model_validate(gr)
 
 
+@router.get(
+    "/migration/preview",
+    response_model=MigrationPreview,
+    dependencies=[Depends(RequirePermission("supplier_catalogs.vendor.read"))],
+)
+async def migration_preview(
+    user_id: CurrentUserId,
+    project_id: uuid.UUID = Query(...),
+    service: SupplierCatalogsService = Depends(_svc),
+) -> MigrationPreview:
+    """Dry run of moving this project's legacy orders and receipts under Procurement."""
+    return MigrationPreview.model_validate(await service.migration_preview(project_id, user_id=user_id))
+
+
 # ── Invoices ─────────────────────────────────────────────────────────────────
 
 
@@ -1001,7 +1016,7 @@ async def list_warehouses(
     user_id: CurrentUserId,
     service: SupplierCatalogsService = Depends(_svc),
 ) -> list[WarehouseResponse]:
-    rows = await service.warehouses.list()
+    rows = await service.list_warehouses(user_id=str(user_id))
     return [WarehouseResponse.model_validate(w) for w in rows]
 
 

@@ -19,9 +19,10 @@ import {
   unpublishProgressReport,
   type ProgressReport,
 } from './api';
+import { useRoleReason } from '@/shared/lib/permissionReason';
 
 const inputCls =
-  'h-9 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue';
+  'oe-select w-full';
 
 /* ─── Progress reports tab ───────────────────────────────────────────────
  *
@@ -63,7 +64,7 @@ export function ProgressReportsTab() {
         <div className="min-w-[220px] flex-1 max-w-md">
           <label
             htmlFor="portal-progress-project"
-            className="mb-1 block text-xs font-medium uppercase tracking-wide text-content-tertiary"
+            className="oe-overline mb-1 block"
           >
             {t('portal.progress_project', { defaultValue: 'Project' })}
           </label>
@@ -142,22 +143,22 @@ function ReportList({ reports }: { reports: ProgressReport[] }) {
   const { t } = useTranslation();
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-sm">
-        <thead className="bg-surface-secondary text-content-tertiary text-xs uppercase tracking-wide">
+      <table className="oe-table">
+        <thead>
           <tr>
-            <th className="px-4 py-2.5 text-left">
+            <th>
               {t('portal.progress_report_title', { defaultValue: 'Report' })}
             </th>
-            <th className="px-4 py-2.5 text-left">
+            <th>
               {t('portal.progress_generated', { defaultValue: 'Generated' })}
             </th>
-            <th className="px-4 py-2.5 text-left">
+            <th>
               {t('portal.progress_status', { defaultValue: 'Status' })}
             </th>
-            <th className="px-4 py-2.5 text-left">
+            <th>
               {t('portal.progress_client', { defaultValue: 'Client' })}
             </th>
-            <th className="px-4 py-2.5 text-right">
+            <th className="text-right">
               {t('common.actions', { defaultValue: 'Actions' })}
             </th>
           </tr>
@@ -181,6 +182,7 @@ function ReportRow({ report }: { report: ProgressReport }) {
   const published = !!report.published_at;
   // Releasing to the client is a manager call; an editor sees the state only.
   const canPublish = useHasPermission('reporting.distribute');
+  const canPublishReason = useRoleReason(canPublish, 'manager');
 
   const visibilityMut = useMutation({
     mutationFn: () =>
@@ -315,25 +317,24 @@ function ReportRow({ report }: { report: ProgressReport }) {
       </td>
       <td className="px-4 py-2">
         <div className="flex items-center justify-end gap-1.5">
-          {canPublish && (
-          <button
-            type="button"
-            disabled={(!ready && !published) || visibilityMut.isPending}
-            onClick={() => visibilityMut.mutate()}
-            className="inline-flex items-center gap-1 rounded-md border border-border-light bg-surface-primary px-2.5 py-1 text-xs font-medium text-content-secondary transition-colors hover:border-oe-blue hover:text-oe-blue disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {visibilityMut.isPending ? (
-              <Loader2 size={12} className="animate-spin" />
-            ) : published ? (
-              <EyeOff size={12} />
-            ) : (
-              <Eye size={12} />
-            )}
-            {published
-              ? t('portal.progress_unpublish', { defaultValue: 'Hide from client' })
-              : t('portal.progress_publish', { defaultValue: 'Show to client' })}
-          </button>
+        <button
+          type="button"
+          disabled={(!ready && !published) || visibilityMut.isPending || !canPublish}
+          title={canPublishReason}
+          onClick={() => visibilityMut.mutate()}
+          className="inline-flex items-center gap-1 rounded-md border border-border-light bg-surface-primary px-2.5 py-1 text-xs font-medium text-content-secondary transition-colors hover:border-oe-blue hover:text-oe-blue disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {visibilityMut.isPending ? (
+            <Loader2 size={12} className="animate-spin" />
+          ) : published ? (
+            <EyeOff size={12} />
+          ) : (
+            <Eye size={12} />
           )}
+          {published
+            ? t('portal.progress_unpublish', { defaultValue: 'Hide from client' })
+            : t('portal.progress_publish', { defaultValue: 'Show to client' })}
+        </button>
           <button
             type="button"
             disabled={!ready || busy !== null}

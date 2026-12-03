@@ -9,12 +9,14 @@
 
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useBrandingStore } from '@/stores/useBrandingStore';
+import { logoForTheme, useBrandingStore } from '@/stores/useBrandingStore';
+import { useThemeStore } from '@/stores/useThemeStore';
 
 export function PortalBrandHeader() {
   const { t } = useTranslation();
   const mode = useBrandingStore((s) => s.mode);
-  const logoDataUrl = useBrandingStore((s) => s.logoDataUrl);
+  const isDark = useThemeStore((s) => s.resolved) === 'dark';
+  const logoDataUrl = useBrandingStore((s) => logoForTheme(s.logoDataUrl, s.options.logoDarkDataUrl, isDark));
   const companyName = useBrandingStore((s) => s.companyName.trim());
 
   useEffect(() => {
@@ -36,18 +38,17 @@ export function PortalBrandHeader() {
         />
       ) : (
         <span
-          className="block max-w-full truncate text-center text-2xl font-extrabold leading-none text-content-primary"
+          className="block max-w-full truncate text-center text-2xl font-semibold leading-none text-content-primary"
           title={companyName}
         >
           {companyName}
         </span>
       )}
       {/* Subordinate attribution stays visible (AGPL-3.0), as on the login page. */}
-      <span className="mt-2 block text-[11px] leading-none text-content-tertiary">
+      <span className="mt-2 block text-2xs leading-none text-content-tertiary">
         by{' '}
-        <span className="font-semibold tracking-tight">
-          Open<span className="text-oe-blue/80">Construction</span>
-          <span className="text-content-quaternary">ERP</span>
+        <span className="whitespace-nowrap">
+          OpenConstruction<span className="font-semibold">ERP</span>
         </span>
       </span>
     </header>

@@ -8,7 +8,7 @@
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation } from '@tanstack/react-query';
-import { Download, Lock } from 'lucide-react';
+import { Lock, Upload } from 'lucide-react';
 
 import { Button } from '@/shared/ui/Button';
 import { useToastStore } from '@/stores/useToastStore';
@@ -17,7 +17,7 @@ import { downloadExport, type Can, type ExportFormat, type ExportWhat } from './
 import { refusalText, type TFn } from './labels';
 
 export const FIELD_CLASS =
-  'w-full rounded-md border border-border-light bg-surface-primary px-2.5 py-1.5 text-sm text-content-primary focus:border-oe-blue focus:outline-none disabled:opacity-60';
+  'oe-input w-full';
 
 /**
  * A write whose refusal the reader sees in the server's own words. The client
@@ -95,7 +95,7 @@ export function ExportButtons({ projectId, what }: { projectId: string; what: Ex
           key={format}
           variant="secondary"
           size="sm"
-          icon={<Download size={14} />}
+          icon={<Upload size={14} />}
           loading={download.isPending && download.variables === format}
           onClick={() => download.mutate(format)}
           data-testid={`brief-export-${what}-${format}`}

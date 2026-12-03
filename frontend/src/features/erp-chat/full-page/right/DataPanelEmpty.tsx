@@ -153,25 +153,25 @@ export default function DataPanelEmpty({ onSuggestion }: DataPanelEmptyProps) {
         }}
       >
         {/* Hero icon + headline */}
-        <div style={{ textAlign: 'center', marginBottom: 28 }}>
+        <div style={{ textAlign: 'center', marginBottom: 20 }}>
           <div
             style={{
-              width: 64,
-              height: 64,
+              width: 48,
+              height: 48,
               borderRadius: '50%',
               background: 'var(--chat-surface-2)',
               display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
               color: 'var(--chat-accent)',
-              marginBottom: 16,
+              marginBottom: 12,
             }}
           >
-            <Sparkles size={28} strokeWidth={1.75} />
+            <Sparkles size={22} strokeWidth={1.75} />
           </div>
           <h1
             style={{
-              fontSize: 22,
+              fontSize: 18,
               fontWeight: 600,
               color: 'var(--chat-text-primary)',
               margin: '0 0 8px',
@@ -287,7 +287,7 @@ export default function DataPanelEmpty({ onSuggestion }: DataPanelEmptyProps) {
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(3, 1fr)',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(14rem, 1fr))',
             gap: 10,
             marginBottom: 20,
           }}
@@ -319,7 +319,7 @@ export default function DataPanelEmpty({ onSuggestion }: DataPanelEmptyProps) {
                     justifyContent: 'center',
                   }}
                 >
-                  <CatIcon size={15} strokeWidth={1.85} />
+                  <CatIcon size={16} strokeWidth={1.85} />
                 </span>
                 <span
                   style={{
@@ -350,12 +350,12 @@ export default function DataPanelEmpty({ onSuggestion }: DataPanelEmptyProps) {
                     style={{
                       textAlign: 'left',
                       padding: '5px 10px',
-                      fontSize: 11,
-                      fontFamily: 'var(--chat-font-mono)',
+                      fontSize: 12,
+                      fontFamily: 'var(--chat-font-body)',
                       color: 'var(--chat-text-secondary)',
                       background: 'var(--chat-surface-2)',
                       border: '1px solid var(--chat-border-subtle)',
-                      borderRadius: 4,
+                      borderRadius: 6,
                       cursor: 'pointer',
                       transition: 'all 0.15s',
                     }}
@@ -420,7 +420,7 @@ export default function DataPanelEmpty({ onSuggestion }: DataPanelEmptyProps) {
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(3, 1fr)',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(14rem, 1fr))',
             gap: 10,
           }}
         >
@@ -463,7 +463,7 @@ export default function DataPanelEmpty({ onSuggestion }: DataPanelEmptyProps) {
                     justifyContent: 'center',
                   }}
                 >
-                  <ToolIcon size={15} strokeWidth={1.85} />
+                  <ToolIcon size={16} strokeWidth={1.85} />
                 </span>
                 <span
                   style={{

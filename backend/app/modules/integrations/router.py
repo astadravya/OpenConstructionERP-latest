@@ -33,6 +33,7 @@ from app.core.rate_limiter import approval_limiter
 from app.core.url_safety import UnsafeUrlError, resolve_and_validate_external_url
 from app.core.validation.messages import translate
 from app.dependencies import CurrentUserId, RequirePermission, SessionDep
+from app.modules.integrations import event_catalogue
 from app.modules.integrations.models import IntegrationConfig
 from app.modules.integrations.schemas import (
     DeliveryResponse,
@@ -43,6 +44,8 @@ from app.modules.integrations.schemas import (
     TestConnectionRequest,
     TestNotificationResponse,
     WebhookCreate,
+    WebhookCreatedResponse,
+    WebhookEventInfo,
     WebhookResponse,
     WebhookUpdate,
 )
@@ -199,13 +202,48 @@ def _email_configuration_report() -> TestNotificationResponse:
             ),
         )
 
+    from app.core.email.service import registration_without_mail_notice
+
+    message = problem or (
+        "Outbound email is not configured on this server. It is set with the EMAIL_BACKEND and "
+        f"SMTP_* environment variables rather than on this screen. See {EMAIL_SETUP_DOC}."
+    )
+    registration = registration_without_mail_notice(settings)
     return TestNotificationResponse(
         success=False,
-        message=problem
-        or (
-            "Outbound email is not configured on this server. It is set with the EMAIL_BACKEND and "
-            f"SMTP_* environment variables rather than on this screen. See {EMAIL_SETUP_DOC}."
-        ),
+        message=f"{message} {registration}" if registration else message,
+    )
+
+
+async def send_server_test_email(to: str, sent_by: str | None = None) -> TestNotificationResponse:
+    """Send a real message through the server's mail transport and report the exact outcome.
+
+    Goes only to the caller's own address, so the button cannot be used to
+    mail anyone else. The answer carries the transport's own reason (refused
+    login, unreachable host, STARTTLS not offered) rather than a generic fail.
+    """
+    from app.config import get_settings
+    from app.core.email import EmailMessage, get_email_service, template_test_email
+
+    report = _email_configuration_report()
+    if not report.success:
+        return report
+    if not to:
+        return TestNotificationResponse(success=False, message="Your account has no email address to send to.")
+    subject, html = template_test_email(sent_by)
+    result = await get_email_service().send(EmailMessage(to=to, subject=subject, html_body=html, tags=["smtp_test"]))
+    settings = get_settings()
+    if result.ok:
+        return TestNotificationResponse(
+            success=True,
+            message=(
+                f"Test email sent to {to} through {settings.smtp_host}:{settings.smtp_port}. "
+                "Check the inbox, and the spam folder if it is not there within a minute."
+            ),
+        )
+    return TestNotificationResponse(
+        success=False,
+        message=f"The mail server did not accept the test email: {result.reason or 'unknown error'}.",
     )
 
 
@@ -328,6 +366,27 @@ async def _dispatch_integration_test(itype: str, cfg: dict) -> TestNotificationR
         success=success,
         message="Test notification sent successfully" if success else "Delivery failed",
     )
+
+
+@router.post("/email/send-test/", response_model=TestNotificationResponse)
+async def send_test_email(
+    user_id: CurrentUserId,
+    session: SessionDep,
+    _perm: None = Depends(RequirePermission("integrations.update")),
+) -> TestNotificationResponse:
+    """Send a test email to the caller through the server's outbound mail settings."""
+    allowed, _ = approval_limiter.is_allowed(str(user_id))
+    if not allowed:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Rate limit exceeded. Try again later.",
+        )
+    from app.modules.users.models import User
+
+    user = await session.get(User, uuid.UUID(str(user_id)))
+    if user is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    return await send_server_test_email(user.email, user.full_name or None)
 
 
 @router.post("/configs/test-connection/", response_model=TestNotificationResponse)
@@ -506,7 +565,27 @@ async def test_integration_config(
 # ---------------------------------------------------------------------------
 
 
-@router.get("/webhooks/", response_model=list[WebhookResponse])
+_PARTNER = ["Partner API"]
+
+
+@router.get(
+    "/webhooks/events/",
+    response_model=list[WebhookEventInfo],
+    tags=_PARTNER,
+    summary="List the events a webhook can subscribe to",
+)
+async def list_webhook_events(
+    _perm: None = Depends(RequirePermission("integrations.read")),
+):
+    """Event catalogue, generated from the names modules publish on the event bus.
+
+    Subscribe an endpoint with these names, or with `*` for all. Names are
+    additive: a new event may appear in a release, an existing one is not renamed.
+    """
+    return event_catalogue.catalogue()
+
+
+@router.get("/webhooks/", response_model=list[WebhookResponse], tags=_PARTNER)
 async def list_webhooks(
     user_id: CurrentUserId,
     svc: WebhookService = Depends(_get_service),
@@ -517,19 +596,28 @@ async def list_webhooks(
     return [WebhookResponse.model_validate(w) for w in items]
 
 
-@router.post("/webhooks/", response_model=WebhookResponse, status_code=201)
+@router.post("/webhooks/", response_model=WebhookCreatedResponse, status_code=201, tags=_PARTNER)
 async def create_webhook(
     body: WebhookCreate,
     user_id: CurrentUserId,
     svc: WebhookService = Depends(_get_service),
     _perm: None = Depends(RequirePermission("integrations.create")),
 ):
-    """Create a new webhook endpoint."""
+    """Create a webhook endpoint (https only, at most 20 per user).
+
+    Every delivery is signed. When `secret` is omitted the server generates a
+    32-byte one; it is returned in `signing_secret` in this response only.
+    """
+    if body.project_id is not None:
+        from app.dependencies import verify_project_access
+
+        await verify_project_access(body.project_id, str(user_id), svc.session)
     webhook = await svc.create_webhook(body.model_dump(), user_id)
-    return WebhookResponse.model_validate(webhook)
+    base = WebhookResponse.model_validate(webhook)
+    return WebhookCreatedResponse(**base.model_dump(), signing_secret=webhook.secret or "")
 
 
-@router.patch("/webhooks/{webhook_id}", response_model=WebhookResponse)
+@router.patch("/webhooks/{webhook_id}", response_model=WebhookResponse, tags=_PARTNER)
 async def update_webhook(
     webhook_id: uuid.UUID,
     body: WebhookUpdate,
@@ -545,7 +633,7 @@ async def update_webhook(
     return WebhookResponse.model_validate(updated)
 
 
-@router.delete("/webhooks/{webhook_id}", status_code=204)
+@router.delete("/webhooks/{webhook_id}", status_code=204, tags=_PARTNER)
 async def delete_webhook(
     webhook_id: uuid.UUID,
     user_id: CurrentUserId,
@@ -562,6 +650,7 @@ async def delete_webhook(
 @router.get(
     "/webhooks/{webhook_id}/deliveries/",
     response_model=list[DeliveryResponse],
+    tags=_PARTNER,
 )
 async def list_deliveries(
     webhook_id: uuid.UUID,
@@ -569,7 +658,7 @@ async def list_deliveries(
     svc: WebhookService = Depends(_get_service),
     _perm: None = Depends(RequirePermission("integrations.read")),
 ):
-    """Return the last 50 delivery log entries for a webhook."""
+    """Return the last 50 delivery log entries for a webhook, with retry state."""
     webhook = await svc.get_webhook(webhook_id)
     if webhook is None or str(webhook.user_id) != str(user_id):
         raise HTTPException(status_code=404, detail=translate("errors.webhook_not_found", locale=get_locale()))
@@ -578,8 +667,35 @@ async def list_deliveries(
 
 
 @router.post(
+    "/webhooks/deliveries/{delivery_id}/redeliver/",
+    response_model=DeliveryResponse,
+    tags=_PARTNER,
+    summary="Send a delivery again",
+)
+async def redeliver_webhook_delivery(
+    delivery_id: uuid.UUID,
+    user_id: CurrentUserId,
+    svc: WebhookService = Depends(_get_service),
+    _perm: None = Depends(RequirePermission("integrations.update")),
+):
+    """Reset a delivery to `pending` with a fresh retry schedule.
+
+    The retry worker sends it within about 30 seconds, with the same
+    `X-OE-Delivery` id so receivers can de-duplicate.
+    """
+    delivery = await svc.get_delivery(delivery_id)
+    webhook = await svc.get_webhook(delivery.webhook_id) if delivery is not None else None
+    if delivery is None or webhook is None or str(webhook.user_id) != str(user_id):
+        raise HTTPException(status_code=404, detail=translate("errors.webhook_not_found", locale=get_locale()))
+    await svc.redeliver(delivery)
+    return DeliveryResponse.model_validate(delivery)
+
+
+@router.post(
     "/webhooks/{webhook_id}/test/",
     response_model=DeliveryResponse,
+    tags=_PARTNER,
+    summary="Send a ping event",
 )
 async def test_webhook(
     webhook_id: uuid.UUID,
@@ -587,7 +703,7 @@ async def test_webhook(
     svc: WebhookService = Depends(_get_service),
     _perm: None = Depends(RequirePermission("integrations.update")),
 ):
-    """Send a test payload to the webhook and return the delivery result.
+    """Send a signed `ping` event to the webhook once and return the delivery result.
 
     Rate-limited at 20/min/user via ``approval_limiter`` - without a
     cap, a compromised account could fan out test deliveries against

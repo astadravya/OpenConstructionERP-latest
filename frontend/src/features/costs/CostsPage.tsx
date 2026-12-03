@@ -1,5 +1,6 @@
 // DDC-CWICR-OE: DataDrivenConstruction · OpenConstructionERP​‌‍⁠​‌‍⁠​‌‍⁠​‌‍⁠
 // Copyright (c) 2026 Artem Boiko / DataDrivenConstruction
+import { healScope, isCatalogueRegionTag, scopeKey } from './scopeSync';
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueries, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -50,18 +51,24 @@ import { useToastStore } from '@/stores/useToastStore';
 import { useProjectContextStore } from '@/stores/useProjectContextStore';
 import { useCostDatabaseStore, REGION_MAP } from '@/stores/useCostDatabaseStore';
 import { useAuthStore } from '@/stores/useAuthStore';
+import { useHasPermission } from '@/shared/lib/permissionGates';
+import { useRoleReason } from '@/shared/lib/permissionReason';
 import { usePreferencesStore } from '@/stores/usePreferencesStore';
 import type { CostItemMetadata, CertaintyBadge as CertaintyBadgeData, CostCatalog } from './api';
 import { buildBoqPositionDraft, massEffectiveUnitRate, type FullCostItem } from './addToBoqHelpers';
 import { componentDisplayNumbers } from './costComponentDisplay';
-import { fetchUsageCounts, fetchCostCatalogs } from './api';
+import { CostResourceTable } from './CostResourceTable';
+import { CostItemFactStrip, LaborHoursSplit, ScopeOfWork, scopeSteps } from './CostItemFacts';
+import { fetchUsageCounts, fetchUsageStats, fetchCostCatalogs } from './api';
+import type { AppliedRateStats } from './api';
 import { CatalogsSection } from './CatalogsSection';
 import { CostDatabaseInvite } from './CostDatabaseInvite';
 import { CustomCategoryList } from './CustomCategoryList';
 import { costsGuide } from './costsGuide';
-import { UsageBadge } from './UsageBadge';
+import { AppliedRateSpread, UsageBadge } from './UsageBadge';
 import { EscalationCalculator } from './EscalationCalculator';
 import { RegionalAdjustPanel } from './RegionalAdjustPanel';
+import { useDemoScope } from '@/shared/lib/useDemoScope';
 import { CostCategoryTree } from '@/features/boq/CostCategoryTree';
 import { fetchCategoryTree, type CategoryTreeNode } from '@/features/boq/api';
 import { getUnitsForLocale } from '@/features/boq/boqHelpers';
@@ -90,6 +97,13 @@ interface CostComponent {
   /** Frequently absent — derive as quantity × unit_rate when missing. */
   cost?: number | string;
   type: 'material' | 'labor' | 'equipment' | 'operator' | 'electricity' | 'other';
+  /** Abstract-resource price options (full detail payload only). */
+  available_variants?: import('./api').CostVariant[] | null;
+  available_variant_stats?: import('./api').VariantStats | null;
+  /** Machine class of an equipment line (CWICR). */
+  machine_class?: string;
+  /** Grade of an operator line (CWICR). */
+  grade?: string;
 }
 
 interface CostItem {
@@ -122,6 +136,8 @@ interface CostItem {
   /** Mass-rate basis: 't' (rate per tonne), 'kg' (per kg), or '' (priced
    *  per unit). When set, ``rate`` is the per-tonne/per-kg figure. */
   mass_basis?: string;
+  /** ISO date the rate's price level refers to (detail payload). */
+  price_as_of?: string | null;
 }
 
 /** Sources whose rows the user owns and may edit / delete inline. Regional
@@ -748,6 +764,32 @@ export function CostsPage() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadedRegions, userCatalogs, catalogId, activeRegion, region]);
 
+  // On the hosted demo the database opens on the open demo's own region (from
+  // its profile), once per visit, unless a deep link named one.
+  const demoCostRegion = useDemoScope().profile?.costRegion ?? '';
+  const demoRegionDone = useRef(false);
+  useEffect(() => {
+    if (demoRegionDone.current || !demoCostRegion || hadRegionDeepLink.current) return;
+    if (!Array.isArray(loadedRegions)) return;
+    demoRegionDone.current = true;
+    if (!loadedRegions.includes(demoCostRegion)) return;
+    regionAutoPickDone.current = true;
+    setRegion(demoCostRegion);
+    setActiveRegion(demoCostRegion);
+  }, [demoCostRegion, loadedRegions, setActiveRegion]);
+
+  // A persisted or deep-linked region that merely repeats a catalogue name is
+  // not a region: it would filter the tree and list to that one catalogue while
+  // the "All" tab claims the whole base. Fall back to the explicit All view.
+  useEffect(() => {
+    if (!userCatalogs || hadRegionDeepLink.current) return;
+    const healed = healScope({ region, catalogId }, userCatalogs.map((c) => c.name));
+    if (healed.region !== region) {
+      setRegion(healed.region);
+      if (isCatalogueRegionTag(activeRegion, userCatalogs.map((c) => c.name))) setActiveRegion('');
+    }
+  }, [userCatalogs, region, catalogId, activeRegion, setActiveRegion]);
+
   // Fetch per-region stats (for item counts in tabs)
   const { data: regionStats } = useQuery({
     queryKey: ['costs', 'regions', 'stats'],
@@ -758,10 +800,11 @@ export function CostsPage() {
 
   // Fetch distinct categories (classification.collection values)
   const { data: categories } = useQuery({
-    queryKey: ['costs', 'categories', region],
+    queryKey: ['costs', 'categories', ...scopeKey({ region, catalogId })],
     queryFn: () => {
       const params = new URLSearchParams();
       if (region) params.set('region', region);
+      if (catalogId) params.set('catalog_id', catalogId);
       return apiGet<string[]>(`/v1/costs/categories/?${params.toString()}`);
     },
     retry: false,
@@ -791,8 +834,8 @@ export function CostsPage() {
   // endpoint has a 5-min cache so this is cheap on hot calls.
   const { data: categoryTree, isLoading: categoryTreeLoading, isFetching: categoryTreeFetching } =
     useQuery<CategoryTreeNode[]>({
-      queryKey: ['costs', 'category-tree', region],
-      queryFn: () => fetchCategoryTree(region || undefined, 4),
+      queryKey: ['costs', 'category-tree', ...scopeKey({ region, catalogId })],
+      queryFn: () => fetchCategoryTree(region || undefined, 4, undefined, catalogId || undefined),
       retry: false,
       staleTime: 5 * 60_000,
     });
@@ -813,6 +856,12 @@ export function CostsPage() {
         try {
           const params = new URLSearchParams({ q: debouncedQuery, limit: String(pageSize) });
           if (region) params.set('region', region);
+          // Narrowed in SQL first, then ranked by meaning within the subset (#562).
+          if (category) params.set('category', category);
+          if (classificationPath) params.set('classification_path', classificationPath);
+          if (catalogId) params.set('catalog_id', catalogId);
+          if (unit) params.set('unit', unit);
+          if (source) params.set('source', source);
           const results = await apiGet<Array<Record<string, unknown>>>(`/v1/costs/vector/search/?${params}`);
           // Wrap in CostSearchResponse format
           return {
@@ -859,6 +908,11 @@ export function CostsPage() {
     placeholderData: (prev) => prev,
   });
 
+  // Edit needs costs.update and delete costs.delete; the backend refuses the rest with 403.
+  const canUpdateCosts = useHasPermission('costs.update');
+  const canDeleteCosts = useHasPermission('costs.delete');
+  const editReason = useRoleReason(canUpdateCosts, 'editor');
+  const deleteReason = useRoleReason(canDeleteCosts, 'manager');
   const deleteMutation = useMutation({
     mutationFn: (id: string) => apiDelete(`/v1/costs/${id}`),
     onSuccess: () => {
@@ -948,6 +1002,14 @@ export function CostsPage() {
   const { data: usageCounts } = useQuery<Record<string, number>>({
     queryKey: ['costs', 'usage', 'batch', certaintyKey],
     queryFn: () => fetchUsageCounts(visibleIds),
+    enabled: visibleIds.length > 0,
+    staleTime: 30_000,
+    retry: 1,
+  });
+  // Min / average / max of the rates BOQ lines applied each visible item at.
+  const { data: usageStats } = useQuery<Record<string, AppliedRateStats>>({
+    queryKey: ['costs', 'usage', 'stats', certaintyKey],
+    queryFn: () => fetchUsageStats(visibleIds),
     enabled: visibleIds.length > 0,
     staleTime: 30_000,
     retry: 1,
@@ -1145,7 +1207,7 @@ export function CostsPage() {
       {/* Says so when a background service this page leans on is off. */}
       {/* While semantic search is switched off in Settings, the search box
           says so itself (SemanticSearchOffHint); one notice per cause. */}
-      <ModuleProcessesNotice moduleId="costs" exclude={semanticOff ? SEMANTIC_PROCESS_IDS : []} />
+      <ModuleProcessesNotice moduleId="costs" collapsible exclude={semanticOff ? SEMANTIC_PROCESS_IDS : []} />
       {/* Faint watermark of the active cost-database country (founder ask):
           pick the German base and the page carries the German flag at ~5%. */}
       <CountryFlagBackdrop code={activeRegion} />
@@ -1178,10 +1240,24 @@ export function CostsPage() {
         }
         actions={
           <>
-            {/* "How it works" guide — explains the cost database concepts and
-                the add-item flow. Sits at the head of the action cluster (this
-                page has no UI Tour button); its closing CTA opens Add Item. */}
-            <ModuleGuideButton content={costsGuide} onCta={() => setShowCreateItem(true)} />
+            <Button
+              variant="primary"
+              size="sm"
+              icon={<Download size={14} />}
+              onClick={() => navigate('/costs/import')}
+              data-guide="costs-import"
+            >
+              {t('costs.import_database', { defaultValue: 'Import' })}
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<Plus size={14} />}
+              onClick={() => setShowCreateItem(true)}
+              data-guide="costs-add-item"
+            >
+              {t('costs.add_item', { defaultValue: 'Add Item' })}
+            </Button>
             {total > 0 && (
               <Button
                 variant="secondary"
@@ -1190,7 +1266,7 @@ export function CostsPage() {
                   exportMutation.isPending ? (
                     <Loader2 size={14} className="animate-spin" />
                   ) : (
-                    <Download size={14} />
+                    <Upload size={14} />
                   )
                 }
                 onClick={() => exportMutation.mutate()}
@@ -1204,7 +1280,7 @@ export function CostsPage() {
               size="sm"
               icon={<TrendingUp size={14} />}
               onClick={() => setShowEscalation((p) => !p)}
-              className={showEscalation ? 'border-amber-300 text-amber-600 bg-amber-50 dark:bg-amber-900/20' : ''}
+              className={showEscalation ? 'border-semantic-warning/30 text-semantic-warning bg-semantic-warning-bg' : ''}
             >
               {t('costs.escalation', { defaultValue: 'Escalation' })}
             </Button>
@@ -1216,15 +1292,6 @@ export function CostsPage() {
               className={showRegionalAdjust ? 'border-oe-blue/40 text-oe-blue-text bg-oe-blue-subtle/20' : ''}
             >
               {t('costs.regional_adjust.toggle', { defaultValue: 'Regional Adjust' })}
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={<Plus size={14} />}
-              onClick={() => setShowCreateItem(true)}
-              data-guide="costs-add-item"
-            >
-              {t('costs.add_item', { defaultValue: 'Add Item' })}
             </Button>
             {/* CONN-83 — outbound AI affordance. Send the user to the Cost
                 Advisor to sanity-check rates in plain language. Carries the
@@ -1240,15 +1307,10 @@ export function CostsPage() {
             >
               {t('costs.ask_cost_advisor', { defaultValue: 'Ask the Cost Advisor' })}
             </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              icon={<Upload size={14} />}
-              onClick={() => navigate('/costs/import')}
-              data-guide="costs-import"
-            >
-              {t('costs.import_database', { defaultValue: 'Import' })}
-            </Button>
+            {/* "How it works" guide — explains the cost database concepts and
+                the add-item flow. Sits at the end of the action cluster (this
+                page has no UI Tour button); its closing CTA opens Add Item. */}
+            <ModuleGuideButton content={costsGuide} onCta={() => setShowCreateItem(true)} />
           </>
         }
       />
@@ -1354,7 +1416,7 @@ export function CostsPage() {
           onClick={() => setSpecialTab(specialTab === 'favourites' ? '' : 'favourites')}
           className={`flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg transition-colors ${
             specialTab === 'favourites'
-              ? 'bg-yellow-50 text-yellow-700 border border-yellow-200'
+              ? 'bg-semantic-warning-bg text-semantic-warning border border-semantic-warning/30'
               : 'text-content-secondary hover:bg-surface-secondary border border-transparent'
           }`}
         >
@@ -1435,13 +1497,13 @@ export function CostsPage() {
       <div className="min-w-0">
 
       {/* Search & Filters */}
-      <Card padding="none" className="mb-6">
-        <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-end">
+      <Card padding="none" className="mb-4">
+        <div className="flex flex-col gap-2 p-3 sm:flex-row sm:items-center">
           {/* Search input + AI toggle */}
           <div className="relative flex-1 flex gap-2" data-guide="costs-search">
             <div className="relative flex-1">
               <div className="pointer-events-none absolute inset-y-0 start-0 flex items-center ps-3 text-content-tertiary">
-                <Search size={16} />
+                <Search size={14} />
               </div>
               <input
                 type="text"
@@ -1455,7 +1517,7 @@ export function CostsPage() {
                       : t('costs.search_placeholder', 'Search by description or code...')
                 }
                 aria-label={t('costs.search_placeholder', { defaultValue: 'Search cost items' })}
-                className={`h-10 w-full rounded-lg border bg-surface-primary ps-10 ${query ? 'pe-8' : 'pe-3'} text-sm text-content-primary placeholder:text-content-tertiary transition-all duration-fast ease-oe focus:outline-none focus:ring-2 focus:border-transparent hover:border-content-tertiary ${
+                className={`h-8 w-full rounded-lg border bg-surface-primary ps-9 ${query ? 'pe-8' : 'pe-3'} text-sm text-content-primary placeholder:text-content-tertiary transition-all duration-fast ease-oe focus:outline-none focus:ring-2 focus:border-transparent hover:border-content-tertiary ${
                   semanticSearch ? 'border-purple-400 focus:ring-purple-400/30' : 'border-border focus:ring-oe-blue'
                 }`}
               />
@@ -1472,7 +1534,7 @@ export function CostsPage() {
             <button
               onClick={() => setSemanticSearch(!semanticSearch)}
               title={semanticSearch ? t('costs.switch_to_text_search', { defaultValue: 'Switch to text search' }) : t('costs.switch_to_ai_search', { defaultValue: 'Switch to AI semantic search' })}
-              className={`flex h-10 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 transition-all text-xs font-medium ${
+              className={`flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 transition-all text-xs font-medium ${
                 semanticSearch
                   ? 'border-purple-400 bg-purple-500/10 text-purple-500'
                   : 'border-border bg-surface-primary text-content-tertiary hover:text-purple-500 hover:border-purple-300'
@@ -1494,7 +1556,7 @@ export function CostsPage() {
           {semanticSearch && data?.semanticUnavailable && !semanticOff && (
             <div
               role="status"
-              className="flex items-start gap-2 rounded-lg border border-amber-400/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-600 dark:text-amber-400"
+              className="flex items-start gap-2 rounded-lg border border-semantic-warning/40 bg-semantic-warning/10 px-3 py-2 text-xs text-semantic-warning"
             >
               <Info size={14} className="mt-0.5 shrink-0" />
               <span>
@@ -1511,7 +1573,7 @@ export function CostsPage() {
             <select
               value={unit}
               onChange={(e) => handleUnitChange(e.target.value)}
-              className="h-10 w-full appearance-none rounded-lg border border-border bg-surface-primary ps-3 pe-9 text-sm text-content-primary transition-all duration-fast ease-oe focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent hover:border-content-tertiary sm:w-32"
+              className="oe-select sm:w-32"
             >
               <option value="">{t('costs.all_units', 'All units')}</option>
               {unitOptions.map((u) => (
@@ -1520,9 +1582,6 @@ export function CostsPage() {
                 </option>
               ))}
             </select>
-            <div className="pointer-events-none absolute inset-y-0 end-0 flex items-center pe-2.5 text-content-tertiary">
-              <ChevronDown size={14} />
-            </div>
           </div>
 
           {/* Source filter */}
@@ -1530,7 +1589,7 @@ export function CostsPage() {
             <select
               value={source}
               onChange={(e) => handleSourceChange(e.target.value)}
-              className="h-10 w-full appearance-none rounded-lg border border-border bg-surface-primary ps-3 pe-9 text-sm text-content-primary transition-all duration-fast ease-oe focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent hover:border-content-tertiary sm:w-36"
+              className="oe-select sm:w-36"
             >
               <option value="">{t('costs.all_sources', 'All sources')}</option>
               {SOURCES.filter(Boolean).map((s) => (
@@ -1539,9 +1598,6 @@ export function CostsPage() {
                 </option>
               ))}
             </select>
-            <div className="pointer-events-none absolute inset-y-0 end-0 flex items-center pe-2.5 text-content-tertiary">
-              <ChevronDown size={14} />
-            </div>
           </div>
 
           {/* Category filter */}
@@ -1550,7 +1606,7 @@ export function CostsPage() {
               <select
                 value={category}
                 onChange={(e) => handleCategoryChange(e.target.value)}
-                className="h-10 w-full appearance-none rounded-lg border border-border bg-surface-primary ps-3 pe-9 text-sm text-content-primary transition-all duration-fast ease-oe focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent hover:border-content-tertiary sm:w-48"
+                className="oe-select sm:w-48"
               >
                 <option value="">
                   {t('costs.all_categories', 'All categories')}
@@ -1561,9 +1617,6 @@ export function CostsPage() {
                   </option>
                 ))}
               </select>
-              <div className="pointer-events-none absolute inset-y-0 end-0 flex items-center pe-2.5 text-content-tertiary">
-                <ChevronDown size={14} />
-              </div>
             </div>
           )}
         </div>
@@ -1636,10 +1689,10 @@ export function CostsPage() {
         <>
           <Card padding="none" className="overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="oe-table w-full">
                 <thead>
-                  <tr className="border-b border-border-light bg-surface-tertiary text-left">
-                    <th className="px-2 py-3 w-16">
+                  <tr className="bg-surface-tertiary text-left">
+                    <th className="w-16">
                       <div className="flex items-center gap-0.5">
                         <Star size={14} className="text-content-quaternary ml-1" />
                         <button
@@ -1655,34 +1708,34 @@ export function CostsPage() {
                         </button>
                       </div>
                     </th>
-                    <th className="px-4 py-3 font-medium text-content-secondary w-28 cursor-pointer select-none" onClick={() => toggleSort('code')}>
+                    <th className="w-28 cursor-pointer select-none" onClick={() => toggleSort('code')}>
                       <div className="flex items-center gap-1">
                         {t('costs.code', 'Code')}
                         {sortField === 'code' && (sortDir === 'asc' ? <ChevronUp size={12} /> : <ChevronDown size={12} />)}
                       </div>
                     </th>
-                    <th className="px-4 py-3 font-medium text-content-secondary cursor-pointer select-none" onClick={() => toggleSort('description')}>
+                    <th className="cursor-pointer select-none" onClick={() => toggleSort('description')}>
                       <div className="flex items-center gap-1">
                         {t('boq.description')}
                         {sortField === 'description' && (sortDir === 'asc' ? <ChevronUp size={12} /> : <ChevronDown size={12} />)}
                       </div>
                     </th>
-                    <th className="px-4 py-3 font-medium text-content-secondary w-20 text-center">
+                    <th className="w-20 text-center">
                       {t('boq.unit')}
                     </th>
-                    <th className="px-4 py-3 font-medium text-content-secondary w-32 text-right cursor-pointer select-none" onClick={() => toggleSort('rate')}>
+                    <th className="w-32 text-right cursor-pointer select-none" onClick={() => toggleSort('rate')}>
                       <div className="flex items-center justify-end gap-1">
                         {t('costs.rate', 'Rate')}
                         {sortField === 'rate' && (sortDir === 'asc' ? <ChevronUp size={12} /> : <ChevronDown size={12} />)}
                       </div>
                     </th>
-                    <th className="px-4 py-3 font-medium text-content-secondary w-28 text-center">
+                    <th className="w-28 text-center">
                       {t('costs.classification', 'Class.')}
                     </th>
-                    <th className="px-3 py-3 w-32" />
+                    <th className="w-32" />
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-border-light">
+                <tbody>
                   {sortedItems.map((item) => {
                     const isExpanded = expandedId === item.id;
                     // Backend trims `components` from the list payload but
@@ -1704,6 +1757,7 @@ export function CostsPage() {
                         isFavourite={favourites.has(item.id)}
                         band={certaintyById.get(item.id) ?? null}
                         usageCount={usageCounts?.[item.id] ?? 0}
+                        rateStats={usageStats?.[item.id] ?? null}
                         regionCurrency={regionCurrency}
                         onSelect={() => toggleSelect(item.id)}
                         onToggle={() => setExpandedId(isExpanded ? null : item.id)}
@@ -1711,6 +1765,8 @@ export function CostsPage() {
                         onBenchmark={() => handleBenchmark(item)}
                         onToggleFavourite={() => toggleFavourite(item.id)}
                         onDelete={(id) => deleteMutation.mutate(id)}
+                        editReason={editReason}
+                        deleteReason={deleteReason}
                         onEdit={() => setEditItem(item)}
                         fmt={fmt}
                         fmtMoney={fmtMoney}
@@ -1749,7 +1805,7 @@ export function CostsPage() {
                     <select
                       value={pageSize}
                       onChange={(e) => { setPageSize(Number(e.target.value)); setOffset(0); }}
-                      className="h-7 rounded-md border border-border bg-surface-primary px-1.5 text-xs text-content-secondary focus:outline-none focus:ring-1 focus:ring-oe-blue"
+                      className="oe-select-sm"
                     >
                       {PAGE_SIZE_OPTIONS.map((n) => (
                         <option key={n} value={n}>{n}</option>
@@ -2202,7 +2258,7 @@ function AddToBOQModal({
     : 0;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 animate-fade-in" onClick={onClose}>
+    <div className="fixed inset-0 z-modal flex items-center justify-center bg-black/40 animate-fade-in" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
@@ -2214,10 +2270,10 @@ function AddToBOQModal({
         <div className="flex items-center justify-between px-6 py-4 border-b border-border-light">
           <div className="flex items-center gap-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-oe-blue-subtle text-oe-blue-text">
-              <Table2 size={18} />
+              <Table2 size={20} />
             </div>
             <div>
-              <h2 id="add-to-boq-modal-title" className="text-base font-semibold text-content-primary">{t('costs.add_to_boq', { defaultValue: 'Add to BOQ' })}</h2>
+              <h2 id="add-to-boq-modal-title" className="oe-section-title">{t('costs.add_to_boq', { defaultValue: 'Add to BOQ' })}</h2>
               <p className="text-xs text-content-tertiary">
                 {t('costs.n_items_selected', { defaultValue: '{{count}} items selected', count: items.length })}
               </p>
@@ -2244,7 +2300,7 @@ function AddToBOQModal({
               <select
                 value={projectId}
                 onChange={(e) => { setProjectId(e.target.value); setBoqId(''); setSectionId(''); }}
-                className="h-10 w-full appearance-none rounded-lg border border-border bg-surface-primary px-3 text-sm text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent"
+                className="oe-select-lg w-full"
               >
                 <option value="">{t('projects.select_project', { defaultValue: 'Select project...' })}</option>
                 {projects.map((p) => (
@@ -2272,7 +2328,7 @@ function AddToBOQModal({
                 <select
                   value={boqId}
                   onChange={(e) => { setBoqId(e.target.value); setSectionId(''); }}
-                  className="h-10 w-full appearance-none rounded-lg border border-border bg-surface-primary px-3 text-sm text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent"
+                  className="oe-select-lg w-full"
                 >
                   <option value="">{t('boq.select_boq', { defaultValue: 'Select BOQ...' })}</option>
                   {boqs.map((b) => (
@@ -2293,13 +2349,13 @@ function AddToBOQModal({
           {/* Section selector (optional) */}
           {boqId && sections && sections.length > 0 && (
             <div>
-              <label className="text-xs font-medium text-content-secondary mb-1.5 block">
+              <label className="oe-label">
                 {t('boq.section_optional', { defaultValue: 'Section (optional)' })}
               </label>
               <select
                 value={sectionId}
                 onChange={(e) => setSectionId(e.target.value)}
-                className="h-10 w-full appearance-none rounded-lg border border-border bg-surface-primary px-3 text-sm text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent"
+                className="oe-select-lg w-full"
               >
                 <option value="">{t('boq.no_section', 'No section (top level)')}</option>
                 {sections.map((s) => (
@@ -2312,25 +2368,25 @@ function AddToBOQModal({
           {/* Preview */}
           {items.length > 0 && (
             <div className="rounded-lg border border-border-light bg-surface-secondary/50 overflow-hidden max-h-40 overflow-y-auto">
-              <table className="w-full text-xs">
+              <table className="oe-table-compact w-full">
                 <thead>
-                  <tr className="bg-surface-tertiary text-content-secondary">
-                    <th className="px-3 py-1.5 text-left font-medium">{t('boq.description')}</th>
-                    <th className="px-3 py-1.5 text-center font-medium w-14">{t('boq.unit')}</th>
-                    <th className="px-3 py-1.5 text-right font-medium w-20">{t('costs.rate', 'Rate')}</th>
+                  <tr className="bg-surface-tertiary">
+                    <th>{t('boq.description')}</th>
+                    <th className="text-center w-14">{t('boq.unit')}</th>
+                    <th className="text-right w-20">{t('costs.rate', 'Rate')}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-border-light">
+                <tbody>
                   {items.slice(0, 10).map((item) => (
                     <tr key={item.id}>
-                      <td className="px-3 py-1.5 text-content-primary truncate max-w-[250px]">{item.description}</td>
-                      <td className="px-3 py-1.5 text-center text-content-tertiary">{item.unit}</td>
-                      <td className="px-3 py-1.5 text-right tabular-nums font-medium text-content-primary">{fmtMoney(item.rate, itemCurrencyOf(item))}</td>
+                      <td className="truncate max-w-[250px]">{item.description}</td>
+                      <td className="text-center text-content-tertiary">{item.unit}</td>
+                      <td className="text-right tabular-nums font-medium">{fmtMoney(item.rate, itemCurrencyOf(item))}</td>
                     </tr>
                   ))}
                   {items.length > 10 && (
                     <tr>
-                      <td colSpan={3} className="px-3 py-1.5 text-center text-content-quaternary">
+                      <td colSpan={3} className="text-center text-content-quaternary">
                         {t('costs.and_n_more', { defaultValue: '...and {{count}} more', count: items.length - 10 })}
                       </td>
                     </tr>
@@ -2345,7 +2401,7 @@ function AddToBOQModal({
               the target project's currency. */}
           {mismatchedCount > 0 && (
             <div
-              className="flex items-start gap-2 rounded-lg border border-amber-300/60 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-500/40 dark:bg-amber-900/20 dark:text-amber-200"
+              className="flex items-start gap-2 rounded-lg border border-semantic-warning/30 bg-semantic-warning-bg px-3 py-2 text-xs text-semantic-warning"
               data-testid="add-to-boq-fx-warning"
             >
               <AlertTriangle size={14} className="mt-0.5 shrink-0" />
@@ -2538,7 +2594,7 @@ function CreateAssemblyFromCostsModal({
   }, [name, unit, items, assemblyCurrency, hasMixedCurrencies, distinctCurrencies, addToast, t, onSuccess, navigate]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 animate-fade-in" onClick={onClose}>
+    <div className="fixed inset-0 z-modal flex items-center justify-center bg-black/40 animate-fade-in" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
@@ -2549,10 +2605,10 @@ function CreateAssemblyFromCostsModal({
         <div className="flex items-center justify-between px-6 py-4 border-b border-border-light">
           <div className="flex items-center gap-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-purple-100 text-purple-600 dark:bg-purple-900/30">
-              <Layers size={18} />
+              <Layers size={20} />
             </div>
             <div>
-              <h2 id="create-assembly-modal-title" className="text-base font-semibold text-content-primary">{t('assemblies.create_assembly', { defaultValue: 'Create Assembly' })}</h2>
+              <h2 id="create-assembly-modal-title" className="oe-section-title">{t('assemblies.create_assembly', { defaultValue: 'Create Assembly' })}</h2>
               <p className="text-xs text-content-tertiary">
                 {t('costs.n_cost_items_to_recipe', { defaultValue: '{{count}} cost items → reusable recipe', count: items.length })}
               </p>
@@ -2569,22 +2625,22 @@ function CreateAssemblyFromCostsModal({
 
         <div className="px-6 py-4 space-y-4">
           <div>
-            <label className="text-xs font-medium text-content-secondary mb-1.5 block">{t('assemblies.assembly_name', { defaultValue: 'Assembly Name' })}</label>
+            <label className="oe-label">{t('assemblies.assembly_name', { defaultValue: 'Assembly Name' })}</label>
             <input
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder={t('assemblies.assembly_name_placeholder', { defaultValue: 'e.g. Reinforced Concrete Wall C30/37 24cm' })}
-              className="h-10 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm text-content-primary placeholder:text-content-quaternary focus:outline-none focus:ring-2 focus:ring-purple-500/30 focus:border-purple-400"
+              className="oe-input-lg w-full"
               autoFocus
             />
           </div>
           <div>
-            <label className="text-xs font-medium text-content-secondary mb-1.5 block">{t('boq.unit')}</label>
+            <label className="oe-label">{t('boq.unit')}</label>
             <select
               value={unit}
               onChange={(e) => setUnit(e.target.value)}
-              className="h-10 w-full appearance-none rounded-lg border border-border bg-surface-primary px-3 text-sm text-content-primary focus:outline-none focus:ring-2 focus:ring-purple-500/30"
+              className="oe-select-lg w-full"
             >
               {unitOptions.map((u) => (
                 <option key={u} value={u}>{u}</option>
@@ -2594,7 +2650,7 @@ function CreateAssemblyFromCostsModal({
 
           {/* Preview components */}
           <div>
-            <label className="text-xs font-medium text-content-secondary mb-1.5 block">{t('assemblies.components_count', { defaultValue: 'Components ({{count}})', count: items.length })}</label>
+            <label className="oe-label">{t('assemblies.components_count', { defaultValue: 'Components ({{count}})', count: items.length })}</label>
             <div className="rounded-lg border border-border-light overflow-hidden max-h-40 overflow-y-auto">
               {items.map((item) => (
                 <div key={item.id} className="flex items-center justify-between px-3 py-2 text-xs border-b border-border-light/50 last:border-0">
@@ -2613,7 +2669,7 @@ function CreateAssemblyFromCostsModal({
                 cannot show a meaningful blended sum — surface an inline warning
                 and suppress the total instead of mislabeling it. */}
             {hasMixedCurrencies ? (
-              <div className="mt-2 rounded-lg border border-amber-300/60 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-500/40 dark:bg-amber-900/20 dark:text-amber-200">
+              <div className="mt-2 rounded-lg border border-semantic-warning/30 bg-semantic-warning-bg px-3 py-2 text-xs text-semantic-warning">
                 {t('costs.assembly_mixed_currency_warning', {
                   defaultValue:
                     'Assemblies must be single-currency. The selected items span {{count}} currencies ({{list}}) - pick items that share one currency to continue.',
@@ -2706,13 +2762,13 @@ function MassPricingFields({
     <div className="rounded-lg border border-border-light bg-surface-secondary/30 p-3">
       <div className="grid grid-cols-2 gap-3">
         <div>
-          <label className="text-xs font-medium text-content-secondary mb-1 block">
+          <label className="oe-label">
             {t('costs.mass_basis_label', { defaultValue: 'Rate is' })}
           </label>
           <select
             value={massBasis}
             onChange={(e) => onChange({ massBasis: e.target.value as '' | 't' | 'kg' })}
-            className="h-9 w-full rounded-lg border border-border bg-surface-primary px-2 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue"
+            className="oe-select w-full"
           >
             <option value="">{t('costs.mass_basis_none', { defaultValue: 'Not by mass' })}</option>
             <option value="t">{t('costs.mass_basis_t', { defaultValue: 'per tonne' })}</option>
@@ -2720,7 +2776,7 @@ function MassPricingFields({
           </select>
         </div>
         <div>
-          <label className="text-xs font-medium text-content-secondary mb-1 block">
+          <label className="oe-label">
             {t('costs.mass_per_unit_label', { defaultValue: 'Mass per {{unit}}', unit })}
           </label>
           <div className="relative">
@@ -2732,7 +2788,7 @@ function MassPricingFields({
               value={massPerUnit}
               onChange={(e) => onChange({ massPerUnit: e.target.value })}
               placeholder={t('costs.mass_per_unit_placeholder', { defaultValue: 'e.g. 44.7' })}
-              className="h-9 w-full rounded-lg border border-border bg-surface-primary ps-3 pe-14 text-sm text-end focus:outline-none focus:ring-2 focus:ring-oe-blue disabled:opacity-60 disabled:cursor-not-allowed"
+              className="oe-input w-full ps-3 pe-14 text-end"
             />
             <span className="pointer-events-none absolute inset-y-0 end-2 flex items-center text-2xs text-content-tertiary">
               {t('costs.mass_per_unit_suffix', { defaultValue: 'kg/{{unit}}', unit })}
@@ -2861,7 +2917,7 @@ function CreateCostItemModal({
   }, [form, itemCatalogId, addToast, t, onCreated]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={onClose}>
+    <div className="fixed inset-0 z-modal flex items-center justify-center bg-black/40" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
@@ -2871,7 +2927,7 @@ function CreateCostItemModal({
       >
         <div className="flex items-center justify-between px-6 py-4 border-b border-border-light">
           <div>
-            <h2 id="create-cost-item-modal-title" className="text-base font-semibold text-content-primary">
+            <h2 id="create-cost-item-modal-title" className="oe-section-title">
               {t('costs.create_item', { defaultValue: 'Add Custom Cost Item' })}
             </h2>
             <p className="text-xs text-content-tertiary">
@@ -2889,7 +2945,7 @@ function CreateCostItemModal({
 
         <div className="px-6 py-4 space-y-3">
           <div>
-            <label className="text-xs font-medium text-content-secondary mb-1 block">
+            <label className="oe-label">
               {t('costs.code', 'Code')}
               <span className="text-content-quaternary ml-1">({t('costs.optional', 'optional')})</span>
             </label>
@@ -2898,12 +2954,12 @@ function CreateCostItemModal({
               value={form.code}
               onChange={(e) => setForm({ ...form, code: e.target.value })}
               placeholder={t('costs.code_placeholder', { defaultValue: 'e.g. WALL-001' })}
-              className="h-9 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue"
+              className="oe-input w-full"
             />
           </div>
 
           <div>
-            <label className="text-xs font-medium text-content-secondary mb-1 block">
+            <label className="oe-label">
               {t('boq.description')} *
             </label>
             <input
@@ -2912,12 +2968,12 @@ function CreateCostItemModal({
               value={form.description}
               onChange={(e) => setForm({ ...form, description: e.target.value })}
               placeholder={t('costs.description_placeholder', { defaultValue: 'e.g. Reinforced concrete wall C30/37, 25cm' })}
-              className="h-9 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue"
+              className="oe-input w-full"
             />
           </div>
 
           <div>
-            <label className="text-xs font-medium text-content-secondary mb-1 block">
+            <label className="oe-label">
               {t('costs.category_field_label', { defaultValue: 'Category' })}
               <span className="text-content-quaternary ml-1">({t('costs.optional', 'optional')})</span>
             </label>
@@ -2926,7 +2982,7 @@ function CreateCostItemModal({
               value={form.category}
               onChange={(e) => setForm({ ...form, category: e.target.value })}
               placeholder={t('costs.category_field_placeholder', { defaultValue: 'e.g. Structural Steel' })}
-              className="h-9 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue"
+              className="oe-input w-full"
             />
             <p className="text-2xs text-content-tertiary mt-1">
               {t('costs.category_field_hint', {
@@ -2937,32 +2993,32 @@ function CreateCostItemModal({
 
           <div className="grid grid-cols-3 gap-3">
             <div>
-              <label className="text-xs font-medium text-content-secondary mb-1 block">{t('boq.unit')}</label>
+              <label className="oe-label">{t('boq.unit')}</label>
               <select
                 value={form.unit}
                 onChange={(e) => setForm({ ...form, unit: e.target.value })}
-                className="h-9 w-full rounded-lg border border-border bg-surface-primary px-2 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue"
+                className="oe-select w-full"
               >
                 {unitOptions.map((u) => <option key={u} value={u}>{u}</option>)}
               </select>
             </div>
             <div>
-              <label className="text-xs font-medium text-content-secondary mb-1 block">{t('costs.rate', 'Rate')}</label>
+              <label className="oe-label">{t('costs.rate', 'Rate')}</label>
               <input
                 type="number"
                 step="0.01"
                 value={form.rate}
                 onChange={(e) => setForm({ ...form, rate: e.target.value })}
                 placeholder="0.00"
-                className="h-9 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm text-right focus:outline-none focus:ring-2 focus:ring-oe-blue"
+                className="oe-input w-full text-right"
               />
             </div>
             <div>
-              <label className="text-xs font-medium text-content-secondary mb-1 block">{t('costs.currency', 'Currency')}</label>
+              <label className="oe-label">{t('costs.currency', 'Currency')}</label>
               <select
                 value={form.currency}
                 onChange={(e) => setForm({ ...form, currency: e.target.value })}
-                className="h-9 w-full rounded-lg border border-border bg-surface-primary px-2 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue"
+                className="oe-select w-full"
               >
                 <option value="">{t('costs_catalogs.currency_not_set', { defaultValue: 'Not set' })}</option>
                 {['EUR', 'USD', 'GBP', 'CHF', 'CAD', 'AUD', 'AED', 'RUB', 'CNY', 'INR', 'BRL'].map((c) => (
@@ -2988,14 +3044,14 @@ function CreateCostItemModal({
               catalog; with an empty currency the catalog currency applies. */}
           {catalogs && catalogs.length > 0 && (
             <div>
-              <label className="text-xs font-medium text-content-secondary mb-1 block">
+              <label className="oe-label">
                 {t('costs_catalogs.catalog_label', { defaultValue: 'Catalog' })}
                 <span className="text-content-quaternary ml-1">({t('costs.optional', 'optional')})</span>
               </label>
               <select
                 value={itemCatalogId}
                 onChange={(e) => setItemCatalogId(e.target.value)}
-                className="h-9 w-full rounded-lg border border-border bg-surface-primary px-2 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue"
+                className="oe-select w-full"
               >
                 <option value="">{t('costs_catalogs.no_catalog_option', { defaultValue: 'No catalog' })}</option>
                 {catalogs.map((c) => (
@@ -3124,7 +3180,7 @@ function EditCostItemModal({
   }, [form, item.id, item.code, addToast, t, onSaved]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={onClose}>
+    <div className="fixed inset-0 z-modal flex items-center justify-center bg-black/40" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
@@ -3134,7 +3190,7 @@ function EditCostItemModal({
       >
         <div className="flex items-center justify-between px-6 py-4 border-b border-border-light">
           <div>
-            <h2 id="edit-cost-item-modal-title" className="text-base font-semibold text-content-primary">
+            <h2 id="edit-cost-item-modal-title" className="oe-section-title">
               {t('costs_catalogs.edit_item_title', { defaultValue: 'Edit cost item' })}
             </h2>
             <p className="text-xs text-content-tertiary">
@@ -3152,19 +3208,19 @@ function EditCostItemModal({
 
         <div className="px-6 py-4 space-y-3">
           <div>
-            <label className="text-xs font-medium text-content-secondary mb-1 block">
+            <label className="oe-label">
               {t('costs.code', 'Code')}
             </label>
             <input
               type="text"
               value={form.code}
               onChange={(e) => setForm({ ...form, code: e.target.value })}
-              className="h-9 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue"
+              className="oe-input w-full"
             />
           </div>
 
           <div>
-            <label className="text-xs font-medium text-content-secondary mb-1 block">
+            <label className="oe-label">
               {t('boq.description')} *
             </label>
             <input
@@ -3172,12 +3228,12 @@ function EditCostItemModal({
               type="text"
               value={form.description}
               onChange={(e) => setForm({ ...form, description: e.target.value })}
-              className="h-9 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue"
+              className="oe-input w-full"
             />
           </div>
 
           <div>
-            <label className="text-xs font-medium text-content-secondary mb-1 block">
+            <label className="oe-label">
               {t('costs.category_field_label', { defaultValue: 'Category' })}
               <span className="text-content-quaternary ml-1">({t('costs.optional', 'optional')})</span>
             </label>
@@ -3186,17 +3242,17 @@ function EditCostItemModal({
               value={form.category}
               onChange={(e) => setForm({ ...form, category: e.target.value })}
               placeholder={t('costs.category_field_placeholder', { defaultValue: 'e.g. Structural Steel' })}
-              className="h-9 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue"
+              className="oe-input w-full"
             />
           </div>
 
           <div className="grid grid-cols-3 gap-3">
             <div>
-              <label className="text-xs font-medium text-content-secondary mb-1 block">{t('boq.unit')}</label>
+              <label className="oe-label">{t('boq.unit')}</label>
               <select
                 value={form.unit}
                 onChange={(e) => setForm({ ...form, unit: e.target.value })}
-                className="h-9 w-full rounded-lg border border-border bg-surface-primary px-2 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue"
+                className="oe-select w-full"
               >
                 {(unitOptions.includes(form.unit) ? unitOptions : [form.unit, ...unitOptions]).map((u) => (
                   <option key={u} value={u}>{u}</option>
@@ -3204,22 +3260,22 @@ function EditCostItemModal({
               </select>
             </div>
             <div>
-              <label className="text-xs font-medium text-content-secondary mb-1 block">{t('costs.rate', 'Rate')}</label>
+              <label className="oe-label">{t('costs.rate', 'Rate')}</label>
               <input
                 type="number"
                 step="0.01"
                 value={form.rate}
                 onChange={(e) => setForm({ ...form, rate: e.target.value })}
                 placeholder="0.00"
-                className="h-9 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm text-right focus:outline-none focus:ring-2 focus:ring-oe-blue"
+                className="oe-input w-full text-right"
               />
             </div>
             <div>
-              <label className="text-xs font-medium text-content-secondary mb-1 block">{t('costs.currency', 'Currency')}</label>
+              <label className="oe-label">{t('costs.currency', 'Currency')}</label>
               <select
                 value={form.currency}
                 onChange={(e) => setForm({ ...form, currency: e.target.value })}
-                className="h-9 w-full rounded-lg border border-border bg-surface-primary px-2 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue"
+                className="oe-select w-full"
               >
                 <option value="">{t('costs_catalogs.currency_not_set', { defaultValue: 'Not set' })}</option>
                 {currencyOptions.map((c) => (
@@ -3305,6 +3361,13 @@ function CostVariantDetail({
 
   const canCollapse = sorted.length > COLLAPSED_LIMIT;
   const [expanded, setExpanded] = useState(false);
+  // A zero or missing per-unit price means "unknown", not free: drop the
+  // column when no variant carries one, otherwise print a dash.
+  const perUnitOf = (v: import('./api').CostVariant) => {
+    const n = Number(v.price_per_unit);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  };
+  const hasPerUnit = sorted.some((v) => perUnitOf(v) !== null);
 
   // Visible slice — top N, but always keep the median row in view by
   // splicing it in if the natural top-N would have hidden it.
@@ -3332,7 +3395,7 @@ function CostVariantDetail({
   return (
     <div className="mb-4 rounded-lg border border-oe-blue-subtle bg-oe-blue-subtle/10 p-2 animate-fade-in">
       <div className="mb-1.5 flex items-center gap-2">
-        <Layers size={13} className="text-oe-blue shrink-0" />
+        <Layers size={14} className="text-oe-blue shrink-0" />
         <span className="text-xs font-semibold text-content-primary">
           {t('costs.variant_count', { defaultValue: 'Variants' })}
           <span className="ml-1.5 rounded bg-oe-blue-subtle/40 px-1.5 py-0.5 text-2xs font-normal text-oe-blue-text">
@@ -3348,6 +3411,11 @@ function CostVariantDetail({
           </span>
         )}
       </div>
+      {stats.common_start && (
+        <div className="mb-1.5 truncate text-xs font-medium text-content-secondary" title={stats.common_start}>
+          {stats.common_start}
+        </div>
+      )}
 
       {/* Compact stat chip strip — replaces the old KvList block */}
       <div className="mb-2 flex flex-wrap items-center gap-x-1 gap-y-1 text-2xs tabular-nums text-content-secondary">
@@ -3385,22 +3453,26 @@ function CostVariantDetail({
 
       {/* Variants table — clamped to top 8 unless expanded */}
       <div className="overflow-hidden rounded border border-border-light">
-        <table className="w-full text-xs">
+        <table className="oe-table-compact w-full">
           <thead>
             <tr className="bg-surface-tertiary text-left">
-              <th className="px-2 py-1 w-10 text-center text-2xs font-medium text-content-secondary">#</th>
-              <th className="px-2 py-1 text-2xs font-medium text-content-secondary">
+              <th className="w-10 text-center">#</th>
+              <th>
                 {t('costs.variant_label', { defaultValue: 'Variant' })}
               </th>
-              <th className="px-2 py-1 text-right text-2xs font-medium text-content-secondary">
+              <th className="text-right">
                 {t('costs.rate', { defaultValue: 'Rate' })}
               </th>
-              <th className="px-2 py-1 text-right text-2xs font-medium text-content-secondary">
-                {t('costs.variant_per_unit', { defaultValue: 'Per unit' })}
-              </th>
+              {hasPerUnit && (
+                <th className="whitespace-nowrap text-right">
+                  {stats.per_unit
+                    ? t('costs.per_unit', { defaultValue: 'per {{unit}}', unit: stats.per_unit })
+                    : t('costs.variant_per_unit', { defaultValue: 'Per unit' })}
+                </th>
+              )}
             </tr>
           </thead>
-          <tbody className="divide-y divide-border-light">
+          <tbody>
             {visible.map(({ v, i }) => {
               const isMedian = i === medianIdx;
               return (
@@ -3408,8 +3480,8 @@ function CostVariantDetail({
                   key={`${v.index}-${v.label}`}
                   className={isMedian ? 'bg-oe-blue-subtle/15' : 'hover:bg-surface-secondary/30'}
                 >
-                  <td className="px-2 py-1 text-center font-mono text-2xs text-content-tertiary">{v.index + 1}</td>
-                  <td className="px-2 py-1 text-content-primary">
+                  <td className="text-center font-mono text-content-tertiary">{v.index + 1}</td>
+                  <td>
                     <div className="flex items-center gap-1.5">
                       <span className="truncate" title={v.label}>{v.label}</span>
                       {isMedian && (
@@ -3419,12 +3491,14 @@ function CostVariantDetail({
                       )}
                     </div>
                   </td>
-                  <td className="px-2 py-1 text-right tabular-nums font-semibold text-content-primary">
+                  <td className="whitespace-nowrap text-right tabular-nums font-semibold">
                     {fmt(v.price)}
                   </td>
-                  <td className="px-2 py-1 text-right tabular-nums text-content-secondary">
-                    {v.price_per_unit != null ? fmt(v.price_per_unit) : '—'}
-                  </td>
+                  {hasPerUnit && (
+                    <td className="whitespace-nowrap text-right tabular-nums text-content-secondary">
+                      {perUnitOf(v) !== null ? fmt(perUnitOf(v)!) : '—'}
+                    </td>
+                  )}
                 </tr>
               );
             })}
@@ -3448,6 +3522,14 @@ function CostVariantDetail({
           </button>
         </div>
       )}
+      {stats.scale != null && stats.scale > 0 && (
+        <p className="mt-1.5 text-2xs text-content-tertiary">
+          {t('costs.variant_scale_note', {
+            defaultValue: 'The base lists these prices on another price level; they are shown multiplied by {{factor}} to match its rates.',
+            factor: fmtFixed(stats.scale, 3),
+          })}
+        </p>
+      )}
     </div>
   );
 }
@@ -3463,6 +3545,7 @@ function CostItemRow({
   isFavourite,
   band,
   usageCount,
+  rateStats,
   regionCurrency,
   onSelect,
   onToggle,
@@ -3471,6 +3554,8 @@ function CostItemRow({
   onToggleFavourite,
   onDelete,
   onEdit,
+  editReason,
+  deleteReason,
   fmt,
   fmtMoney,
   t,
@@ -3486,6 +3571,8 @@ function CostItemRow({
   /** How many estimate (BOQ) positions this item is used in (page-level
    *  batch fetch). 0 = not yet used. */
   usageCount: number;
+  /** Spread of the rates BOQ lines applied this item at (page-level batch). */
+  rateStats: AppliedRateStats | null;
   /** Active region's currency — fallback when the row's own is empty. */
   regionCurrency: string;
   onSelect: () => void;
@@ -3499,6 +3586,9 @@ function CostItemRow({
   /** Open the inline editor - only offered for user-owned rows (source
    *  manual / file_import / custom). */
   onEdit?: () => void;
+  /** Set when the role cannot edit or delete: the control stays, disabled, saying who can. */
+  editReason?: string;
+  deleteReason?: string;
   fmt: (n: number) => string;
   /** Currency-aware money formatter — renders the ISO code with the figure. */
   fmtMoney: (n: number, currency?: string | null) => string;
@@ -3518,6 +3608,23 @@ function CostItemRow({
     staleTime: 5 * 60_000,
   });
   const detail: CostItem = fullItem ?? item;
+
+  // The costs table can be wider than its horizontal scroller (narrow
+  // screens, open category tree). Pin the detail panel to the visible width
+  // so its right-hand figures never sit off-screen.
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [panelWidth, setPanelWidth] = useState<number | null>(null);
+  useEffect(() => {
+    if (!isExpanded) return undefined;
+    const scroller = panelRef.current?.closest('.overflow-x-auto') as HTMLElement | null;
+    if (!scroller) return undefined;
+    const update = () => setPanelWidth(scroller.clientWidth);
+    update();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(update);
+    ro.observe(scroller);
+    return () => ro.disconnect();
+  }, [isExpanded]);
 
   const meta = detail.metadata_ ?? {};
   // Cost-summary numbers for the breakdown cards. CWICR rows carry these in
@@ -3550,7 +3657,8 @@ function CostItemRow({
   const variantStats = meta.variant_stats;
   const variantCount = variantStats?.count ?? 0;
   const hasVariants = variantCount >= 2;
-  const isExpandable = hasComponents || hasVariants;
+  const steps = scopeSteps(meta);
+  const isExpandable = hasComponents || hasVariants || steps.length > 0;
 
   // Classify components by type
   const materials = (detail.components ?? []).filter((c) => c.type === 'material');
@@ -3595,7 +3703,7 @@ function CostItemRow({
             >
               <Star
                 size={14}
-                className={isFavourite ? 'fill-yellow-400 text-yellow-400' : 'text-content-tertiary'}
+                className={isFavourite ? 'fill-yellow-400 text-semantic-warning' : 'text-content-tertiary'}
               />
             </button>
             <button
@@ -3656,6 +3764,10 @@ function CostItemRow({
               </Badge>
             )}
           </div>
+          <AppliedRateSpread
+            stats={rateStats}
+            format={(amount) => fmtMoney(Number(amount), rateStats?.currency || rowCurrency)}
+          />
         </td>
         <td className="px-4 py-3 text-center">
           {cls.collection || cls.code || cls.din276 ? (
@@ -3685,9 +3797,9 @@ function CostItemRow({
               className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-content-tertiary transition-all hover:bg-surface-tertiary hover:text-content-primary"
             >
               {copiedId === item.id ? (
-                <Check size={13} className="text-semantic-success" />
+                <Check size={14} className="text-semantic-success" />
               ) : (
-                <Copy size={13} />
+                <Copy size={14} />
               )}
             </button>
             {/* CONN-83 — Benchmark this rate against the AI Cost Advisor. */}
@@ -3696,16 +3808,18 @@ function CostItemRow({
               title={t('costs.benchmark_rate', { defaultValue: 'Benchmark this rate with the AI Cost Advisor' })}
               className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-content-tertiary transition-all hover:bg-violet-500/10 hover:text-violet-500"
             >
-              <Sparkles size={13} />
+              <Sparkles size={14} />
             </button>
             {EDITABLE_SOURCES.has(item.source) && (
               <>
                 <button
                   onClick={(e) => { e.stopPropagation(); onEdit?.(); }}
-                  title={t('common.edit', { defaultValue: 'Edit' })}
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-content-tertiary hover:text-oe-blue-text hover:bg-oe-blue-subtle transition-colors"
+                  disabled={!!editReason}
+                  aria-label={t('common.edit', { defaultValue: 'Edit' })}
+                  title={editReason ?? t('common.edit', { defaultValue: 'Edit' })}
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-content-tertiary hover:text-oe-blue-text hover:bg-oe-blue-subtle transition-colors disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-content-tertiary"
                 >
-                  <Pencil size={13} />
+                  <Pencil size={14} />
                 </button>
                 <button
                   onClick={async (e) => {
@@ -3716,10 +3830,12 @@ function CostItemRow({
                     });
                     if (ok) onDelete?.(item.id);
                   }}
-                  title={t('common.delete', { defaultValue: 'Delete' })}
-                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-content-tertiary hover:text-semantic-error hover:bg-semantic-error-bg transition-colors"
+                  disabled={!!deleteReason}
+                  aria-label={t('common.delete', { defaultValue: 'Delete' })}
+                  title={deleteReason ?? t('common.delete', { defaultValue: 'Delete' })}
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded text-content-tertiary hover:text-semantic-error hover:bg-semantic-error-bg transition-colors disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-content-tertiary"
                 >
-                  <Trash2 size={13} />
+                  <Trash2 size={14} />
                 </button>
               </>
             )}
@@ -3731,7 +3847,11 @@ function CostItemRow({
       {isExpanded && isExpandable && (
         <tr>
           <td colSpan={7} className="p-0">
-            <div className="bg-surface-secondary/30 border-t border-b border-border-light px-6 py-4 animate-fade-in">
+            <div
+              ref={panelRef}
+              style={panelWidth ? { width: panelWidth } : undefined}
+              className="sticky left-0 bg-surface-secondary/30 border-t border-b border-border-light px-3 py-4 sm:px-6 animate-fade-in"
+            >
               {/* Breadcrumb — wraps instead of overflowing */}
               {breadcrumb && (
                 <div className="mb-3 flex flex-wrap items-center gap-x-1 gap-y-0.5">
@@ -3745,6 +3865,8 @@ function CostItemRow({
                     ))}
                 </div>
               )}
+
+              <CostItemFactStrip meta={meta} classification={detail.classification ?? cls} priceAsOf={detail.price_as_of} t={t} />
 
               {/* Variant detail — abstract-resource price options behind this rate */}
               {hasVariants && variantStats && (
@@ -3762,12 +3884,12 @@ function CostItemRow({
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
                 <div className="rounded-lg bg-surface-primary border border-border-light p-3">
                   <div className="flex items-center gap-1.5 mb-1">
-                    <HardHat size={12} className="text-amber-500" />
-                    <span className="text-2xs font-medium text-content-secondary uppercase tracking-wider">
+                    <HardHat size={12} className="text-semantic-warning" />
+                    <span className="oe-overline">
                       {t('costs.component_labor', { defaultValue: 'Labor' })}
                     </span>
                   </div>
-                  <div className="text-sm font-bold tabular-nums text-content-primary">
+                  <div className="text-sm font-semibold tabular-nums text-content-primary">
                     {laborCost > 0 ? money(laborCost) : '—'}
                   </div>
                   {laborHours > 0 && (
@@ -3780,15 +3902,16 @@ function CostItemRow({
                       {t('costs.workers_per_unit', { defaultValue: '{{count}} workers/unit', count: workers })}
                     </div>
                   )}
+                  <LaborHoursSplit meta={meta} t={t} />
                 </div>
                 <div className="rounded-lg bg-surface-primary border border-border-light p-3">
                   <div className="flex items-center gap-1.5 mb-1">
-                    <Hammer size={12} className="text-blue-500" />
-                    <span className="text-2xs font-medium text-content-secondary uppercase tracking-wider">
+                    <Hammer size={12} className="text-oe-blue" />
+                    <span className="oe-overline">
                       {t('costs.component_equipment', { defaultValue: 'Equipment' })}
                     </span>
                   </div>
-                  <div className="text-sm font-bold tabular-nums text-content-primary">
+                  <div className="text-sm font-semibold tabular-nums text-content-primary">
                     {equipmentCost > 0 ? money(equipmentCost) : '—'}
                   </div>
                   {machines.length > 0 && (
@@ -3799,12 +3922,12 @@ function CostItemRow({
                 </div>
                 <div className="rounded-lg bg-surface-primary border border-border-light p-3">
                   <div className="flex items-center gap-1.5 mb-1">
-                    <Package size={12} className="text-green-600" />
-                    <span className="text-2xs font-medium text-content-secondary uppercase tracking-wider">
+                    <Package size={12} className="text-semantic-success" />
+                    <span className="oe-overline">
                       {t('costs.component_material', { defaultValue: 'Materials' })}
                     </span>
                   </div>
-                  <div className="text-sm font-bold tabular-nums text-content-primary">
+                  <div className="text-sm font-semibold tabular-nums text-content-primary">
                     {materialCost > 0 ? money(materialCost) : '—'}
                   </div>
                   {materials.length > 0 && (
@@ -3815,11 +3938,11 @@ function CostItemRow({
                 </div>
                 <div className="rounded-lg bg-surface-primary border border-border-light p-3">
                   <div className="flex items-center gap-1.5 mb-1">
-                    <span className="text-2xs font-medium text-content-secondary uppercase tracking-wider">
+                    <span className="oe-overline">
                       {t('costs.total', { defaultValue: 'Total' })}
                     </span>
                   </div>
-                  <div className="text-sm font-bold tabular-nums text-content-primary">{money(item.rate)}</div>
+                  <div className="text-sm font-semibold tabular-nums text-content-primary">{money(item.rate)}</div>
                   <div className="text-2xs text-content-tertiary mt-0.5">
                     {t('costs.per_unit', { defaultValue: 'per {{unit}}', unit: item.unit })}
                   </div>
@@ -3832,21 +3955,21 @@ function CostItemRow({
                   <div className="h-2 w-full rounded-full overflow-hidden flex bg-surface-tertiary">
                     {laborCost > 0 && (
                       <div
-                        className="h-full bg-amber-400"
+                        className="h-full bg-semantic-warning"
                         style={{ width: `${pct(laborCost)}%` }}
                         title={`${t('costs.component_labor', { defaultValue: 'Labor' })}: ${money(laborCost)}`}
                       />
                     )}
                     {equipmentCost > 0 && (
                       <div
-                        className="h-full bg-blue-400"
+                        className="h-full bg-oe-blue"
                         style={{ width: `${pct(equipmentCost)}%` }}
                         title={`${t('costs.component_equipment', { defaultValue: 'Equipment' })}: ${money(equipmentCost)}`}
                       />
                     )}
                     {materialCost > 0 && (
                       <div
-                        className="h-full bg-green-400"
+                        className="h-full bg-semantic-success"
                         style={{ width: `${pct(materialCost)}%` }}
                         title={`${t('costs.component_material', { defaultValue: 'Materials' })}: ${money(materialCost)}`}
                       />
@@ -3855,19 +3978,19 @@ function CostItemRow({
                   <div className="flex gap-4 mt-1.5 text-2xs text-content-tertiary">
                     {laborCost > 0 && (
                       <span className="flex items-center gap-1">
-                        <span className="h-2 w-2 rounded-full bg-amber-400" />
+                        <span className="h-2 w-2 rounded-full bg-semantic-warning" />
                         {t('costs.component_labor', { defaultValue: 'Labor' })} {fmtPercent(pct(laborCost), 0)}
                       </span>
                     )}
                     {equipmentCost > 0 && (
                       <span className="flex items-center gap-1">
-                        <span className="h-2 w-2 rounded-full bg-blue-400" />
+                        <span className="h-2 w-2 rounded-full bg-oe-blue" />
                         {t('costs.component_equipment', { defaultValue: 'Equipment' })} {fmtPercent(pct(equipmentCost), 0)}
                       </span>
                     )}
                     {materialCost > 0 && (
                       <span className="flex items-center gap-1">
-                        <span className="h-2 w-2 rounded-full bg-green-400" />
+                        <span className="h-2 w-2 rounded-full bg-semantic-success" />
                         {t('costs.component_material', { defaultValue: 'Materials' })} {fmtPercent(pct(materialCost), 0)}
                       </span>
                     )}
@@ -3876,75 +3999,14 @@ function CostItemRow({
               )}
 
               {/* Resource table */}
-              <div className="rounded-lg border border-border-light overflow-hidden">
-                <table className="w-full text-xs table-fixed">
-                  <thead>
-                    <tr className="bg-surface-tertiary">
-                      <th className="px-3 py-2 text-left font-medium text-content-secondary truncate">
-                        {t('costs.resource', { defaultValue: 'Resource' })}
-                      </th>
-                      <th className="px-3 py-2 text-left font-medium text-content-secondary w-16">
-                        {t('costs.type', { defaultValue: 'Type' })}
-                      </th>
-                      <th className="px-3 py-2 text-left font-medium text-content-secondary w-16">
-                        {t('boq.unit', { defaultValue: 'Unit' })}
-                      </th>
-                      <th className="px-3 py-2 text-right font-medium text-content-secondary w-20">
-                        {t('costs.qty', { defaultValue: 'Qty' })}
-                      </th>
-                      <th className="px-3 py-2 text-right font-medium text-content-secondary w-24">
-                        {t('costs.unit_rate', { defaultValue: 'Unit Rate' })}
-                      </th>
-                      <th className="px-3 py-2 text-right font-medium text-content-secondary w-24">
-                        {t('costs.cost', { defaultValue: 'Cost' })}
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border-light">
-                    {detail.components.map((comp, i) => {
-                      const TYPE_COLOR_MAP: Record<string, string> = {
-                        labor: 'text-amber-700 bg-amber-50',
-                        material: 'text-green-700 bg-green-50',
-                        equipment: 'text-blue-600 bg-blue-50',
-                        operator: 'text-violet-600 bg-violet-50',
-                        electricity: 'text-cyan-600 bg-cyan-50',
-                        other: 'text-gray-600 bg-gray-50',
-                      };
-                      // Component numbers arrive as Decimal-strings and `cost`
-                      // is often absent; coerce + derive so `.toFixed` never
-                      // runs on a string (that TypeError crashed the row) and
-                      // the Cost column shows a real figure, not a dash.
-                      const { qty, unitRate, lineCost } = componentDisplayNumbers(comp);
-                      const compType = comp.type || 'other';
-                      const typeColor = TYPE_COLOR_MAP[compType] || 'text-gray-600 bg-gray-50';
-                      const typeLabel = t(`costs.component_${compType}`, { defaultValue: compType.charAt(0).toUpperCase() + compType.slice(1) });
-                      return (
-                        <tr key={`${comp.name}-${compType}-${i}`} className="hover:bg-surface-secondary/30">
-                          <td className="px-3 py-2 text-content-primary truncate" title={comp.name}>{comp.name}</td>
-                          <td className="px-3 py-2">
-                            <span className={`inline-block text-2xs font-medium px-1.5 py-0.5 rounded ${typeColor}`}>
-                              {typeLabel}
-                            </span>
-                          </td>
-                          <td className="px-3 py-2 text-content-tertiary">
-                            {comp.unit_localized || comp.unit || '—'}
-                          </td>
-                          <td className="px-3 py-2 text-right tabular-nums text-content-secondary">
-                            {qty > 0 ? fmtFixed(qty, 2) : '—'}
-                          </td>
-                          <td className="px-3 py-2 text-right tabular-nums text-content-secondary">
-                            {unitRate > 0 ? money(unitRate) : '—'}
-                          </td>
-                          <td className="px-3 py-2 text-right tabular-nums font-medium text-content-primary">
-                            {lineCost > 0 ? money(lineCost) : '—'}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+              <CostResourceTable components={detail.components} money={money} t={t} />
               </>
+              )}
+
+              {steps.length > 0 && (
+                <div className={hasComponents ? 'mt-4' : ''}>
+                  <ScopeOfWork steps={steps} t={t} />
+                </div>
               )}
 
               {/* All Properties */}
@@ -3952,7 +4014,7 @@ function CostItemRow({
                 <summary className="text-2xs font-medium text-content-tertiary cursor-pointer hover:text-content-secondary transition-colors select-none">
                   {t('costs.all_properties_n_fields', {
                     defaultValue: 'All properties ({{count}} fields)',
-                    count: Object.keys(cls).length + Object.keys(meta).length + 5,
+                    count: Object.keys(cls).length + Object.values(meta).filter((v) => v !== null && typeof v !== 'object').length + 5,
                   })}
                 </summary>
                 <div className="mt-2 grid grid-cols-2 gap-x-6 gap-y-1.5 text-2xs">
@@ -3973,7 +4035,7 @@ function CostItemRow({
                   ))}
 
                   {/* Metadata (cost breakdown) */}
-                  {Object.entries(meta).map(([k, v]) => (
+                  {Object.entries(meta).filter(([, v]) => v !== null && typeof v !== 'object').map(([k, v]) => (
                     <div key={k} className="flex justify-between">
                       <span className="text-content-quaternary">{k.replace(/_/g, ' ')}</span>
                       <span className="text-content-secondary tabular-nums">
@@ -4057,13 +4119,13 @@ function ComparePanel({
   });
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm animate-fade-in" onClick={onClose}>
+    <div className="fixed inset-0 z-modal flex items-center justify-center bg-black/40 backdrop-blur-sm animate-fade-in" onClick={onClose}>
       <div className="relative w-full max-w-5xl max-h-[85vh] overflow-auto rounded-2xl border border-border bg-surface-primary shadow-2xl m-4" onClick={(e) => e.stopPropagation()}>
         {/* Header */}
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-surface-primary px-6 py-4">
           <div className="flex items-center gap-2">
-            <Columns3 size={18} className="text-oe-blue" />
-            <h2 className="text-lg font-semibold text-content-primary">
+            <Columns3 size={20} className="text-oe-blue" />
+            <h2 className="oe-section-title">
               {t('costs.compare_items', { defaultValue: 'Compare cost items' })}
             </h2>
             <Badge variant="neutral" size="sm">{items.length}</Badge>
@@ -4075,43 +4137,43 @@ function ComparePanel({
 
         {/* Comparison table */}
         <div className="p-6">
-          <table className="w-full text-sm">
+          <table className="oe-table-compact w-full">
             <thead>
-              <tr className="border-b border-border-light">
-                <th className="py-2 pr-4 text-left text-xs font-medium text-content-tertiary w-36">
+              <tr>
+                <th className="pr-4 w-36">
                   {t('costs.property', { defaultValue: 'Property' })}
                 </th>
                 {items.map((item) => (
-                  <th key={item.id} className="py-2 px-3 text-left text-xs font-medium text-content-secondary">
+                  <th key={item.id}>
                     <div className="truncate max-w-[200px]" title={item.code}>{item.code}</div>
                   </th>
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-border-light">
+            <tbody>
               {/* Description */}
               <tr>
-                <td className="py-3 pr-4 text-xs text-content-tertiary font-medium">{t('boq.description')}</td>
+                <td className="pr-4 text-content-tertiary font-medium">{t('boq.description')}</td>
                 {items.map((item) => (
-                  <td key={item.id} className="py-3 px-3 text-xs text-content-primary">
+                  <td key={item.id}>
                     <span className="line-clamp-3">{item.description}</span>
                   </td>
                 ))}
               </tr>
               {/* Unit */}
               <tr>
-                <td className="py-3 pr-4 text-xs text-content-tertiary font-medium">{t('boq.unit')}</td>
+                <td className="pr-4 text-content-tertiary font-medium">{t('boq.unit')}</td>
                 {items.map((item) => (
-                  <td key={item.id} className="py-3 px-3">
+                  <td key={item.id}>
                     <Badge variant="neutral" size="sm">{item.unit}</Badge>
                   </td>
                 ))}
               </tr>
               {/* Rate */}
               <tr>
-                <td className="py-3 pr-4 text-xs text-content-tertiary font-medium">{t('costs.rate', 'Rate')}</td>
+                <td className="pr-4 text-content-tertiary font-medium">{t('costs.rate', 'Rate')}</td>
                 {items.map((item) => (
-                  <td key={item.id} className="py-3 px-3">
+                  <td key={item.id}>
                     <div className="flex items-center gap-2">
                       <span className={`font-semibold tabular-nums ${item.rate === minRate ? 'text-semantic-success' : item.rate === maxRate ? 'text-semantic-error' : 'text-content-primary'}`}>
                         {money(item.rate, item.currency)}
@@ -4127,12 +4189,12 @@ function ComparePanel({
               </tr>
               {/* Rate bar */}
               <tr>
-                <td className="py-3 pr-4 text-xs text-content-tertiary font-medium">{t('costs.rate_comparison', { defaultValue: 'Rate spread' })}</td>
+                <td className="pr-4 text-content-tertiary font-medium">{t('costs.rate_comparison', { defaultValue: 'Rate spread' })}</td>
                 {items.map((item) => {
                   const range = maxRate - minRate;
                   const pct = range > 0 ? ((item.rate - minRate) / range) * 100 : 50;
                   return (
-                    <td key={item.id} className="py-3 px-3">
+                    <td key={item.id}>
                       <div className="h-2 w-full rounded-full bg-surface-tertiary overflow-hidden">
                         <div
                           className="h-full rounded-full bg-oe-blue transition-all"
@@ -4145,29 +4207,29 @@ function ComparePanel({
               </tr>
               {/* Currency */}
               <tr>
-                <td className="py-3 pr-4 text-xs text-content-tertiary font-medium">{t('costs.currency', { defaultValue: 'Currency' })}</td>
+                <td className="pr-4 text-content-tertiary font-medium">{t('costs.currency', { defaultValue: 'Currency' })}</td>
                 {items.map((item) => (
-                  <td key={item.id} className="py-3 px-3 text-xs text-content-secondary">
+                  <td key={item.id} className="text-content-secondary">
                     {(item.currency || regionCurrency || '—').toUpperCase()}
                   </td>
                 ))}
               </tr>
               {/* Region */}
               <tr>
-                <td className="py-3 pr-4 text-xs text-content-tertiary font-medium">{t('costs.region', { defaultValue: 'Region' })}</td>
+                <td className="pr-4 text-content-tertiary font-medium">{t('costs.region', { defaultValue: 'Region' })}</td>
                 {items.map((item) => (
-                  <td key={item.id} className="py-3 px-3 text-xs text-content-secondary">
+                  <td key={item.id} className="text-content-secondary">
                     {item.region || '—'}
                   </td>
                 ))}
               </tr>
               {/* Classification */}
               <tr>
-                <td className="py-3 pr-4 text-xs text-content-tertiary font-medium">{t('costs.classification', 'Class.')}</td>
+                <td className="pr-4 text-content-tertiary font-medium">{t('costs.classification', 'Class.')}</td>
                 {items.map((item) => {
                   const cls = item.classification ?? {};
                   return (
-                    <td key={item.id} className="py-3 px-3 text-xs text-content-secondary">
+                    <td key={item.id} className="text-content-secondary">
                       {cls.collection || cls.code || cls.din276 || '—'}
                     </td>
                   );
@@ -4177,48 +4239,48 @@ function ComparePanel({
               {allLoaded && (
                 <>
                   <tr>
-                    <td className="py-3 pr-4 text-xs text-content-tertiary font-medium">
+                    <td className="pr-4 text-content-tertiary font-medium">
                       <div className="flex items-center gap-1">
-                        <HardHat size={12} className="text-amber-500" />
+                        <HardHat size={12} className="text-semantic-warning" />
                         {t('costs.labor', { defaultValue: 'Labor' })}
                       </div>
                     </td>
                     {items.map((item, i) => (
-                      <td key={item.id} className="py-3 px-3 text-xs tabular-nums text-content-secondary">
+                      <td key={item.id} className="tabular-nums text-content-secondary">
                         {breakdowns[i] && breakdowns[i].labor > 0 ? money(breakdowns[i].labor, item.currency) : '—'}
                       </td>
                     ))}
                   </tr>
                   <tr>
-                    <td className="py-3 pr-4 text-xs text-content-tertiary font-medium">
+                    <td className="pr-4 text-content-tertiary font-medium">
                       <div className="flex items-center gap-1">
-                        <Package size={12} className="text-emerald-500" />
+                        <Package size={12} className="text-semantic-success" />
                         {t('costs.material', { defaultValue: 'Material' })}
                       </div>
                     </td>
                     {items.map((item, i) => (
-                      <td key={item.id} className="py-3 px-3 text-xs tabular-nums text-content-secondary">
+                      <td key={item.id} className="tabular-nums text-content-secondary">
                         {breakdowns[i] && breakdowns[i].material > 0 ? money(breakdowns[i].material, item.currency) : '—'}
                       </td>
                     ))}
                   </tr>
                   <tr>
-                    <td className="py-3 pr-4 text-xs text-content-tertiary font-medium">
+                    <td className="pr-4 text-content-tertiary font-medium">
                       <div className="flex items-center gap-1">
-                        <Hammer size={12} className="text-blue-500" />
+                        <Hammer size={12} className="text-oe-blue" />
                         {t('costs.equipment', { defaultValue: 'Equipment' })}
                       </div>
                     </td>
                     {items.map((item, i) => (
-                      <td key={item.id} className="py-3 px-3 text-xs tabular-nums text-content-secondary">
+                      <td key={item.id} className="tabular-nums text-content-secondary">
                         {breakdowns[i] && breakdowns[i].equipment > 0 ? money(breakdowns[i].equipment, item.currency) : '—'}
                       </td>
                     ))}
                   </tr>
                   <tr>
-                    <td className="py-3 pr-4 text-xs text-content-tertiary font-medium">{t('costs.components_label', { defaultValue: 'Components' })}</td>
+                    <td className="pr-4 text-content-tertiary font-medium">{t('costs.components_label', { defaultValue: 'Components' })}</td>
                     {items.map((item, i) => (
-                      <td key={item.id} className="py-3 px-3 text-xs text-content-secondary">
+                      <td key={item.id} className="text-content-secondary">
                         {breakdowns[i] && breakdowns[i].components > 0 ? t('costs.n_resources', { defaultValue: '{{count}} resources', count: breakdowns[i].components }) : '—'}
                       </td>
                     ))}
@@ -4227,9 +4289,9 @@ function ComparePanel({
               )}
               {/* Source */}
               <tr>
-                <td className="py-3 pr-4 text-xs text-content-tertiary font-medium">{t('costs.source', { defaultValue: 'Source' })}</td>
+                <td className="pr-4 text-content-tertiary font-medium">{t('costs.source', { defaultValue: 'Source' })}</td>
                 {items.map((item) => (
-                  <td key={item.id} className="py-3 px-3 text-xs text-content-secondary">
+                  <td key={item.id} className="text-content-secondary">
                     <Badge variant={item.source === 'cwicr' ? 'blue' : 'neutral'} size="sm">
                       {item.source === 'cwicr' ? 'CWICR' : item.source}
                     </Badge>

@@ -32,6 +32,9 @@ export interface ProjectFxRate {
 
 export interface Project {
   id: string;
+  /** The company the project belongs to; null means the default company. */
+  legal_entity_id?: string | null;
+  legal_entity_branch_id?: string | null;
   name: string;
   description: string;
   region: string;
@@ -50,8 +53,16 @@ export interface Project {
   /** ISO 3166-2 state or province (e.g. US-CA). Rules set below the country,
    *  such as a cap on a home-improvement deposit, read it. */
   subdivision_code?: string | null;
+  /** Component-level input tax on assemblies (off by default). */
+  component_tax_enabled?: boolean;
+  /** Default for a component that does not say: recoverable or cost_incorporated. */
+  component_tax_treatment?: 'recoverable' | 'cost_incorporated';
   /** Whether the client is a public buyer; null when not recorded. */
   works?: ProjectWorks | null;
+  /** Team-wide project colour "#rrggbb"; null derives one from the id. */
+  color?: string | null;
+  /** Link to the project folder outside the platform; null when not set. */
+  external_folder_url?: string | null;
   /**
    * True when this project may use AIA G702/G703 payment applications
    * (US/CA/AU only). Computed server-side from the project country; the
@@ -102,8 +113,12 @@ export interface CreateProjectData {
   country_code?: string | null;
   /** ISO 3166-2 state or province, e.g. US-CA; null clears it. */
   subdivision_code?: string | null;
+  component_tax_enabled?: boolean;
+  component_tax_treatment?: 'recoverable' | 'cost_incorporated';
   /** Public buyer or private client; omitted or null when not recorded. */
   works?: ProjectWorks | null;
+  /** http(s), file, smb or UNC link to the project folder; null clears it. */
+  external_folder_url?: string | null;
   /** Phase-12 expansion fields — all optional on the backend schema. */
   project_code?: string | null;
   project_type?: string | null;

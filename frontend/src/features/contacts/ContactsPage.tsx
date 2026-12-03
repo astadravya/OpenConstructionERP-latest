@@ -1,5 +1,6 @@
 // DDC-CWICR-OE: DataDrivenConstruction · OpenConstructionERP​‌‍⁠​‌‍⁠​‌‍⁠​‌‍⁠
 // Copyright (c) 2026 Artem Boiko / DataDrivenConstruction
+import { billingPayload } from './billing';
 import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -56,6 +57,8 @@ import {
 } from '@/shared/ui';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { TruncationNotice } from '@/shared/ui/TruncationNotice';
+import { DemoScopeNotice } from '@/shared/ui/DemoScopeNotice';
+import { useDemoScope } from '@/shared/lib/useDemoScope';
 import { useConfirm } from '@/shared/hooks/useConfirm';
 import { useCreateShortcut } from '@/shared/hooks/useCreateShortcut';
 import { matchesSearch } from '@/shared/lib/highlightMatch';
@@ -131,13 +134,13 @@ const PREQUAL_CONFIG: Record<
 > = {
   pending: {
     icon: Clock,
-    cls: 'text-amber-500',
+    cls: 'text-semantic-warning',
     labelKey: 'contacts.prequal_pending',
     defaultLabel: 'Pending',
   },
   approved: {
     icon: ShieldCheck,
-    cls: 'text-green-600 dark:text-green-400',
+    cls: 'text-semantic-success',
     labelKey: 'contacts.prequal_approved',
     defaultLabel: 'Approved',
   },
@@ -198,20 +201,20 @@ function statusLabel(
 }
 
 const inputCls =
-  'h-10 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue';
+  'w-full';
 
 /* ── Add Contact Modal ─────────────────────────────────────────────────── */
 
 const TYPE_CARD_CONFIG: Record<ContactType, { icon: React.ElementType; color: string }> = {
   client: { icon: Users, color: 'text-blue-600 bg-blue-50 border-blue-200 dark:text-blue-400 dark:bg-blue-950/30 dark:border-blue-800' },
-  contractor: { icon: Building2, color: 'text-sky-600 bg-sky-50 border-sky-200 dark:text-sky-400 dark:bg-sky-950/30 dark:border-sky-800' },
-  subcontractor: { icon: HardHat, color: 'text-amber-600 bg-amber-50 border-amber-200 dark:text-amber-400 dark:bg-amber-950/30 dark:border-amber-800' },
-  authority: { icon: Landmark, color: 'text-slate-600 bg-slate-50 border-slate-200 dark:text-slate-300 dark:bg-slate-800/50 dark:border-slate-700' },
-  supplier: { icon: Truck, color: 'text-green-600 bg-green-50 border-green-200 dark:text-green-400 dark:bg-green-950/30 dark:border-green-800' },
-  consultant: { icon: Briefcase, color: 'text-gray-600 bg-gray-50 border-gray-200 dark:text-gray-400 dark:bg-gray-800/50 dark:border-gray-700' },
+  contractor: { icon: Building2, color: 'text-semantic-info bg-semantic-info-bg border-semantic-info/30' },
+  subcontractor: { icon: HardHat, color: 'text-semantic-warning bg-semantic-warning-bg border-semantic-warning/30' },
+  authority: { icon: Landmark, color: 'text-content-secondary bg-surface-secondary border-border-light' },
+  supplier: { icon: Truck, color: 'text-semantic-success bg-semantic-success-bg border-semantic-success/30' },
+  consultant: { icon: Briefcase, color: 'text-content-secondary bg-surface-secondary border-border-light' },
   internal: { icon: Users, color: 'text-indigo-600 bg-indigo-50 border-indigo-200 dark:text-indigo-400 dark:bg-indigo-950/30 dark:border-indigo-800' },
-  lead: { icon: User, color: 'text-amber-600 bg-amber-50 border-amber-200 dark:text-amber-400 dark:bg-amber-950/30 dark:border-amber-800' },
-  customer: { icon: Users, color: 'text-emerald-600 bg-emerald-50 border-emerald-200 dark:text-emerald-400 dark:bg-emerald-950/30 dark:border-emerald-800' },
+  lead: { icon: User, color: 'text-semantic-warning bg-semantic-warning-bg border-semantic-warning/30' },
+  customer: { icon: Users, color: 'text-semantic-success bg-semantic-success-bg border-semantic-success/30' },
 };
 
 interface ContactFormData {
@@ -230,6 +233,13 @@ interface ContactFormData {
   address: string;
   postcode: string;
   city: string;
+  /** Ticked: invoices and offers go to the premises address (billing_address stays empty). */
+  billingSame: boolean;
+  billingStreet: string;
+  billingPostcode: string;
+  billingCity: string;
+  billingState: string;
+  billingCountry: string;
   payment_terms: string;
   prequalification_status: PrequalificationStatus;
   notes: string;
@@ -251,6 +261,12 @@ const EMPTY_FORM: ContactFormData = {
   address: '',
   postcode: '',
   city: '',
+  billingSame: true,
+  billingStreet: '',
+  billingPostcode: '',
+  billingCity: '',
+  billingState: '',
+  billingCountry: '',
   payment_terms: '30',
   prequalification_status: 'pending',
   notes: '',
@@ -290,6 +306,7 @@ function addressPayload(form: ContactFormData): Record<string, string> | null {
   return Object.keys(stored).length > 0 ? stored : null;
 }
 
+
 /**
  * The form state a contact opens with.
  *
@@ -323,6 +340,12 @@ export function contactFormData(contact?: Contact): ContactFormData {
     address: addressField(contact.address, ['text', 'line1', 'street']),
     postcode: addressField(contact.address, ['postcode', 'postal_code', 'zip']),
     city: addressField(contact.address, ['city']),
+    billingSame: !contact.billing_address,
+    billingStreet: addressField(contact.billing_address, ['street', 'text', 'line1']),
+    billingPostcode: addressField(contact.billing_address, ['postcode', 'postal_code', 'zip']),
+    billingCity: addressField(contact.billing_address, ['city']),
+    billingState: addressField(contact.billing_address, ['state', 'region']),
+    billingCountry: addressField(contact.billing_address, ['country']),
     payment_terms: contact.payment_terms_days || '30',
     prequalification_status: (contact.prequalification_status as PrequalificationStatus) || 'pending',
     notes: contact.notes || '',
@@ -364,6 +387,10 @@ export function buildContactPatch(
   if (form.address !== base.address || form.postcode !== base.postcode || form.city !== base.city) {
     data.address = addressPayload(form);
   }
+  const billingKeys = [
+    'billingSame', 'billingStreet', 'billingPostcode', 'billingCity', 'billingState', 'billingCountry',
+  ] as const;
+  if (billingKeys.some((k) => form[k] !== base[k])) data.billing_address = billingPayload(form);
   if (form.payment_terms !== base.payment_terms) {
     data.payment_terms_days = form.payment_terms || null;
   }
@@ -500,11 +527,9 @@ function AddContactModal({
             placeholder={t('contacts.company_placeholder', {
               defaultValue: 'e.g. Acme Construction Ltd.',
             })}
-            className={clsx(
+            className={clsx('oe-input-lg', 
               inputCls,
-              errors.company_name &&
-                'border-semantic-error focus:ring-red-300 focus:border-semantic-error',
-            )}
+            )} aria-invalid={!!(errors.company_name)}
           />
         </WideModalField>
 
@@ -512,7 +537,7 @@ function AddContactModal({
           <input
             value={form.legal_name}
             onChange={(e) => set('legal_name', e.target.value)}
-            className={inputCls}
+            className={`oe-input-lg ${inputCls}`}
             placeholder={t('contacts.legal_name_placeholder', { defaultValue: 'Registered legal entity name' })}
           />
         </WideModalField>
@@ -521,7 +546,7 @@ function AddContactModal({
           <select
             value={form.party_kind}
             onChange={(e) => set('party_kind', e.target.value as PartyKind | '')}
-            className={inputCls}
+            className={`oe-select-lg ${inputCls}`}
           >
             <option value="">{t('contacts.party_kind_unset', { defaultValue: 'Not stated' })}</option>
             <option value="natural_person">
@@ -537,7 +562,7 @@ function AddContactModal({
           <input
             value={form.vat_number}
             onChange={(e) => set('vat_number', e.target.value)}
-            className={inputCls}
+            className={`oe-input-lg ${inputCls}`}
             placeholder={t('contacts.vat_placeholder', { defaultValue: 'e.g. DE123456789' })}
           />
         </WideModalField>
@@ -556,7 +581,7 @@ function AddContactModal({
             id="contact-tax-office"
             value={form.tax_office}
             onChange={(e) => set('tax_office', e.target.value)}
-            className={inputCls}
+            className={`oe-input-lg ${inputCls}`}
             maxLength={100}
           />
         </WideModalField>
@@ -571,7 +596,7 @@ function AddContactModal({
           <input
             value={form.first_name}
             onChange={(e) => set('first_name', e.target.value)}
-            className={inputCls}
+            className={`oe-input-lg ${inputCls}`}
             placeholder={t('contacts.first_name_placeholder', { defaultValue: 'John' })}
           />
         </WideModalField>
@@ -580,7 +605,7 @@ function AddContactModal({
           <input
             value={form.last_name}
             onChange={(e) => set('last_name', e.target.value)}
-            className={inputCls}
+            className={`oe-input-lg ${inputCls}`}
             placeholder={t('contacts.last_name_placeholder', { defaultValue: 'Doe' })}
           />
         </WideModalField>
@@ -596,7 +621,7 @@ function AddContactModal({
             type="email"
             value={form.email}
             onChange={(e) => set('email', e.target.value)}
-            className={inputCls}
+            className={`oe-input-lg ${inputCls}`}
             placeholder="name@company.com"
           />
         </WideModalField>
@@ -606,7 +631,7 @@ function AddContactModal({
             type="tel"
             value={form.phone}
             onChange={(e) => set('phone', e.target.value)}
-            className={inputCls}
+            className={`oe-input-lg ${inputCls}`}
             placeholder="+49 170 1234567"
           />
         </WideModalField>
@@ -616,7 +641,7 @@ function AddContactModal({
             type="url"
             value={form.website}
             onChange={(e) => set('website', e.target.value)}
-            className={inputCls}
+            className={`oe-input-lg ${inputCls}`}
             placeholder="https://www.example.com"
           />
         </WideModalField>
@@ -637,10 +662,9 @@ function AddContactModal({
               set('country', e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 2))
             }
             maxLength={2}
-            className={clsx(
+            className={clsx('oe-input-lg', 
               inputCls,
-              errors.country && 'border-semantic-error focus:ring-red-300 focus:border-semantic-error',
-            )}
+            )} aria-invalid={!!(errors.country)}
             placeholder={t('contacts.country_placeholder', {
               defaultValue: 'e.g. DE, US, GB',
             })}
@@ -652,7 +676,7 @@ function AddContactModal({
             value={form.address}
             onChange={(e) => set('address', e.target.value)}
             rows={2}
-            className="w-full rounded-lg border border-border bg-surface-primary px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue resize-none"
+            className="oe-textarea w-full resize-none"
             placeholder={t('contacts.address_placeholder', {
               defaultValue: 'Street & number',
             })}
@@ -667,7 +691,7 @@ function AddContactModal({
             value={form.postcode}
             onChange={(e) => set('postcode', e.target.value)}
             maxLength={20}
-            className={inputCls}
+            className={`oe-input-lg ${inputCls}`}
           />
         </WideModalField>
 
@@ -676,9 +700,48 @@ function AddContactModal({
             value={form.city}
             onChange={(e) => set('city', e.target.value)}
             maxLength={100}
-            className={inputCls}
+            className={`oe-input-lg ${inputCls}`}
           />
         </WideModalField>
+      </WideModalSection>
+
+      {/* Billing address: folded behind "Same as address", which stores nothing. */}
+      <WideModalSection
+        title={t('offers.contacts.billing_address', { defaultValue: 'Billing address' })}
+        columns={2}
+      >
+        <label className="col-span-2 flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={form.billingSame}
+            onChange={(e) => set('billingSame', e.target.checked)}
+          />
+          {t('offers.contacts.billing_same', { defaultValue: 'Same as address' })}
+        </label>
+        {!form.billingSame && (
+          <>
+            <WideModalField label={t('contacts.field_address', { defaultValue: 'Address' })}>
+              <input value={form.billingStreet} onChange={(e) => set('billingStreet', e.target.value)} className={`oe-input-lg ${inputCls}`} />
+            </WideModalField>
+            <WideModalField label={t('contacts.field_postcode', { defaultValue: 'Postcode' })}>
+              <input value={form.billingPostcode} onChange={(e) => set('billingPostcode', e.target.value)} maxLength={20} className={`oe-input-lg ${inputCls}`} />
+            </WideModalField>
+            <WideModalField label={t('contacts.field_city', { defaultValue: 'City' })}>
+              <input value={form.billingCity} onChange={(e) => set('billingCity', e.target.value)} maxLength={100} className={`oe-input-lg ${inputCls}`} />
+            </WideModalField>
+            <WideModalField label={t('contacts.field_state', { defaultValue: 'State / region' })}>
+              <input value={form.billingState} onChange={(e) => set('billingState', e.target.value)} maxLength={100} className={`oe-input-lg ${inputCls}`} />
+            </WideModalField>
+            <WideModalField label={t('contacts.field_country', { defaultValue: 'Country' })}>
+              <input
+                value={form.billingCountry}
+                onChange={(e) => set('billingCountry', e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 2))}
+                maxLength={2}
+                className={`oe-input-lg ${inputCls}`}
+              />
+            </WideModalField>
+          </>
+        )}
       </WideModalSection>
 
       {/* Payment & Status */}
@@ -748,7 +811,7 @@ function AddContactModal({
             onChange={(e) =>
               set('prequalification_status', e.target.value as PrequalificationStatus)
             }
-            className={inputCls}
+            className={`oe-select-lg ${inputCls}`}
           >
             {(Object.keys(PREQUAL_CONFIG) as PrequalificationStatus[]).map((ps) => (
               <option key={ps} value={ps}>
@@ -768,7 +831,7 @@ function AddContactModal({
             value={form.notes}
             onChange={(e) => set('notes', e.target.value)}
             rows={2}
-            className="w-full rounded-lg border border-border bg-surface-primary px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue resize-none"
+            className="oe-textarea w-full resize-none"
             placeholder={t('contacts.notes_placeholder', {
               defaultValue: 'Additional notes...',
             })}
@@ -826,11 +889,11 @@ function ImportContactsModal({
   }, [onClose]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-lg animate-fade-in">
-      <div className="w-full max-w-lg bg-surface-elevated rounded-xl shadow-xl border border-border animate-card-in mx-4 max-h-[90vh] overflow-y-auto" role="dialog" aria-label={t('contacts.import_contacts', { defaultValue: 'Import Contacts' })}>
+    <div className="fixed inset-0 z-modal flex items-center justify-center bg-black/60 backdrop-blur-sm animate-fade-in">
+      <div className="w-full max-w-lg bg-surface-elevated rounded-2xl shadow-xl border border-border animate-card-in mx-4 max-h-[90vh] overflow-y-auto" role="dialog" aria-label={t('contacts.import_contacts', { defaultValue: 'Import Contacts' })}>
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-border-light">
-          <h2 className="text-lg font-semibold text-content-primary">
+          <h2 className="oe-section-title">
             {t('contacts.import_contacts', { defaultValue: 'Import Contacts' })}
           </h2>
           <button
@@ -838,7 +901,7 @@ function ImportContactsModal({
             aria-label={t('common.close', { defaultValue: 'Close' })}
             className="flex h-8 w-8 items-center justify-center rounded-lg text-content-tertiary hover:bg-surface-secondary hover:text-content-primary transition-colors"
           >
-            <X size={18} />
+            <X size={20} />
           </button>
         </div>
 
@@ -890,20 +953,20 @@ function ImportContactsModal({
             }}
             className="flex items-center gap-1.5 text-xs text-oe-blue hover:underline"
           >
-            <FileDown size={13} />
+            <FileDown size={14} />
             {t('contacts.download_template', { defaultValue: 'Download import template' })}
           </button>
 
           {/* Error */}
           {error && (
-            <div className="rounded-lg bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-800 p-3 text-sm text-semantic-error">
+            <div className="rounded-lg bg-semantic-error-bg border border-semantic-error/30 p-3 text-sm text-semantic-error">
               {error}
             </div>
           )}
 
           {/* Result */}
           {result && (
-            <div className="rounded-lg bg-green-50 dark:bg-green-950/20 border border-green-200 dark:border-green-800 p-3 text-sm text-content-primary space-y-1">
+            <div className="rounded-lg bg-semantic-success-bg border border-semantic-success/30 p-3 text-sm text-content-primary space-y-1">
               <p>
                 {t('contacts.import_result', {
                   defaultValue: 'Imported: {{imported}}, Skipped: {{skipped}}, Errors: {{errors}}',
@@ -950,7 +1013,7 @@ function ImportContactsModal({
               {isPending ? (
                 <Loader2 size={16} className="animate-spin mr-1.5" />
               ) : (
-                <Upload size={16} className="mr-1.5" />
+                <Download size={16} className="mr-1.5" />
               )}
               <span>{t('contacts.import_btn', { defaultValue: 'Import' })}</span>
             </Button>
@@ -1005,35 +1068,37 @@ const ContactCard = React.memo(function ContactCard({
         flash && 'ring-2 ring-inset ring-oe-blue bg-oe-blue-subtle',
       )}
     >
-    <Card className="p-4 animate-card-in hover:shadow-md transition-shadow group">
+    <Card className="p-3 animate-card-in hover:shadow-sm transition-shadow group">
       {/* Top: company + type badge + actions */}
       <div className="flex items-start justify-between gap-2">
         <div
-          className="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer"
+          className="flex items-center gap-2 min-w-0 flex-1 cursor-pointer"
           onClick={() => onEdit(contact)}
           role="button"
           tabIndex={0}
           onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') onEdit(contact); }}
         >
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-oe-blue-subtle text-oe-blue-text font-bold text-sm shrink-0">
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-oe-blue-subtle text-oe-blue-text font-semibold text-sm shrink-0">
             {displayName.charAt(0).toUpperCase()}
           </div>
           <div className="min-w-0">
-            <h3 className="text-sm font-semibold text-content-primary truncate">
+            <h3 className="oe-card-title truncate">
               {displayName}
             </h3>
-            {personName && contact.company_name && (
-              <p className="text-xs text-content-secondary truncate">{personName}</p>
-            )}
+            <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
+              <Badge variant={TYPE_BADGE_VARIANT[contact.contact_type] ?? 'neutral'} size="sm">
+                {t(`contacts.type_${contact.contact_type}`, {
+                  defaultValue: contact.contact_type.charAt(0).toUpperCase() + contact.contact_type.slice(1),
+                })}
+              </Badge>
+              {personName && contact.company_name && (
+                <p className="truncate text-xs text-content-secondary">{personName}</p>
+              )}
+            </div>
           </div>
         </div>
         <div className="flex items-center gap-1 shrink-0">
-          <Badge variant={TYPE_BADGE_VARIANT[contact.contact_type] ?? 'neutral'} size="sm">
-            {t(`contacts.type_${contact.contact_type}`, {
-              defaultValue: contact.contact_type.charAt(0).toUpperCase() + contact.contact_type.slice(1),
-            })}
-          </Badge>
-          <div className="flex items-center gap-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity ml-1">
+          <div className="flex items-center gap-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
             <Button
               variant="ghost"
               size="sm"
@@ -1058,7 +1123,7 @@ const ContactCard = React.memo(function ContactCard({
               variant="ghost"
               size="sm"
               onClick={() => onDelete(contact.id)}
-              className="!p-1 text-content-quaternary hover:text-red-500 h-auto"
+              className="!p-1 text-content-quaternary hover:text-semantic-error h-auto"
               title={t('common.delete', { defaultValue: 'Delete' })}
               aria-label={t('common.delete', { defaultValue: 'Delete' })}
             >
@@ -1071,7 +1136,7 @@ const ContactCard = React.memo(function ContactCard({
       {/* Contact details — email/phone are click-to-act (mailto:/tel:).
           stopPropagation keeps the card's onEdit handler from firing when
           the user clicks the link. */}
-      <div className="mt-3 space-y-1.5">
+      <div className="mt-2.5 space-y-1">
         {contact.primary_email && (
           <a
             href={`mailto:${contact.primary_email}`}
@@ -1119,7 +1184,7 @@ const ContactCard = React.memo(function ContactCard({
       )}
 
       {/* Bottom row: country + prequal */}
-      <div className="mt-3 pt-2.5 border-t border-border-light flex items-center justify-between">
+      <div className="mt-2.5 pt-2 border-t border-border-light flex items-center justify-between">
         <div className="flex items-center gap-1.5">
           {contact.country_code && (
             <>
@@ -1235,7 +1300,7 @@ function ContactDetailDrawer({
       <div className="px-5 py-4 space-y-6">
         {/* ── Convert actions ──────────────────────────────────── */}
         <section>
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-content-tertiary mb-2">
+          <h3 className="oe-overline mb-2">
             {t('contacts.convert_section', { defaultValue: 'Convert' })}
           </h3>
           {propDevEnabled ? (
@@ -1289,8 +1354,8 @@ function ContactDetailDrawer({
         {/* ── Linked records ───────────────────────────────────── */}
         <section>
           <div className="flex items-center gap-1.5 mb-2">
-            <Link2 size={13} className="text-content-tertiary" />
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-content-tertiary">
+            <Link2 size={14} className="text-content-tertiary" />
+            <h3 className="oe-overline">
               {t('contacts.linked_records', { defaultValue: 'Linked records' })}
             </h3>
           </div>
@@ -1305,7 +1370,7 @@ function ContactDetailDrawer({
               ))}
             </div>
           ) : isError ? (
-            <div className="rounded-lg border border-red-200 bg-red-50 dark:border-red-800 dark:bg-red-950/20 p-3 text-xs text-semantic-error">
+            <div className="rounded-lg border border-semantic-error/30 bg-semantic-error-bg p-3 text-xs text-semantic-error">
               <p className="mb-1.5">
                 {error instanceof Error
                   ? error.message
@@ -1332,7 +1397,7 @@ function ContactDetailDrawer({
             <div className="space-y-3">
               {leads.length > 0 && (
                 <div>
-                  <p className="mb-1.5 text-[11px] font-medium uppercase tracking-wide text-content-tertiary">
+                  <p className="oe-overline mb-1.5">
                     {t('contacts.linked_leads', { defaultValue: 'Leads' })} ({leads.length})
                   </p>
                   <div className="space-y-1.5">
@@ -1362,7 +1427,7 @@ function ContactDetailDrawer({
                             })}
                           </p>
                         </div>
-                        <ExternalLink size={13} className="shrink-0 text-content-tertiary" />
+                        <ExternalLink size={14} className="shrink-0 text-content-tertiary" />
                       </button>
                     ))}
                   </div>
@@ -1370,7 +1435,7 @@ function ContactDetailDrawer({
               )}
               {buyers.length > 0 && (
                 <div>
-                  <p className="mb-1.5 text-[11px] font-medium uppercase tracking-wide text-content-tertiary">
+                  <p className="oe-overline mb-1.5">
                     {t('contacts.linked_buyers', { defaultValue: 'Buyers' })} ({buyers.length})
                   </p>
                   <div className="space-y-1.5">
@@ -1396,7 +1461,7 @@ function ContactDetailDrawer({
                             {statusLabel(PROPDEV_BUYER_STATUS, buyer.status, t)}
                           </p>
                         </div>
-                        <ExternalLink size={13} className="shrink-0 text-content-tertiary" />
+                        <ExternalLink size={14} className="shrink-0 text-content-tertiary" />
                       </button>
                     ))}
                   </div>
@@ -1464,7 +1529,7 @@ function HowContactsWork() {
   return (
     <CollapsibleSection
       storageKey="contacts.how"
-      icon={<Network size={15} className="text-oe-blue" />}
+      icon={<Network size={16} className="text-oe-blue" />}
       title={t('contacts.how_title', { defaultValue: 'How the contact directory fits together' })}
     >
       <p className="text-xs text-content-tertiary">
@@ -1474,7 +1539,7 @@ function HowContactsWork() {
         })}
       </p>
 
-      <ol className="mt-3 flex flex-col gap-2 lg:flex-row lg:items-stretch">
+      <ol className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 2xl:flex 2xl:flex-row 2xl:items-stretch">
         {steps.map((s, i) => (
           <React.Fragment key={s.title}>
             <li className="flex-1 rounded-lg border border-border-light bg-surface-primary p-3">
@@ -1489,7 +1554,7 @@ function HowContactsWork() {
             {i < steps.length - 1 && (
               <li
                 aria-hidden="true"
-                className="hidden shrink-0 items-center self-center text-content-quaternary lg:flex"
+                className="hidden shrink-0 items-center self-center text-content-quaternary 2xl:flex"
               >
                 <ArrowRight size={16} />
               </li>
@@ -1547,6 +1612,10 @@ export function ContactsPage() {
     !showAddModal && !showImportModal,
   );
 
+  // On the hosted demo the directory shows the open demo's contacts.
+  const demoScope = useDemoScope();
+  const demoProjectId = demoScope.projectId;
+
   // Data
   const {
     data: contactsPage,
@@ -1555,11 +1624,12 @@ export function ContactsPage() {
     error,
     refetch,
   } = useQuery({
-    queryKey: ['contacts', typeFilter, selectedTags],
+    queryKey: ['contacts', typeFilter, selectedTags, demoProjectId],
     queryFn: () =>
       fetchContacts({
         contact_type: typeFilter || undefined,
         tags: selectedTags.length > 0 ? selectedTags : undefined,
+        project_id: demoProjectId ?? undefined,
         // Bumped to 500 so the CRM tier views (e.g. ~3,500 inbound leads)
         // surface enough rows for client-side search to feel right after
         // chip filtering. The backend caps at 500.
@@ -1616,8 +1686,8 @@ export function ContactsPage() {
   // Directory KPIs — total + expiring-prequalification surface, fed by
   // the /stats/ endpoint that was previously orphaned.
   const { data: stats } = useQuery({
-    queryKey: ['contacts', 'stats'],
-    queryFn: fetchContactStats,
+    queryKey: ['contacts', 'stats', demoProjectId],
+    queryFn: () => fetchContactStats(demoProjectId),
     staleTime: 60_000,
   });
 
@@ -1786,6 +1856,7 @@ export function ContactsPage() {
         website: formData.website || undefined,
         country_code: formData.country || undefined,
         address: addressPayload(formData) ?? undefined,
+        billing_address: billingPayload(formData) ?? undefined,
         payment_terms_days: formData.payment_terms || undefined,
         prequalification_status: formData.prequalification_status || undefined,
         notes: formData.notes || undefined,
@@ -1830,7 +1901,7 @@ export function ContactsPage() {
                 exportMut.isPending ? (
                   <Loader2 size={14} className="animate-spin" />
                 ) : (
-                  <Download size={14} />
+                  <Upload size={14} />
                 )
               }
               onClick={() => exportMut.mutate()}
@@ -1841,7 +1912,7 @@ export function ContactsPage() {
             <Button
               variant="secondary"
               size="sm"
-              icon={<Upload size={14} />}
+              icon={<Download size={14} />}
               onClick={() => setShowImportModal(true)}
             >
               {t('contacts.import', { defaultValue: 'Import' })}
@@ -1857,6 +1928,8 @@ export function ContactsPage() {
           </>
         }
       />
+
+      <DemoScopeNotice scope={demoScope} />
 
       {/* Canonical module intro — pain-named, copy from MODULE_INTRO_COPY. */}
       <DismissibleInfo
@@ -1898,7 +1971,7 @@ export function ContactsPage() {
             <div className="flex items-center gap-2">
               <Users size={16} className="text-oe-blue shrink-0" />
               <div className="min-w-0">
-                <p className="text-lg font-bold leading-tight text-content-primary">
+                <p className="text-lg font-semibold leading-tight text-content-primary">
                   {stats.total}
                 </p>
                 <p className="truncate text-xs text-content-tertiary">
@@ -1909,9 +1982,9 @@ export function ContactsPage() {
           </Card>
           <Card className="p-3">
             <div className="flex items-center gap-2">
-              <ShieldCheck size={16} className="text-green-600 dark:text-green-400 shrink-0" />
+              <ShieldCheck size={16} className="text-semantic-success shrink-0" />
               <div className="min-w-0">
-                <p className="text-lg font-bold leading-tight text-content-primary">
+                <p className="text-lg font-semibold leading-tight text-content-primary">
                   {stats.by_type.subcontractor ?? 0}
                 </p>
                 <p className="truncate text-xs text-content-tertiary">
@@ -1922,9 +1995,9 @@ export function ContactsPage() {
           </Card>
           <Card className="p-3">
             <div className="flex items-center gap-2">
-              <Truck size={16} className="text-green-600 dark:text-green-400 shrink-0" />
+              <Truck size={16} className="text-semantic-success shrink-0" />
               <div className="min-w-0">
-                <p className="text-lg font-bold leading-tight text-content-primary">
+                <p className="text-lg font-semibold leading-tight text-content-primary">
                   {stats.by_type.supplier ?? 0}
                 </p>
                 <p className="truncate text-xs text-content-tertiary">
@@ -1945,7 +2018,7 @@ export function ContactsPage() {
                 )}
               />
               <div className="min-w-0">
-                <p className="text-lg font-bold leading-tight text-content-primary">
+                <p className="text-lg font-semibold leading-tight text-content-primary">
                   {stats.with_expiring_prequalification}
                 </p>
                 <p className="truncate text-xs text-content-tertiary">
@@ -1965,7 +2038,7 @@ export function ContactsPage() {
         <Card padding="none">
           <div className="flex flex-col gap-2 p-4">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wide text-content-tertiary">
+              <span className="oe-overline">
                 {t('contacts.filter_by_tag', { defaultValue: 'Quick filter' })}
               </span>
               {selectedTags.length > 0 && (
@@ -1983,7 +2056,7 @@ export function ContactsPage() {
             </div>
             {groupedFacets.map((group) => (
               <div key={group.label} className="flex flex-wrap items-center gap-1.5">
-                <span className="mr-1 w-16 shrink-0 text-[11px] font-medium uppercase tracking-wide text-content-tertiary">
+                <span className="oe-overline mr-1 w-16 shrink-0">
                   {group.label}
                 </span>
                 {group.items.map((item) => {
@@ -2004,7 +2077,7 @@ export function ContactsPage() {
                       {item.label}
                       <span
                         className={clsx(
-                          'ml-1.5 text-[10px]',
+                          'ml-1.5 text-2xs',
                           active ? 'text-white/80' : 'text-content-tertiary',
                         )}
                       >
@@ -2034,7 +2107,7 @@ export function ContactsPage() {
               placeholder={t('contacts.search_placeholder', {
                 defaultValue: 'Search contacts...',
               })}
-              className="h-10 w-full rounded-lg border border-border bg-surface-primary ps-10 pe-3 text-sm text-content-primary placeholder:text-content-tertiary focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent"
+              className="oe-input-lg w-full ps-10 pe-3"
             />
           </div>
 
@@ -2096,7 +2169,7 @@ export function ContactsPage() {
               aria-label={t('a11y.contacts.country_filter', {
                 defaultValue: 'Filter contacts by country',
               })}
-              className="h-10 appearance-none rounded-lg border border-border bg-surface-primary ps-3 pe-9 text-sm text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue sm:w-36"
+              className="oe-select-lg ps-3 sm:w-36"
             >
               <option value="">
                 {t('contacts.filter_all_countries', { defaultValue: 'All Countries' })}
@@ -2129,7 +2202,7 @@ export function ContactsPage() {
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {Array.from({ length: 6 }).map((_, i) => (
               <Card key={i} className="p-4">
-                <div className="flex items-center gap-2.5">
+                <div className="flex items-center gap-2">
                   <div className="h-9 w-9 animate-pulse rounded-lg bg-surface-tertiary" />
                   <div className="flex-1 space-y-2">
                     <div className="h-4 w-3/4 animate-pulse rounded bg-surface-tertiary" />

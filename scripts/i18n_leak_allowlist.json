@@ -79,6 +79,31 @@
     "note": "cost classification standard, cited by its published designation in all 29 locales including ru",
     "reason_category": "standard_code"
   },
+  "costs.fact_masterformat": {
+    "en_value": "MasterFormat",
+    "note": "cost classification standard, cited by its published designation in every locale including ru",
+    "reason_category": "standard_code"
+  },
+  "dwg_takeoff.status_version": {
+    "en_value": "v{{version}}",
+    "note": "drawing revision label, the letter v plus a number placeholder, identical in every locale including ru",
+    "reason_category": "template_placeholder"
+  },
+  "takeoff_viewer.export_csv_short": {
+    "en_value": "CSV",
+    "note": "file format name on a short export button, identical in every locale including ru",
+    "reason_category": "acronym"
+  },
+  "takeoff_viewer.export_excel_short": {
+    "en_value": "Excel",
+    "note": "spreadsheet file format name on a short export button, identical in every locale including ru",
+    "reason_category": "product_name"
+  },
+  "takeoff_viewer.export_pdf_short": {
+    "en_value": "PDF",
+    "note": "file format name on a short export button, identical in every locale including ru",
+    "reason_category": "acronym"
+  },
   "assemblies.std_nrm": {
     "en_value": "NRM",
     "note": "cost classification standard (New Rules of Measurement), cited by its published designation in all 29 locales including ru",
@@ -434,6 +459,11 @@
     "note": "named open data / interchange standard or format code (CLAUDE.md: not translated); identical in every locale including ru (bn locale addition)",
     "reason_category": "standard_code"
   },
+  "learn.cover.stage.rfi": {
+    "en_value": "RFI",
+    "note": "bare short acronym/initialism, course cover step label",
+    "reason_category": "abbreviation"
+  },
   "notifications.submittal.approved_as_noted.body": {
     "en_value": "{{code}} - {{title}}",
     "note": "entirely template variables and a separator, no literal word to translate",
@@ -473,6 +503,11 @@
     "en_value": "{{area}} m²",
     "note": "m² is a universal Latin SI symbol; fa keeps it in Latin form consistently (daily_diary.area_m2, boq.area_m2, etc.). ru only differs by using Cyrillic м², not a real translation need.",
     "reason_category": "symbol"
+  },
+  "costmodel.ctg_eac": {
+    "en_value": "EAC",
+    "note": "bare technical/business acronym or initialism, same as reports.html_eac; identical in every locale including ru",
+    "reason_category": "abbreviation"
   },
   "costmodel.mod_boq": {
     "en_value": "BOQ",
@@ -2133,5 +2168,450 @@
     "en_value": "SE",
     "note": "compass-point abbreviations E, NE and SE, identical in es, fr, it, pl and pt where east is also written E",
     "reason_category": "abbreviation"
+  },
+  "crumbs.version": {
+    "en_value": "v{{n}}",
+    "note": "version number template in a breadcrumb, the letter v is the convention in every locale we ship",
+    "reason_category": "version_string"
+  },
+  "einvoice.profile.ubl_pe": {
+    "en_value": "SUNAT UBL 2.1 (factura electrónica)",
+    "note": "official name of the Peruvian electronic invoice profile, a standard name kept in its own language",
+    "reason_category": "standard_code"
+  },
+  "accountingSync.export.saft": {
+    "en_value": "SAF-T XML",
+    "note": "SAF-T is the OECD Standard Audit File for Tax and XML its file format, cited by its published name in every locale",
+    "reason_category": "standard_code"
+  },
+  "accountingSync.provider.saft": {
+    "en_value": "SAF-T",
+    "note": "OECD Standard Audit File for Tax, cited by its published name in every locale",
+    "reason_category": "standard_code"
+  },
+  "accountingSync.provider.datev": {
+    "en_value": "DATEV",
+    "note": "name of the DATEV accounting exchange format and provider, identical in every script",
+    "reason_category": "product_name"
+  },
+  "accountingSync.provider.qbo": {
+    "en_value": "QBO",
+    "note": "neutral short name of the online-ledger provider connector (the long product name is deliberately not used), identical in every script",
+    "reason_category": "product_name"
+  },
+  "accountingSync.provider.xero": {
+    "en_value": "Xero",
+    "note": "name of the cloud-ledger provider the connector talks to, identical in every script",
+    "reason_category": "product_name"
+  },
+  "geo_hub.surveys.chip.crs": {
+    "en_value": "EPSG:{{code}}",
+    "note": "EPSG registry code of a coordinate reference system plus a template variable, nothing else to translate",
+    "reason_category": "standard_code"
+  },
+  "geo_hub.surveys.chip.gsd": {
+    "en_value": "GSD {{value}}",
+    "note": "GSD (ground sampling distance), the photogrammetry term of art used as an abbreviation in every locale including ru, plus a template variable",
+    "reason_category": "abbreviation"
+  },
+  "geo_hub.surveys.chip.size": {
+    "en_value": "{{value}}",
+    "note": "entirely a template variable, no literal word to translate",
+    "reason_category": "template_placeholder"
+  },
+  "geo_hub.surveys.upload.file_hint": {
+    "en_value": "GeoTIFF (.tif, .tiff)",
+    "note": "name of the GeoTIFF raster format and its file extensions, identical in every locale",
+    "reason_category": "standard_code"
+  },
+  "scim.source_oidc": {
+    "en_value": "OIDC",
+    "note": "OpenID Connect, an identity standard cited by its acronym in every locale",
+    "reason_category": "standard_code"
+  },
+  "scim.source_scim": {
+    "en_value": "SCIM",
+    "note": "System for Cross-domain Identity Management, an identity standard cited by its acronym in every locale",
+    "reason_category": "standard_code"
+  },
+  "haul.pdf": {
+    "en_value": "PDF",
+    "note": "file format name, written the same way in every locale",
+    "reason_category": "standard_code"
+  },
+  "site_sensors.band.10_50": {
+    "en_value": "10-50 Hz",
+    "note": "unit, frequency band, file format or formula symbol of the site sensors page, written the same way in every locale we ship",
+    "reason_category": "abbreviation"
+  },
+  "site_sensors.band.50_100": {
+    "en_value": "50-100 Hz",
+    "note": "unit, frequency band, file format or formula symbol of the site sensors page, written the same way in every locale we ship",
+    "reason_category": "abbreviation"
+  },
+  "site_sensors.band.gt100": {
+    "en_value": "> 100 Hz",
+    "note": "unit, frequency band, file format or formula symbol of the site sensors page, written the same way in every locale we ship",
+    "reason_category": "abbreviation"
+  },
+  "site_sensors.band.lt10": {
+    "en_value": "< 10 Hz",
+    "note": "unit, frequency band, file format or formula symbol of the site sensors page, written the same way in every locale we ship",
+    "reason_category": "abbreviation"
+  },
+  "site_sensors.calibration.fit": {
+    "en_value": "S = {{a}} + {{b}} · log(M), R² {{r2}}",
+    "note": "unit, frequency band, file format or formula symbol of the site sensors page, written the same way in every locale we ship",
+    "reason_category": "abbreviation"
+  },
+  "site_sensors.strips.record_csv": {
+    "en_value": "CSV",
+    "note": "unit, frequency band, file format or formula symbol of the site sensors page, written the same way in every locale we ship",
+    "reason_category": "abbreviation"
+  },
+  "site_sensors.strips.record_pdf": {
+    "en_value": "PDF",
+    "note": "unit, frequency band, file format or formula symbol of the site sensors page, written the same way in every locale we ship",
+    "reason_category": "abbreviation"
+  },
+  "site_sensors.units.dba": {
+    "en_value": "dB(A)",
+    "note": "unit, frequency band, file format or formula symbol of the site sensors page, written the same way in every locale we ship",
+    "reason_category": "abbreviation"
+  },
+  "site_sensors.units.degC": {
+    "en_value": "°C",
+    "note": "unit, frequency band, file format or formula symbol of the site sensors page, written the same way in every locale we ship",
+    "reason_category": "abbreviation"
+  },
+  "site_sensors.units.degF": {
+    "en_value": "°F",
+    "note": "unit, frequency band, file format or formula symbol of the site sensors page, written the same way in every locale we ship",
+    "reason_category": "abbreviation"
+  },
+  "site_sensors.units.ft": {
+    "en_value": "ft",
+    "note": "unit, frequency band, file format or formula symbol of the site sensors page, written the same way in every locale we ship",
+    "reason_category": "abbreviation"
+  },
+  "site_sensors.units.in_s": {
+    "en_value": "in/s",
+    "note": "unit, frequency band, file format or formula symbol of the site sensors page, written the same way in every locale we ship",
+    "reason_category": "abbreviation"
+  },
+  "site_sensors.units.mph": {
+    "en_value": "mph",
+    "note": "unit, frequency band, file format or formula symbol of the site sensors page, written the same way in every locale we ship",
+    "reason_category": "abbreviation"
+  },
+  "site_sensors.units.psi": {
+    "en_value": "psi",
+    "note": "unit, frequency band, file format or formula symbol of the site sensors page, written the same way in every locale we ship",
+    "reason_category": "abbreviation"
+  },
+  "learn.hive.cell_label": {
+    "en_value": "{{n}}. {{title}}, {{duration}}, {{status}}",
+    "note": "screen-reader label assembled only from placeholders and punctuation; every word comes from already translated values",
+    "reason_category": "template_only"
+  },
+  "legal_entities.tax_scheme.ein": {
+    "en_value": "EIN",
+    "note": "US Employer Identification Number, the legal name of the identifier; written the same way in every locale including ru, en-US inherits it",
+    "reason_category": "standard_code"
+  },
+  "survey.field.e": {
+    "en_value": "E (m)",
+    "note": "survey easting axis letter with the metre unit, written E (m) in survey practice across locales",
+    "reason_category": "abbreviation"
+  },
+  "survey.field.n": {
+    "en_value": "N (m)",
+    "note": "survey northing axis letter with the metre unit, written N (m) in survey practice across locales",
+    "reason_category": "abbreviation"
+  },
+  "survey.field.z": {
+    "en_value": "Z (m)",
+    "note": "height axis letter with the metre unit, written Z (m) in survey practice across locales",
+    "reason_category": "abbreviation"
+  },
+  "survey.field.point_id": {
+    "en_value": "ID",
+    "note": "ID column header, the same abbreviation the platform uses in other register tables",
+    "reason_category": "acronym"
+  },
+  "volumes.field.id": {
+    "en_value": "ID",
+    "note": "ID column header, the same abbreviation the platform uses in other register tables",
+    "reason_category": "acronym"
+  },
+  "survey.monitoring.level.ok": {
+    "en_value": "OK",
+    "note": "OK alert level badge, the universal status abbreviation",
+    "reason_category": "abbreviation"
+  },
+  "survey.monitoring.unit.mm": {
+    "en_value": "mm",
+    "note": "millimetre unit symbol",
+    "reason_category": "abbreviation"
+  },
+  "survey.parcels.format.dxf": {
+    "en_value": "DXF",
+    "note": "DXF file format name",
+    "reason_category": "standard_code"
+  },
+  "survey.parcels.format.geojson": {
+    "en_value": "GeoJSON",
+    "note": "GeoJSON file format name (RFC 7946)",
+    "reason_category": "standard_code"
+  },
+  "survey.parcels.format.shapefile": {
+    "en_value": "Shapefile (.zip)",
+    "note": "Shapefile format name with its .zip container extension",
+    "reason_category": "product_name"
+  },
+  "survey.setting_out.col.d": {
+    "en_value": "d (mm)",
+    "note": "stakeout deviation symbol d with the millimetre unit",
+    "reason_category": "abbreviation"
+  },
+  "survey.setting_out.col.dz": {
+    "en_value": "dZ",
+    "note": "height deviation symbol dZ",
+    "reason_category": "abbreviation"
+  },
+  "volumes.surface.breakline_placeholder": {
+    "en_value": "TOE, CREST",
+    "note": "example breakline codes, literal survey data",
+    "reason_category": "standard_code"
+  },
+  "volumes.surface.source_landxml": {
+    "en_value": "LandXML",
+    "note": "LandXML open interchange format name",
+    "reason_category": "standard_code"
+  },
+  "stockpiles.field.tonnes": {
+    "en_value": "Tonnes",
+    "note": "Tonnes is the French word too; other locales translate it",
+    "reason_category": "cognate_loanword"
+  },
+  "survey.monitoring.col.point": {
+    "en_value": "Point",
+    "note": "Point is the French word too; other locales translate it",
+    "reason_category": "cognate_loanword"
+  },
+  "survey.monitoring.kpi.points": {
+    "en_value": "Points",
+    "note": "Points is the French plural too; other locales translate it",
+    "reason_category": "cognate_loanword"
+  },
+  "survey.monitoring.kpi.action": {
+    "en_value": "Action",
+    "note": "Action is the French word too; other locales translate it",
+    "reason_category": "cognate_loanword"
+  },
+  "survey.monitoring.level.action": {
+    "en_value": "Action",
+    "note": "Action is the French word too; other locales translate it",
+    "reason_category": "cognate_loanword"
+  },
+  "mine.col.plan_m3": {
+    "en_value": "Plan m³",
+    "note": "Plan is the same word in the locales that keep it, as capital_plan.plan; unit m3",
+    "reason_category": "cognate_loanword"
+  },
+  "mine.col.plan_t": {
+    "en_value": "Plan t",
+    "note": "Plan is the same word in the locales that keep it, as capital_plan.plan; unit t",
+    "reason_category": "cognate_loanword"
+  },
+  "mine.kpi.plan": {
+    "en_value": "Plan",
+    "note": "Plan is the same word in the locales that keep it, as capital_plan.plan",
+    "reason_category": "cognate_loanword"
+  },
+  "survey.import.instrument": {
+    "en_value": "Instrument",
+    "note": "Instrument is the same word in the locales that keep it, as construction_control.field.instrument",
+    "reason_category": "cognate_loanword"
+  },
+  "survey.setting_out.field.instrument": {
+    "en_value": "Instrument",
+    "note": "Instrument is the same word in the locales that keep it, as construction_control.field.instrument",
+    "reason_category": "cognate_loanword"
+  },
+  "doc_layout.block.text": {
+    "en_value": "Text",
+    "note": "\"Text\" is the native word in cs/de/ro/sv (and en-GB spells it the same); fil/id/nl hold distinct translations (Teksto/Teks/Tekst), so the shared set is a true cognate, not a copied fallback",
+    "reason_category": "cognate_loanword"
+  },
+  "doc_layout.clause_text": {
+    "en_value": "Text",
+    "note": "\"Text\" is the native word in cs/de/ro/sv (and en-GB spells it the same); fil/id/nl hold distinct translations (Teksto/Teks/Tekst), so the shared set is a true cognate, not a copied fallback",
+    "reason_category": "cognate_loanword"
+  },
+  "doc_layout.format_text": {
+    "en_value": "Text",
+    "note": "\"Text\" is the native word in cs/de/ro/sv (and en-GB spells it the same); fil/id/nl hold distinct translations (Teksto/Teks/Tekst), so the shared set is a true cognate, not a copied fallback",
+    "reason_category": "cognate_loanword"
+  },
+  "doc_layout.text": {
+    "en_value": "Text",
+    "note": "\"Text\" is the native word in cs/de/ro/sv (and en-GB spells it the same); fil/id/nl hold distinct translations (Teksto/Teks/Tekst), so the shared set is a true cognate, not a copied fallback",
+    "reason_category": "cognate_loanword"
+  },
+  "bid_portal.files.kind_x84": {
+    "en_value": "GAEB X84",
+    "note": "named exchange standard phase code (CLAUDE.md: not translated)",
+    "reason_category": "standard_code"
+  },
+  "legal_entities.bic": {
+    "en_value": "BIC / SWIFT",
+    "note": "bank identifier code names, the same in every locale",
+    "reason_category": "standard_code"
+  },
+  "survey.cogo.tab.cogo": {
+    "en_value": "COGO",
+    "note": "coordinate geometry abbreviation used as a tab name in every locale",
+    "reason_category": "abbreviation"
+  },
+  "survey.export.format.csv": {
+    "en_value": "CSV",
+    "note": "format or coordinate-component label written the same in every locale",
+    "reason_category": "standard_code"
+  },
+  "survey.export.format.dxf": {
+    "en_value": "DXF",
+    "note": "format or coordinate-component label written the same in every locale",
+    "reason_category": "standard_code"
+  },
+  "survey.export.format.geojson": {
+    "en_value": "GeoJSON",
+    "note": "format or coordinate-component label written the same in every locale",
+    "reason_category": "standard_code"
+  },
+  "survey.export.format.gsi": {
+    "en_value": "GSI-16",
+    "note": "format or coordinate-component label written the same in every locale",
+    "reason_category": "standard_code"
+  },
+  "survey.export.format.landxml": {
+    "en_value": "LandXML 1.2",
+    "note": "format or coordinate-component label written the same in every locale",
+    "reason_category": "standard_code"
+  },
+  "plan.align.col.deflection": {
+    "en_value": "Δ",
+    "note": "deflection angle column of the alignment table; the Greek delta is the surveying symbol in every locale, ru and the Arabic-script ones included",
+    "reason_category": "symbol"
+  },
+  "plan.align.col.radius": {
+    "en_value": "R",
+    "note": "curve radius column; R is the radius symbol in every locale's alignment tables, ru included",
+    "reason_category": "abbreviation"
+  },
+  "plan.align.col.tangent": {
+    "en_value": "T",
+    "note": "tangent length column; T is the symbol for tangent length in every locale including ru",
+    "reason_category": "abbreviation"
+  },
+  "plan.mon.level.ok": {
+    "en_value": "OK",
+    "note": "monitoring level badge for a point within limits; OK reads the same in every shipped locale, ru included",
+    "reason_category": "acronym"
+  },
+  "crm.src_web": {
+    "en_value": "Web",
+    "note": "lead source 'Web' (the web as a channel), kept as the loanword in most locales",
+    "reason_category": "cognate_loanword"
+  },
+  "design.error.server": {
+    "en_value": "{{param}}",
+    "note": "carries only the server's own message, nothing to translate",
+    "reason_category": "template_placeholder"
+  },
+  "design.model.elapsed": {
+    "en_value": "{{seconds}} s",
+    "note": "SI second symbol beside a counter",
+    "reason_category": "abbreviation"
+  },
+  "design.model.range": {
+    "en_value": "{{min}}–{{max}} {{unit}}",
+    "note": "a numeric range of placeholders and a dash",
+    "reason_category": "template_placeholder"
+  },
+  "design.model.unit.deg": {
+    "en_value": "°",
+    "note": "degree sign",
+    "reason_category": "symbol"
+  },
+  "design.model.unit.m": {
+    "en_value": "m",
+    "note": "SI metre symbol",
+    "reason_category": "abbreviation"
+  },
+  "design.option.empty": {
+    "en_value": "—",
+    "note": "dash for an empty choice",
+    "reason_category": "symbol"
+  },
+  "design.procurement.from_to": {
+    "en_value": "{{from}} → {{to}} {{unit}}",
+    "note": "two quantities joined by an arrow, placeholders only",
+    "reason_category": "template_only"
+  },
+  "design.unit.m": {
+    "en_value": "m",
+    "note": "SI metre symbol",
+    "reason_category": "abbreviation"
+  },
+  "design.unit.m2": {
+    "en_value": "m²",
+    "note": "SI square metre symbol",
+    "reason_category": "abbreviation"
+  },
+  "data_paths.ov_and_more": {
+    "en_value": "{{list}} +{{count}}",
+    "note": "template only: an already localised list followed by +N for the items not shown; no translatable word",
+    "reason_category": "template_only"
+  },
+  "design.quick.unit_m": {
+    "en_value": "m",
+    "note": "SI unit symbol for metre beside a building dimension, written the same way in every Latin-script locale",
+    "reason_category": "symbol"
+  },
+  "data_paths.entity.pipeline": {
+    "en_value": "Pipeline",
+    "note": "label of the pipelines module (a data-processing workflow, not a sales funnel); the Latin-script locales that match en (cs, da, de, es*, fil, fr, id, it, kk, ky, mn, nl, no, pl, pt*, ro, sv, tr, uz) borrow the IT term and already ship its siblings pipeline_stage, pipeline_run as 'pipeline' (de Pipeline-Stufe, fr Etape de pipeline, pl Uruchomienie pipeline); the languages that do not borrow it translate it (ru Konveyer, hu Csovezetek, fi Putkisto, hr cjevovod, ja, zh), so the identical cells are agreement on a word and not English showing through",
+    "reason_category": "cognate_loanword"
+  },
+  "issues.export_pdf": {
+    "en_value": "PDF",
+    "note": "file format name on an export button, identical in every locale including ru",
+    "reason_category": "acronym"
+  },
+  "issues.export_xlsx": {
+    "en_value": "Excel",
+    "note": "spreadsheet product name on an export button, identical in every locale including ru",
+    "reason_category": "product_name"
+  },
+  "site_notices.download_docx": {
+    "en_value": "Word (.docx)",
+    "note": "word-processor product name plus file extension on a download button, identical in every locale including ru",
+    "reason_category": "product_name"
+  },
+  "locations.tab_model": {
+    "en_value": "3D",
+    "note": "bare technical acronym on a tab, identical in every locale including ru",
+    "reason_category": "abbreviation"
+  },
+  "notification.opening_decided_body": {
+    "en_value": "{{number}} - {{title}}",
+    "note": "entirely template variables and punctuation, no literal word to translate",
+    "reason_category": "template_placeholder"
+  },
+  "notifications.issues.assigned.body": {
+    "en_value": "{{source}}: {{title}}",
+    "note": "entirely template variables and punctuation, no literal word to translate",
+    "reason_category": "template_placeholder"
   }
 }

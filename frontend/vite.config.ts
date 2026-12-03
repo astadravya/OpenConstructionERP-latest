@@ -65,6 +65,15 @@ function brandHtml(): Plugin {
 
 const cesiumSource = path.resolve(__dirname, 'node_modules/cesium/Build/Cesium');
 const cesiumDirs = ['Workers', 'ThirdParty', 'Assets', 'Widgets'] as const;
+// Never fetched by the two viewers in src/features/geo-hub: both pass their own
+// baseLayer with baseLayerPicker off (NaturalEarthII, ImageryProviders icons) and
+// create no lens flare stage or PinBuilder (LensFlare, maki). About 1.3 MiB of the wheel.
+const cesiumUnused = [
+  'Assets/Textures/NaturalEarthII',
+  'Assets/Textures/LensFlare',
+  'Assets/Textures/maki',
+  'Widgets/Images/ImageryProviders',
+].map((rel) => path.join(cesiumSource, rel));
 
 // Cesium's runtime fetches Workers / Widgets / Assets / ThirdParty from
 // ``window.CESIUM_BASE_URL`` (we set it to ``/cesium/`` in main.tsx). At build
@@ -120,7 +129,10 @@ function cesiumAssets(): Plugin {
         const src = path.join(cesiumSource, sub);
         const dest = path.join(outDir, 'cesium', sub);
         if (existsSync(src)) {
-          cpSync(src, dest, { recursive: true });
+          cpSync(src, dest, {
+            recursive: true,
+            filter: (from) => !cesiumUnused.some((skip) => from === skip || from.startsWith(skip + path.sep)),
+          });
         }
       }
     },
@@ -285,7 +297,7 @@ export default defineConfig({
       // server is HMR-driven and a stale workbox precache would mask
       // edits during development.  ``npm run build`` still emits both.
       devOptions: { enabled: false },
-      includeAssets: ['favicon.svg', 'pwa/*.svg'],
+      includeAssets: ['favicon.svg', 'favicon.ico', 'apple-touch-icon.png', 'brand/erp/*.svg', 'pwa/*.png'],
       manifest: {
         // From src/config/brand.ts.
         name: BRAND.name,
@@ -295,8 +307,8 @@ export default defineConfig({
         background_color: '#f7fbff',
         display: 'standalone',
         orientation: 'any',
-        start_url: '/',
-        scope: '/',
+        start_url: './',
+        scope: './',
         lang: 'en',
         icons: [
           { src: brandIconUrl, sizes: 'any', purpose: 'any' },

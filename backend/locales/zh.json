@@ -1,4 +1,11 @@
 {
+  "document_tables.rules.empty_ok": "表格 {table} 有数据行。",
+  "document_tables.rules.empty_fail": "表格 {table} 为空。",
+  "document_tables.rules.no_tables": "未找到表格。",
+  "document_tables.rules.numeric_ok": "表格 {table} 的每个数字列都是数字。",
+  "document_tables.rules.numeric_fail": "表格 {table}，列 {column}：“{value}”不是数字。",
+  "document_tables.rules.header_ok": "表格 {table} 有表头行。",
+  "document_tables.rules.header_fail": "表格 {table} 没有表头行；各列已编号。",
   "costs.catalog_name_unavailable": "该名称不能用于新目录，请换一个名称。",
   "app": {
     "name": "OpenConstructionERP",
@@ -1388,6 +1395,49 @@
     },
     "boq_pdf": {
       "strings": {
+        "offer_item": "项目",
+        "offer_description": "说明",
+        "offer_qty": "数量",
+        "offer_unit": "单位",
+        "offer_unit_price": "单价",
+        "offer_total": "合计",
+        "offer_optional": "可选",
+        "offer_alternative": "{ref} 的替代方案",
+        "offer_provisional": "暂定金额",
+        "offer_lump_sum": "总价包干",
+        "offer_daywork": "日费率",
+        "offer_by_others": "由他方承担",
+        "offer_not_included": "不含在合计内",
+        "offer_schedule": "付款计划",
+        "offer_instalment": "分期",
+        "offer_percent": "%",
+        "offer_amount": "不含税",
+        "offer_gross": "含税",
+        "offer_due": "到期",
+        "offer_acceptance": "接受",
+        "offer_accepted_on": "日期",
+        "offer_signature": "签字及姓名",
+        "offer_number": "报价单编号",
+        "offer_date": "日期",
+        "offer_valid_until": "有效期至",
+        "offer_reference": "贵方参考号",
+        "offer_project": "项目",
+        "offer_site": "现场",
+        "offer_contact": "联系人",
+        "offer_licence": "许可证编号",
+        "offer_subtotal": "小计 {name}",
+        "offer_net_total": "不含税合计",
+        "offer_tax_on": "{label} {rate}%，计税基数 {base}",
+        "offer_exclusions": "除外事项",
+        "offer_assumptions": "假设条件",
+        "offer_preliminaries": "准备工作",
+        "offer_draft": "草稿",
+        "offer_attn": "收件人",
+        "offer_reverse_charge": "反向征税：税款由收件方缴纳",
+        "offer_tax_exempt": "免税",
+        "offer_signing": "签约时",
+        "offer_completion": "竣工时",
+        "offer_days_after": "{event}后 {days} 天",
         "ai_generated": "AI 生成",
         "drawing": "图纸",
         "cost_estimate": "COST ESTIMATE",
@@ -1410,7 +1460,11 @@
         "gross_total": "Gross Total",
         "page": "Page",
         "of": "of",
-        "generated": "Generated:"
+        "generated": "Generated:",
+        "client": "客户",
+        "client_address": "客户地址",
+        "project_number": "项目编号",
+        "payment_terms": "付款条款"
       }
     },
     "einvoice_pdf": {
@@ -1581,7 +1635,8 @@
         "no_rejections": "无拒收。",
         "sig_delivered_by": "送货人",
         "counterparty_tax_id": "税号",
-        "counterparty_address": "地址"
+        "counterparty_address": "地址",
+        "delivery_address": "交货地址"
       },
       "labels": {
         "po_status": {
@@ -1654,7 +1709,8 @@
         "gross_settled": "结算总额",
         "no_withholding": "本次付款未扣留任何款项。",
         "counterparty_tax_id": "税号",
-        "counterparty_address": "地址"
+        "counterparty_address": "地址",
+        "supply_date": "供货日期"
       },
       "labels": {
         "invoice_status": {
@@ -1673,6 +1729,221 @@
         "payment_status": {
           "completed": "已完成",
           "refunded": "已退款"
+        }
+      }
+    },
+    "site_sensors_pour_record": {
+      "strings": {
+        "title": "浇筑记录",
+        "element": "构件",
+        "sensor": "传感器",
+        "pour": "浇筑段",
+        "mix": "配合比",
+        "cast_at": "浇筑时间",
+        "struck_at": "拆模时间",
+        "target": "目标强度 (MPa)",
+        "strength": "拆模时强度 (MPa)",
+        "maturity": "拆模时成熟度",
+        "struck_by": "拆模人",
+        "reason": "低于目标强度拆模的原因",
+        "no_reason": "达到或超过目标强度时拆模。",
+        "curve": "温度与成熟度",
+        "time": "时间",
+        "temp": "温度 (°C)",
+        "index_c_h": "成熟度 (°C·h)",
+        "index_h": "等效龄期 (h)",
+        "status": "已拆模",
+        "page": "第 {page} / {total} 页",
+        "generated": "生成于 {timestamp}"
+      }
+    },
+    "site_sensors_evidence": {
+      "strings": {
+        "register_title": "传感器证据",
+        "register_filename": "sensor-evidence",
+        "empty_register": "此期间无读数。",
+        "device": "设备",
+        "sensor_kind": "类型",
+        "limit": "限值",
+        "period_from": "自 (UTC)",
+        "period_to": "至 (UTC)",
+        "reading_count": "读数",
+        "peak": "最高值",
+        "lowest": "最低值",
+        "mean": "平均值",
+        "over_limit": "已触发的超限",
+        "csv_digest": "CSV 文件完整性代码 (SHA-256)",
+        "summarised": "按小时汇总 {total} 条读数。CSV 文件包含全部读数。",
+        "col_time": "时间 (UTC)",
+        "col_value": "值",
+        "col_min": "最低",
+        "col_max": "最高",
+        "col_count": "读数"
+      }
+    },
+    "gantt_pdf": {
+      "strings": {
+        "title": "进度计划（甘特图）",
+        "project": "项目",
+        "schedule": "进度计划",
+        "baseline": "基线",
+        "no_baseline": "无",
+        "exported": "导出日期",
+        "data_date": "数据日期",
+        "col_wbs": "WBS",
+        "col_activity": "作业",
+        "col_start": "开始",
+        "col_finish": "完成",
+        "col_duration": "天数",
+        "legend_current": "当前计划",
+        "legend_progress": "进度",
+        "legend_critical": "关键路径",
+        "legend_baseline": "基线计划",
+        "legend_actual": "实际",
+        "legend_milestone": "里程碑",
+        "legend_summary": "摘要",
+        "week_short": "第{n}周",
+        "quarter_short": "第{n}季度",
+        "sheet_of": "第{page}页，共{total}页",
+        "no_activities": "此进度计划还没有作业。"
+      }
+    },
+    "contracts": {
+      "strings": {
+        "doc_title": "合同",
+        "col_code": "编码",
+        "col_title": "名称",
+        "col_type": "合同类型",
+        "col_role": "合同方向",
+        "col_counterparty": "对方单位",
+        "col_original_value": "原合同金额",
+        "col_total_value": "合同金额",
+        "col_retention": "质保金",
+        "col_start": "开始日期",
+        "col_end": "结束日期",
+        "col_signed": "签订日期",
+        "line_code": "编码",
+        "line_description": "项目描述",
+        "line_unit": "单位",
+        "line_quantity": "数量",
+        "line_unit_rate": "单价",
+        "lines": "价值明细表",
+        "signer_company": "公司签署"
+      },
+      "labels": {
+        "status": {
+          "draft": "草稿",
+          "active": "生效中",
+          "suspended": "已暂停",
+          "completed": "已完成",
+          "terminated": "已终止"
+        },
+        "type": {
+          "lump_sum": "总价合同",
+          "gmp": "GMP",
+          "cost_plus": "成本加酬金",
+          "tm": "时间与材料",
+          "unit_price": "单价合同",
+          "design_build": "设计施工",
+          "combination": "组合合同",
+          "remeasurement": "重新计量",
+          "framework": "框架协议",
+          "call_off": "框架协议订单"
+        },
+        "party": {
+          "client": "业主合同",
+          "subcontractor": "分包合同"
+        }
+      }
+    },
+    "opening_register": {
+      "strings": {
+        "register_title": "洞口登记表",
+        "col_number": "编号",
+        "col_level": "楼层",
+        "col_host": "宿主构件",
+        "col_title": "说明",
+        "col_system": "系统",
+        "col_size": "尺寸 (mm)",
+        "col_fire": "耐火等级",
+        "col_seal": "封堵系统",
+        "col_decided": "决定日期",
+        "col_requesting": "申请专业",
+        "col_host_stable_id": "构件 ID",
+        "col_coordinates": "坐标 (m)",
+        "register_filename": "dongkou-dengjibiao"
+      },
+      "labels": {
+        "status": {
+          "draft": "草稿",
+          "submitted": "已提交",
+          "under_review": "审核中",
+          "approved": "已批准",
+          "approved_with_changes": "有条件批准",
+          "rejected": "已驳回",
+          "built": "已施工",
+          "verified": "已验收",
+          "withdrawn": "已撤回",
+          "resolved": "已解决"
+        },
+        "system": {
+          "duct": "风管",
+          "pipe": "管道",
+          "cable_tray": "电缆桥架",
+          "conduit": "线管",
+          "busbar": "母线槽",
+          "sprinkler": "喷淋",
+          "drainage": "排水",
+          "gas": "燃气",
+          "other": "其他"
+        }
+      }
+    },
+    "issues_register": {
+      "strings": {
+        "register_title": "问题登记册",
+        "col_reference": "编号",
+        "col_source": "来源",
+        "col_title": "问题",
+        "col_status": "状态",
+        "col_priority": "优先级",
+        "col_assignee": "负责人",
+        "col_company": "公司",
+        "col_due": "截止日期",
+        "col_location": "位置",
+        "col_revision": "提出版本",
+        "empty_register": "没有符合此登记册的问题。",
+        "register_filename": "wenti-dengjice"
+      },
+      "labels": {
+        "source": {
+          "punch": "缺陷整改项",
+          "ncr": "NCR",
+          "rfi": "RFI",
+          "clash": "碰撞",
+          "bcf": "BCF 主题",
+          "inspection": "检查",
+          "supervision": "监理意见",
+          "task": "任务",
+          "defect": "缺陷",
+          "commissioning": "调试",
+          "neighbour": "邻里投诉",
+          "markup": "批注",
+          "opening": "洞口申请",
+          "site_notice": "现场通知"
+        },
+        "status": {
+          "open": "未处理",
+          "in_progress": "进行中",
+          "resolved": "已解决",
+          "closed": "已关闭"
+        },
+        "priority": {
+          "critical": "严重",
+          "high": "高",
+          "medium": "中",
+          "low": "低",
+          "none": "无"
         }
       }
     }
@@ -1962,7 +2233,25 @@
       "notifications.portal.user_invited.title": "门户用户已受邀",
       "notifications.portal.user_invited.body": "已邀请 {portal_user_email}，角色：{portal_role}。",
       "notifications.portal.message_received.title": "门户有新消息",
-      "notifications.portal.message_received.body": "{buyer_name} 发来一条消息。"
+      "notifications.portal.message_received.body": "{buyer_name} 发来一条消息。",
+      "dispatch.notify.plan_title": "Your daily plan is ready",
+      "dispatch.notify.plan_body": "Plan for {day}: {lines} lines.",
+      "notifications.monitoring.alert.title": "监测预警",
+      "notifications.monitoring.action.title": "监测行动级别",
+      "notifications.monitoring.alarm.title": "监测报警",
+      "notifications.monitoring.crossed.body": "测点 {point}：{displacement} mm，{rate} mm/day。",
+      "notifications.bi.dashboard_snapshot.title": "仪表板快照已归档",
+      "notifications.bi.dashboard_snapshot.body": "{dashboard} 的 PDF 快照已存入项目 CDE。",
+      "notification.opening_submitted_title": "待审核的洞口申请",
+      "notification.opening_submitted_body": "{number} - {title}，截止 {due_date}",
+      "notification.opening_approved_title": "洞口申请已批准",
+      "notification.opening_approved_with_changes_title": "洞口已有条件批准",
+      "notification.opening_rejected_title": "洞口申请已驳回",
+      "notification.opening_decided_body": "{number} - {title}",
+      "notifications.issues.assigned.title": "一个问题已分配给您",
+      "notifications.issues.assigned.body": "{source}: {title}",
+      "notifications.issues.guest_response.title": "外部人员回复了问题",
+      "notifications.issues.guest_response.body": "{guest}（{company}）回复了“{title}”。"
     },
     "schedule_headers": {
       "headers": {
@@ -2512,5 +2801,122 @@
         "cumulative": "累计头寸"
       }
     }
+  },
+  "photos": {
+    "errors": {
+      "not_found": "未找到照片",
+      "no_files": "请至少选择一张要上传的照片",
+      "too_many_files": "一次最多上传 {max} 张照片",
+      "target_not_found": "在此项目中未找到要关联的记录",
+      "link_not_found": "这张照片未关联到该记录",
+      "album_not_found": "未找到相册",
+      "album_name_required": "请为相册命名",
+      "album_exists": "此项目中已有名为“{name}”的相册",
+      "plan_room_unavailable": "图纸标注需要 Plan Room 模块",
+      "document_not_found": "在此项目中未找到图纸",
+      "compare_same_photo": "请选择两张不同的照片进行对比",
+      "compare_not_found": "未找到对比",
+      "suggestion_not_found": "未找到建议",
+      "suggestion_reviewed": "此建议已审阅过",
+      "suggestion_invalid": "编辑后的建议无效",
+      "bad_source": "照片来源未知",
+      "bad_device": "无法读取设备的拍摄数据",
+      "target_incomplete": "请同时填写记录类型和记录 ID",
+      "rate_limited": "请求过多，请一分钟后重试",
+      "export_not_found": "未找到导出",
+      "export_not_ready": "导出尚未就绪",
+      "gps_pair": "请同时设置纬度和经度",
+      "bad_ai_kinds": "请选择说明、标签、进度或隐患",
+      "file_missing": "存储中没有该照片文件",
+      "walk_not_found": "未找到现场巡查",
+      "walk_point_not_found": "此巡查中未找到拍摄点",
+      "walk_route_not_found": "项目中没有此路线的巡查",
+      "walk_too_many_points": "一次巡查最多可有 {max} 个点",
+      "walk_station_taken": "站点 {station} 已在此巡查中使用",
+      "walk_reorder_mismatch": "新顺序必须恰好包含巡查的每个点一次",
+      "issue_module_unavailable": "此类问题的模块未安装",
+      "walk_without_sheet": "此巡查未放置在图纸上"
+    },
+    "validation": {
+      "taken_at_missing": "照片“{name}”没有拍摄时间",
+      "taken_at_missing_fix": "请填写拍摄日期，或在应用中重新拍摄",
+      "taken_at_future": "照片“{name}”的日期为 {taken_at}，晚于当前时间",
+      "taken_at_before_project": "照片“{name}”的日期为 {taken_at}，比项目开工早了一年多",
+      "taken_at_fix": "请更正拍摄日期，或检查相机时钟",
+      "gps_inaccurate": "“{name}”的定位精度仅为 {accuracy} 米",
+      "gps_off_site": "照片“{name}”拍摄于距工地 {distance_km} 公里处",
+      "gps_fix": "请核对位置，或开启定位后在工地重新拍摄",
+      "link_missing": "照片“{name}”关联的{kind}已不在此项目中",
+      "link_missing_fix": "请移除关联，或将照片关联到正确的记录",
+      "duplicate": "照片“{name}”另外还归档了 {count} 次",
+      "duplicate_fix": "保留一份副本，并关联到需要的地方",
+      "evidence_weak": "照片“{name}”的证据等级为“{grade}”",
+      "evidence_weak_fix": "请开启定位后在应用中拍摄",
+      "ai_unreviewed": "AI 的{kind}建议已等待审阅超过 {days} 天",
+      "ai_unreviewed_fix": "请接受或拒绝该建议",
+      "hazard_open": "已确认的隐患“{hazard}”没有安全巡查记录",
+      "hazard_open_fix": "请记录一条安全巡查并将照片关联到它",
+      "file_missing": "存储中缺少照片“{name}”的文件",
+      "file_missing_fix": "请重新上传照片，或从备份中恢复"
+    },
+    "walk_validation": {
+      "point_off_sheet": "点 {station} 位于图纸之外",
+      "point_off_sheet_fix": "请将该点移到图纸上",
+      "heading_missing": "点 {station} 没有朝向",
+      "heading_missing_fix": "请设置全景中心所朝的方向",
+      "point_not_captured": "点 {station} 尚无照片",
+      "point_not_captured_fix": "请在此点拍摄全景",
+      "not_panorama": "点 {station} 的照片不是 360° 全景",
+      "not_panorama_fix": "请拍摄 360° 照片或将照片标记为全景",
+      "panorama_small": "点 {station} 的全景宽 {width} px，低于 {min} px",
+      "panorama_small_fix": "请使用更高的拍摄分辨率"
+    }
+  },
+  "capital_plan": {
+    "export": {
+      "sheet": "投资计划",
+      "col": {
+        "title": "项目",
+        "priority": "优先级",
+        "status": "状态",
+        "total": "总费用"
+      },
+      "row": {
+        "envelope": "预算额度",
+        "demand": "需求",
+        "gap": "缺口"
+      }
+    }
+  },
+  "monitoring.crossed.fail": "测点 {id}：位移 {d} mm 或速率 {r} mm/天 超过 {level} 限值",
+  "monitoring.crossed.suggestion": "检查测点与结构，然后附注确认该预警。",
+  "monitoring.level.ok": "OK",
+  "monitoring.level.alert": "预警",
+  "monitoring.level.action": "处置",
+  "monitoring.level.alarm": "报警",
+  "monitoring.risk.title": "{level} 级监测点 {id}",
+  "monitoring.risk.description": "位移 {d} mm，速率 {r} mm/天，相对于 {profile}。监测模块已生成草稿：请复核并指定负责人。",
+  "monitoring.report.title": "监测报警报告",
+  "monitoring.report.project": "项目",
+  "monitoring.report.crs": "坐标系",
+  "monitoring.report.profile": "阈值剖面",
+  "monitoring.report.generated": "生成时间",
+  "monitoring.report.point": "测点",
+  "monitoring.report.baseline": "基准值 (m)",
+  "monitoring.report.latest": "最新值 (m)",
+  "monitoring.report.displacement": "位移 (mm)",
+  "monitoring.report.rate": "速率 (mm/天)",
+  "monitoring.report.level": "等级",
+  "monitoring.report.acknowledged": "已确认",
+  "monitoring.report.counts": "报警：{alarm} · 处置：{action} · 预警：{alert} · OK：{ok}",
+  "monitoring.report.findings": "结论",
+  "monitoring.report.no_profile": "没有剖面，请设置一个",
+  "monitoring.report.ack_yes": "是",
+  "monitoring.report.ack_no": "否",
+  "issues_register": {
+    "overdue": "问题“{title}”未关闭，截止日期为 {due}",
+    "unassigned": "问题“{title}”未关闭，且未指派负责人",
+    "stale": "问题“{title}”于 {raised} 提出；当前版本为 {current}",
+    "urgent_no_due": "紧急问题“{title}”未设置截止日期"
   }
 }

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiGet, ApiError } from '@/shared/lib/api';
 import { useToastStore } from '@/stores/useToastStore';
 import { fmtCurrency, fmtNumber, fmtPercent } from '@/shared/lib/formatters';
@@ -17,13 +17,13 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Download,
   BarChart3,
   Search,
   Database,
   AlertCircle,
   RefreshCw,
   Wallet,
+  Upload,
 } from 'lucide-react';
 import { Breadcrumb, Button, Card, Badge, Skeleton, EmptyState, ModuleGuideButton, TabBar } from '@/shared/ui';
 import { PageHeader } from '@/shared/ui/PageHeader';
@@ -33,6 +33,9 @@ import { getNumberLocale } from '@/stores/usePreferencesStore';
 import { compareNames } from '@/shared/lib/collator';
 import { PerformanceTab } from './PerformanceTab';
 import { downloadCsv } from './performance';
+import { EMPTY_FACETS, analyticsFacetParams, applyProjectFacets, isFacetFilterActive, type ProjectFacetFilters } from '@/shared/lib/projectFacets';
+import { ProjectFacetSelects } from '@/shared/ui/ProjectFacetSelects';
+import { useProjectStatusLabel } from '@/features/projects/ProjectStatusBadge';
 
 /* ── Helpers ─────────────────────────────────────────────────────────── */
 
@@ -75,6 +78,9 @@ interface ProjectAnalytics {
   gross_floor_area?: number | null;
   cost_per_sqm?: number | null;
   phase?: string | null;
+  /** The project's own status; ``status`` above is budget health. */
+  project_status?: string | null;
+  project_type?: string | null;
 }
 
 interface CurrencyTotal {
@@ -86,6 +92,10 @@ interface CurrencyTotal {
 
 interface AnalyticsOverview {
   total_projects: number;
+  /** Projects in scope before the phase/type filter. */
+  unfiltered_total?: number;
+  /** Phase/type of every in-scope project, so the filter options do not shrink with the filter. */
+  facet_projects?: { phase?: string | null; project_type?: string | null }[];
   projects_with_budget: number;
   total_planned: number;
   total_actual: number;
@@ -109,6 +119,9 @@ export function AnalyticsPage() {
   const [sortDir, setSortDir] = useState<SortDir>('desc');
   const [regionFilter, setRegionFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [projectStatusFilter, setProjectStatusFilter] = useState('');
+  const [facets, setFacets] = useState<ProjectFacetFilters>(EMPTY_FACETS);
+  const projectStatusLabel = useProjectStatusLabel();
   const [search, setSearch] = useState('');
   // Debounced copy of the raw search box value. The expensive filter/sort
   // memo (and table re-render) keys off this, so typing only recomputes once
@@ -147,8 +160,10 @@ export function AnalyticsPage() {
   );
 
   const { data, isLoading, isError, refetch, isFetching } = useQuery<AnalyticsOverview>({
-    queryKey: ['analytics', 'overview'],
-    queryFn: () => apiGet<AnalyticsOverview>('/v1/projects/analytics/overview/'),
+    // Phase/type go to the server so every summary card is totalled over the same project set as the rows.
+    queryKey: ['analytics', 'overview', facets.phase, facets.project_type],
+    queryFn: () => apiGet<AnalyticsOverview>(`/v1/projects/analytics/overview/${analyticsFacetParams(facets)}`),
+    placeholderData: keepPreviousData,
   });
 
   // Debounce the search box (300ms), mirroring the costs browser pattern.
@@ -162,11 +177,18 @@ export function AnalyticsPage() {
     return [...new Set(data.projects.map(p => p.region).filter(Boolean))].sort();
   }, [data?.projects]);
 
+  const projectStatuses = useMemo(() => {
+    if (!data?.projects) return [];
+    return [...new Set(data.projects.map(p => p.project_status).filter((s): s is string => !!s))].sort();
+  }, [data?.projects]);
+
   const sortedProjects = useMemo(() => {
     if (!data?.projects) return [];
     let filtered = data.projects;
     if (regionFilter) filtered = filtered.filter(p => p.region === regionFilter);
     if (statusFilter) filtered = filtered.filter(p => p.status === statusFilter);
+    if (projectStatusFilter) filtered = filtered.filter(p => p.project_status === projectStatusFilter);
+    filtered = applyProjectFacets(filtered, facets);
     if (debouncedSearch) {
       const q = debouncedSearch.toLowerCase();
       filtered = filtered.filter(p => p.name.toLowerCase().includes(q));
@@ -180,14 +202,14 @@ export function AnalyticsPage() {
       }
       return sortDir === 'asc' ? cmp : -cmp;
     });
-  }, [data?.projects, sortField, sortDir, regionFilter, statusFilter, debouncedSearch]);
+  }, [data?.projects, sortField, sortDir, regionFilter, statusFilter, projectStatusFilter, facets, debouncedSearch]);
 
   // Reset to the first page whenever the result set changes (new filter,
   // search, sort, or freshly fetched data) so the user never lands on an
   // out-of-range page showing nothing.
   useEffect(() => {
     setPage(0);
-  }, [debouncedSearch, regionFilter, statusFilter, sortField, sortDir, data?.projects]);
+  }, [debouncedSearch, regionFilter, statusFilter, projectStatusFilter, facets, sortField, sortDir, data?.projects]);
 
   // Total pages for the current filtered set (at least one, even when empty).
   const pageCount = Math.max(1, Math.ceil(sortedProjects.length / PAGE_SIZE));
@@ -219,7 +241,11 @@ export function AnalyticsPage() {
       t('analytics.col_variance_pct', { defaultValue: 'Var. %' }),
       t('analytics.col_cost_per_sqm', { defaultValue: 'Cost/m²' }),
       t('analytics.col_status', { defaultValue: 'Status' }),
+      t('analytics.col_project_status', { defaultValue: 'Project status' }),
+      t('projects.phase_label', { defaultValue: 'Phase' }),
+      t('projects.project_type', { defaultValue: 'Project type' }),
     ];
+    const quote = (v: string | null | undefined) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const rows = sortedProjects.map(p => [
       `"${p.name.replace(/"/g, '""')}"`,
       p.region,
@@ -230,6 +256,9 @@ export function AnalyticsPage() {
       p.variance_pct == null ? '' : fmtPercent(Number(p.variance_pct)),
       p.cost_per_sqm != null ? Number(p.cost_per_sqm).toFixed(0) : '',
       p.status,
+      quote(p.project_status),
+      quote(p.phase),
+      quote(p.project_type),
     ].join(','));
     downloadCsv([headers.join(','), ...rows].join('\n'), 'analytics_export.csv');
   }, [sortedProjects, t]);
@@ -315,7 +344,7 @@ export function AnalyticsPage() {
   }
 
   /* ── No data at all — guide the user ────────────────────────────────── */
-  if (!data || data.total_projects === 0) {
+  if (!data || (data.total_projects === 0 && !isFacetFilterActive(facets))) {
     return (
       <div className="space-y-6">
         <Breadcrumb
@@ -377,7 +406,7 @@ export function AnalyticsPage() {
               <Button
                 variant="secondary"
                 size="sm"
-                icon={<Download size={14} />}
+                icon={<Upload size={14} />}
                 onClick={handleExportCSV}
                 disabled={!sortedProjects.length}
               >
@@ -436,10 +465,19 @@ export function AnalyticsPage() {
         </div>
       ) : (
       <div role="tabpanel" id="analytics-panel-overview" aria-labelledby="analytics-tab-overview" className="space-y-5">
+      {isFacetFilterActive(facets) && (
+        <p className="text-xs text-content-secondary" data-testid="analytics-filtered-hint">
+          {t('analytics.filtered_hint', {
+            defaultValue: 'Filtered: {{shown}} of {{total}} projects',
+            shown: data?.total_projects ?? 0,
+            total: data?.unfiltered_total ?? data?.total_projects ?? 0,
+          })}
+        </p>
+      )}
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <KPICard
-          icon={<FolderOpen size={20} />}
+          icon={<FolderOpen size={16} />}
           iconBg="bg-oe-blue-subtle"
           iconColor="text-oe-blue"
           label={t('analytics.total_projects', { defaultValue: 'Total Projects' })}
@@ -450,17 +488,17 @@ export function AnalyticsPage() {
           })}
         />
         <KPICard
-          icon={<DollarSign size={20} />}
+          icon={<DollarSign size={16} />}
           iconBg="bg-semantic-success-bg"
           iconColor="text-semantic-success"
           label={t('analytics.total_budget', { defaultValue: 'Total Budget' })}
           {...(isMultiCurrency
             ? {
                 valueNode: (
-                  <div className="space-y-0.5">
+                  <div className="max-h-24 space-y-0.5 overflow-y-auto pe-1">
                     {currencyTotals.map((v) => (
                       <div key={v.currency} className="flex items-baseline justify-between gap-2">
-                        <span className="text-base font-bold text-content-primary tabular-nums truncate">
+                        <span className="text-base font-semibold text-content-primary tabular-nums truncate">
                           {compactCurrency(v.total_planned, v.currency)}
                         </span>
                         <span className="text-2xs text-content-tertiary tabular-nums shrink-0">
@@ -484,7 +522,7 @@ export function AnalyticsPage() {
               })}
         />
         <KPICard
-          icon={<TrendingDown size={20} />}
+          icon={<TrendingDown size={16} />}
           iconBg={
             (data?.total_variance ?? 0) >= 0
               ? 'bg-semantic-success-bg'
@@ -497,11 +535,11 @@ export function AnalyticsPage() {
           {...(isMultiCurrency
             ? {
                 valueNode: (
-                  <div className="space-y-0.5">
+                  <div className="max-h-24 space-y-0.5 overflow-y-auto pe-1">
                     {currencyTotals.map((v) => (
                       <div key={v.currency} className="flex items-baseline justify-between gap-2">
                         <span
-                          className={`text-base font-bold tabular-nums truncate ${
+                          className={`text-base font-semibold tabular-nums truncate ${
                             v.total_variance >= 0 ? 'text-semantic-success' : 'text-semantic-error'
                           }`}
                         >
@@ -534,7 +572,7 @@ export function AnalyticsPage() {
               })}
         />
         <KPICard
-          icon={<AlertTriangle size={20} />}
+          icon={<AlertTriangle size={16} />}
           iconBg={
             (data?.over_budget_count ?? 0) > 0
               ? 'bg-semantic-error-bg'
@@ -551,24 +589,24 @@ export function AnalyticsPage() {
 
       {/* Projects Comparison Table */}
       <Card padding="none">
-        <div className="px-6 py-4 border-b border-border-light">
-          <h2 className="text-lg font-semibold text-content-primary">
+        <div className="px-4 py-3 border-b border-border-light">
+          <h2 className="oe-section-title">
             {t('analytics.project_comparison', { defaultValue: 'Project Comparison' })}
           </h2>
         </div>
-        <div className="px-6 py-3 border-b border-border-light flex flex-wrap items-center gap-3">
+        <div className="px-4 py-3 border-b border-border-light flex flex-wrap items-center gap-2">
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={t('analytics.search_placeholder', { defaultValue: 'Search projects...' })}
-            className="h-8 w-48 rounded-lg border border-border-light bg-surface-primary px-3 text-xs focus:outline-none focus:ring-1 focus:ring-oe-blue"
+            className="oe-input w-48"
             aria-label={t('analytics.search_placeholder', { defaultValue: 'Search projects...' })}
           />
           <select
             value={regionFilter}
             onChange={(e) => setRegionFilter(e.target.value)}
-            className="h-8 rounded-lg border border-border-light bg-surface-primary px-2 text-xs focus:outline-none focus:ring-1 focus:ring-oe-blue"
+            className="oe-select w-44"
             aria-label={t('analytics.filter_region', { defaultValue: 'Filter by region' })}
           >
             <option value="">{t('analytics.all_regions', { defaultValue: 'All Regions' })}</option>
@@ -577,13 +615,30 @@ export function AnalyticsPage() {
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="h-8 rounded-lg border border-border-light bg-surface-primary px-2 text-xs focus:outline-none focus:ring-1 focus:ring-oe-blue"
+            className="oe-select w-44"
             aria-label={t('analytics.filter_status', { defaultValue: 'Filter by status' })}
           >
             <option value="">{t('analytics.all_statuses', { defaultValue: 'All Statuses' })}</option>
             <option value="on_budget">{t('analytics.on_budget', { defaultValue: 'On Budget' })}</option>
             <option value="over_budget">{t('analytics.over_budget', { defaultValue: 'Over Budget' })}</option>
           </select>
+          {projectStatuses.length > 0 && (
+            <select
+              value={projectStatusFilter}
+              onChange={(e) => setProjectStatusFilter(e.target.value)}
+              className="oe-select w-44"
+              aria-label={t('analytics.filter_project_status', { defaultValue: 'Filter by project status' })}
+            >
+              <option value="">{t('analytics.all_project_statuses', { defaultValue: 'All project statuses' })}</option>
+              {projectStatuses.map(s => <option key={s} value={s}>{projectStatusLabel(s)}</option>)}
+            </select>
+          )}
+          <ProjectFacetSelects
+            projects={data?.facet_projects ?? data?.projects ?? []}
+            value={facets}
+            onChange={setFacets}
+            selectClassName="oe-select w-44"
+          />
           <span className="text-2xs text-content-tertiary ml-auto">
             {sortedProjects.length} {t('analytics.of_total', { defaultValue: 'of' })} {data?.projects.length ?? 0}
           </span>
@@ -599,7 +654,7 @@ export function AnalyticsPage() {
                 'Try adjusting your search query or filters to find projects.',
             })}
             action={
-              (search || regionFilter || statusFilter) ? (
+              (search || regionFilter || statusFilter || projectStatusFilter || isFacetFilterActive(facets)) ? (
                 <Button
                   variant="secondary"
                   size="sm"
@@ -607,6 +662,8 @@ export function AnalyticsPage() {
                     setSearch('');
                     setRegionFilter('');
                     setStatusFilter('');
+                    setProjectStatusFilter('');
+                    setFacets(EMPTY_FACETS);
                   }}
                 >
                   {t('analytics.clear_filters', { defaultValue: 'Clear Filters' })}
@@ -617,9 +674,9 @@ export function AnalyticsPage() {
           />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="oe-table w-full">
               <thead>
-                <tr className="border-b border-border-light bg-surface-secondary/50">
+                <tr>
                   <SortHeader
                     field="name"
                     label={t('analytics.col_project', { defaultValue: 'Project' })}
@@ -627,7 +684,7 @@ export function AnalyticsPage() {
                     dir={sortDir}
                     onClick={handleSort}
                   />
-                  <th className="px-4 py-3 text-left text-xs font-medium text-content-tertiary uppercase tracking-wider">
+                  <th>
                     {t('analytics.col_region', { defaultValue: 'Region' })}
                   </th>
                   <SortHeader
@@ -670,15 +727,15 @@ export function AnalyticsPage() {
                     onClick={handleSort}
                     align="right"
                   />
-                  <th className="px-4 py-3 text-center text-xs font-medium text-content-tertiary uppercase tracking-wider">
+                  <th className="text-center">
                     {t('analytics.col_status', { defaultValue: 'Status' })}
                   </th>
-                  <th className="px-4 py-3 text-right text-xs font-medium text-content-tertiary uppercase tracking-wider">
+                  <th className="text-right">
                     {t('analytics.col_finance', { defaultValue: 'Finance' })}
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border-light">
+              <tbody>
                 {pagedProjects.map((p) => (
                   <tr
                     key={p.id}
@@ -687,7 +744,7 @@ export function AnalyticsPage() {
                       defaultValue: 'Open project {{name}}',
                       name: p.name,
                     })}
-                    className="hover:bg-surface-secondary/30 transition-colors cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-oe-blue"
+                    className="cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-oe-blue"
                     onClick={() => void openProject(p.id)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
@@ -696,16 +753,16 @@ export function AnalyticsPage() {
                       }
                     }}
                   >
-                    <td className="px-4 py-3 font-medium text-content-primary whitespace-nowrap">
+                    <td className="font-medium whitespace-nowrap">
                       {p.name}
                     </td>
-                    <td className="px-4 py-3 text-content-secondary whitespace-nowrap">
+                    <td className="text-content-secondary whitespace-nowrap">
                       {p.region}
                     </td>
-                    <td className="px-4 py-3 text-right text-content-primary tabular-nums whitespace-nowrap">
+                    <td className="text-right tabular-nums whitespace-nowrap">
                       {fmtCurrency(p.budget, p.currency)}
                     </td>
-                    <td className="px-4 py-3 text-right text-content-secondary tabular-nums whitespace-nowrap">
+                    <td className="text-right text-content-secondary tabular-nums whitespace-nowrap">
                       {fmtCurrency(p.actual, p.currency)}
                     </td>
                     <td
@@ -734,14 +791,14 @@ export function AnalyticsPage() {
                         </>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-right tabular-nums whitespace-nowrap text-content-secondary">
+                    <td className="text-right tabular-nums whitespace-nowrap text-content-secondary">
                       {p.cost_per_sqm != null ? (
                         <>{fmtNumber(p.cost_per_sqm, 0)} {p.currency}/m²</>
                       ) : (
                         <span className="text-content-tertiary">—</span>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-center">
+                    <td className="text-center">
                       <Badge
                         variant={p.status === 'on_budget' ? 'success' : 'error'}
                         size="sm"
@@ -755,7 +812,7 @@ export function AnalyticsPage() {
                     {/* Per-row Finance deep link: the row itself opens the
                         project, this opens that project's Finance module so the
                         budget-vs-actual figure traces to its source (CONN-76). */}
-                    <td className="px-4 py-3 text-right">
+                    <td className="text-right">
                       <button
                         type="button"
                         onClick={(e) => {
@@ -826,7 +883,7 @@ export function AnalyticsPage() {
           line up with the visible rows and never render hundreds at once. */}
       {pagedProjects.length > 0 && (
         <Card>
-          <h2 className="text-lg font-semibold text-content-primary mb-4">
+          <h2 className="oe-section-title mb-4">
             {t('analytics.budget_breakdown', { defaultValue: 'Budget Breakdown' })}
           </h2>
           <div className="space-y-4">
@@ -917,19 +974,19 @@ function KPICard({
   badge?: React.ReactNode;
 }) {
   return (
-    <div className="rounded-xl border border-border-light bg-surface-elevated/90 p-4 shadow-xs transition-shadow duration-normal ease-oe hover:shadow-sm">
+    <div className="rounded-xl border border-border-light bg-surface-elevated px-4 py-3">
       {/* items-start keeps the icon + text on the same top baseline; the
           text column is a top-anchored flex-col so a single-line value tile
           and a 3-line multi-currency tile share the first-line position
           even when the grid stretches every tile to equal height (audit S8). */}
       <div className="flex items-start gap-3">
         <div
-          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${iconBg} ${iconColor}`}
+          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${iconBg} ${iconColor}`}
         >
           {icon}
         </div>
         <div className="flex min-w-0 flex-1 flex-col justify-start">
-          <p className="text-2xs font-medium uppercase tracking-wide text-content-tertiary">{label}</p>
+          <p className="oe-overline">{label}</p>
           {valueNode ? (
             <div className="mt-1">{valueNode}</div>
           ) : (

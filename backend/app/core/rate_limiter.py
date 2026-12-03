@@ -117,20 +117,41 @@ class RateLimiter:
         self.window_seconds = window_seconds
         self._requests: dict[str, list[float]] = defaultdict(list)
         self._lock = Lock()
+        self._next_sweep = 0.0
 
-    def is_allowed(self, key: str) -> tuple[bool, int]:
-        """Check if request is allowed. Returns (allowed, remaining)."""
+    def is_allowed(self, key: str, max_requests: int | None = None) -> tuple[bool, int]:
+        """Check if request is allowed. Returns (allowed, remaining).
+
+        ``max_requests`` overrides the limiter's own ceiling for this call, so
+        one limiter can serve buckets that each carry their own limit.
+        """
+        limit = self.max_requests if max_requests is None else max_requests
         now = time.time()
         with self._lock:
+            # Keys minted from caller input (random tokens) are never revisited, so drop idle ones.
+            if now >= self._next_sweep:
+                self._next_sweep = now + self.window_seconds
+                cutoff = now - self.window_seconds
+                for k in [k for k, v in self._requests.items() if not v or v[-1] <= cutoff]:
+                    del self._requests[k]
             # Clean old entries
             self._requests[key] = [t for t in self._requests[key] if t > now - self.window_seconds]
 
-            if len(self._requests[key]) >= self.max_requests:
+            if len(self._requests[key]) >= limit:
                 return False, 0
 
             self._requests[key].append(now)
-            remaining = self.max_requests - len(self._requests[key])
+            remaining = limit - len(self._requests[key])
             return True, remaining
+
+    def retry_after(self, key: str) -> int:
+        """Whole seconds until the oldest request in ``key``'s window ages out (at least 1)."""
+        now = time.time()
+        with self._lock:
+            stamps = [t for t in self._requests.get(key, ()) if t > now - self.window_seconds]
+        if not stamps:
+            return 1
+        return max(1, int(min(stamps) + self.window_seconds - now) + 1)
 
 
 def _create_limiters() -> tuple[RateLimiter, RateLimiter, RateLimiter]:
@@ -163,6 +184,10 @@ def _create_limiters() -> tuple[RateLimiter, RateLimiter, RateLimiter]:
 # Global instances - configured from environment variables
 ai_limiter, api_limiter, login_limiter = _create_limiters()
 
+# Per-API-key buckets ("key:<id>"). Each call passes the key's own limit, or
+# api_limiter.max_requests when the key sets none.
+api_key_limiter = RateLimiter(max_requests=api_limiter.max_requests, window_seconds=60)
+
 # Rate limiter for approval / financial mutation endpoints.
 # Tighter window to limit potential abuse of state-changing actions.
 approval_limiter = RateLimiter(max_requests=40, window_seconds=60)
@@ -177,6 +202,13 @@ upload_limiter = RateLimiter(max_requests=30, window_seconds=60)
 # Device ingest (telematics, site sensors) runs without a user session, so the
 # caller's address is the only key that also slows a token guesser down.
 device_ingest_limiter = RateLimiter(max_requests=120, window_seconds=60)
+
+# Public document share links carry a bcrypt password check and no session, so
+# the link token plus the caller's address is the only thing to count a guesser
+# by. Per-address buckets stop one host, the per-token bucket stops a spread of
+# hosts from walking a short password list.
+share_link_limiter = RateLimiter(max_requests=20, window_seconds=60)
+SHARE_LINK_TOKEN_MAX_PER_MINUTE = 120
 
 
 def _register_hourly_max() -> int:

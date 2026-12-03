@@ -39,6 +39,7 @@ import {
   fetchRegulatorReport,
   runComplianceChecks,
 } from './api';
+import { PageHeader } from '@/shared/ui/PageHeader';
 
 const REGULATORS: { code: RegulatorCode; labelKey: string }[] = [
   { code: 'RERA', labelKey: 'propdev.compliance.regulator.rera' },
@@ -176,83 +177,79 @@ export function CompliancePage({
   };
 
   return (
-    <div className="space-y-6">
-      <header className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-semibold">
-            {t('propdev.compliance.title')}
-          </h1>
-          {developmentLabel ? (
-            <p className="text-sm text-zinc-500">{developmentLabel}</p>
-          ) : null}
-        </div>
-        <Button
-          variant="primary"
-          onClick={() => runChecksMutation.mutate()}
-          disabled={runChecksMutation.isPending}
-          icon={
-            runChecksMutation.isPending ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Play className="h-4 w-4" />
-            )
-          }
-        >
-          {t('propdev.compliance.run_checks')}
-        </Button>
-      </header>
+    <div className="space-y-5 animate-fade-in">
+      <PageHeader
+        srTitle={t('propdev.compliance.title')}
+        subtitle={developmentLabel || undefined}
+        actions={
+          <Button
+            variant="primary"
+            onClick={() => runChecksMutation.mutate()}
+            disabled={runChecksMutation.isPending}
+            icon={
+              runChecksMutation.isPending ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Play className="h-4 w-4" />
+              )
+            }
+          >
+            {t('propdev.compliance.run_checks')}
+          </Button>
+        }
+      />
 
       {/* Traffic-light tiles */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
         <Card padding="sm" className="flex items-center justify-between">
           <div>
-            <p className="text-xs uppercase tracking-wide text-zinc-500">
+            <p className="text-xs uppercase tracking-wide text-content-secondary">
               {t('propdev.compliance.tile.passed')}
             </p>
-            <p className="text-2xl font-semibold text-emerald-600">
+            <p className="text-2xl font-semibold text-semantic-success">
               {counts.passed ?? 0}
             </p>
           </div>
-          <CheckCircle2 className="h-7 w-7 text-emerald-500" />
+          <CheckCircle2 className="h-7 w-7 text-semantic-success" />
         </Card>
         <Card padding="sm" className="flex items-center justify-between">
           <div>
-            <p className="text-xs uppercase tracking-wide text-zinc-500">
+            <p className="text-xs uppercase tracking-wide text-content-secondary">
               {t('propdev.compliance.tile.warnings')}
             </p>
-            <p className="text-2xl font-semibold text-amber-600">
+            <p className="text-2xl font-semibold text-semantic-warning">
               {counts.warnings ?? 0}
             </p>
           </div>
-          <AlertTriangle className="h-7 w-7 text-amber-500" />
+          <AlertTriangle className="h-7 w-7 text-semantic-warning" />
         </Card>
         <Card padding="sm" className="flex items-center justify-between">
           <div>
-            <p className="text-xs uppercase tracking-wide text-zinc-500">
+            <p className="text-xs uppercase tracking-wide text-content-secondary">
               {t('propdev.compliance.tile.errors')}
             </p>
-            <p className="text-2xl font-semibold text-rose-600">
+            <p className="text-2xl font-semibold text-semantic-error">
               {counts.errors ?? 0}
             </p>
           </div>
-          <AlertOctagon className="h-7 w-7 text-rose-500" />
+          <AlertOctagon className="h-7 w-7 text-semantic-error" />
         </Card>
         <Card padding="sm" className="flex items-center justify-between">
           <div>
-            <p className="text-xs uppercase tracking-wide text-zinc-500">
+            <p className="text-xs uppercase tracking-wide text-content-secondary">
               {t('propdev.compliance.tile.infos')}
             </p>
-            <p className="text-2xl font-semibold text-sky-600">
+            <p className="text-2xl font-semibold text-semantic-info">
               {counts.infos ?? 0}
             </p>
           </div>
-          <Info className="h-7 w-7 text-sky-500" />
+          <Info className="h-7 w-7 text-semantic-info" />
         </Card>
       </div>
 
       {/* Rule list */}
       <Card padding="none" className="overflow-hidden">
-        <div className="border-b border-zinc-200 p-4 dark:border-zinc-800">
+        <div className="border-b border-border-light p-4">
           <h2 className="font-medium">
             {t('propdev.compliance.results_title')}
           </h2>
@@ -289,7 +286,7 @@ export function CompliancePage({
             />
           </div>
         ) : (
-          <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
+          <ul className="divide-y divide-border-light">
             {groupedByRule.map((rule) => {
               const isOpen = expanded.has(rule.ruleId);
               const failing = rule.results.filter((r) => !r.passed);
@@ -303,27 +300,27 @@ export function CompliancePage({
                   <button
                     type="button"
                     onClick={() => toggle(rule.ruleId)}
-                    className="flex w-full items-center justify-between px-4 py-3 text-left hover:bg-zinc-50 dark:hover:bg-zinc-900"
+                    className="flex w-full items-center justify-between px-4 py-3 text-left hover:bg-surface-secondary"
                   >
                     <div className="flex items-center gap-3">
                       {isOpen ? (
-                        <ChevronDown className="h-4 w-4 text-zinc-400" />
+                        <ChevronDown className="h-4 w-4 text-content-tertiary" />
                       ) : (
-                        <ChevronRight className="h-4 w-4 text-zinc-400" />
+                        <ChevronRight className="h-4 w-4 text-content-tertiary" />
                       )}
                       <span
                         className={clsx(
                           'inline-flex h-2.5 w-2.5 rounded-full',
-                          rule.passed && 'bg-emerald-500',
-                          !rule.passed && rule.severity === 'error' && 'bg-rose-500',
-                          !rule.passed && rule.severity === 'warning' && 'bg-amber-500',
-                          !rule.passed && rule.severity === 'info' && 'bg-sky-500',
+                          rule.passed && 'bg-semantic-success',
+                          !rule.passed && rule.severity === 'error' && 'bg-semantic-error',
+                          !rule.passed && rule.severity === 'warning' && 'bg-semantic-warning',
+                          !rule.passed && rule.severity === 'info' && 'bg-semantic-info',
                         )}
                         aria-hidden="true"
                       />
                       <div>
                         <p className="text-sm font-medium">{rule.ruleName}</p>
-                        <p className="text-xs text-zinc-500">
+                        <p className="text-xs text-content-secondary">
                           {rule.category} · {rule.ruleId}
                         </p>
                       </div>
@@ -331,7 +328,7 @@ export function CompliancePage({
                     <Badge variant={badgeKind}>{t(badgeKey)}</Badge>
                   </button>
                   {isOpen && failing.length > 0 ? (
-                    <ul className="space-y-1 bg-zinc-50 px-12 py-3 text-xs dark:bg-zinc-900">
+                    <ul className="space-y-1 bg-surface-secondary px-12 py-3 text-xs">
                       {failing.map((r, idx) => (
                         <li
                           key={`${rule.ruleId}-${idx}`}
@@ -340,13 +337,13 @@ export function CompliancePage({
                           <span className="flex-1">
                             <span className="block">{r.message}</span>
                             {r.suggestion ? (
-                              <span className="mt-0.5 block text-zinc-500">
+                              <span className="mt-0.5 block text-content-secondary">
                                 {r.suggestion}
                               </span>
                             ) : null}
                           </span>
                           {r.element_ref ? (
-                            <code className="rounded bg-zinc-200 px-1.5 py-0.5 text-[10px] dark:bg-zinc-800">
+                            <code className="rounded bg-surface-secondary px-1.5 py-0.5 text-2xs">
                               {r.element_ref}
                             </code>
                           ) : null}
@@ -370,7 +367,7 @@ export function CompliancePage({
           <div className="flex items-center gap-2 text-sm">
             <label
               htmlFor="propdev-compliance-quarter"
-              className="text-zinc-500"
+              className="text-content-secondary"
             >
               {t('propdev.compliance.quarter')}
             </label>
@@ -381,7 +378,7 @@ export function CompliancePage({
               onChange={(e) => setQuarter(e.target.value.trim().toUpperCase())}
               placeholder="2026-Q2"
               pattern="\d{4}-Q[1-4]"
-              className="w-28 rounded border border-zinc-300 px-2 py-1 text-sm dark:border-zinc-700 dark:bg-zinc-900"
+              className="oe-input w-28"
             />
           </div>
         </div>
@@ -394,7 +391,7 @@ export function CompliancePage({
                   <h3 className="text-sm font-semibold">{t(labelKey)}</h3>
                   <Badge variant="neutral">{code}</Badge>
                 </div>
-                <p className="text-xs text-zinc-500">
+                <p className="text-xs text-content-secondary">
                   {t(`propdev.compliance.regulator_desc.${code.toLowerCase()}`)}
                 </p>
                 <Button

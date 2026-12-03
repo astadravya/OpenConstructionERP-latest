@@ -14,11 +14,13 @@
 # Caddyfile first and here second. Editing this file to make CI green ships a
 # route that still 404s for every visitor.
 #
-# Extracted from: Caddyfile.live (sha256 30ba500758fdc35e3281be2caec715867592b6f7432e73a938df3f383c3e8adf)
-# Segments: 217
+# Extracted from: Caddyfile.live (sha256 da4e4ddcbdd0560864ed737c61ecdc10816c2162c1ff24d25f8c8f19e120187d)
+# Segments: 245
 5d
 about
+academy-courses
 accommodation
+accounting-sync
 admin
 advisor
 ai-agents
@@ -40,19 +42,25 @@ bid-management
 bim
 boq
 br-sinapi-exchange
+brand
 buyer-portal
 ca-boq-exchange
 cad-explorer
 cad-takeoff
+capital-plan
 carbon
 cases
+cases-art
 catalog
 cde
+central-purchasing
 certified-payroll
+cesium
 change-intelligence
 change-orders
 changeorders
 chat
+china-tax
 claims-evidence
 clash
 closeout
@@ -65,6 +73,7 @@ connectors
 construction-control
 contacts
 contracts
+contributors
 coordination
 correspondence
 cost-benchmarks
@@ -72,6 +81,7 @@ cost-control
 cost-explorer
 cost-match
 costs
+courses
 credentials
 crm
 cutting
@@ -81,10 +91,14 @@ daily-diary
 dashboard
 dashboards
 data-explorer
+data-paths
 de-din276-exchange
 deadlines
 defects-liability
+design
 design-options
+dispatch
+document-assistant
 documents
 drawing-compare
 dwg-takeoff
@@ -93,7 +107,9 @@ einvoice-clearance
 equipment
 es-pbc-exchange
 esg
+estimate-archive
 estimate-basis
+estimate-checks
 estimate-copilot
 estimates
 field
@@ -106,6 +122,7 @@ forgot-password
 forms
 formwork
 fr-dpgf-exchange
+framework-agreements
 full-evm
 funding
 fx
@@ -113,6 +130,7 @@ gaeb-exchange
 geo
 geo-hub
 governance
+haul-tickets
 how-it-works
 hse-advanced
 in-boq-exchange
@@ -129,10 +147,13 @@ jobs
 jp-sekisan-exchange
 kr-boq-exchange
 labor-rates
+leasing
+lessons-learned
 login
 login-next
 markups
 match-elements
+measurement-book
 meetings
 methodologies
 moc
@@ -163,6 +184,7 @@ price-index
 procurement
 profile
 progress
+project-catalogue
 project-controls
 project-intelligence
 project-route
@@ -170,6 +192,7 @@ projects
 property-dev
 punch-list
 punchlist
+pwa
 qms
 quantities
 quotes
@@ -187,6 +210,7 @@ rfi
 rfq-bidding
 risk-analysis
 risks
+roles
 rom-estimate
 ru-gesn-exchange
 safety
@@ -194,6 +218,7 @@ saved-views
 schedule
 schedule-advanced
 service
+service-charges
 settings
 setup
 share
@@ -209,6 +234,7 @@ styles-lab
 subcontractors
 submittals
 supplier-catalogs
+survey
 sustainability
 takeoff
 takeoff-viewer
@@ -220,6 +246,7 @@ teams
 templates
 temporary-works
 tendering
+tenders
 timeline
 tr-birimfiyat-exchange
 transmittals
@@ -232,4 +259,5 @@ value
 variations
 videos
 waste-factors
+win-loss
 workflows

@@ -455,6 +455,7 @@ teach identifiers that were never rule sets at all.
 | `project_completeness` | The project record itself: country and currency set, a priced bill in that currency, a base date on every bill, a classification standard, planned dates in order, a client, and a contract or tender once past estimating |
 | `classification_nudge` | Suggests a classification when none is set |
 | `ai_estimator` | Guards on machine-produced estimate lines |
+| `norms_registry` | Norms registry: no superseded or withdrawn norm declared applicable or cited by an active project, unverified seed citations noted, effective dates in order |
 | `field_time` | Site time capture |
 | `offline_sync` | Records captured offline and merged on sync: every conflict resolved before the merge completes |
 | `procurement` | Purchase orders and reconciliation |
@@ -466,9 +467,25 @@ teach identifiers that were never rule sets at all.
 | `rfq_award` | Enquiry at the point of award |
 | `subcontract` | Subcontract packages |
 | `submittal` | Submittals |
+| `bid_leveling` | Bid leveling sheet: plugged gaps and their share of the bid |
+| `bid_award` | Bid at the point of award |
+| `bid_outcome` | Recorded outcome of a bid |
+| `bidder_search` | Bidder search and prequalification evidence |
+| `gaeb_exchange` | GAEB bill exchange files at export and import |
+| `subcontract_terms` | Payment, retention and security terms of a subcontract |
+| `field_diary_capture` | Offline field diary captures |
+| `field_productivity` | Field productivity records |
+| `sheet_intake` | Drawing sheets at intake |
+| `subcontract_change` | Subcontract change orders |
+| `subcontract_pay_app` | Subcontractor payment application: no line negative or past 100% complete, required documents on file |
+| `workforce` | Workforce records |
 | `property_dev` | Development appraisal |
 | `pipeline` | Opportunity pipeline |
+| `commercial_control` | Commercial control: commitment grid, cost value reconciliation, approval routes and valuations |
 | `offline_sync` | Offline merge from a device: every conflicting field resolved before the merge applies |
+| `vat_rate` | The bill's tax line at the country's standard VAT rate from the dated tax seed, unless the bill records its VAT treatment |
+| `norm_base` | Norm codes on leaf lines: present, shaped as the country's norm base prescribes, no retired prefix, labour grade on the scale |
+| `public_funding` | Publicly funded estimates: capped markups under the cap of the funding class, price evidence on client estimates |
 | `din276` | DIN 276 cost groups (DE) |
 | `gaeb` | GAEB LV structure and ordinals (DE) |
 | `onorm` | ÖNORM (AT) |
@@ -479,6 +496,7 @@ teach identifiers that were never rule sets at all.
 | `bc3` | FIEBDC-3 / BC3 (ES) |
 | `mexico` | Mexican estimating conventions |
 | `pakistan` | Pakistani sales tax line and known rates (federal GST, provincial services tax) (PK) |
+| `hongkong` | Hong Kong Security of Payment Ordinance (Cap. 652) scope and dates, pay-when-paid, CIC and CWR levies, zero tax, retention limit, PC sum attendance, ArchSD index attribution (HK) |
 | `sinapi` | SINAPI codes (BR) |
 | `nbr` | ABNT NBR (BR) |
 | `cpwd` | CPWD and IS 1200 (IN) |
@@ -488,6 +506,7 @@ teach identifiers that were never rule sets at all.
 | `gesn` | GESN (RU) |
 | `hungary` | Hungarian item orders, material and fee split (HU) |
 | `romania` | Deviz general chapters, HG 907/2016 (RO) |
+| `peru` | Peruvian presupuesto: IGV line and 18 percent rate, detraction, RUC (PE) |
 | `greece` | Unified price list (ΝΕΤ) articles (GR) |
 | `ukraine` | Summary estimate chapters, наказ Мінрегіону №281 (UA) |
 | `poland` | KNR and KNNR catalogue references of a kosztorys (PL) |

@@ -71,9 +71,10 @@
 
 import { COUNTRY_PORTRAITS } from './countryPortraits.generated';
 import type { CompanyType } from './types';
+import { publicAsset } from '@/shared/lib/publicAsset';
 
 /** Base public path every returned image URL is rooted at. */
-export const PEOPLE_ASSETS_BASE = '/assets/people';
+export const PEOPLE_ASSETS_BASE = publicAsset('/assets/people');
 
 /**
  * The eight COMPANY TYPES a case is filed under: `data-companies` on the site,
@@ -171,6 +172,9 @@ const COMPANY_THUMB_ALIASES: Record<string, string> = {
   // registers. No photo was shot for it, and the site office is where that
   // person sits, so it shares the site supervisor's.
   'site-records': 'site-supervisor',
+  // Survey and mining profiles: no photo shot yet, the civil site is the nearest scene.
+  'survey-company': 'civil-infrastructure',
+  'mining-operator': 'civil-infrastructure',
 };
 
 /** Positive modulo, so a caller passing a negative index still lands inside

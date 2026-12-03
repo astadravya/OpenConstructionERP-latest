@@ -53,6 +53,7 @@ import {
 } from 'lucide-react';
 import clsx from 'clsx';
 import { Badge, Button, Card, Input } from '@/shared/ui';
+import { DataPathsButton } from '@/shared/ui/DataPaths/DataPathsButton';
 import { getRouteIcon } from '@/app/layout/routeIcons';
 import { useToastStore } from '@/stores/useToastStore';
 import type { CaseBody, CaseFinding, CaseStepWire } from './api';
@@ -273,12 +274,13 @@ export function CaseEditorPage() {
   }
 
   return (
-    <div className="w-full p-4 pb-28 2xl:px-8">
-      <div className="mb-5 flex flex-wrap items-center gap-3">
+    <div className="space-y-5 animate-fade-in pb-28">
+      <div className="flex flex-wrap items-center gap-3">
         <Button variant="ghost" size="sm" onClick={() => navigate('/cases')}>
           <ArrowLeft className="h-4 w-4" />
           {t('cases.back_to_list', { defaultValue: 'All cases' })}
         </Button>
+        <DataPathsButton />
         <h1 className="text-xl font-semibold text-content-primary">
           {caseId
             ? t('cases.editor.title_edit', { defaultValue: 'Edit case' })
@@ -308,7 +310,7 @@ export function CaseEditorPage() {
           <div className="mb-3 flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <Copy className="h-4 w-4 text-content-tertiary" />
-              <h2 className="text-sm font-semibold text-content-primary">
+              <h2 className="oe-card-title">
                 {t('cases.editor.start_from', { defaultValue: 'Start from one of ours' })}
               </h2>
             </div>
@@ -346,7 +348,7 @@ export function CaseEditorPage() {
                   key={entry.playbook.id}
                   type="button"
                   className={clsx(
-                    'flex gap-3 rounded-lg border border-border-light p-2.5 text-left transition',
+                    'flex gap-3 rounded-lg border border-border-light p-3 text-left transition',
                     'hover:border-oe-blue hover:bg-surface-secondary',
                   )}
                   onClick={() => {
@@ -384,7 +386,7 @@ export function CaseEditorPage() {
 
       {/* What the case is */}
       <Card className={SECTION}>
-        <h2 className="mb-4 text-sm font-semibold text-content-primary">
+        <h2 className="oe-card-title mb-4">
           {t('cases.editor.section_about', { defaultValue: 'What this case is' })}
         </h2>
         <div className="space-y-4">
@@ -421,7 +423,7 @@ export function CaseEditorPage() {
             <textarea
               id="case-long"
               rows={3}
-              className="w-full rounded-md border border-border-light bg-surface-primary p-2.5 text-sm text-content-primary"
+              className="oe-textarea w-full"
               value={draft.longDescription}
               onChange={(e) => patch({ longDescription: e.target.value })}
             />
@@ -433,7 +435,7 @@ export function CaseEditorPage() {
               </label>
               <select
                 id="case-category"
-                className="w-full rounded-md border border-border-light bg-surface-primary p-2.5 text-sm text-content-primary"
+                className="oe-select w-full"
                 value={draft.category}
                 onChange={(e) => patch({ category: e.target.value as CaseCategory })}
               >
@@ -496,7 +498,7 @@ export function CaseEditorPage() {
       {/* Steps */}
       <Card className={SECTION}>
         <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-content-primary">
+          <h2 className="oe-card-title">
             {t('cases.editor.section_steps', { defaultValue: 'Steps' })}
             <span className="ml-2 font-normal text-content-tertiary">{draft.steps.length}</span>
           </h2>
@@ -577,7 +579,7 @@ export function CaseEditorPage() {
                         type="button"
                         onClick={() => setPickerFor(index)}
                         className={clsx(
-                          'flex w-full items-center gap-2.5 rounded-md border p-2 text-left transition',
+                          'flex w-full items-center gap-2 rounded-md border p-2 text-left transition',
                           targetBad
                             ? 'border-semantic-error'
                             : 'border-border-light hover:border-oe-blue hover:bg-surface-secondary',
@@ -599,7 +601,7 @@ export function CaseEditorPage() {
                                 })}
                           </span>
                           {step.to && (
-                            <span className="block truncate font-mono text-[11px] text-content-tertiary">
+                            <span className="block truncate font-mono text-2xs text-content-tertiary">
                               {step.to}
                             </span>
                           )}
@@ -636,7 +638,7 @@ export function CaseEditorPage() {
                       </label>
                       <textarea
                         rows={2}
-                        className="w-full rounded-md border border-border-light bg-surface-primary p-2 text-sm text-content-primary"
+                        className="oe-textarea w-full"
                         value={step.what}
                         onChange={(e) => patchStep(index, { what: e.target.value })}
                       />
@@ -647,7 +649,7 @@ export function CaseEditorPage() {
                       </label>
                       <textarea
                         rows={2}
-                        className="w-full rounded-md border border-border-light bg-surface-primary p-2 text-sm text-content-primary"
+                        className="oe-textarea w-full"
                         value={step.why}
                         onChange={(e) => patchStep(index, { why: e.target.value })}
                         placeholder={t('cases.editor.step_why_ph', {
@@ -700,7 +702,7 @@ export function CaseEditorPage() {
           blocker is its own kind of lying to the author. */}
       {unchecked.length > 0 && (
         <Card className={clsx(SECTION, 'border-dashed')}>
-          <h2 className="mb-1 flex items-center gap-2 text-sm font-semibold text-content-primary">
+          <h2 className="oe-card-title mb-1 flex items-center gap-2">
             <CircleSlash className="h-4 w-4 text-content-tertiary" />
             {t('cases.editor.section_unchecked', {
               defaultValue: 'Parts we could not check',
@@ -735,7 +737,7 @@ export function CaseEditorPage() {
       {/* What validation made of it */}
       {remarks.length > 0 && (
         <Card className={SECTION}>
-          <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-content-primary">
+          <h2 className="oe-card-title mb-3 flex items-center gap-2">
             <Info className="h-4 w-4 text-content-tertiary" />
             {t('cases.editor.section_review', { defaultValue: 'Worth a look' })}
           </h2>
@@ -774,7 +776,7 @@ export function CaseEditorPage() {
               />
             </div>
             <div className="p-4">
-              <h2 className="text-sm font-semibold text-content-primary">
+              <h2 className="oe-card-title">
                 {draft.title.trim() ||
                   t('cases.editor.preview_untitled', { defaultValue: 'Your case, untitled' })}
               </h2>
@@ -785,17 +787,17 @@ export function CaseEditorPage() {
                   })}
               </p>
               <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                <span className={clsx('rounded-full border px-2 py-0.5 text-[11px]', draftTint.chip)}>
+                <span className={clsx('rounded-full border px-2 py-0.5 text-2xs', draftTint.chip)}>
                   {t(draftMeta.labelKey, { defaultValue: draftMeta.labelDefault })}
                 </span>
-                <span className="flex items-center gap-1 rounded-full border border-border-light px-2 py-0.5 text-[11px] text-content-secondary">
+                <span className="flex items-center gap-1 rounded-full border border-border-light px-2 py-0.5 text-2xs text-content-secondary">
                   <Clock className="h-3 w-3" />
                   {t('cases.card.minutes_short', {
                     defaultValue: '{{count}} min',
                     count: draft.estMinutes,
                   })}
                 </span>
-                <span className="rounded-full border border-border-light px-2 py-0.5 text-[11px] text-content-secondary">
+                <span className="rounded-full border border-border-light px-2 py-0.5 text-2xs text-content-secondary">
                   {t('cases.card.steps', {
                     defaultValue: '{{count}} steps',
                     count: draft.steps.length,
@@ -806,7 +808,7 @@ export function CaseEditorPage() {
           </Card>
 
           <Card className={SECTION}>
-            <h2 className="mb-3 flex items-center gap-2 text-sm font-semibold text-content-primary">
+            <h2 className="oe-card-title mb-3 flex items-center gap-2">
               <LayoutGrid className="h-4 w-4 text-content-tertiary" />
               {t('cases.editor.route_title', { defaultValue: 'The route through the product' })}
             </h2>
@@ -821,8 +823,8 @@ export function CaseEditorPage() {
                 {draft.steps.map((step, index) => {
                   const Icon = step.to ? getRouteIcon(step.to.split('?')[0] ?? step.to) : null;
                   return (
-                    <li key={step.id} className="flex items-center gap-2.5 rounded-md p-1.5">
-                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-surface-secondary text-[11px] font-medium text-content-secondary">
+                    <li key={step.id} className="flex items-center gap-2 rounded-md p-1.5">
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-surface-secondary text-2xs font-medium text-content-secondary">
                         {index + 1}
                       </span>
                       <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-surface-secondary text-content-secondary ring-1 ring-border-light">
@@ -833,7 +835,7 @@ export function CaseEditorPage() {
                           {step.title.trim() ||
                             t('cases.editor.route_step_untitled', { defaultValue: 'Untitled step' })}
                         </span>
-                        <span className="block truncate font-mono text-[10px] text-content-tertiary">
+                        <span className="block truncate font-mono text-2xs text-content-tertiary">
                           {step.to || '-'}
                         </span>
                       </span>

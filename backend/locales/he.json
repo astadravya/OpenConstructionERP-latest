@@ -1,4 +1,11 @@
 {
+  "document_tables.rules.empty_ok": "בטבלה {table} יש שורות.",
+  "document_tables.rules.empty_fail": "הטבלה {table} ריקה.",
+  "document_tables.rules.no_tables": "לא נמצאו טבלאות.",
+  "document_tables.rules.numeric_ok": "כל עמודת מספרים בטבלה {table} מכילה מספרים.",
+  "document_tables.rules.numeric_fail": "טבלה {table}, עמודה {column}: \"{value}\" אינו מספר.",
+  "document_tables.rules.header_ok": "לטבלה {table} יש שורת כותרות.",
+  "document_tables.rules.header_fail": "לטבלה {table} אין שורת כותרות; העמודות ממוספרות.",
   "costs.catalog_name_unavailable": "אי אפשר להשתמש בשם זה לקטלוג חדש. בחרו שם אחר.",
   "app": {
     "name": "OpenConstructionERP",
@@ -788,7 +795,8 @@
         "no_rejections": "לא נפסל דבר.",
         "sig_delivered_by": "נמסר על ידי",
         "counterparty_tax_id": "מספר עוסק / מזהה מס",
-        "counterparty_address": "כתובת"
+        "counterparty_address": "כתובת",
+        "delivery_address": "כתובת אספקה"
       },
       "labels": {
         "po_status": {
@@ -861,7 +869,8 @@
         "gross_settled": "סכום ברוטו שסולק",
         "no_withholding": "לא נוכה עכבון מתשלום זה.",
         "counterparty_tax_id": "מספר עוסק / מזהה מס",
-        "counterparty_address": "כתובת"
+        "counterparty_address": "כתובת",
+        "supply_date": "תאריך אספקה"
       },
       "labels": {
         "invoice_status": {
@@ -1393,6 +1402,49 @@
     },
     "boq_pdf": {
       "strings": {
+        "offer_item": "פריט",
+        "offer_description": "תיאור",
+        "offer_qty": "כמות",
+        "offer_unit": "יח'",
+        "offer_unit_price": "מחיר ליחידה",
+        "offer_total": "סה\"כ",
+        "offer_optional": "אופציונלי",
+        "offer_alternative": "חלופה ל-{ref}",
+        "offer_provisional": "סכום זמני",
+        "offer_lump_sum": "סכום גלובלי",
+        "offer_daywork": "תעריף יומי",
+        "offer_by_others": "על ידי אחרים",
+        "offer_not_included": "לא כלול בסך הכול",
+        "offer_schedule": "לוח תשלומים",
+        "offer_instalment": "תשלום",
+        "offer_percent": "%",
+        "offer_amount": "נטו",
+        "offer_gross": "ברוטו",
+        "offer_due": "מועד פירעון",
+        "offer_acceptance": "קבלה",
+        "offer_accepted_on": "תאריך",
+        "offer_signature": "חתימה ושם",
+        "offer_number": "מס' הצעה",
+        "offer_date": "תאריך",
+        "offer_valid_until": "בתוקף עד",
+        "offer_reference": "סימוכין שלכם",
+        "offer_project": "פרויקט",
+        "offer_site": "אתר",
+        "offer_contact": "איש קשר",
+        "offer_licence": "מס' רישיון",
+        "offer_subtotal": "סכום ביניים {name}",
+        "offer_net_total": "סה\"כ נטו",
+        "offer_tax_on": "{label} {rate}% על {base}",
+        "offer_exclusions": "החרגות",
+        "offer_assumptions": "הנחות יסוד",
+        "offer_preliminaries": "עבודות הכנה",
+        "offer_draft": "טיוטה",
+        "offer_attn": "לידי",
+        "offer_reverse_charge": "מנגנון חיוב הפוך: המס חל על הנמען",
+        "offer_tax_exempt": "פטור ממס",
+        "offer_signing": "בחתימה",
+        "offer_completion": "בסיום",
+        "offer_days_after": "{days} ימים לאחר {event}",
         "ai_generated": "נוצר בבינה מלאכותית",
         "drawing": "שרטוט",
         "cost_estimate": "אומדן עלויות",
@@ -1431,7 +1483,12 @@
         "status_final": "סופי",
         "status_archived": "בארכיון",
         "subject": "כתב כמויות",
-        "tax_vat": "מע\"מ"
+        "tax_vat": "מע\"מ",
+        "tax_included_in_prices": "{tax} כלול במחירים",
+        "client": "לקוח",
+        "client_address": "כתובת הלקוח",
+        "project_number": "מספר פרויקט",
+        "payment_terms": "תנאי תשלום"
       }
     },
     "einvoice_pdf": {
@@ -1549,6 +1606,221 @@
           "Top Risks": "הסיכונים המרכזיים",
           "Site Photos": "תמונות מהאתר",
           "Summary": "סיכום"
+        }
+      }
+    },
+    "site_sensors_pour_record": {
+      "strings": {
+        "title": "יומן יציקה",
+        "element": "רכיב",
+        "sensor": "חיישן",
+        "pour": "שלב יציקה",
+        "mix": "תערובת",
+        "cast_at": "נוצק",
+        "struck_at": "טפסות פורקו",
+        "target": "חוזק יעד (MPa)",
+        "strength": "חוזק בפירוק (MPa)",
+        "maturity": "בשלות בפירוק",
+        "struck_by": "פורק על ידי",
+        "reason": "סיבת פירוק מתחת לחוזק היעד",
+        "no_reason": "פורק בחוזק היעד או מעליו.",
+        "curve": "טמפרטורה ובשלות",
+        "time": "זמן",
+        "temp": "טמפרטורה (°C)",
+        "index_c_h": "בשלות (°C·h)",
+        "index_h": "גיל שקול (h)",
+        "status": "פורק",
+        "page": "עמוד {page} מתוך {total}",
+        "generated": "נוצר {timestamp}"
+      }
+    },
+    "site_sensors_evidence": {
+      "strings": {
+        "register_title": "ראיית חיישן",
+        "register_filename": "sensor-evidence",
+        "empty_register": "אין קריאות בתקופה זו.",
+        "device": "מכשיר",
+        "sensor_kind": "סוג",
+        "limit": "גבול",
+        "period_from": "מ- (UTC)",
+        "period_to": "עד (UTC)",
+        "reading_count": "קריאות",
+        "peak": "ערך גבוה",
+        "lowest": "ערך נמוך",
+        "mean": "ממוצע",
+        "over_limit": "חריגות שדווחו",
+        "csv_digest": "קוד שלמות של קובץ CSV (SHA-256)",
+        "summarised": "סיכומים שעתיים של {total} קריאות. קובץ CSV מכיל כל קריאה.",
+        "col_time": "זמן (UTC)",
+        "col_value": "ערך",
+        "col_min": "נמוך",
+        "col_max": "גבוה",
+        "col_count": "קריאות"
+      }
+    },
+    "gantt_pdf": {
+      "strings": {
+        "title": "לוח זמנים (תרשים גאנט)",
+        "project": "פרויקט",
+        "schedule": "לוח זמנים",
+        "baseline": "תוכנית בסיס",
+        "no_baseline": "אין",
+        "exported": "יוצא",
+        "data_date": "תאריך נתונים",
+        "col_wbs": "WBS",
+        "col_activity": "פעילות",
+        "col_start": "התחלה",
+        "col_finish": "סיום",
+        "col_duration": "ימים",
+        "legend_current": "תוכנית נוכחית",
+        "legend_progress": "התקדמות",
+        "legend_critical": "נתיב קריטי",
+        "legend_baseline": "תוכנית בסיס",
+        "legend_actual": "בפועל",
+        "legend_milestone": "אבן דרך",
+        "legend_summary": "סיכום",
+        "week_short": "ש{n}",
+        "quarter_short": "ר{n}",
+        "sheet_of": "גיליון {page} מתוך {total}",
+        "no_activities": "בלוח זמנים זה אין עדיין פעילויות."
+      }
+    },
+    "contracts": {
+      "strings": {
+        "doc_title": "חוזה",
+        "col_code": "קוד",
+        "col_title": "כותרת",
+        "col_type": "סוג החוזה",
+        "col_role": "צד בחוזה",
+        "col_counterparty": "הצד שכנגד",
+        "col_original_value": "ערך מקורי",
+        "col_total_value": "ערך החוזה",
+        "col_retention": "עיכבון",
+        "col_start": "תאריך התחלה",
+        "col_end": "תאריך סיום",
+        "col_signed": "תאריך חתימה",
+        "line_code": "קוד",
+        "line_description": "תיאור",
+        "line_unit": "יחידה",
+        "line_quantity": "כמות",
+        "line_unit_rate": "מחיר יחידה",
+        "lines": "לוח ערכים",
+        "signer_company": "בשם החברה"
+      },
+      "labels": {
+        "status": {
+          "draft": "טיוטה",
+          "active": "פעיל",
+          "suspended": "מושהה",
+          "completed": "הושלם",
+          "terminated": "בוטל"
+        },
+        "type": {
+          "lump_sum": "מחיר גלובלי",
+          "gmp": "GMP",
+          "cost_plus": "עלות פלוס",
+          "tm": "זמן וחומרים",
+          "unit_price": "מחירי יחידה",
+          "design_build": "תכנון וביצוע",
+          "combination": "משולב",
+          "remeasurement": "מדידה מחדש",
+          "framework": "הסכם מסגרת",
+          "call_off": "הזמנה מהסכם מסגרת"
+        },
+        "party": {
+          "client": "חוזה עם מזמין",
+          "subcontractor": "חוזה קבלן משנה"
+        }
+      }
+    },
+    "opening_register": {
+      "strings": {
+        "register_title": "רשימת פתחים",
+        "col_number": "מס׳",
+        "col_level": "מפלס",
+        "col_host": "אלמנט נושא",
+        "col_title": "תיאור",
+        "col_system": "מערכת",
+        "col_size": "מידה (מ״מ)",
+        "col_fire": "עמידות אש",
+        "col_seal": "מערכת איטום",
+        "col_decided": "הוחלט",
+        "col_requesting": "תחום מבקש",
+        "col_host_stable_id": "מזהה אלמנט",
+        "col_coordinates": "קואורדינטות (מ׳)",
+        "register_filename": "reshimat-ptachim"
+      },
+      "labels": {
+        "status": {
+          "draft": "טיוטה",
+          "submitted": "הוגשה",
+          "under_review": "בבדיקה",
+          "approved": "אושרה",
+          "approved_with_changes": "אושרה בשינויים",
+          "rejected": "נדחתה",
+          "built": "בוצע",
+          "verified": "נבדק",
+          "withdrawn": "בוטלה",
+          "resolved": "נפתרה"
+        },
+        "system": {
+          "duct": "תעלת אוויר",
+          "pipe": "צינור",
+          "cable_tray": "תעלת כבלים",
+          "conduit": "שרוול",
+          "busbar": "פס צבירה",
+          "sprinkler": "ספרינקלר",
+          "drainage": "ניקוז",
+          "gas": "גז",
+          "other": "אחר"
+        }
+      }
+    },
+    "issues_register": {
+      "strings": {
+        "register_title": "רישום בעיות",
+        "col_reference": "מס'",
+        "col_source": "מקור",
+        "col_title": "בעיה",
+        "col_status": "סטטוס",
+        "col_priority": "עדיפות",
+        "col_assignee": "אחראי",
+        "col_company": "חברה",
+        "col_due": "מועד יעד",
+        "col_location": "מיקום",
+        "col_revision": "דווחה בגרסה",
+        "empty_register": "אין בעיות התואמות לרישום זה.",
+        "register_filename": "rishum-beayot"
+      },
+      "labels": {
+        "source": {
+          "punch": "פריט ליקוי",
+          "ncr": "NCR",
+          "rfi": "RFI",
+          "clash": "התנגשות",
+          "bcf": "נושא BCF",
+          "inspection": "בדיקה",
+          "supervision": "הערת פיקוח",
+          "task": "משימה",
+          "defect": "פגם",
+          "commissioning": "הרצה",
+          "neighbour": "תלונת שכנים",
+          "markup": "סימון",
+          "opening": "בקשת פתח",
+          "site_notice": "הודעת אתר"
+        },
+        "status": {
+          "open": "פתוח",
+          "in_progress": "בטיפול",
+          "resolved": "נפתר",
+          "closed": "סגור"
+        },
+        "priority": {
+          "critical": "קריטית",
+          "high": "גבוהה",
+          "medium": "בינונית",
+          "low": "נמוכה",
+          "none": "ללא"
         }
       }
     }
@@ -1978,7 +2250,25 @@
       "notifications.portal.user_invited.title": "משתמש פורטל הוזמן",
       "notifications.portal.user_invited.body": "{portal_user_email} הוזמן בתפקיד {portal_role}.",
       "notifications.portal.message_received.title": "הודעה חדשה בפורטל",
-      "notifications.portal.message_received.body": "{buyer_name} שלח הודעה."
+      "notifications.portal.message_received.body": "{buyer_name} שלח הודעה.",
+      "dispatch.notify.plan_title": "Your daily plan is ready",
+      "dispatch.notify.plan_body": "Plan for {day}: {lines} lines.",
+      "notifications.monitoring.alert.title": "התראת ניטור",
+      "notifications.monitoring.action.title": "רמת פעולה בניטור",
+      "notifications.monitoring.alarm.title": "אזעקת ניטור",
+      "notifications.monitoring.crossed.body": "נקודה {point}: {displacement} mm, {rate} mm/day.",
+      "notifications.bi.dashboard_snapshot.title": "תצלום לוח המחוונים נשמר",
+      "notifications.bi.dashboard_snapshot.body": "תצלום PDF של {dashboard} נמצא ב-CDE של הפרויקט.",
+      "notification.opening_submitted_title": "בקשת פתח לבדיקה",
+      "notification.opening_submitted_body": "{number} - {title}, עד {due_date}",
+      "notification.opening_approved_title": "בקשת הפתח אושרה",
+      "notification.opening_approved_with_changes_title": "הפתח אושר בשינויים",
+      "notification.opening_rejected_title": "בקשת הפתח נדחתה",
+      "notification.opening_decided_body": "{number} - {title}",
+      "notifications.issues.assigned.title": "הוקצתה לך בעיה",
+      "notifications.issues.assigned.body": "{source}: {title}",
+      "notifications.issues.guest_response.title": "תגובה חיצונית לבעיה",
+      "notifications.issues.guest_response.body": "{guest} ({company}) הגיב/ה ב-„{title}“."
     },
     "schedule_headers": {
       "headers": {
@@ -2536,5 +2826,122 @@
         "cumulative": "מצב מצטבר"
       }
     }
+  },
+  "photos": {
+    "errors": {
+      "not_found": "התמונה לא נמצאה",
+      "no_files": "בחרו לפחות תמונה אחת להעלאה",
+      "too_many_files": "אפשר להעלות עד {max} תמונות בכל פעם",
+      "target_not_found": "הרשומה לקישור לא נמצאה בפרויקט הזה",
+      "link_not_found": "התמונה הזו אינה מקושרת לרשומה הזו",
+      "album_not_found": "האלבום לא נמצא",
+      "album_name_required": "תנו שם לאלבום",
+      "album_exists": "כבר קיים בפרויקט הזה אלבום בשם '{name}'",
+      "plan_room_unavailable": "סימוני סיכה על תוכניות דורשים את המודול Plan Room",
+      "document_not_found": "התוכנית לא נמצאה בפרויקט הזה",
+      "compare_same_photo": "בחרו שתי תמונות שונות להשוואה",
+      "compare_not_found": "ההשוואה לא נמצאה",
+      "suggestion_not_found": "ההצעה לא נמצאה",
+      "suggestion_reviewed": "ההצעה הזו כבר נבדקה",
+      "suggestion_invalid": "ההצעה הערוכה אינה תקינה",
+      "bad_source": "מקור תמונה לא מוכר",
+      "bad_device": "לא ניתן לקרוא את נתוני הצילום מהמכשיר",
+      "target_incomplete": "ציינו גם את סוג הרשומה וגם את מזהה הרשומה",
+      "rate_limited": "יותר מדי בקשות, נסו שוב בעוד דקה",
+      "export_not_found": "הייצוא לא נמצא",
+      "export_not_ready": "הייצוא עדיין לא מוכן",
+      "gps_pair": "הגדירו קו רוחב וקו אורך יחד",
+      "bad_ai_kinds": "בחרו כיתוב, תגיות, התקדמות או סיכון",
+      "file_missing": "קובץ התמונה חסר באחסון",
+      "walk_not_found": "סיור האתר לא נמצא",
+      "walk_point_not_found": "נקודת הצילום לא נמצאה בסיור זה",
+      "walk_route_not_found": "אין בפרויקט סיור עם מסלול זה",
+      "walk_too_many_points": "סיור יכול לכלול לכל היותר {max} נקודות",
+      "walk_station_taken": "התחנה {station} כבר בשימוש בסיור זה",
+      "walk_reorder_mismatch": "הסדר החדש חייב לכלול כל נקודה בסיור פעם אחת בדיוק",
+      "issue_module_unavailable": "המודול לסוג תקלה זה אינו מותקן",
+      "walk_without_sheet": "סיור זה אינו ממוקם על גיליון שרטוט"
+    },
+    "validation": {
+      "taken_at_missing": "לתמונה '{name}' אין שעת צילום",
+      "taken_at_missing_fix": "הזינו את תאריך הצילום או צלמו שוב באפליקציה",
+      "taken_at_future": "התמונה '{name}' מתוארכת ל-{taken_at}, כלומר בעתיד",
+      "taken_at_before_project": "התמונה '{name}' מתוארכת ל-{taken_at}, יותר משנה לפני תחילת הפרויקט",
+      "taken_at_fix": "תקנו את תאריך הצילום או בדקו את שעון המצלמה",
+      "gps_inaccurate": "מיקום '{name}' מדויק רק עד {accuracy} מ'",
+      "gps_off_site": "התמונה '{name}' צולמה {distance_km} ק\"מ מהאתר",
+      "gps_fix": "בדקו את המיקום או צלמו שוב באתר כשהמיקום מופעל",
+      "link_missing": "התמונה '{name}' מקושרת ל-{kind} שכבר אינו קיים בפרויקט הזה",
+      "link_missing_fix": "הסירו את הקישור או קשרו את התמונה לרשומה הנכונה",
+      "duplicate": "התמונה '{name}' מאורכבת עוד {count} פעמים",
+      "duplicate_fix": "שמרו עותק אחד וקשרו אותו איפה שצריך",
+      "evidence_weak": "לתמונה '{name}' דרגת ראיה '{grade}'",
+      "evidence_weak_fix": "צלמו באפליקציה כשהמיקום מופעל",
+      "ai_unreviewed": "הצעת {kind} של AI ממתינה לבדיקה יותר מ-{days} ימים",
+      "ai_unreviewed_fix": "אשרו או דחו את ההצעה",
+      "hazard_open": "לסיכון שאושר '{hazard}' אין תצפית בטיחות",
+      "hazard_open_fix": "רשמו תצפית בטיחות וקשרו אליה את התמונה",
+      "file_missing": "קובץ התמונה '{name}' חסר באחסון",
+      "file_missing_fix": "העלו את התמונה שוב או שחזרו אותה מגיבוי"
+    },
+    "walk_validation": {
+      "point_off_sheet": "הנקודה {station} נמצאת מחוץ לגיליון",
+      "point_off_sheet_fix": "העבירו את הנקודה אל השרטוט",
+      "heading_missing": "לנקודה {station} אין כיוון",
+      "heading_missing_fix": "הגדירו לאן פונה מרכז הפנורמה",
+      "point_not_captured": "לנקודה {station} אין עדיין תמונה",
+      "point_not_captured_fix": "צלמו פנורמה בנקודה זו",
+      "not_panorama": "התמונה בנקודה {station} אינה פנורמת 360°",
+      "not_panorama_fix": "צלמו תמונת 360° או סמנו את התמונה כפנורמה",
+      "panorama_small": "רוחב הפנורמה בנקודה {station} הוא {width} פיקסלים, פחות מ-{min}",
+      "panorama_small_fix": "השתמשו ברזולוציית צילום גבוהה יותר"
+    }
+  },
+  "capital_plan": {
+    "export": {
+      "sheet": "תוכנית הון",
+      "col": {
+        "title": "פרויקט",
+        "priority": "עדיפות",
+        "status": "סטטוס",
+        "total": "עלות כוללת"
+      },
+      "row": {
+        "envelope": "מסגרת תקציב",
+        "demand": "דרישה",
+        "gap": "פער"
+      }
+    }
+  },
+  "monitoring.crossed.fail": "נקודה {id}: תזוזה {d} מ״מ או קצב {r} מ״מ/יום חצו את הרמה {level}",
+  "monitoring.crossed.suggestion": "בדקו את הנקודה ואת המבנה, ואשרו את ההתראה בהערה.",
+  "monitoring.level.ok": "OK",
+  "monitoring.level.alert": "אזהרה",
+  "monitoring.level.action": "פעולה",
+  "monitoring.level.alarm": "אזעקה",
+  "monitoring.risk.title": "נקודת ניטור {id} ברמה {level}",
+  "monitoring.risk.description": "תזוזה {d} מ״מ, קצב {r} מ״מ/יום מול {profile}. טיוטה נפתחה על ידי הניטור: עברו עליה ומנו אחראי.",
+  "monitoring.report.title": "דוח אזעקות ניטור",
+  "monitoring.report.project": "פרויקט",
+  "monitoring.report.crs": "מערכת קואורדינטות",
+  "monitoring.report.profile": "פרופיל סף",
+  "monitoring.report.generated": "נוצר",
+  "monitoring.report.point": "נקודה",
+  "monitoring.report.baseline": "ערך בסיס (מ׳)",
+  "monitoring.report.latest": "ערך אחרון (מ׳)",
+  "monitoring.report.displacement": "תזוזה (מ״מ)",
+  "monitoring.report.rate": "קצב (מ״מ/יום)",
+  "monitoring.report.level": "רמה",
+  "monitoring.report.acknowledged": "אושר",
+  "monitoring.report.counts": "אזעקה: {alarm} · פעולה: {action} · אזהרה: {alert} · OK: {ok}",
+  "monitoring.report.findings": "ממצאים",
+  "monitoring.report.no_profile": "אין פרופיל, הגדירו אחד",
+  "monitoring.report.ack_yes": "כן",
+  "monitoring.report.ack_no": "לא",
+  "issues_register": {
+    "overdue": "הבעיה '{title}' פתוחה ומועד היעד שלה היה {due}",
+    "unassigned": "הבעיה '{title}' פתוחה ואינה משויכת לאיש",
+    "stale": "הבעיה '{title}' דווחה ב-{raised}; הגרסה הנוכחית היא {current}",
+    "urgent_no_due": "לבעיה הדחופה '{title}' אין מועד יעד"
   }
 }

@@ -14,6 +14,7 @@ import { Button, SideDrawer } from '@/shared/ui';
 import { getErrorMessage } from '@/shared/lib/api';
 import { useToastStore } from '@/stores/useToastStore';
 import type { Position } from './api';
+import { PhotoStrip } from '@/features/photos/components/PhotoStrip';
 import {
   drawingRefLabel,
   useSetManualDrawingRef,
@@ -22,10 +23,11 @@ import {
 } from './drawingRefsApi';
 
 const inputCls =
-  'h-9 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue';
+  'oe-input w-full';
 
 export function DrawingRefsDrawer({
   boqId,
+  projectId,
   position,
   entry,
   readOnly,
@@ -34,6 +36,7 @@ export function DrawingRefsDrawer({
   onCompareRef,
 }: {
   boqId: string;
+  projectId?: string | null;
   position: Position;
   entry: PositionDrawingRefs | undefined;
   readOnly: boolean;
@@ -101,7 +104,7 @@ export function DrawingRefsDrawer({
                     <span className="truncate">{drawingRefLabel(r, t) || r.drawing_title}</span>
                   </button>
                   {r.outdated && (
-                    <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-2xs font-medium text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
+                    <span className="shrink-0 rounded bg-semantic-warning-bg px-1.5 py-0.5 text-2xs font-medium text-semantic-warning">
                       {t('boq.drawing_ref.revised', { defaultValue: 'Revised' })}
                     </span>
                   )}
@@ -116,7 +119,7 @@ export function DrawingRefsDrawer({
                   })}
                 </p>
                 {r.outdated && (
-                  <p className="mt-1 flex items-center gap-2 text-xs text-amber-700 dark:text-amber-300">
+                  <p className="mt-1 flex items-center gap-2 text-xs text-semantic-warning">
                     {t('boq.drawing_ref.newer_exists', {
                       defaultValue: 'A newer revision exists: {{rev}}.',
                       rev: r.current_revision ?? '',
@@ -134,7 +137,7 @@ export function DrawingRefsDrawer({
         )}
 
         <div className="space-y-2 border-t border-border-light pt-4">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-content-tertiary">
+          <h3 className="oe-overline">
             {t('boq.drawing_ref.manual_title', { defaultValue: 'Drawing noted by hand' })}
           </h3>
           <div className="grid grid-cols-[1fr_7rem] gap-2">
@@ -168,6 +171,7 @@ export function DrawingRefsDrawer({
             )}
           </div>
         </div>
+        <PhotoStrip projectId={projectId} kind="boq_position" targetId={position.id} canUpload={!readOnly} />
       </div>
     </SideDrawer>
   );

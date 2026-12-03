@@ -357,7 +357,7 @@ export function PipelineNode({ id, data, selected }: PipelineNodeProps) {
         </div>
         {isAi && (
           <span
-            className="shrink-0 rounded bg-white/25 px-1 text-2xs font-bold"
+            className="shrink-0 rounded bg-white/25 px-1 text-2xs font-semibold"
             title={t('pipeline.node.ai_confidence', {
               defaultValue: 'AI suggestion - review the confidence score',
             })}
@@ -377,7 +377,7 @@ export function PipelineNode({ id, data, selected }: PipelineNodeProps) {
             tokens.classes.headerHover,
           )}
         >
-          <Info size={13} aria-hidden="true" />
+          <Info size={14} aria-hidden="true" />
         </button>
         <button
           type="button"
@@ -493,7 +493,7 @@ export function PipelineNode({ id, data, selected }: PipelineNodeProps) {
           aria-live="polite"
         >
           <rv.Icon
-            size={13}
+            size={14}
             aria-hidden="true"
             className={rv.spin ? 'animate-spin' : undefined}
           />

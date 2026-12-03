@@ -15,13 +15,13 @@ import {
   AlertTriangle,
   ArrowUpRight,
   CheckCircle2,
-  FileDown,
   Loader2,
   RefreshCw,
   Save,
   Send,
   Share2,
   Sparkles,
+  FileUp,
 } from 'lucide-react';
 import {
   Badge,
@@ -31,6 +31,7 @@ import {
   WideModalSection,
 } from '@/shared/ui';
 import { triggerDownload } from '@/shared/lib/api';
+import { IssueDocumentButton } from '@/features/doc-templates/IssueDocumentButton';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useToastStore } from '@/stores/useToastStore';
 import {
@@ -47,6 +48,8 @@ import {
 import { PublishRecordModal } from '@/features/record-publishing/PublishRecordModal';
 import { fetchMinutesPdfLanguages } from './audioApi';
 import { languageLabel } from './audioLogic';
+import { MinutesIssuePanel } from './MinutesIssuePanel';
+import { reviseMinutes, type MinutesIssueOptions } from './minutesCdeApi';
 
 interface MinutesDialogProps {
   meetingId: string;
@@ -56,9 +59,9 @@ interface MinutesDialogProps {
 }
 
 const inputCls =
-  'h-9 w-full rounded-md border border-border bg-surface-primary px-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue';
+  'h-9 w-full rounded-lg border border-border bg-surface-primary px-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue';
 const textareaCls =
-  'w-full rounded-md border border-border bg-surface-primary px-2.5 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue resize-vertical';
+  'oe-textarea w-full resize-vertical';
 
 async function downloadMinutesPdf(meetingId: string, locale: string): Promise<void> {
   const token = useAuthStore.getState().accessToken;
@@ -87,7 +90,9 @@ export function MinutesDialog({ meetingId, projectId, meetingTitle, onClose }: M
   });
 
   const minutes = minutesQ.data ?? null;
-  const issued = minutes?.status === 'issued';
+  // Issued and superseded revisions are immutable; only a draft revision is editable.
+  const issued = minutes != null && minutes.status !== 'draft';
+  const [issueOpts, setIssueOpts] = useState<MinutesIssueOptions>({ distribute: true });
   // Empty means the meeting language the minutes carry; the server falls back to English.
   const [pdfLocale, setPdfLocale] = useState('');
   const pdfLanguagesQ = useQuery({
@@ -168,10 +173,15 @@ export function MinutesDialog({ meetingId, projectId, meetingTitle, onClose }: M
         });
         setMinutesData(saved);
       }
-      return issueMinutes(meetingId);
+      return issueMinutes(meetingId, {
+        ...issueOpts,
+        folder: issueOpts.folder?.trim() || undefined,
+        locale: pdfLocale || undefined,
+      });
     },
     onSuccess: (m) => {
       setMinutesData(m);
+      qc.invalidateQueries({ queryKey: ['meeting-minutes-revisions', meetingId] });
       addToast({
         type: 'success',
         title: t('meetings.minutes_issued', { defaultValue: 'Minutes issued' }),
@@ -181,6 +191,24 @@ export function MinutesDialog({ meetingId, projectId, meetingTitle, onClose }: M
       addToast({
         type: 'error',
         title: t('meetings.minutes_issue_failed', { defaultValue: 'Minutes are not ready to issue' }),
+        message: e.message,
+      }),
+  });
+
+  const reviseMut = useMutation({
+    mutationFn: () => reviseMinutes(meetingId),
+    onSuccess: (m) => {
+      setMinutesData(m);
+      qc.invalidateQueries({ queryKey: ['meeting-minutes-revisions', meetingId] });
+      addToast({
+        type: 'success',
+        title: t('meetings.minutes_revision_started', { defaultValue: 'New minutes revision started' }),
+      });
+    },
+    onError: (e: Error) =>
+      addToast({
+        type: 'error',
+        title: t('meetings.minutes_revise_failed', { defaultValue: 'Could not start a revision' }),
         message: e.message,
       }),
   });
@@ -246,6 +274,7 @@ export function MinutesDialog({ meetingId, projectId, meetingTitle, onClose }: M
     saveMut.isPending ||
     issueMut.isPending ||
     distributeMut.isPending ||
+    reviseMut.isPending ||
     exportMut.isPending;
 
   const footer = (
@@ -261,14 +290,14 @@ export function MinutesDialog({ meetingId, projectId, meetingTitle, onClose }: M
             {exportMut.isPending ? (
               <Loader2 size={14} className="mr-1.5 animate-spin" />
             ) : (
-              <FileDown size={14} className="mr-1.5" />
+              <FileUp size={14} className="mr-1.5" />
             )}
             {t('meetings.export_pdf', { defaultValue: 'Export PDF' })}
           </Button>
         )}
         {minutes && (pdfLanguagesQ.data?.length ?? 0) > 0 && (
           <select
-            className="h-8 rounded-md border border-border bg-surface-primary px-2 text-xs"
+            className="oe-select oe-input-sm"
             value={pdfLocale}
             onChange={(e) => setPdfLocale(e.target.value)}
             aria-label={t('meetings.audio.pdf_language', { defaultValue: 'PDF language' })}
@@ -302,6 +331,14 @@ export function MinutesDialog({ meetingId, projectId, meetingTitle, onClose }: M
             <Share2 size={14} className="mr-1.5" />
             {t('record_publishing.publish_action', { defaultValue: 'Publish and distribute' })}
           </Button>
+        )}
+        {minutes && (
+          <IssueDocumentButton
+            kind="meetings.minutes"
+            recordId={meetingId}
+            fallbackName="minutes"
+            testId="minutes-document"
+          />
         )}
       </div>
       <div className="flex items-center gap-2">
@@ -428,6 +465,15 @@ export function MinutesDialog({ meetingId, projectId, meetingTitle, onClose }: M
             )}
           </div>
 
+          <MinutesIssuePanel
+            meetingId={meetingId}
+            minutes={minutes}
+            options={issueOpts}
+            onOptionsChange={setIssueOpts}
+            onRevise={() => reviseMut.mutate()}
+            reviseBusy={busy}
+          />
+
           {/* Attendance */}
           <WideModalSection
             title={t('meetings.attendance', { defaultValue: 'Attendance' })}
@@ -533,18 +579,18 @@ export function MinutesDialog({ meetingId, projectId, meetingTitle, onClose }: M
                 {minutes.content.action_items.map((ai, i) => (
                   <div
                     key={`${ai.description}-${i}`}
-                    className="flex flex-wrap items-center gap-2 rounded-md border border-border-light bg-surface-primary px-2.5 py-1.5 text-sm"
+                    className="flex flex-wrap items-center gap-2 rounded-lg border border-border-light bg-surface-primary px-2.5 py-1.5 text-sm"
                   >
                     <span className="flex-1 min-w-[160px] text-content-primary">{ai.description}</span>
                     {ai.brought_forward && (
                       <Badge variant="warning" size="sm">
-                        <ArrowUpRight size={11} className="mr-0.5" />
+                        <ArrowUpRight size={12} className="mr-0.5" />
                         {t('meetings.brought_forward', { defaultValue: 'Brought forward' })}
                       </Badge>
                     )}
                     {ai.overdue && (
                       <Badge variant="error" size="sm">
-                        <AlertTriangle size={11} className="mr-0.5" />
+                        <AlertTriangle size={12} className="mr-0.5" />
                         {t('meetings.overdue', { defaultValue: 'Overdue' })}
                       </Badge>
                     )}

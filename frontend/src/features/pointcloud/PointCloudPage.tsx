@@ -64,8 +64,11 @@ import {
 } from './api';
 import { PointCloudBackground } from './PointCloudBackground';
 import { PointCloudViewer } from './PointCloudViewer';
+import { ScanDesignPanel } from './ScanDesignPanel';
+import { deviationPointsPath } from './scanDesignApi';
 import { pointcloudGuide } from './pointcloudGuide';
 import { fmtFixed } from '@/shared/lib/formatters';
+import { PageHeader } from '@/shared/ui/PageHeader';
 
 /* The accepted upload containers, mirrored from the backend allow-list
    (backend/app/modules/pointcloud/models.py ACCEPTED_SCAN_FORMATS). The
@@ -171,7 +174,7 @@ function FieldChip({
 }) {
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-2xs font-medium ${
+      className={`inline-flex items-center gap-1 rounded-lg border px-1.5 py-0.5 text-2xs font-medium ${
         present
           ? 'border-oe-blue/30 bg-oe-blue/10 text-oe-blue'
           : 'border-border-light bg-surface-secondary/50 text-content-quaternary line-through'
@@ -196,7 +199,7 @@ function ScanDetails({ scan }: { scan: ScanDataset }) {
   if (status === 'pending') {
     return (
       <div className="mt-1.5 flex items-start gap-1.5 text-2xs text-content-quaternary">
-        <Hourglass size={11} className="mt-px shrink-0" />
+        <Hourglass size={12} className="mt-px shrink-0" />
         <span>
           {t('pointcloud.meta_pending', {
             defaultValue:
@@ -209,8 +212,8 @@ function ScanDetails({ scan }: { scan: ScanDataset }) {
 
   if (status === 'unreadable') {
     return (
-      <div className="mt-1.5 flex items-start gap-1.5 text-2xs text-amber-600 dark:text-amber-400">
-        <AlertCircle size={11} className="mt-px shrink-0" />
+      <div className="mt-1.5 flex items-start gap-1.5 text-2xs text-semantic-warning">
+        <AlertCircle size={12} className="mt-px shrink-0" />
         <span>
           {t('pointcloud.meta_unreadable', {
             defaultValue:
@@ -254,7 +257,7 @@ function ScanDetails({ scan }: { scan: ScanDataset }) {
           className="inline-flex items-center gap-1 text-2xs text-content-tertiary"
           title={t('pointcloud.meta_extent_title', { defaultValue: 'Bounding-box extent (W x D x H)' })}
         >
-          <Move3d size={11} className="text-content-quaternary" />
+          <Move3d size={12} className="text-content-quaternary" />
           {extent}
         </span>
       )}
@@ -262,7 +265,7 @@ function ScanDetails({ scan }: { scan: ScanDataset }) {
         className="inline-flex items-center gap-1 text-2xs text-content-tertiary"
         title={t('pointcloud.meta_crs_title', { defaultValue: 'Coordinate reference system' })}
       >
-        <Globe2 size={11} className="text-content-quaternary" />
+        <Globe2 size={12} className="text-content-quaternary" />
         {crsLabel}
       </span>
     </div>
@@ -363,6 +366,9 @@ export function PointCloudPage() {
     if (picked && VIEWABLE_SCAN_STATUSES.includes(picked.status)) return picked;
     return scans.find((s) => VIEWABLE_SCAN_STATUSES.includes(s.status)) ?? null;
   }, [scans, selectedScanId]);
+  // A deviation report whose band colours replace the scan's own in the viewer.
+  const [heat, setHeat] = useState<{ scanId: string; reportId: string } | null>(null);
+  const heatReportId = heat && activeScan && heat.scanId === activeScan.id ? heat.reportId : null;
 
   // ── Upload state ──────────────────────────────────────────────────────
   const [file, setFile] = useState<File | null>(null);
@@ -580,7 +586,7 @@ export function PointCloudPage() {
     <label className="flex items-center gap-2 text-xs text-content-tertiary">
       <span className="font-medium">{t('pointcloud.project_label', { defaultValue: 'Project' })}</span>
       <select
-        className="max-w-[220px] truncate rounded-lg border border-border-light bg-surface-secondary px-2.5 py-1.5 text-sm text-content-primary focus:outline-none focus:ring-1 focus:ring-oe-blue"
+        className="max-w-[220px] truncate oe-select"
         value={projectId}
         onChange={(e) => handlePickProject(e.target.value)}
         disabled={uploading || projectsLoading}
@@ -656,7 +662,7 @@ export function PointCloudPage() {
                 }}
                 className="inline-flex items-center gap-1 text-2xs text-content-tertiary underline hover:text-danger"
               >
-                <X size={11} />
+                <X size={12} />
                 {t('pointcloud.upload_remove_file', { defaultValue: 'Remove file' })}
               </button>
             )}
@@ -676,7 +682,7 @@ export function PointCloudPage() {
               {SUPPORTED_FORMATS.map((fmt) => (
                 <span
                   key={fmt}
-                  className="rounded-md border border-border-light bg-surface-secondary/60 px-2 py-0.5 text-2xs font-medium text-content-tertiary"
+                  className="rounded-lg border border-border-light bg-surface-secondary/60 px-2 py-0.5 text-2xs font-medium text-content-tertiary"
                 >
                   {fmt}
                 </span>
@@ -724,12 +730,12 @@ export function PointCloudPage() {
       {/* Capture metadata - the tier gates what the scan may drive. */}
       <div className="grid gap-3 sm:grid-cols-3">
         <div>
-          <label className="mb-1 block text-2xs font-semibold uppercase tracking-wider text-content-tertiary">
+          <label className="oe-overline mb-1 block">
             {t('pointcloud.name_label', { defaultValue: 'Scan name' })}
           </label>
           <input
             type="text"
-            className="w-full rounded-lg border border-border-light bg-surface-secondary px-3 py-2 text-sm text-content-primary placeholder-content-quaternary focus:outline-none focus:ring-1 focus:ring-oe-blue"
+            className="w-full oe-input"
             placeholder={t('pointcloud.name_placeholder', { defaultValue: 'e.g. Ground floor scan' })}
             value={scanName}
             onChange={(e) => setScanName(e.target.value)}
@@ -737,11 +743,11 @@ export function PointCloudPage() {
           />
         </div>
         <div>
-          <label className="mb-1 block text-2xs font-semibold uppercase tracking-wider text-content-tertiary">
+          <label className="oe-overline mb-1 block">
             {t('pointcloud.source_label', { defaultValue: 'Source' })}
           </label>
           <select
-            className="w-full rounded-lg border border-border-light bg-surface-secondary px-3 py-2 text-sm text-content-primary focus:outline-none focus:ring-1 focus:ring-oe-blue"
+            className="w-full oe-select"
             value={sourceType}
             onChange={(e) => setSourceType(e.target.value as ScanSourceType)}
             disabled={uploading}
@@ -754,11 +760,11 @@ export function PointCloudPage() {
           </select>
         </div>
         <div>
-          <label className="mb-1 block text-2xs font-semibold uppercase tracking-wider text-content-tertiary">
+          <label className="oe-overline mb-1 block">
             {t('pointcloud.tier_label', { defaultValue: 'Accuracy tier' })}
           </label>
           <select
-            className="w-full rounded-lg border border-border-light bg-surface-secondary px-3 py-2 text-sm text-content-primary focus:outline-none focus:ring-1 focus:ring-oe-blue"
+            className="w-full oe-select"
             value={accuracyTier}
             onChange={(e) => setAccuracyTier(e.target.value as AccuracyTier)}
             disabled={uploading}
@@ -788,9 +794,9 @@ export function PointCloudPage() {
       )}
 
       {uploadError && (
-        <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 dark:border-red-800 dark:bg-red-950/20">
-          <AlertCircle size={14} className="mt-0.5 shrink-0 text-red-500" />
-          <p className="text-2xs text-red-700 dark:text-red-300">{uploadError}</p>
+        <div className="flex items-start gap-2 rounded-lg border border-semantic-error/30 bg-semantic-error-bg p-3">
+          <AlertCircle size={14} className="mt-0.5 shrink-0 text-semantic-error" />
+          <p className="text-2xs text-semantic-error">{uploadError}</p>
         </div>
       )}
 
@@ -818,7 +824,7 @@ export function PointCloudPage() {
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm font-semibold text-content-primary">
+            <h2 className="oe-card-title">
               {t('pointcloud.upload_title', { defaultValue: 'Upload a scan' })}
             </h2>
             <p className="mt-0.5 text-xs text-content-tertiary">
@@ -860,7 +866,7 @@ export function PointCloudPage() {
           </span>
         </div>
         <ChevronDown
-          size={18}
+          size={20}
           className={`shrink-0 text-content-tertiary transition-transform duration-200 ${
             uploadExpanded ? 'rotate-180' : ''
           }`}
@@ -881,7 +887,7 @@ export function PointCloudPage() {
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-sm font-semibold text-content-primary">
+            <h2 className="oe-card-title">
               {t('pointcloud.viewer_title', { defaultValue: 'Cloud viewer' })}
             </h2>
             <p className="mt-0.5 text-xs text-content-tertiary">
@@ -895,42 +901,47 @@ export function PointCloudPage() {
           </Badge>
         </div>
         <PointCloudViewer
-          key={activeScan.id}
+          key={activeScan.id + (heatReportId ?? '')}
           scanId={activeScan.id}
           scanLabel={SOURCE_LABEL[activeScan.source_type] ?? activeScan.source_type}
+          pointsPath={heatReportId ? deviationPointsPath(heatReportId) : undefined}
         />
       </div>
     </Card>
   ) : null;
 
+  const designCard =
+    activeScan && activeScan.status === 'ready' && projectId ? (
+      <ScanDesignPanel
+        key={activeScan.id}
+        scanId={activeScan.id}
+        projectId={projectId}
+        heatReportId={heatReportId}
+        onHeatmap={(reportId) => setHeat(reportId ? { scanId: activeScan.id, reportId } : null)}
+      />
+    ) : null;
+
   return (
-    <div className="relative space-y-5">
+    <div className="relative space-y-5 animate-fade-in">
       <PointCloudBackground />
 
       <Breadcrumb items={[{ label: t('nav.point_cloud', 'Point Cloud') }]} />
 
-      <header className="flex items-start gap-3">
-        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-oe-blue/10 text-oe-blue">
-          <ScanLine size={22} />
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <h1 className="text-xl font-semibold text-content-primary">
-              {t('nav.point_cloud', 'Point Cloud')}
-            </h1>
+      <PageHeader
+        srTitle={t('nav.point_cloud', 'Point Cloud')}
+        subtitle={t(
+          'pointcloud.subtitle',
+          'Reality capture for the project: laser scans, photogrammetry and LiDAR, registered against the model.',
+        )}
+        actions={
+          <>
             <Badge variant="blue" size="sm">
               {t('common.beta', 'BETA')}
             </Badge>
-          </div>
-          <p className="mt-1 text-sm text-content-secondary">
-            {t(
-              'pointcloud.subtitle',
-              'Reality capture for the project: laser scans, photogrammetry and LiDAR, registered against the model.',
-            )}
-          </p>
-        </div>
-        <ModuleGuideButton content={pointcloudGuide} />
-      </header>
+            <ModuleGuideButton content={pointcloudGuide} />
+          </>
+        }
+      />
 
       <DismissibleInfo
         storageKey="pointcloud-intro"
@@ -950,6 +961,7 @@ export function PointCloudPage() {
              The 3D viewer leads once a scan is loaded (mirrors the BIM hub);
              until then the uploader is the primary call to action. ──────── */}
       {activeScan ? viewerCard : !noProjects && uploadPrimary}
+      {designCard}
 
       {/* ── Scan registry ──────────────────────────────────────────────── */}
       {noProjects ? (
@@ -970,7 +982,7 @@ export function PointCloudPage() {
       ) : isLoading ? (
         <Card className={GLASS_CARD}>
           <div className="flex items-center justify-center gap-2 py-10 text-content-tertiary">
-            <Loader2 size={18} className="animate-spin" />
+            <Loader2 size={20} className="animate-spin" />
             <span className="text-sm">{t('common.loading', 'Loading...')}</span>
           </div>
         </Card>
@@ -1005,7 +1017,7 @@ export function PointCloudPage() {
             {SUPPORTED_FORMATS.map((fmt) => (
               <span
                 key={fmt}
-                className="rounded-md border border-border-light bg-surface-secondary/60 px-2 py-0.5 text-2xs font-medium text-content-tertiary"
+                className="rounded-lg border border-border-light bg-surface-secondary/60 px-2 py-0.5 text-2xs font-medium text-content-tertiary"
               >
                 {fmt}
               </span>
@@ -1064,7 +1076,7 @@ export function PointCloudPage() {
                           : 'border-border-light bg-surface-secondary text-content-secondary hover:bg-surface-tertiary hover:text-content-primary'
                       }`}
                     >
-                      <Eye size={13} />
+                      <Eye size={14} />
                       {isActive
                         ? t('pointcloud.viewing', { defaultValue: 'Viewing' })
                         : t('pointcloud.view_scan', { defaultValue: 'View' })}
@@ -1080,9 +1092,9 @@ export function PointCloudPage() {
                     className="inline-flex items-center justify-center rounded-lg border border-border-light bg-surface-secondary px-2 py-1.5 text-content-tertiary transition-colors hover:border-danger/40 hover:bg-danger/10 hover:text-danger disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     {deletingId === scan.id ? (
-                      <Loader2 size={13} className="animate-spin" />
+                      <Loader2 size={14} className="animate-spin" />
                     ) : (
-                      <Trash2 size={13} />
+                      <Trash2 size={14} />
                     )}
                   </button>
                 </li>
@@ -1112,7 +1124,7 @@ export function PointCloudPage() {
                   <Icon size={16} />
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="text-sm font-semibold text-content-primary">
+                  <h3 className="oe-card-title">
                     {t(`pointcloud.cap_${i}_title`, { defaultValue: cap.title })}
                   </h3>
                   {cap.upcoming ? (

@@ -25,7 +25,9 @@ from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.events import event_bus
+from app.core.i18n import get_locale
 from app.core.json_merge import merge_metadata
+from app.core.validation.quality_rules import gate_rule_set, warning_findings
 from app.modules.field_diary.models import (
     DiaryActivity,
     DiaryAttachment,
@@ -51,9 +53,12 @@ from app.modules.field_diary.schemas import (
     DiaryEntryUpdate,
     FieldCapture,
     FieldCaptureResponse,
+    FieldHaulTicketCreate,
     FieldInspectionCreate,
     FieldModuleGrantCreate,
+    FieldNcrCreate,
     FieldPunchCreate,
+    FieldSafetyObservationCreate,
     FieldScheduleProgressCreate,
 )
 
@@ -264,6 +269,53 @@ class FieldDiaryService:
 
     # ── Diary entry FSM ───────────────────────────────────────────────────
 
+    @staticmethod
+    def _activity_view(act: DiaryActivity) -> dict[str, Any]:
+        return {
+            "id": str(act.id or ""),
+            "activity_type": act.activity_type,
+            "description": act.description,
+            "hours": act.hours,
+            "started_at": act.started_at,
+            "ended_at": act.ended_at,
+        }
+
+    @staticmethod
+    def _entry_view(entry: DiaryEntry, activities: list[dict[str, Any]], **over: Any) -> dict[str, Any]:
+        view = {
+            "entry": {
+                "id": str(entry.id or ""),
+                "entry_date": entry.entry_date,
+                "status": entry.status,
+                "headcount": entry.headcount,
+                "activities": activities,
+            }
+        }
+        view["entry"].update(over)
+        return view
+
+    async def _gate(
+        self,
+        entry: DiaryEntry,
+        data: dict[str, Any],
+        *,
+        operation: str,
+        before: dict[str, Any] | None = None,
+        warnings_only: bool = False,
+    ) -> list[dict[str, Any]]:
+        report = await gate_rule_set(
+            rule_set="field_diary",
+            data=data,
+            before=before,
+            target_type="diary_entry",
+            target_id=str(entry.id or ""),
+            project_id=entry.project_id,
+            operation=operation,
+            subject="diary entry",
+            warnings_only=warnings_only,
+        )
+        return warning_findings(report)
+
     async def create_diary_entry(
         self,
         data: DiaryEntryCreate,
@@ -292,7 +344,9 @@ class FieldDiaryService:
             metadata_=data.metadata or {},
             status="draft",
         )
+        warnings = await self._gate(entry, self._entry_view(entry, []), operation="create")
         entry = await self.entry_repo.create(entry)
+        entry.validation_warnings = warnings  # type: ignore[attr-defined]
         return entry
 
     async def get_diary_entry(self, entry_id: uuid.UUID) -> DiaryEntry:
@@ -318,8 +372,16 @@ class FieldDiaryService:
             )
         fields = data.model_dump(exclude_unset=True)
         if fields:
+            acts = [self._activity_view(a) for a in await self.activity_repo.list_for_entry(entry_id)]
+            warnings = await self._gate(
+                entry,
+                self._entry_view(entry, acts, **{k: v for k, v in fields.items() if k == "headcount"}),
+                operation="update",
+                before=self._entry_view(entry, acts),
+            )
             await self.entry_repo.update_fields(entry_id, **fields)
             await self.session.refresh(entry)
+            entry.validation_warnings = warnings  # type: ignore[attr-defined]
         return entry
 
     async def submit_diary_entry(
@@ -348,6 +410,11 @@ class FieldDiaryService:
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=("Diary entry is empty - add notes, activities, or attachments before submitting"),
             )
+        warnings = await self._gate(
+            entry,
+            self._entry_view(entry, [self._activity_view(a) for a in activities], status="submitted"),
+            operation="submit",
+        )
         project_id_s = str(entry.project_id)
         author_id_s = str(entry.author_id)
         entry_date_s = entry.entry_date
@@ -359,6 +426,7 @@ class FieldDiaryService:
             submitted_at=now,
         )
         await self.session.refresh(entry)
+        entry.validation_warnings = warnings  # type: ignore[attr-defined]
         event_bus.publish_detached(
             "field_diary.entry.submitted",
             {
@@ -444,6 +512,13 @@ class FieldDiaryService:
         # ORM state. Each work/inspection activity with positive hours becomes
         # a labour row; delays, visits and incidents carry no payable hours.
         activities = await self.activity_repo.list_for_entry(entry_id)
+        acts = [self._activity_view(a) for a in activities]
+        warnings = await self._gate(
+            entry,
+            self._entry_view(entry, acts, status="approved"),
+            operation="approve",
+            before=self._entry_view(entry, acts),
+        )
         labour_rows = self._diary_labour_rows(activities)
         already_published = entry.labour_published_at is not None
         project_id_s = str(entry.project_id)
@@ -458,6 +533,7 @@ class FieldDiaryService:
             approved_by=approver_id,
         )
         await self.session.refresh(entry)
+        entry.validation_warnings = warnings  # type: ignore[attr-defined]
 
         # Feed diary work hours into the shared labour-cost / payroll flow.
         # Best-effort: a rollup failure must not undo an approval the manager
@@ -600,7 +676,7 @@ class FieldDiaryService:
         # device-generated ``client_op_id``; absent for direct online callers.
         client_op_id = data.client_op_id
         if client_op_id:
-            seen = await self.ledger_repo.get_by_client_op_id(client_op_id)
+            seen = await self.ledger_repo.get_by_client_op_id(client_op_id, entry.project_id)
             if seen is not None and seen.result_id is not None:
                 existing = await self.activity_repo.get_by_id(seen.result_id)
                 if existing is not None:
@@ -618,7 +694,15 @@ class FieldDiaryService:
             ended_at=data.ended_at,
             metadata_=data.metadata or {},
         )
+        stored = [self._activity_view(a) for a in await self.activity_repo.list_for_entry(entry_id)]
+        warnings = await self._gate(
+            entry,
+            self._entry_view(entry, [*stored, self._activity_view(activity)]),
+            operation="activity",
+            before=self._entry_view(entry, stored),
+        )
         activity = await self.activity_repo.create(activity)
+        activity.validation_warnings = warnings  # type: ignore[attr-defined]
 
         if client_op_id:
             await self._record_op(
@@ -650,7 +734,7 @@ class FieldDiaryService:
         """
         from sqlalchemy.exc import IntegrityError
 
-        if await self.ledger_repo.get_by_client_op_id(client_op_id) is not None:
+        if await self.ledger_repo.get_by_client_op_id(client_op_id, project_id) is not None:
             return
         try:
             # Wrap ONLY the ledger insert in a SAVEPOINT so a duplicate-race
@@ -698,7 +782,7 @@ class FieldDiaryService:
         # Short-circuit a known replayed op BEFORE touching the entry, so a
         # second drain does not even resolve / create the entry again.
         if data.client_op_id:
-            seen = await self.ledger_repo.get_by_client_op_id(data.client_op_id)
+            seen = await self.ledger_repo.get_by_client_op_id(data.client_op_id, project_id)
             if seen is not None and seen.result_id is not None:
                 existing = await self.activity_repo.get_by_id(seen.result_id)
                 if existing is not None:
@@ -909,6 +993,13 @@ class FieldDiaryService:
 # ── Cross-module field sync dispatcher ─────────────────────────────────────
 
 
+def _haul_op_id(client_op_id: str) -> str:
+    """Fit a capture id into the haul module's 80-char key without letting two long ids collide."""
+    if len(client_op_id) <= 80:
+        return client_op_id
+    return hashlib.sha256(client_op_id.encode()).hexdigest()
+
+
 class FieldSyncService:
     """Hub that routes an offline-captured field write into the target module.
 
@@ -934,13 +1025,14 @@ class FieldSyncService:
         self,
         client_op_id: str,
         expected_type: str,
+        project_id: uuid.UUID,
     ) -> uuid.UUID | None:
         """Return the prior downstream id for a known op, or ``None`` if new.
 
         ``None`` is also returned when the ledger row exists but the downstream
         row was since deleted, so the caller re-creates and re-points the ledger.
         """
-        seen = await self.ledger_repo.get_by_client_op_id(client_op_id)
+        seen = await self.ledger_repo.get_by_client_op_id(client_op_id, project_id)
         if seen is None or seen.result_id is None:
             return None
         if seen.result_type != expected_type:
@@ -964,7 +1056,7 @@ class FieldSyncService:
 
         project_id = field_session.project_id
 
-        prior = await self._seen_result(data.client_op_id, "punchlist_item")
+        prior = await self._seen_result(data.client_op_id, "punchlist_item", field_session.project_id)
         if prior is not None:
             return FieldCaptureResponse(
                 client_op_id=data.client_op_id,
@@ -974,6 +1066,11 @@ class FieldSyncService:
                 result_id=prior,
                 http_status=200,
             )
+        stale = await self._stale_rejection(
+            data, target_module="punchlist", target_kind="punch_item", project_id=project_id
+        )
+        if stale is not None:
+            return stale
 
         repo = PunchListRepository(self.session)
         item = PunchItem(
@@ -1004,6 +1101,7 @@ class FieldSyncService:
             target_kind="punch_item",
             result_id=item.id,
             http_status=201,
+            warning_code=self._capture_warning(data),
         )
 
     async def capture_inspection(
@@ -1017,7 +1115,7 @@ class FieldSyncService:
 
         project_id = field_session.project_id
 
-        prior = await self._seen_result(data.client_op_id, "inspection")
+        prior = await self._seen_result(data.client_op_id, "inspection", field_session.project_id)
         if prior is not None:
             return FieldCaptureResponse(
                 client_op_id=data.client_op_id,
@@ -1027,6 +1125,11 @@ class FieldSyncService:
                 result_id=prior,
                 http_status=200,
             )
+        stale = await self._stale_rejection(
+            data, target_module="inspections", target_kind="inspection", project_id=project_id
+        )
+        if stale is not None:
+            return stale
 
         repo = InspectionRepository(self.session)
         inspection = QualityInspection(
@@ -1057,6 +1160,7 @@ class FieldSyncService:
             target_kind="inspection",
             result_id=inspection.id,
             http_status=201,
+            warning_code=self._capture_warning(data),
         )
 
     async def capture_schedule_progress(
@@ -1084,7 +1188,7 @@ class FieldSyncService:
         from app.modules.schedule.service import ScheduleService
 
         # 1. Idempotent replay short-circuit (returns the prior activity id).
-        prior = await self._seen_result(data.client_op_id, "schedule_activity_progress")
+        prior = await self._seen_result(data.client_op_id, "schedule_activity_progress", field_session.project_id)
         if prior is not None:
             return FieldCaptureResponse(
                 client_op_id=data.client_op_id,
@@ -1094,6 +1198,11 @@ class FieldSyncService:
                 result_id=prior,
                 http_status=200,
             )
+        stale = await self._stale_rejection(
+            data, target_module="schedule", target_kind="schedule_progress", project_id=field_session.project_id
+        )
+        if stale is not None:
+            return stale
 
         # 2. IDOR guard (critical). Resolve activity -> schedule -> project_id
         #    and require it to equal the session's pinned project. A cross-project
@@ -1209,7 +1318,206 @@ class FieldSyncService:
             target_kind="schedule_progress",
             result_id=data.activity_id,
             http_status=201,
+            warning_code=self._capture_warning(data),
         )
+
+    async def _stale_rejection(
+        self,
+        data: FieldCapture,
+        *,
+        target_module: str,
+        target_kind: str,
+        project_id: uuid.UUID,
+    ) -> FieldCaptureResponse | None:
+        """Run the ``field_diary_capture`` rule set; a rejection response when the op is too old.
+
+        Nothing is written and no ledger row is recorded, so the person can
+        re-enter the capture and it will carry today's date.
+        """
+        from app.core.validation.engine import validation_engine
+        from app.modules.field_diary.capture_age import MAX_OP_AGE_DAYS, REASON_OP_TOO_OLD, op_age_days
+
+        report = await validation_engine.validate(
+            data={"captured_at": data.captured_at, "kind": target_kind, "max_age_days": MAX_OP_AGE_DAYS},
+            rule_sets=["field_diary_capture"],
+            target_type=target_kind,
+            target_id=data.client_op_id,
+            project_id=str(project_id),
+            metadata={"locale": get_locale()},
+        )
+        # The direct check is a backstop: with the rule set unregistered the engine
+        # passes silently, and a silent pass would replay a stale write.
+        age = op_age_days(data.captured_at)
+        if not report.has_errors and (age is None or age <= MAX_OP_AGE_DAYS):
+            return None
+        return FieldCaptureResponse(
+            client_op_id=data.client_op_id,
+            status="rejected",
+            target_module=target_module,
+            target_kind=target_kind,
+            http_status=422,
+            reason_code=REASON_OP_TOO_OLD,
+        )
+
+    async def capture_ncr(self, field_session: FieldSession, data: FieldNcrCreate) -> FieldCaptureResponse:
+        """Raise an NCR from a field capture, idempotently, through the NCR module's own service."""
+        from app.modules.ncr.schemas import NCRCreate
+        from app.modules.ncr.service import NCRService
+
+        project_id = field_session.project_id
+        prior = await self._seen_result(data.client_op_id, "ncr", field_session.project_id)
+        if prior is not None:
+            return FieldCaptureResponse(
+                client_op_id=data.client_op_id,
+                status="applied",
+                target_module="ncr",
+                target_kind="ncr",
+                result_id=prior,
+                http_status=200,
+            )
+        stale = await self._stale_rejection(data, target_module="ncr", target_kind="ncr", project_id=project_id)
+        if stale is not None:
+            return stale
+        has_position = data.lat is not None and data.lon is not None
+        create = NCRCreate(
+            project_id=project_id,
+            title=data.title,
+            description=data.description,
+            ncr_type=data.ncr_type,
+            severity=data.severity,
+            location_description=data.location_description,
+            location_lat=data.lat if has_position else None,
+            location_lon=data.lon if has_position else None,
+            location_accuracy_m=data.accuracy_m if has_position else None,
+            metadata=self._capture_metadata(data),
+        )
+        ncr = await NCRService(self.session).create_ncr(create, user_id=str(field_session.user_id))
+        await self.field_svc._record_op(
+            data.client_op_id,
+            project_id=project_id,
+            user_id=field_session.user_id,
+            op_kind="field.capture.ncr",
+            result_type="ncr",
+            result_id=ncr.id,
+        )
+        return FieldCaptureResponse(
+            client_op_id=data.client_op_id,
+            status="applied",
+            target_module="ncr",
+            target_kind="ncr",
+            result_id=ncr.id,
+            http_status=201,
+            warning_code=self._capture_warning(data),
+        )
+
+    async def capture_safety_observation(
+        self, field_session: FieldSession, data: FieldSafetyObservationCreate
+    ) -> FieldCaptureResponse:
+        """Raise a safety observation from a field capture, idempotently."""
+        from app.modules.safety.schemas import ObservationCreate
+        from app.modules.safety.service import SafetyService
+
+        project_id = field_session.project_id
+        prior = await self._seen_result(data.client_op_id, "safety_observation", field_session.project_id)
+        if prior is not None:
+            return FieldCaptureResponse(
+                client_op_id=data.client_op_id,
+                status="applied",
+                target_module="safety",
+                target_kind="safety_observation",
+                result_id=prior,
+                http_status=200,
+            )
+        stale = await self._stale_rejection(
+            data, target_module="safety", target_kind="safety_observation", project_id=project_id
+        )
+        if stale is not None:
+            return stale
+        create = ObservationCreate(
+            project_id=project_id,
+            observation_type=data.observation_type,
+            description=data.description,
+            location=data.location,
+            severity=data.severity,
+            likelihood=data.likelihood,
+            immediate_action=data.immediate_action,
+            metadata=self._capture_metadata(data),
+        )
+        obs = await SafetyService(self.session).create_observation(create, user_id=str(field_session.user_id))
+        await self.field_svc._record_op(
+            data.client_op_id,
+            project_id=project_id,
+            user_id=field_session.user_id,
+            op_kind="field.capture.safety_observation",
+            result_type="safety_observation",
+            result_id=obs.id,
+        )
+        return FieldCaptureResponse(
+            client_op_id=data.client_op_id,
+            status="applied",
+            target_module="safety",
+            target_kind="safety_observation",
+            result_id=obs.id,
+            http_status=201,
+            warning_code=self._capture_warning(data),
+        )
+
+    async def capture_haul_ticket(
+        self, field_session: FieldSession, data: FieldHaulTicketCreate
+    ) -> FieldCaptureResponse:
+        """Record a haul ticket from a field capture; the haul module computes weights and amounts."""
+        from app.modules.haul_tickets.schemas import TicketCreate
+        from app.modules.haul_tickets.service import HaulTicketService
+
+        project_id = field_session.project_id
+        prior = await self._seen_result(data.client_op_id, "haul_ticket", field_session.project_id)
+        if prior is not None:
+            return FieldCaptureResponse(
+                client_op_id=data.client_op_id,
+                status="applied",
+                target_module="haul_tickets",
+                target_kind="haul_ticket",
+                result_id=prior,
+                http_status=200,
+            )
+        stale = await self._stale_rejection(
+            data, target_module="haul_tickets", target_kind="haul_ticket", project_id=project_id
+        )
+        if stale is not None:
+            return stale
+        fields = data.model_dump(
+            exclude={"client_op_id", "captured_at", "lat", "lon", "accuracy_m", "device_hint"}, exclude_none=True
+        )
+        # The capture id doubles as the haul module's op id, so the row itself
+        # also refuses a duplicate if the ledger row were ever lost.
+        create = TicketCreate(
+            project_id=project_id, client_op_id=_haul_op_id(data.client_op_id), source="field", **fields
+        )
+        row, created = await HaulTicketService(self.session).create(create, str(field_session.user_id))
+        await self.field_svc._record_op(
+            data.client_op_id,
+            project_id=project_id,
+            user_id=field_session.user_id,
+            op_kind="field.capture.haul_ticket",
+            result_type="haul_ticket",
+            result_id=row.id,
+        )
+        return FieldCaptureResponse(
+            client_op_id=data.client_op_id,
+            status="applied",
+            target_module="haul_tickets",
+            target_kind="haul_ticket",
+            result_id=row.id,
+            http_status=201 if created else 200,
+            warning_code=self._capture_warning(data) if created else None,
+        )
+
+    @staticmethod
+    def _capture_warning(data: FieldCapture) -> str | None:
+        """Warning code when the capture time is missing or unreadable (the op is then judged as captured now)."""
+        from app.modules.field_diary.capture_age import capture_time_warning
+
+        return capture_time_warning(data.captured_at)
 
     @staticmethod
     def _capture_metadata(data: FieldCapture) -> dict[str, Any]:
@@ -1222,6 +1530,9 @@ class FieldSyncService:
             value = getattr(data, key, None)
             if value is not None:
                 block[key] = value
+        warning = FieldSyncService._capture_warning(data)
+        if warning:
+            block["captured_at_warning"] = warning
         return {"field_capture": block}
 
     async def list_ops(

@@ -1,4 +1,11 @@
 {
+  "document_tables.rules.empty_ok": "جدول {table} میں قطاریں ہیں۔",
+  "document_tables.rules.empty_fail": "جدول {table} خالی ہے۔",
+  "document_tables.rules.no_tables": "کوئی جدول نہیں ملی۔",
+  "document_tables.rules.numeric_ok": "جدول {table} کے ہر عددی کالم میں اعداد ہیں۔",
+  "document_tables.rules.numeric_fail": "جدول {table}، کالم {column}: \"{value}\" عدد نہیں ہے۔",
+  "document_tables.rules.header_ok": "جدول {table} میں ہیڈر قطار ہے۔",
+  "document_tables.rules.header_fail": "جدول {table} میں ہیڈر قطار نہیں ہے؛ اس کے کالم نمبر شدہ ہیں۔",
   "costs.catalog_name_unavailable": "یہ نام نئے کیٹلاگ کے لیے استعمال نہیں ہو سکتا۔ کوئی اور نام منتخب کریں۔",
   "app": {
     "name": "OpenConstructionERP",
@@ -788,7 +795,8 @@
         "no_rejections": "کچھ بھی مسترد نہیں ہوا۔",
         "sig_delivered_by": "ترسیل کنندہ",
         "counterparty_tax_id": "ٹیکس شناختی نمبر",
-        "counterparty_address": "پتہ"
+        "counterparty_address": "پتہ",
+        "delivery_address": "ترسیل کا پتہ"
       },
       "labels": {
         "po_status": {
@@ -861,7 +869,8 @@
         "gross_settled": "طے شدہ مجموعی رقم",
         "no_withholding": "اس ادائیگی سے کوئی رقم نہیں روکی گئی۔",
         "counterparty_tax_id": "ٹیکس شناختی نمبر",
-        "counterparty_address": "پتہ"
+        "counterparty_address": "پتہ",
+        "supply_date": "فراہمی کی تاریخ"
       },
       "labels": {
         "invoice_status": {
@@ -1393,6 +1402,49 @@
     },
     "boq_pdf": {
       "strings": {
+        "offer_item": "مد",
+        "offer_description": "تفصیل",
+        "offer_qty": "مقدار",
+        "offer_unit": "اکائی",
+        "offer_unit_price": "فی اکائی قیمت",
+        "offer_total": "کل",
+        "offer_optional": "اختیاری",
+        "offer_alternative": "{ref} کا متبادل",
+        "offer_provisional": "عارضی رقم",
+        "offer_lump_sum": "یکمشت رقم",
+        "offer_daywork": "یومیہ شرح",
+        "offer_by_others": "دوسروں کی طرف سے",
+        "offer_not_included": "کل میں شامل نہیں",
+        "offer_schedule": "ادائیگی کا شیڈول",
+        "offer_instalment": "قسط",
+        "offer_percent": "%",
+        "offer_amount": "خالص",
+        "offer_gross": "مجموعی",
+        "offer_due": "واجب الادا",
+        "offer_acceptance": "منظوری",
+        "offer_accepted_on": "تاریخ",
+        "offer_signature": "دستخط اور نام",
+        "offer_number": "پیشکش نمبر",
+        "offer_date": "تاریخ",
+        "offer_valid_until": "اس تاریخ تک قابلِ قبول",
+        "offer_reference": "آپ کا حوالہ",
+        "offer_project": "پراجیکٹ",
+        "offer_site": "سائٹ",
+        "offer_contact": "رابطہ",
+        "offer_licence": "لائسنس نمبر",
+        "offer_subtotal": "ذیلی مجموعہ {name}",
+        "offer_net_total": "خالص کل",
+        "offer_tax_on": "{base} پر {label} {rate}%",
+        "offer_exclusions": "مستثنیات",
+        "offer_assumptions": "مفروضات",
+        "offer_preliminaries": "ابتدائی کام",
+        "offer_draft": "مسودہ",
+        "offer_attn": "بتوجہ",
+        "offer_reverse_charge": "ریورس چارج: ٹیکس وصول کنندہ پر واجب ہے",
+        "offer_tax_exempt": "ٹیکس سے مستثنیٰ",
+        "offer_signing": "دستخط پر",
+        "offer_completion": "تکمیل پر",
+        "offer_days_after": "{event} کے {days} دن بعد",
         "ai_generated": "مصنوعی ذہانت سے تیار شدہ",
         "drawing": "ڈرائنگ",
         "cost_estimate": "لاگت کا تخمینہ",
@@ -1431,7 +1483,12 @@
         "status_final": "حتمی",
         "status_archived": "محفوظ شدہ",
         "subject": "مقداروں کا بل",
-        "tax_vat": "VAT"
+        "tax_vat": "VAT",
+        "tax_included_in_prices": "{tax} قیمتوں میں شامل ہے",
+        "client": "گاہک",
+        "client_address": "گاہک کا پتہ",
+        "project_number": "منصوبے کا نمبر",
+        "payment_terms": "ادائیگی کی شرائط"
       }
     },
     "einvoice_pdf": {
@@ -1549,6 +1606,221 @@
           "Top Risks": "اہم خطرات",
           "Site Photos": "سائٹ کی تصاویر",
           "Summary": "خلاصہ"
+        }
+      }
+    },
+    "site_sensors_pour_record": {
+      "strings": {
+        "title": "ڈھلائی کا ریکارڈ",
+        "element": "عنصر",
+        "sensor": "سینسر",
+        "pour": "ڈھلائی حصہ",
+        "mix": "مکسچر",
+        "cast_at": "ڈھلائی کی تاریخ",
+        "struck_at": "سانچہ ہٹایا",
+        "target": "ہدف مضبوطی (MPa)",
+        "strength": "ہٹاتے وقت مضبوطی (MPa)",
+        "maturity": "ہٹاتے وقت پختگی",
+        "struck_by": "ہٹانے والا",
+        "reason": "ہدف سے کم پر ہٹانے کی وجہ",
+        "no_reason": "ہدف مضبوطی یا اس سے زیادہ پر ہٹایا۔",
+        "curve": "درجہ حرارت اور پختگی",
+        "time": "وقت",
+        "temp": "درجہ حرارت (°C)",
+        "index_c_h": "پختگی (°C·h)",
+        "index_h": "مساوی عمر (h)",
+        "status": "ہٹا دیا",
+        "page": "صفحہ {page} از {total}",
+        "generated": "تیار کردہ {timestamp}"
+      }
+    },
+    "site_sensors_evidence": {
+      "strings": {
+        "register_title": "سینسر ثبوت",
+        "register_filename": "sensor-evidence",
+        "empty_register": "اس مدت میں کوئی ریڈنگ نہیں۔",
+        "device": "آلہ",
+        "sensor_kind": "قسم",
+        "limit": "حد",
+        "period_from": "سے (UTC)",
+        "period_to": "تک (UTC)",
+        "reading_count": "ریڈنگز",
+        "peak": "بلند ترین قدر",
+        "lowest": "کم ترین قدر",
+        "mean": "اوسط",
+        "over_limit": "درج شدہ تجاوزات",
+        "csv_digest": "CSV فائل کا سالمیت کوڈ (SHA-256)",
+        "summarised": "{total} ریڈنگز کے گھنٹہ وار خلاصے۔ CSV فائل میں ہر ریڈنگ ہے۔",
+        "col_time": "وقت (UTC)",
+        "col_value": "قدر",
+        "col_min": "کم ترین",
+        "col_max": "بلند ترین",
+        "col_count": "ریڈنگز"
+      }
+    },
+    "gantt_pdf": {
+      "strings": {
+        "title": "شیڈول (گینٹ چارٹ)",
+        "project": "منصوبہ",
+        "schedule": "شیڈول",
+        "baseline": "بنیادی منصوبہ",
+        "no_baseline": "کوئی نہیں",
+        "exported": "برآمد کیا گیا",
+        "data_date": "ڈیٹا کی تاریخ",
+        "col_wbs": "WBS",
+        "col_activity": "سرگرمی",
+        "col_start": "آغاز",
+        "col_finish": "اختتام",
+        "col_duration": "دن",
+        "legend_current": "موجودہ منصوبہ",
+        "legend_progress": "پیش رفت",
+        "legend_critical": "اہم راستہ",
+        "legend_baseline": "بنیادی منصوبہ",
+        "legend_actual": "اصل",
+        "legend_milestone": "سنگ میل",
+        "legend_summary": "خلاصہ",
+        "week_short": "ہ{n}",
+        "quarter_short": "س{n}",
+        "sheet_of": "شیٹ {page} از {total}",
+        "no_activities": "اس شیڈول میں ابھی کوئی سرگرمی نہیں۔"
+      }
+    },
+    "contracts": {
+      "strings": {
+        "doc_title": "معاہدہ",
+        "col_code": "کوڈ",
+        "col_title": "عنوان",
+        "col_type": "معاہدے کی قسم",
+        "col_role": "معاہدے کا فریق",
+        "col_counterparty": "دوسرا فریق",
+        "col_original_value": "ابتدائی مالیت",
+        "col_total_value": "معاہدے کی مالیت",
+        "col_retention": "روکی گئی رقم",
+        "col_start": "آغاز کی تاریخ",
+        "col_end": "اختتام کی تاریخ",
+        "col_signed": "دستخط کی تاریخ",
+        "line_code": "کوڈ",
+        "line_description": "تفصیل",
+        "line_unit": "اکائی",
+        "line_quantity": "مقدار",
+        "line_unit_rate": "فی اکائی نرخ",
+        "lines": "کام کی قدر کا شیڈول",
+        "signer_company": "کمپنی کی جانب سے"
+      },
+      "labels": {
+        "status": {
+          "draft": "مسودہ",
+          "active": "فعال",
+          "suspended": "معطل",
+          "completed": "مکمل",
+          "terminated": "فسخ شدہ"
+        },
+        "type": {
+          "lump_sum": "یکمشت رقم",
+          "gmp": "GMP",
+          "cost_plus": "لاگت جمع منافع",
+          "tm": "وقت اور مواد",
+          "unit_price": "فی اکائی قیمت",
+          "design_build": "ڈیزائن اور تعمیر",
+          "combination": "مخلوط",
+          "remeasurement": "دوبارہ پیمائش",
+          "framework": "فریم ورک معاہدہ",
+          "call_off": "کال آف آرڈر"
+        },
+        "party": {
+          "client": "کلائنٹ معاہدہ",
+          "subcontractor": "ذیلی معاہدہ"
+        }
+      }
+    },
+    "opening_register": {
+      "strings": {
+        "register_title": "اوپننگ رجسٹر",
+        "col_number": "نمبر",
+        "col_level": "منزل",
+        "col_host": "میزبان عنصر",
+        "col_title": "تفصیل",
+        "col_system": "سسٹم",
+        "col_size": "سائز (ملی میٹر)",
+        "col_fire": "فائر ریٹنگ",
+        "col_seal": "سیل سسٹم",
+        "col_decided": "فیصلے کی تاریخ",
+        "col_requesting": "درخواست گزار شعبہ",
+        "col_host_stable_id": "عنصر آئی ڈی",
+        "col_coordinates": "نقاط (میٹر)",
+        "register_filename": "opening-register"
+      },
+      "labels": {
+        "status": {
+          "draft": "مسودہ",
+          "submitted": "جمع کرایا گیا",
+          "under_review": "زیر جائزہ",
+          "approved": "منظور",
+          "approved_with_changes": "تبدیلیوں کے ساتھ منظور",
+          "rejected": "مسترد",
+          "built": "تعمیر شدہ",
+          "verified": "تصدیق شدہ",
+          "withdrawn": "واپس لیا گیا",
+          "resolved": "حل شدہ"
+        },
+        "system": {
+          "duct": "ڈکٹ",
+          "pipe": "پائپ",
+          "cable_tray": "کیبل ٹرے",
+          "conduit": "کنڈیوٹ",
+          "busbar": "بس بار",
+          "sprinkler": "اسپرنکلر",
+          "drainage": "نکاسی",
+          "gas": "گیس",
+          "other": "دیگر"
+        }
+      }
+    },
+    "issues_register": {
+      "strings": {
+        "register_title": "مسائل کا رجسٹر",
+        "col_reference": "حوالہ",
+        "col_source": "ماخذ",
+        "col_title": "مسئلہ",
+        "col_status": "حیثیت",
+        "col_priority": "ترجیح",
+        "col_assignee": "ذمہ دار",
+        "col_company": "کمپنی",
+        "col_due": "آخری تاریخ",
+        "col_location": "مقام",
+        "col_revision": "جس نظرِ ثانی میں اٹھایا گیا",
+        "empty_register": "اس رجسٹر سے کوئی مسئلہ مطابقت نہیں رکھتا۔",
+        "register_filename": "masail-register"
+      },
+      "labels": {
+        "source": {
+          "punch": "ادھورا کام کا آئٹم",
+          "ncr": "NCR",
+          "rfi": "RFI",
+          "clash": "ٹکراؤ",
+          "bcf": "BCF موضوع",
+          "inspection": "معائنہ",
+          "supervision": "نگرانی کا ریمارک",
+          "task": "کام",
+          "defect": "نقص",
+          "commissioning": "کمیشننگ",
+          "neighbour": "پڑوسی کی شکایت",
+          "markup": "مارک اپ",
+          "opening": "کھلی جگہ کی درخواست",
+          "site_notice": "سائٹ نوٹس"
+        },
+        "status": {
+          "open": "کھلا",
+          "in_progress": "جاری",
+          "resolved": "حل شدہ",
+          "closed": "بند"
+        },
+        "priority": {
+          "critical": "نازک",
+          "high": "اعلیٰ",
+          "medium": "درمیانی",
+          "low": "کم",
+          "none": "کوئی نہیں"
         }
       }
     }
@@ -1978,7 +2250,25 @@
       "notifications.portal.user_invited.title": "پورٹل صارف کو مدعو کیا گیا",
       "notifications.portal.user_invited.body": "{portal_user_email} کو {portal_role} کے طور پر مدعو کیا گیا۔",
       "notifications.portal.message_received.title": "پورٹل پر نیا پیغام",
-      "notifications.portal.message_received.body": "{buyer_name} نے پیغام بھیجا۔"
+      "notifications.portal.message_received.body": "{buyer_name} نے پیغام بھیجا۔",
+      "dispatch.notify.plan_title": "Your daily plan is ready",
+      "dispatch.notify.plan_body": "Plan for {day}: {lines} lines.",
+      "notifications.monitoring.alert.title": "نگرانی کا انتباہ",
+      "notifications.monitoring.action.title": "نگرانی کی کارروائی کی سطح",
+      "notifications.monitoring.alarm.title": "نگرانی کا الارم",
+      "notifications.monitoring.crossed.body": "نقطہ {point}: {displacement} mm، {rate} mm/day۔",
+      "notifications.bi.dashboard_snapshot.title": "ڈیش بورڈ اسنیپ شاٹ محفوظ ہو گیا",
+      "notifications.bi.dashboard_snapshot.body": "{dashboard} کا PDF اسنیپ شاٹ پروجیکٹ کے CDE میں ہے۔",
+      "notification.opening_submitted_title": "جائزے کے لیے اوپننگ کی درخواست",
+      "notification.opening_submitted_body": "{number} - {title}، آخری تاریخ {due_date}",
+      "notification.opening_approved_title": "اوپننگ کی درخواست منظور",
+      "notification.opening_approved_with_changes_title": "اوپننگ تبدیلیوں کے ساتھ منظور",
+      "notification.opening_rejected_title": "اوپننگ کی درخواست مسترد",
+      "notification.opening_decided_body": "{number} - {title}",
+      "notifications.issues.assigned.title": "آپ کو ایک مسئلہ تفویض کیا گیا",
+      "notifications.issues.assigned.body": "{source}: {title}",
+      "notifications.issues.guest_response.title": "کسی مسئلے پر بیرونی جواب",
+      "notifications.issues.guest_response.body": "{guest} ({company}) نے “{title}” پر جواب دیا۔"
     },
     "schedule_headers": {
       "headers": {
@@ -2538,5 +2828,122 @@
         "cumulative": "جمع شدہ پوزیشن"
       }
     }
+  },
+  "photos": {
+    "errors": {
+      "not_found": "تصویر نہیں ملی",
+      "no_files": "اپ لوڈ کے لیے کم از کم ایک تصویر منتخب کریں",
+      "too_many_files": "ایک وقت میں زیادہ سے زیادہ {max} تصاویر اپ لوڈ کریں",
+      "target_not_found": "جس ریکارڈ سے جوڑنا ہے وہ اس پروجیکٹ میں نہیں ملا",
+      "link_not_found": "یہ تصویر اس ریکارڈ سے جڑی ہوئی نہیں ہے",
+      "album_not_found": "البم نہیں ملا",
+      "album_name_required": "البم کا نام رکھیں",
+      "album_exists": "اس پروجیکٹ میں '{name}' نام کا البم پہلے سے موجود ہے",
+      "plan_room_unavailable": "ڈرائنگ پن کے لیے Plan Room ماڈیول درکار ہے",
+      "document_not_found": "ڈرائنگ اس پروجیکٹ میں نہیں ملی",
+      "compare_same_photo": "موازنے کے لیے دو مختلف تصاویر منتخب کریں",
+      "compare_not_found": "موازنہ نہیں ملا",
+      "suggestion_not_found": "تجویز نہیں ملی",
+      "suggestion_reviewed": "اس تجویز کا جائزہ پہلے ہی لیا جا چکا ہے",
+      "suggestion_invalid": "ترمیم شدہ تجویز درست نہیں ہے",
+      "bad_source": "تصویر کا ماخذ نامعلوم ہے",
+      "bad_device": "ڈیوائس کا کیپچر ڈیٹا پڑھا نہیں جا سکا",
+      "target_incomplete": "ریکارڈ کی قسم اور ریکارڈ آئی ڈی دونوں دیں",
+      "rate_limited": "بہت زیادہ درخواستیں، ایک منٹ بعد دوبارہ کوشش کریں",
+      "export_not_found": "ایکسپورٹ نہیں ملا",
+      "export_not_ready": "ایکسپورٹ ابھی تیار نہیں ہے",
+      "gps_pair": "عرض بلد اور طول بلد ایک ساتھ دیں",
+      "bad_ai_kinds": "کیپشن، ٹیگ، پیش رفت یا خطرہ منتخب کریں",
+      "file_missing": "تصویر کی فائل اسٹوریج میں موجود نہیں",
+      "walk_not_found": "سائٹ واک نہیں ملی",
+      "walk_point_not_found": "اس واک میں تصویر کا نقطہ نہیں ملا",
+      "walk_route_not_found": "پروجیکٹ میں اس راستے والی کوئی واک نہیں ہے",
+      "walk_too_many_points": "ایک واک میں زیادہ سے زیادہ {max} نقطے ہو سکتے ہیں",
+      "walk_station_taken": "اسٹیشن {station} اس واک میں پہلے سے استعمال ہو رہا ہے",
+      "walk_reorder_mismatch": "نئی ترتیب میں واک کا ہر نقطہ بالکل ایک بار ہونا چاہیے",
+      "issue_module_unavailable": "اس قسم کے مسئلے کا ماڈیول انسٹال نہیں ہے",
+      "walk_without_sheet": "یہ واک کسی ڈرائنگ شیٹ پر نہیں رکھی گئی"
+    },
+    "validation": {
+      "taken_at_missing": "تصویر '{name}' میں کھینچنے کا وقت نہیں ہے",
+      "taken_at_missing_fix": "تصویر کھینچنے کی تاریخ درج کریں، یا ایپ میں دوبارہ کھینچیں",
+      "taken_at_future": "تصویر '{name}' کی تاریخ {taken_at} ہے، یعنی مستقبل کی",
+      "taken_at_before_project": "تصویر '{name}' کی تاریخ {taken_at} ہے، جو پروجیکٹ کے آغاز سے ایک سال سے زیادہ پہلے کی ہے",
+      "taken_at_fix": "کھینچنے کی تاریخ درست کریں یا کیمرے کی گھڑی چیک کریں",
+      "gps_inaccurate": "'{name}' کا مقام صرف {accuracy} میٹر تک درست ہے",
+      "gps_off_site": "تصویر '{name}' سائٹ سے {distance_km} کلومیٹر دور کھینچی گئی",
+      "gps_fix": "مقام چیک کریں یا لوکیشن آن رکھ کر سائٹ پر دوبارہ تصویر کھینچیں",
+      "link_missing": "تصویر '{name}' ایسے {kind} سے جڑی ہے جو اب اس پروجیکٹ میں موجود نہیں",
+      "link_missing_fix": "لنک ہٹائیں یا تصویر کو درست ریکارڈ سے جوڑیں",
+      "duplicate": "تصویر '{name}' مزید {count} بار آرکائیو ہے",
+      "duplicate_fix": "ایک کاپی رکھیں اور جہاں ضرورت ہو وہاں جوڑیں",
+      "evidence_weak": "تصویر '{name}' کا ثبوتی درجہ '{grade}' ہے",
+      "evidence_weak_fix": "لوکیشن آن رکھ کر ایپ میں تصویر کھینچیں",
+      "ai_unreviewed": "AI کی {kind} تجویز {days} دن سے زیادہ جائزے کی منتظر ہے",
+      "ai_unreviewed_fix": "تجویز قبول کریں یا مسترد کریں",
+      "hazard_open": "قبول شدہ خطرے '{hazard}' کا کوئی حفاظتی مشاہدہ نہیں ہے",
+      "hazard_open_fix": "حفاظتی مشاہدہ درج کریں اور تصویر کو اس سے جوڑیں",
+      "file_missing": "تصویر '{name}' کی فائل اسٹوریج میں موجود نہیں",
+      "file_missing_fix": "تصویر دوبارہ اپ لوڈ کریں یا بیک اپ سے بحال کریں"
+    },
+    "walk_validation": {
+      "point_off_sheet": "نقطہ {station} شیٹ سے باہر ہے",
+      "point_off_sheet_fix": "نقطے کو ڈرائنگ پر منتقل کریں",
+      "heading_missing": "نقطہ {station} کی کوئی سمت نہیں",
+      "heading_missing_fix": "بتائیں کہ پینوراما کا مرکز کس طرف ہے",
+      "point_not_captured": "نقطہ {station} کی ابھی کوئی تصویر نہیں",
+      "point_not_captured_fix": "اس نقطے پر پینوراما لیں",
+      "not_panorama": "نقطہ {station} کی تصویر 360° پینوراما نہیں ہے",
+      "not_panorama_fix": "360° تصویر لیں یا تصویر کو پینوراما کے طور پر نشان زد کریں",
+      "panorama_small": "نقطہ {station} پر پینوراما کی چوڑائی {width} px ہے، جو {min} px سے کم ہے",
+      "panorama_small_fix": "زیادہ ریزولوشن استعمال کریں"
+    }
+  },
+  "capital_plan": {
+    "export": {
+      "sheet": "سرمایہ جاتی منصوبہ",
+      "col": {
+        "title": "پراجیکٹ",
+        "priority": "ترجیح",
+        "status": "حالت",
+        "total": "کل لاگت"
+      },
+      "row": {
+        "envelope": "بجٹ کی حد",
+        "demand": "طلب",
+        "gap": "فرق"
+      }
+    }
+  },
+  "monitoring.crossed.fail": "نقطہ {id}: نقل مکانی {d} ملی میٹر یا شرح {r} ملی میٹر/دن نے سطح {level} عبور کی",
+  "monitoring.crossed.suggestion": "نقطہ اور ڈھانچہ دیکھیں، پھر نوٹ کے ساتھ الرٹ کی تصدیق کریں۔",
+  "monitoring.level.ok": "OK",
+  "monitoring.level.alert": "انتباہ",
+  "monitoring.level.action": "کارروائی",
+  "monitoring.level.alarm": "الارم",
+  "monitoring.risk.title": "مانیٹرنگ نقطہ {id}، سطح {level} پر",
+  "monitoring.risk.description": "نقل مکانی {d} ملی میٹر، شرح {r} ملی میٹر/دن، {profile} کے مقابلے میں۔ مسودہ مانیٹرنگ نے کھولا: اسے دیکھیں اور ذمہ دار مقرر کریں۔",
+  "monitoring.report.title": "مانیٹرنگ الارم رپورٹ",
+  "monitoring.report.project": "منصوبہ",
+  "monitoring.report.crs": "کوآرڈینیٹ نظام",
+  "monitoring.report.profile": "حد کا پروفائل",
+  "monitoring.report.generated": "تیار کردہ",
+  "monitoring.report.point": "نقطہ",
+  "monitoring.report.baseline": "بنیادی قدر (م)",
+  "monitoring.report.latest": "تازہ ترین قدر (م)",
+  "monitoring.report.displacement": "نقل مکانی (ملی میٹر)",
+  "monitoring.report.rate": "شرح (ملی میٹر/دن)",
+  "monitoring.report.level": "سطح",
+  "monitoring.report.acknowledged": "تصدیق شدہ",
+  "monitoring.report.counts": "الارم: {alarm} · کارروائی: {action} · انتباہ: {alert} · OK: {ok}",
+  "monitoring.report.findings": "نتائج",
+  "monitoring.report.no_profile": "کوئی پروفائل نہیں، ایک مقرر کریں",
+  "monitoring.report.ack_yes": "ہاں",
+  "monitoring.report.ack_no": "نہیں",
+  "issues_register": {
+    "overdue": "مسئلہ '{title}' کھلا ہے اور اس کی آخری تاریخ {due} تھی",
+    "unassigned": "مسئلہ '{title}' کھلا ہے اور کسی کو تفویض نہیں کیا گیا",
+    "stale": "مسئلہ '{title}' {raised} کو اٹھایا گیا؛ موجودہ نظرِ ثانی {current} ہے",
+    "urgent_no_due": "فوری مسئلہ '{title}' کی کوئی آخری تاریخ نہیں"
   }
 }

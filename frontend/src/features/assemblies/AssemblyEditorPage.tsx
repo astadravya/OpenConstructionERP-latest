@@ -1,9 +1,11 @@
 // DDC-CWICR-OE: DataDrivenConstruction · OpenConstructionERP​‌‍⁠​‌‍⁠​‌‍⁠​‌‍⁠
 // Copyright (c) 2026 Artem Boiko / DataDrivenConstruction
+import { parseApplyQuantity } from './applyQuantity';
 import { useState, useCallback, useRef, useMemo, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useHasPermission } from '@/shared/lib/permissionGates';
+import { usePermissionReason } from '@/shared/lib/permissionReason';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   Plus,
@@ -30,6 +32,7 @@ import {
 } from 'lucide-react';
 import clsx from 'clsx';
 import { Button, Badge, Card, Input, Breadcrumb, ConfirmDialog, DismissibleInfo } from '@/shared/ui';
+import { DataPathsButton } from '@/shared/ui/DataPaths/DataPathsButton';
 import { useConfirm } from '@/shared/hooks/useConfirm';
 import { apiGet, triggerDownload } from '@/shared/lib/api';
 import { fetchProjectList } from '@/shared/lib/projectList';
@@ -37,6 +40,10 @@ import { fmtPercent } from '@/shared/lib/formatters';
 import { currencyFractionDigits } from '@/shared/lib/money';
 import { useToastStore } from '@/stores/useToastStore';
 import { useProjectContextStore } from '@/stores/useProjectContextStore';
+import { projectsApi } from '@/features/projects/api';
+import { ComponentTaxFields } from './ComponentTaxFields';
+import { AssemblyTaxPanel } from './AssemblyTaxPanel';
+import { componentTaxSplit } from './componentTax';
 import { usePreferencesStore } from '@/stores/usePreferencesStore';
 import { getUnitsForLocale } from '@/features/boq/boqHelpers';
 import { unitGlyph, unitLabel } from '@/shared/lib/unitLabels';
@@ -83,9 +90,7 @@ export function AssemblyEditorPage() {
   // the table's controls are disabled, and no handler sends a write the
   // server refuses (drag reorder and inline edits used to, on every try).
   const canEditAssembly = useHasPermission('assemblies.update');
-  const editHint = canEditAssembly
-    ? undefined
-    : t('errors.forbidden', { defaultValue: "You don't have permission to perform this action." });
+  const editHint = usePermissionReason('assemblies.update');
 
   // Drag state for component reordering
   const dragIdx = useRef<number | null>(null);
@@ -96,6 +101,16 @@ export function AssemblyEditorPage() {
     queryFn: () => assembliesApi.get(assemblyId!),
     enabled: !!assemblyId,
   });
+
+  // Component input tax is a per-project switch (issue #559); without it the
+  // editor shows no tax controls and prices exactly as before.
+  const taxProjectId = assembly?.project_id ?? null;
+  const { data: taxProject } = useQuery({
+    queryKey: ['project', taxProjectId],
+    queryFn: () => projectsApi.get(taxProjectId!),
+    enabled: !!taxProjectId,
+  });
+  const taxEnabled = taxProject?.component_tax_enabled === true;
 
   const addComponentMutation = useMutation({
     mutationFn: (data: CreateComponentData) =>
@@ -266,7 +281,7 @@ export function AssemblyEditorPage() {
 
   const handleAddTag = useCallback(() => {
     const tag = tagInput.trim().toLowerCase();
-    if (!tag || !assembly) return;
+    if (!tag || !assembly || !canEditAssembly) return;
     const currentTags: string[] = assembly.tags ?? [];
     if (currentTags.includes(tag)) {
       setTagInput('');
@@ -274,13 +289,13 @@ export function AssemblyEditorPage() {
     }
     tagsMutation.mutate([...currentTags, tag]);
     setTagInput('');
-  }, [tagInput, assembly, tagsMutation]);
+  }, [tagInput, assembly, tagsMutation, canEditAssembly]);
 
   const handleRemoveTag = useCallback((tag: string) => {
-    if (!assembly) return;
+    if (!assembly || !canEditAssembly) return;
     const currentTags: string[] = assembly.tags ?? [];
     tagsMutation.mutate(currentTags.filter((t) => t !== tag));
-  }, [assembly, tagsMutation]);
+  }, [assembly, tagsMutation, canEditAssembly]);
 
   // Decimals come from the assembly's own currency, not from a literal 2. An
   // assembly priced in CLP, JPY or KRW has no minor unit, so cents there are
@@ -364,7 +379,7 @@ export function AssemblyEditorPage() {
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-3">
-            <h1 className="text-2xl font-bold text-content-primary truncate">
+            <h1 className="text-2xl font-semibold text-content-primary truncate">
               {assembly.name}
             </h1>
             <Badge variant="blue" size="md">
@@ -403,10 +418,11 @@ export function AssemblyEditorPage() {
           </div>
         </div>
         <div className="flex items-center gap-2 shrink-0">
+          <DataPathsButton />
           <Button
             variant="secondary"
             size="sm"
-            icon={<Share2 size={15} />}
+            icon={<Share2 size={16} />}
             onClick={handleExportJson}
           >
             {t('assemblies.export_json', { defaultValue: 'Export JSON' })}
@@ -414,7 +430,7 @@ export function AssemblyEditorPage() {
           <Button
             variant="secondary"
             size="sm"
-            icon={<Tag size={15} />}
+            icon={<Tag size={16} />}
             onClick={() => setShowTagEditor((v) => !v)}
             className={showTagEditor ? 'ring-2 ring-violet-400/50 border-violet-400' : ''}
           >
@@ -424,7 +440,7 @@ export function AssemblyEditorPage() {
             <Button
               variant="secondary"
               size="sm"
-              icon={<Play size={15} />}
+              icon={<Play size={16} />}
               onClick={() => setPreviewOpen(true)}
               className="border-oe-blue/30 text-oe-blue hover:bg-oe-blue-subtle"
               title={t('assembly.preview.button_title', {
@@ -437,7 +453,7 @@ export function AssemblyEditorPage() {
           <Button
             variant="secondary"
             size="sm"
-            icon={<Send size={15} />}
+            icon={<Send size={16} />}
             onClick={() => setApplyModalOpen(true)}
           >
             {t('assemblies.apply_to_boq', { defaultValue: 'Apply to BOQ' })}
@@ -445,7 +461,7 @@ export function AssemblyEditorPage() {
           <Button
             variant="secondary"
             size="sm"
-            icon={<Database size={15} />}
+            icon={<Database size={16} />}
             onClick={() => setCostDbModalOpen(true)}
             disabled={!canEditAssembly}
             className="border-purple-300/30 text-purple-600 hover:bg-purple-50"
@@ -461,10 +477,10 @@ export function AssemblyEditorPage() {
           <Button
             variant="secondary"
             size="sm"
-            icon={<Boxes size={15} />}
+            icon={<Boxes size={16} />}
             onClick={() => openCatalogPicker(null)}
             disabled={!canEditAssembly}
-            className="border-emerald-300/30 text-emerald-700 hover:bg-emerald-50"
+            className="border-semantic-success/30 text-semantic-success hover:bg-semantic-success-bg"
             title={
               editHint ??
               t('assemblies.from_catalog_title', {
@@ -509,22 +525,22 @@ export function AssemblyEditorPage() {
             {addMenuOpen && (
               <>
                 <div
-                  className="fixed inset-0 z-30"
+                  className="fixed inset-0 z-dropdown"
                   onClick={() => setAddMenuOpen(false)}
                   aria-hidden
                 />
                 <div
                   role="menu"
-                  className="absolute right-0 mt-1.5 w-56 rounded-lg border border-border-light bg-surface-elevated shadow-lg z-40 py-1 animate-fade-in"
+                  className="absolute right-0 mt-1.5 w-56 rounded-lg border border-border-light bg-surface-elevated shadow-lg z-dropdown py-1 animate-fade-in"
                 >
                   {(
                     [
-                      { rt: 'material', icon: LayersIcon, color: 'text-emerald-700' },
+                      { rt: 'material', icon: LayersIcon, color: 'text-semantic-success' },
                       { rt: 'labor', icon: HardHat, color: 'text-blue-700' },
-                      { rt: 'equipment', icon: Wrench, color: 'text-amber-700' },
+                      { rt: 'equipment', icon: Wrench, color: 'text-semantic-warning' },
                       { rt: 'operator', icon: Hammer, color: 'text-orange-700' },
                       { rt: 'subcontractor', icon: Briefcase, color: 'text-violet-700' },
-                      { rt: 'overhead', icon: Plus, color: 'text-slate-700' },
+                      { rt: 'overhead', icon: Plus, color: 'text-content-secondary' },
                     ] as const
                   ).map(({ rt, icon: Icon, color }) => (
                     <button
@@ -545,7 +561,7 @@ export function AssemblyEditorPage() {
                     type="button"
                     role="menuitem"
                     onClick={() => openCatalogPicker(null)}
-                    className="w-full px-3 py-1.5 text-left text-xs hover:bg-surface-secondary flex items-center gap-2 text-emerald-700"
+                    className="w-full px-3 py-1.5 text-left text-xs hover:bg-surface-secondary flex items-center gap-2 text-semantic-success"
                   >
                     <Boxes size={14} />
                     {t('assemblies.from_catalog', { defaultValue: 'From Catalog…' })}
@@ -572,6 +588,8 @@ export function AssemblyEditorPage() {
                 {tag}
                 <button aria-label={t('common.remove_tag', { tag, defaultValue: 'Remove tag {{tag}}' })}
                   onClick={() => handleRemoveTag(tag)}
+                disabled={!canEditAssembly}
+                title={editHint}
                   className="ml-1 flex h-4 w-4 items-center justify-center rounded-full hover:bg-violet-200 dark:hover:bg-violet-800/40 transition-colors"
                 >
                   <X size={10} />
@@ -588,14 +606,15 @@ export function AssemblyEditorPage() {
                   if (e.key === 'Escape') setShowTagEditor(false);
                 }}
                 placeholder={t('assemblies.add_tag', { defaultValue: 'Add tag...' })}
-                className="h-7 w-28 rounded-md border border-border-light bg-surface-primary px-2 text-xs text-content-primary placeholder:text-content-quaternary focus:outline-none focus:ring-1 focus:ring-violet-400"
+                className="oe-input-sm w-28"
                 autoFocus
               />
               <Button
                 variant="secondary"
                 size="sm"
                 onClick={handleAddTag}
-                disabled={!tagInput.trim()}
+                disabled={!tagInput.trim() || !canEditAssembly}
+                title={editHint}
                 className="h-7 px-2 text-xs"
               >
                 +
@@ -608,6 +627,10 @@ export function AssemblyEditorPage() {
       {/* Parameters editor (Issue #365) — name the values that drive the
           recipe, then reference them from each line's quantity formula. */}
       <ParametersPanel assemblyId={assemblyId!} parameters={parameters} />
+
+      {taxEnabled && (
+        <AssemblyTaxPanel assembly={assembly} canEdit={canEditAssembly} fmt={fmt} />
+      )}
 
       {/* Two-column workspace: components table on the left, M/L/E
           breakdown summary on the right. The summary is sticky so it
@@ -622,17 +645,17 @@ export function AssemblyEditorPage() {
               cannot write; min-w-0 keeps the fieldset from widening the
               scroll container past its content. */}
           <fieldset disabled={!canEditAssembly} className="m-0 min-w-0 border-0 p-0">
-          <table className="w-full text-sm">
+          <table className="oe-table w-full">
             <thead>
-              <tr className="border-b border-border-light bg-surface-tertiary text-left">
-                <th className="w-8 px-1 py-3" />
-                <th className="px-4 py-3 font-medium text-content-secondary min-w-[240px]">
+              <tr className="bg-surface-tertiary text-left">
+                <th className="w-8" />
+                <th className="min-w-[240px]">
                   {t('boq.description')}
                 </th>
-                <th className="px-4 py-3 font-medium text-content-secondary w-20 text-center">
+                <th className="w-20 text-center">
                   {t('assemblies.type', { defaultValue: 'Type' })}
                 </th>
-                <th className="px-4 py-3 font-medium text-content-secondary w-24 text-right">
+                <th className="w-24 text-right">
                   <span className="inline-flex items-center justify-end gap-1">
                     {t('assemblies.factor', { defaultValue: 'Factor' })}
                     <Info
@@ -652,22 +675,22 @@ export function AssemblyEditorPage() {
                     </Info>
                   </span>
                 </th>
-                <th className="px-4 py-3 font-medium text-content-secondary w-24 text-right">
+                <th className="w-24 text-right">
                   {t('boq.quantity', { defaultValue: 'Qty' })}
                 </th>
-                <th className="px-4 py-3 font-medium text-content-secondary w-20 text-center">
+                <th className="w-20 text-center">
                   {t('boq.unit')}
                 </th>
-                <th className="px-4 py-3 font-medium text-content-secondary w-28 text-right">
+                <th className="w-28 text-right">
                   {t('assemblies.unit_cost', { defaultValue: 'Unit Cost' })}
                 </th>
-                <th className="px-4 py-3 font-medium text-content-secondary w-32 text-right">
+                <th className="w-32 text-right">
                   {t('boq.total', { defaultValue: 'Total' })}
                 </th>
-                <th className="px-4 py-3 w-10" />
+                <th className="w-10" />
               </tr>
             </thead>
-            <tbody className="divide-y divide-border-light">
+            <tbody>
               {components.map((component, idx) => (
                 <ComponentRow
                   key={component.id}
@@ -697,11 +720,12 @@ export function AssemblyEditorPage() {
                     if (canEditAssembly) deleteComponentMutation.mutate(component.id);
                   }}
                   fmt={fmt}
+                  taxEnabled={taxEnabled}
                 />
               ))}
               {components.length === 0 && (
                 <tr>
-                  <td colSpan={9} className="px-4 py-10 text-center text-content-tertiary">
+                  <td colSpan={9} className="text-center text-content-tertiary">
                     {t('assemblies.no_components_hint', { defaultValue: 'No components yet. Use the typed Add buttons (material / labor / equipment / …), pick a row from the cost database, or import a typed resource from the catalog.' })}
                   </td>
                 </tr>
@@ -710,29 +734,29 @@ export function AssemblyEditorPage() {
             {components.length > 0 && (
               <tfoot>
                 {assembly.bid_factor !== 1.0 && (
-                  <tr className="border-t border-border-light bg-surface-tertiary/50">
-                    <td colSpan={7} className="px-4 py-2.5 text-right text-sm text-content-secondary">
+                  <tr className="bg-surface-tertiary/50">
+                    <td colSpan={7} className="text-right text-content-secondary">
                       {t('assemblies.subtotal', { defaultValue: 'Subtotal' })}
                     </td>
-                    <td className="px-4 py-2.5 text-right text-sm text-content-secondary tabular-nums">
+                    <td className="text-right text-content-secondary tabular-nums">
                       {fmt(computedTotal)}
                     </td>
                     <td />
                   </tr>
                 )}
                 {assembly.bid_factor !== 1.0 && (
-                  <tr className="border-t border-border-light bg-surface-tertiary/50">
-                    <td colSpan={7} className="px-4 py-2.5 text-right text-sm text-content-secondary">
+                  <tr className="bg-surface-tertiary/50">
+                    <td colSpan={7} className="text-right text-content-secondary">
                       {t('assemblies.bid_factor', { defaultValue: 'Bid Factor' })} ({assembly.bid_factor})
                     </td>
-                    <td className="px-4 py-2.5 text-right text-sm text-content-secondary tabular-nums">
+                    <td className="text-right text-content-secondary tabular-nums">
                       x {assembly.bid_factor}
                     </td>
                     <td />
                   </tr>
                 )}
-                <tr className="border-t-2 border-border bg-surface-tertiary font-semibold">
-                  <td colSpan={7} className="px-4 py-3 text-right text-content-primary">
+                <tr className="bg-surface-tertiary">
+                  <td colSpan={7} className="text-right">
                     {assembly.bid_factor !== 1.0
                       ? t('assemblies.total_rate_adjusted', {
                           defaultValue: 'Total Rate (\u00d7{{factor}} bid factor)',
@@ -740,7 +764,7 @@ export function AssemblyEditorPage() {
                         })
                       : t('assemblies.total_rate', { defaultValue: 'Total Rate' })}
                   </td>
-                  <td className="px-4 py-3 text-right text-content-primary text-base tabular-nums">
+                  <td className="text-right tabular-nums">
                     {fmt(adjustedTotal)}
                     <span className="ml-1 text-xs font-normal text-content-tertiary">
                       / {unitGlyph(assembly.unit)}
@@ -911,7 +935,7 @@ function CostDbSearchForAssembly({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 animate-fade-in" onClick={handleClose}>
+    <div className="fixed inset-0 z-modal flex items-center justify-center bg-black/40 animate-fade-in" onClick={handleClose}>
       <div
         className="bg-surface-elevated rounded-2xl border border-border shadow-2xl w-full max-w-2xl mx-4 max-h-[80vh] flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
@@ -920,10 +944,10 @@ function CostDbSearchForAssembly({
         <div className="flex items-center justify-between px-6 py-4 border-b border-border-light shrink-0">
           <div className="flex items-center gap-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-purple-100 text-purple-600 dark:bg-purple-900/30">
-              <Database size={18} />
+              <Database size={20} />
             </div>
             <div>
-              <h2 className="text-base font-semibold text-content-primary">{t('assemblies.add_from_cost_db', { defaultValue: 'Add from Cost Database' })}</h2>
+              <h2 className="oe-section-title">{t('assemblies.add_from_cost_db', { defaultValue: 'Add from Cost Database' })}</h2>
               <p className="text-xs text-content-tertiary">{t('assemblies.add_from_cost_db_desc', { defaultValue: 'Search and add cost items as assembly components' })}</p>
             </div>
           </div>
@@ -950,7 +974,7 @@ function CostDbSearchForAssembly({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder={t('assemblies.search_cost_placeholder', { defaultValue: 'Search cost items by description or code...' })}
-              className="w-full h-9 ps-9 pe-3 rounded-lg border border-border-light bg-surface-primary text-sm text-content-primary placeholder:text-content-quaternary focus:outline-none focus:ring-2 focus:ring-purple-500/30 focus:border-purple-400"
+              className="oe-input w-full ps-9 pe-3"
               autoFocus
             />
           </div>
@@ -982,7 +1006,7 @@ function CostDbSearchForAssembly({
                     {fmt(item.rate, item.currency)}
                   </span>
                   {added.has(item.id) ? (
-                    <span className="flex items-center gap-1 text-xs font-medium text-green-600 px-2">
+                    <span className="flex items-center gap-1 text-xs font-medium text-semantic-success px-2">
                       <Check size={14} /> {t('common.added', { defaultValue: 'Added' })}
                     </span>
                   ) : (
@@ -1035,23 +1059,23 @@ function inferResourceType(component: AssemblyComponent): 'material' | 'labor' |
 }
 
 const RESOURCE_TYPE_STYLES: Record<string, string> = {
-  material: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-400',
+  material: 'bg-semantic-success-bg text-semantic-success',
   labor: 'bg-blue-50 text-blue-700 dark:bg-blue-900/20 dark:text-blue-400',
-  equipment: 'bg-amber-50 text-amber-700 dark:bg-amber-900/20 dark:text-amber-400',
+  equipment: 'bg-semantic-warning-bg text-semantic-warning',
   operator: 'bg-orange-50 text-orange-700 dark:bg-orange-900/20 dark:text-orange-400',
   subcontractor: 'bg-violet-50 text-violet-700 dark:bg-violet-900/20 dark:text-violet-400',
-  overhead: 'bg-slate-100 text-slate-700 dark:bg-slate-800/40 dark:text-slate-300',
+  overhead: 'bg-surface-secondary text-content-secondary',
 };
 
 // Hex bar colours for the M/L/E summary panel — slightly more saturated
 // than the badge backgrounds so the percent bar reads at-a-glance.
 const RESOURCE_TYPE_BAR: Record<string, string> = {
-  material: 'bg-emerald-500',
+  material: 'bg-semantic-success',
   labor: 'bg-blue-500',
-  equipment: 'bg-amber-500',
+  equipment: 'bg-semantic-warning',
   operator: 'bg-orange-500',
   subcontractor: 'bg-violet-500',
-  overhead: 'bg-slate-500',
+  overhead: 'bg-content-tertiary',
 };
 
 /* -- Component Row (inline editable) --------------------------------------
@@ -1070,6 +1094,7 @@ export function ComponentRow({
   onUpdate,
   onDelete,
   fmt,
+  taxEnabled = false,
 }: {
   component: AssemblyComponent;
   isDragOver: boolean;
@@ -1091,6 +1116,8 @@ export function ComponentRow({
   onUpdate: (data: Partial<CreateComponentData>) => void;
   onDelete: () => void;
   fmt: (n: number) => string;
+  /** Show the input-tax fields and the net / tax split (project switch, issue #559). */
+  taxEnabled?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const { confirm, ...confirmProps } = useConfirm();
@@ -1160,7 +1187,7 @@ export function ComponentRow({
             data-testid="component-move-up"
             className="flex h-5 w-6 items-center justify-center rounded text-content-tertiary hover:bg-surface-secondary hover:text-content-primary disabled:pointer-events-none disabled:opacity-30"
           >
-            <ChevronUp size={13} aria-hidden="true" />
+            <ChevronUp size={14} aria-hidden="true" />
           </button>
           <div
             className="flex items-center justify-center text-content-secondary group-hover:text-content-primary transition-colors"
@@ -1176,7 +1203,7 @@ export function ComponentRow({
             data-testid="component-move-down"
             className="flex h-5 w-6 items-center justify-center rounded text-content-tertiary hover:bg-surface-secondary hover:text-content-primary disabled:pointer-events-none disabled:opacity-30"
           >
-            <ChevronDown size={13} aria-hidden="true" />
+            <ChevronDown size={14} aria-hidden="true" />
           </button>
         </div>
       </td>
@@ -1205,7 +1232,7 @@ export function ComponentRow({
               onChange={(e) =>
                 onUpdate({ resource_type: e.target.value as ResourceType })
               }
-              className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold cursor-pointer border-none outline-none focus:ring-1 focus:ring-oe-blue/40 ${RESOURCE_TYPE_STYLES[resType] ?? RESOURCE_TYPE_STYLES.material}`}
+              className={`inline-block px-1.5 py-0.5 rounded text-2xs font-semibold cursor-pointer border-none outline-none focus:ring-1 focus:ring-oe-blue/40 ${RESOURCE_TYPE_STYLES[resType] ?? RESOURCE_TYPE_STYLES.material}`}
               title={t('assemblies.type_change_hint', {
                 defaultValue: 'Change resource type - recomputes the line total',
               })}
@@ -1245,7 +1272,7 @@ export function ComponentRow({
                 defaultValue: 'Quantity is computed from a formula: {{formula}}',
                 formula: component.quantity_formula,
               })}
-              className="text-[9px] font-mono font-bold text-oe-blue bg-oe-blue/10 rounded px-1 py-0.5 leading-none cursor-help shrink-0"
+              className="text-2xs font-mono font-semibold text-oe-blue bg-oe-blue/10 rounded px-1 py-0.5 leading-none cursor-help shrink-0"
             >
               fx
             </span>
@@ -1297,6 +1324,18 @@ export function ComponentRow({
       {/* Total (computed) */}
       <td className="px-4 py-2.5 text-right font-semibold text-content-primary tabular-nums">
         {fmt(component.total)}
+        {taxEnabled && (() => {
+          const split = componentTaxSplit(component);
+          return split ? (
+            <div className="text-2xs font-normal text-content-tertiary" data-testid="component-tax-split">
+              {t('assemblies.tax.split', {
+                defaultValue: 'net {{net}} / tax {{tax}}',
+                net: fmt(Number(split.net)),
+                tax: fmt(Number(split.tax)),
+              })}
+            </div>
+          ) : null;
+        })()}
       </td>
 
       {/* Row actions: details toggle + delete. Details opens a sub-row
@@ -1372,6 +1411,7 @@ export function ComponentRow({
               }}
               span="sm:col-span-2 lg:col-span-4"
             />
+            {taxEnabled && <ComponentTaxFields profile={component} onChange={(patch) => onUpdate(patch)} />}
             {resType === 'material' && (
               <>
                 <DetailField
@@ -1506,7 +1546,7 @@ function DetailField({
   }, [value]);
   return (
     <label className={clsx('block', span)}>
-      <div className="text-[10px] uppercase tracking-wider text-content-tertiary font-semibold mb-1">
+      <div className="oe-overline mb-1">
         {label}
       </div>
       <input
@@ -1525,9 +1565,9 @@ function DetailField({
             (e.target as HTMLInputElement).blur();
           }
         }}
-        className="w-full rounded-md border border-border-light bg-surface-primary px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-oe-blue/40"
+        className="oe-input-sm w-full"
       />
-      {hint && <div className="text-[10px] text-content-tertiary mt-1">{hint}</div>}
+      {hint && <div className="text-2xs text-content-tertiary mt-1">{hint}</div>}
     </label>
   );
 }
@@ -1643,7 +1683,7 @@ function ApplyToBOQModal({
               }),
             )
           : undefined;
-      return assembliesApi.applyToBoq(assemblyId, boqId, parseFloat(quantity) || 1, parameterValues);
+      return assembliesApi.applyToBoq(assemblyId, boqId, parseApplyQuantity(quantity) ?? 1, parameterValues);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['boq'] });
@@ -1666,10 +1706,10 @@ function ApplyToBOQModal({
     regionalFactors && Object.keys(regionalFactors).length > 0;
 
   const selectClass =
-    'w-full h-10 px-3 rounded-lg border border-border-light bg-surface-primary text-sm text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue-light/50 focus:border-oe-blue-light';
+    'oe-select-lg w-full';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
+    <div className="fixed inset-0 z-modal flex items-center justify-center">
       {/* Backdrop */}
       <div
         className="absolute inset-0 bg-black/70 backdrop-blur-lg"
@@ -1681,7 +1721,7 @@ function ApplyToBOQModal({
         <Card>
           <div className="flex items-start justify-between mb-5">
             <div>
-              <h2 className="text-lg font-semibold text-content-primary">{t('assemblies.apply_to_boq', { defaultValue: 'Apply to BOQ' })}</h2>
+              <h2 className="oe-section-title">{t('assemblies.apply_to_boq', { defaultValue: 'Apply to BOQ' })}</h2>
               <p className="mt-0.5 text-sm text-content-secondary line-clamp-1">
                 {assemblyName}
               </p>
@@ -1698,7 +1738,7 @@ function ApplyToBOQModal({
           <form onSubmit={handleSubmit} className="space-y-4">
             {/* Project selector */}
             <div>
-              <label className="block text-sm font-medium text-content-primary mb-1.5">
+              <label className="oe-label">
                 {t('projects.project', { defaultValue: 'Project' })}
               </label>
               <select
@@ -1723,7 +1763,7 @@ function ApplyToBOQModal({
 
             {/* BOQ selector */}
             <div>
-              <label className="block text-sm font-medium text-content-primary mb-1.5">
+              <label className="oe-label">
                 {t('common.boq')}
               </label>
               <select
@@ -1751,7 +1791,7 @@ function ApplyToBOQModal({
             {/* Regional factor selector */}
             {hasRegionalFactors && (
               <div>
-                <label className="block text-sm font-medium text-content-primary mb-1.5">
+                <label className="oe-label">
                   {t('assemblies.select_region', { defaultValue: 'Region (applies regional factor)' })}
                 </label>
                 <select
@@ -1790,7 +1830,7 @@ function ApplyToBOQModal({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {inputParams.map((p) => (
                     <label key={p.name} className="block">
-                      <div className="text-[11px] text-content-secondary mb-1 flex items-center gap-1">
+                      <div className="text-2xs text-content-secondary mb-1 flex items-center gap-1">
                         <span className="font-mono">{p.name}</span>
                         {p.unit && <span className="text-content-tertiary">({p.unit})</span>}
                       </div>
@@ -1803,7 +1843,7 @@ function ApplyToBOQModal({
                           setParamValues((prev) => ({ ...prev, [p.name]: e.target.value }))
                         }
                         placeholder={p.value ?? '0'}
-                        className="w-full h-9 px-2.5 rounded-lg border border-border-light bg-surface-primary text-sm text-content-primary text-right tabular-nums focus:outline-none focus:ring-1 focus:ring-oe-blue/40"
+                        className="oe-input w-full text-right tabular-nums"
                       />
                     </label>
                   ))}
@@ -1825,8 +1865,8 @@ function ApplyToBOQModal({
                 variant="primary"
                 type="submit"
                 loading={applyMutation.isPending}
-                disabled={!boqId}
-                icon={<Send size={15} />}
+                disabled={!boqId || parseApplyQuantity(quantity) === null}
+                icon={<Send size={16} />}
               >
                 {t('common.apply', { defaultValue: 'Apply' })}
               </Button>
@@ -1903,7 +1943,7 @@ function BreakdownSidebar({
     <Card padding="md" className="xl:sticky xl:top-4 self-start">
       <div className="flex items-center gap-1.5 mb-3">
         <LayersIcon size={14} className="text-oe-blue" />
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-content-tertiary">
+        <h3 className="oe-overline">
           {t('assemblies.breakdown_title', { defaultValue: 'Cost Drivers' })}
         </h3>
       </div>
@@ -1932,7 +1972,7 @@ function BreakdownSidebar({
                       style={{ width: `${pct}%` }}
                     />
                   </div>
-                  <div className="text-[11px] text-content-tertiary tabular-nums mt-0.5">
+                  <div className="text-2xs text-content-tertiary tabular-nums mt-0.5">
                     {fmt(value)} {currency}
                   </div>
                 </div>
@@ -1964,7 +2004,7 @@ function BreakdownSidebar({
             <span className="font-semibold text-content-primary">
               {t('assemblies.breakdown_total', { defaultValue: 'Total / unit' })}
             </span>
-            <span className="font-bold text-content-primary tabular-nums">
+            <span className="font-semibold text-content-primary tabular-nums">
               {fmt(breakdown.withBid)} {currency} / {unitGlyph(unit)}
             </span>
           </div>
@@ -2049,12 +2089,12 @@ function CatalogResourcePickerModal({
   const items = search.data?.items ?? [];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 p-4 overflow-y-auto">
+    <div className="fixed inset-0 z-modal flex items-start justify-center bg-black/50 p-4 overflow-y-auto">
       <Card className="w-full max-w-3xl mt-12">
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-2">
-            <Boxes size={16} className="text-emerald-600" />
-            <h2 className="text-base font-semibold">
+            <Boxes size={16} className="text-semantic-success" />
+            <h2 className="oe-section-title">
               {t('assemblies.catalog_picker_title', {
                 defaultValue: 'Add resource from catalog',
               })}
@@ -2065,7 +2105,7 @@ function CatalogResourcePickerModal({
             className="text-content-tertiary hover:text-content-primary"
             aria-label={t('common.close', { defaultValue: 'Close' })}
           >
-            <X size={18} />
+            <X size={20} />
           </button>
         </div>
 
@@ -2083,14 +2123,14 @@ function CatalogResourcePickerModal({
               placeholder={t('assemblies.catalog_search_ph', {
                 defaultValue: 'Search materials / labor / equipment…',
               })}
-              className="w-full ps-8 pe-3 py-1.5 text-sm rounded-lg border border-border-light bg-surface-primary focus:outline-none focus:ring-1 focus:ring-emerald-400"
+              className="oe-input w-full ps-8 pe-3"
               autoFocus
             />
           </div>
           <select
             value={type}
             onChange={(e) => setType(e.target.value as ResourceType | '')}
-            className="text-xs rounded-lg border border-border-light bg-surface-primary px-2 py-1.5 cursor-pointer"
+            className="oe-select-sm cursor-pointer"
           >
             <option value="">
               {t('assemblies.catalog_type_any', { defaultValue: 'All types' })}
@@ -2118,53 +2158,53 @@ function CatalogResourcePickerModal({
             </div>
           )}
           {items.length > 0 && (
-            <table className="w-full text-sm mt-2">
+            <table className="oe-table w-full mt-2">
               <thead>
-                <tr className="text-xs text-content-tertiary text-left">
-                  <th className="py-2 font-medium">
+                <tr className="text-left">
+                  <th>
                     {t('assemblies.catalog_col_name', { defaultValue: 'Name' })}
                   </th>
-                  <th className="py-2 font-medium w-20 text-center">
+                  <th className="w-20 text-center">
                     {t('assemblies.type', { defaultValue: 'Type' })}
                   </th>
-                  <th className="py-2 font-medium w-16 text-center">
+                  <th className="w-16 text-center">
                     {t('boq.unit', { defaultValue: 'Unit' })}
                   </th>
-                  <th className="py-2 font-medium w-28 text-right">
+                  <th className="w-28 text-right">
                     {t('assemblies.unit_cost', { defaultValue: 'Unit Cost' })}
                   </th>
-                  <th className="py-2 w-16" />
+                  <th className="w-16" />
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border-light">
+              <tbody>
                 {items.map((it) => (
-                  <tr key={it.id} className="hover:bg-surface-secondary/50">
-                    <td className="py-2 pr-2">
+                  <tr key={it.id}>
+                    <td className="pr-2">
                       <div className="font-medium text-content-primary truncate max-w-[260px]">
                         {it.name}
                       </div>
-                      <div className="text-[11px] text-content-tertiary truncate max-w-[260px]">
+                      <div className="text-2xs text-content-tertiary truncate max-w-[260px]">
                         {it.resource_code}{it.region ? ` · ${it.region}` : ''}
                       </div>
                     </td>
-                    <td className="py-2 text-center">
+                    <td className="text-center">
                       <span
-                        className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                        className={`inline-block px-1.5 py-0.5 rounded text-2xs font-semibold ${
                           RESOURCE_TYPE_STYLES[it.resource_type] ?? RESOURCE_TYPE_STYLES.material
                         }`}
                       >
                         {it.resource_type}
                       </span>
                     </td>
-                    <td className="py-2 text-center text-content-secondary">{it.unit}</td>
-                    <td className="py-2 text-right tabular-nums text-content-primary">
+                    <td className="text-center text-content-secondary">{it.unit}</td>
+                    <td className="text-right tabular-nums">
                       {new Intl.NumberFormat(getNumberLocale(), {
                         minimumFractionDigits: currencyFractionDigits(it.currency),
                         maximumFractionDigits: currencyFractionDigits(it.currency),
                       }).format(it.base_price || 0)}{' '}
-                      <span className="text-[10px] text-content-tertiary">{it.currency}</span>
+                      <span className="text-2xs text-content-tertiary">{it.currency}</span>
                     </td>
-                    <td className="py-2 text-right">
+                    <td className="text-right">
                       <Button
                         size="sm"
                         variant="primary"

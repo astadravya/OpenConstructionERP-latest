@@ -86,6 +86,33 @@ def _round2(value: Decimal) -> Decimal:
     return value.quantize(_CENTS, rounding=ROUND_HALF_UP)
 
 
+def _boq_delta_lines(item: Any) -> list[tuple[str, Decimal, Decimal]]:
+    """Split one change-order item into ``(note, quantity, rate)`` BOQ delta lines.
+
+    The original bill line stays in place, so each written line carries only
+    the change and its own ``quantity x rate`` - the figure every BOQ recompute
+    derives - while the lines together move the bill by
+    ``new_qty x new_rate - orig_qty x orig_rate``, the item's ``cost_delta``.
+    A changed quantity at an unchanged rate (or the reverse) is one line; when
+    both change, the old scope is reversed and the new scope added. An item
+    whose stored ``cost_delta`` is not its qty/rate delta becomes one lump sum.
+    """
+    orig_qty, orig_rate = _dec(item.original_quantity), _dec(item.original_rate)
+    new_qty, new_rate = _dec(item.new_quantity), _dec(item.new_rate)
+    cost_delta = _dec(item.cost_delta)
+    if abs(new_qty * new_rate - orig_qty * orig_rate - cost_delta) >= _CENTS:
+        return [("", Decimal("1"), cost_delta)]
+    if orig_qty * orig_rate == 0:
+        return [("", new_qty, new_rate)]
+    if new_qty * new_rate == 0:
+        return [("omitted", -orig_qty, orig_rate)]
+    if orig_rate == new_rate:
+        return [("", new_qty - orig_qty, new_rate)]
+    if orig_qty == new_qty:
+        return [("rate adjustment", new_qty, new_rate - orig_rate)]
+    return [("omitted", -orig_qty, orig_rate), ("", new_qty, new_rate)]
+
+
 async def _safe_publish(name: str, data: dict, source_module: str = "") -> None:
     """Fire-and-forget event publish. Swallows errors so a transient event
     bus outage never breaks the main transaction."""
@@ -601,12 +628,96 @@ def refuse_pricing_a_mirrored_order_through_its_lines(order: ChangeOrder) -> Non
     )
 
 
+ALLOCATABLE_STATUSES = frozenset({"draft", "submitted", "approved", "executed"})
+
+
 class ChangeOrderService:
     """Business logic for change order operations."""
 
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
         self.repo = ChangeOrderRepository(session)
+
+    # ── Validation rules (rule set ``changeorders``) ──────────────────────
+
+    async def _enforce_rules(
+        self,
+        order_id: uuid.UUID | None,
+        header: dict[str, Any],
+        items: list[dict[str, Any]],
+        operation: str,
+        before_header: dict[str, Any] | None = None,
+    ) -> list[dict[str, Any]]:
+        """Run the change order rules; errors raise a coded 422, warnings are returned.
+
+        With ``before_header`` (the stored order) only errors the edit introduces block.
+        """
+        from app.core.validation.money_rules import enforce_money_rules  # noqa: PLC0415
+        from app.modules.changeorders.validators import CHANGEORDERS_RULE_SET  # noqa: PLC0415
+
+        ref = str(order_id) if order_id else ""
+        return await enforce_money_rules(
+            CHANGEORDERS_RULE_SET,
+            {"change_order": {"id": ref, **header}, "items": items},
+            target_type="change_order",
+            target_id=ref,
+            project_id=str(header.get("project_id") or "") or None,
+            operation=operation,
+            before=None if before_header is None else {"change_order": {"id": ref, **before_header}, "items": items},
+        )
+
+    @staticmethod
+    def _item_rule_row(item: Any) -> dict[str, Any]:
+        return {
+            "id": str(getattr(item, "id", "") or ""),
+            "original_quantity": item.original_quantity,
+            "new_quantity": item.new_quantity,
+            "original_rate": item.original_rate,
+            "new_rate": item.new_rate,
+            "cost_delta": item.cost_delta,
+            "currency": getattr(item, "currency", "") or "",
+        }
+
+    async def _gate_items(
+        self, order: ChangeOrder, items: list[dict[str, Any]], operation: str
+    ) -> list[dict[str, Any]]:
+        """Gate the item list an add or edit would leave behind, before it is written."""
+        total = _round2(sum((_dec(i["cost_delta"]) for i in items), Decimal("0")))
+        header = {
+            "project_id": str(order.project_id),
+            "code": order.code,
+            "status": order.status,
+            "previous_status": order.status,
+            "cost_impact": total,
+            "currency": order.currency or "",
+            "schedule_impact_days": order.schedule_impact_days,
+        }
+        return await self._enforce_rules(order.id, header, items, operation)
+
+    async def _gate_order(
+        self,
+        order: ChangeOrder,
+        operation: str,
+        *,
+        target_status: str | None = None,
+        cost_impact: Any = None,
+    ) -> list[dict[str, Any]]:
+        """Gate a stored order (and its stored items) at a status change."""
+        items = [self._item_rule_row(i) for i in await self.repo.list_items_for_order(order.id)]
+        for row in items:
+            row["currency"] = row["currency"] or order.currency or ""
+        header = {
+            "project_id": str(order.project_id),
+            "code": order.code,
+            "status": target_status or order.status,
+            "previous_status": order.status,
+            "cost_impact": order.cost_impact if cost_impact is None else cost_impact,
+            "currency": order.currency or "",
+            "schedule_impact_days": order.schedule_impact_days,
+            "linked_po_ids": getattr(order, "linked_po_ids", None),
+            "commitment_allocations": getattr(order, "commitment_allocations", None),
+        }
+        return await self._enforce_rules(order.id, header, items, operation)
 
     # ── Create ────────────────────────────────────────────────────────────
 
@@ -655,8 +766,22 @@ class ChangeOrderService:
         currency = await self._resolve_currency(data.project_id, data.currency)
 
         last_exc: Exception | None = None
+        # Read once: a retry only bumps the ordinal, it does not re-count.
+        count = await self.repo.count_for_project(data.project_id)
+        warnings = await self._enforce_rules(
+            None,
+            {
+                "project_id": str(data.project_id),
+                "code": f"CO-{count + 1:03d}",
+                "status": "draft",
+                "cost_impact": initial_cost_impact,
+                "currency": currency,
+                "schedule_impact_days": data.schedule_impact_days,
+            },
+            [],
+            "create",
+        )
         for attempt in range(_MAX_RETRIES):
-            count = await self.repo.count_for_project(data.project_id)
             code = f"CO-{count + 1 + attempt:03d}"
 
             order = ChangeOrder(
@@ -690,6 +815,7 @@ class ChangeOrderService:
                 data.project_id,
                 attempt + 1,
             )
+            order.validation_warnings = warnings  # type: ignore[attr-defined]
             return order
 
         raise HTTPException(
@@ -730,12 +856,13 @@ class ChangeOrderService:
             .scalars()
             .all()
         )
+        co_ids = {vo.reference_change_order_id for vo in vos if vo.reference_change_order_id is not None}
+        co_statuses = await self.repo.get_statuses(co_ids)
         rows: list[dict[str, Any]] = []
         for vo in vos:
             co_status: str | None = None
             if vo.reference_change_order_id is not None:
-                co = await self.repo.get_by_id(vo.reference_change_order_id)
-                co_status = co.status if co is not None else None
+                co_status = co_statuses.get(vo.reference_change_order_id)
             linked = vo.reference_change_order_id is not None and co_status not in (None, *REPLACEABLE_CO_STATUSES)
             rows.append(
                 {
@@ -1187,14 +1314,17 @@ class ChangeOrderService:
         context when omitted.
         """
         order = await self.get_order(order_id)
+        fields = data.model_dump(exclude_unset=True)
 
-        if order.status != "draft":
+        # Splitting the amount across linked commitments reprices nothing, so an
+        # order already submitted or approved may still be allocated.
+        allocation_only = set(fields) == {"commitment_allocations"} and order.status in ALLOCATABLE_STATUSES
+        if order.status != "draft" and not allocation_only:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Only draft change orders can be edited",
             )
 
-        fields = data.model_dump(exclude_unset=True)
         refuse_repricing_a_mirrored_order(order, fields)
         if "metadata" in fields:
             _incoming = fields.pop("metadata")
@@ -1209,6 +1339,10 @@ class ChangeOrderService:
         for key in ("linked_po_ids", "linked_rfi_ids"):
             if key in fields and fields[key] is not None:
                 fields[key] = [str(x) for x in fields[key]]
+        if "commitment_allocations" in fields:
+            from app.modules.changeorders.allocations import to_json  # noqa: PLC0415
+
+            fields["commitment_allocations"] = to_json(fields["commitment_allocations"])
 
         if not fields:
             return order
@@ -1221,8 +1355,34 @@ class ChangeOrderService:
         old_ball = order.ball_in_court
         code_snapshot = order.code
 
+        # The rules judge the order as it will be, before the write.
+        merged = {
+            k: fields.get(k, getattr(order, k))
+            for k in ("cost_impact", "currency", "schedule_impact_days", "linked_po_ids", "commitment_allocations")
+        }
+        warnings = await self._enforce_rules(
+            order_id,
+            {
+                "project_id": str(order.project_id),
+                "code": order.code,
+                "status": order.status,
+                "previous_status": order.status,
+                **merged,
+            },
+            [self._item_rule_row(i) for i in await self.repo.list_items_for_order(order_id)],
+            "update",
+            before_header={
+                "project_id": str(order.project_id),
+                "code": order.code,
+                "status": order.status,
+                "previous_status": order.status,
+                **{k: getattr(order, k) for k in ("cost_impact", "currency", "schedule_impact_days")},
+            },
+        )
+
         await self.repo.update_fields(order_id, **fields)
         await self.session.refresh(order)
+        order.validation_warnings = warnings  # type: ignore[attr-defined]
 
         if ball_changed:
             from app.core.audit_log import log_ownership_handoff
@@ -1370,6 +1530,8 @@ class ChangeOrderService:
         """
         order = await self.get_order(order_id)
         self._validate_transition(order.status, "submitted")
+        warnings = await self._gate_order(order, "submitted", target_status="submitted")
+        order.validation_warnings = warnings  # type: ignore[attr-defined]
         amount, mirror_resynced = await self._resolve_mirrored_amount(order)
         # Snapshot the from-status so the audit row records the
         # transition accurately even after update_fields() expires the
@@ -1487,6 +1649,8 @@ class ChangeOrderService:
         if not _from_chain:
             await self._assert_not_self_approval(order, user_id, "approve")
         self._validate_transition(order.status, "approved")
+        warnings = await self._gate_order(order, "approved", target_status="approved")
+        order.validation_warnings = warnings  # type: ignore[attr-defined]
         # Ask the bill question before anything moves. Everything below this
         # line writes - status, audit row, budget, delta row, event - and the
         # BOQ section is written last, so a target that cannot be resolved has
@@ -2097,8 +2261,8 @@ class ChangeOrderService:
         already exists, returns ``already_applied`` and does nothing. Section
         ordinal is ``CO-{code}`` (assumed unique because CO codes are unique
         per project), description ``{code}: {title}``. Each ChangeOrderItem
-        becomes a child Position with ``source='manual'`` and metadata link
-        back to the CO/CO-item, using the existing schema.
+        becomes one or two child delta Positions (see ``_boq_delta_lines``)
+        with ``source='manual'`` and metadata link back to the CO/CO-item.
 
         Returns a dict describing what happened so the event payload can
         surface it to subscribers and the UI:
@@ -2209,49 +2373,38 @@ class ChangeOrderService:
         self.session.add(section)
         await self.session.flush()
 
+        from app.modules.boq.service import _compute_total
+
         positions_added = 0
         item_total = Decimal("0")
-        for idx, item in enumerate(items, start=1):
-            try:
-                qty = Decimal(str(item.new_quantity or "0"))
-            except (InvalidOperation, ValueError):
-                qty = Decimal("0")
-            try:
-                rate = Decimal(str(item.new_rate or "0"))
-            except (InvalidOperation, ValueError):
-                rate = Decimal("0")
-            # The BOQ subtotal must move by the same amount the budget/EVM
-            # does. Budget writeback is driven by order.cost_impact, which is
-            # the sum of each item's stored cost_delta (the scope-change
-            # amount), not the gross new-line value qty*rate. For a 'modified'
-            # item the gross value overstates the change, so roll the section
-            # total from cost_delta to keep BOQ and budget in lockstep.
-            line_total = _dec(item.cost_delta)
-            item_total += line_total
-
-            position = Position(
-                boq_id=boq.id,
-                parent_id=section.id,
-                ordinal=f"{section_ordinal}.{idx:03d}",
-                description=item.description or "(no description)",
-                unit=item.unit or "lsum",
-                quantity=str(qty),
-                unit_rate=str(rate),
-                total=str(line_total),
-                classification={},
-                source="manual",
-                confidence=None,
-                cad_element_ids=[],
-                metadata_={
-                    "change_order_id": str(order.id),
-                    "change_order_item_id": str(item.id),
-                    "change_type": item.change_type,
-                    "origin": "change_order",
-                },
-                sort_order=next_order + idx,
-            )
-            self.session.add(position)
-            positions_added += 1
+        for item in items:
+            description = item.description or "(no description)"
+            for note, qty, rate in _boq_delta_lines(item):
+                positions_added += 1
+                line_total = _compute_total(qty, rate)
+                item_total += Decimal(line_total)
+                position = Position(
+                    boq_id=boq.id,
+                    parent_id=section.id,
+                    ordinal=f"{section_ordinal}.{positions_added:03d}",
+                    description=f"{description} ({note})" if note else description,
+                    unit=item.unit or "lsum",
+                    quantity=str(qty),
+                    unit_rate=str(rate),
+                    total=line_total,
+                    classification={},
+                    source="manual",
+                    confidence=None,
+                    cad_element_ids=[],
+                    metadata_={
+                        "change_order_id": str(order.id),
+                        "change_order_item_id": str(item.id),
+                        "change_type": item.change_type,
+                        "origin": "change_order",
+                    },
+                    sort_order=next_order + positions_added,
+                )
+                self.session.add(position)
 
         # Surface the rolled-up cost on the section row so it's visible in
         # the BOQ tree without forcing the UI to recompute. The UI already
@@ -2314,6 +2467,7 @@ class ChangeOrderService:
             )
         await self._assert_not_self_approval(order, user_id, "reject")
         self._validate_transition(order.status, "rejected")
+        # No money moves on a rejection, so stored-data drift must never trap an order in review.
         # Snapshot pre-transition state for the audit row.
         from_status = order.status
         code_snapshot = order.code
@@ -2368,6 +2522,8 @@ class ChangeOrderService:
         """
         order = await self.get_order(order_id)
         self._validate_transition(order.status, "executed")
+        warnings = await self._gate_order(order, "executed", target_status="executed")
+        order.validation_warnings = warnings  # type: ignore[attr-defined]
         from_status = order.status
         code_snapshot = order.code
 
@@ -2461,6 +2617,52 @@ class ChangeOrderService:
             meta.pop(OVERRIDE_META_KEY, None)
         item.metadata_ = meta
 
+    async def _price_from_bill(self, order: ChangeOrder, data: ChangeOrderItemCreate) -> ChangeOrderItemCreate:
+        """Value an item picked from a bill position at that position's contract rate.
+
+        Blank original quantity, original rate and unit come from the position; a
+        modified item with no new rate keeps the contract rate, the usual rule for
+        valuing varied work of the same character. A position from another project
+        is refused.
+        """
+        raw = (data.metadata or {}).get("boq_position_id")
+        if not raw:
+            return data
+        try:
+            position_id = uuid.UUID(str(raw))
+            from sqlalchemy import select  # noqa: PLC0415
+
+            from app.modules.boq.models import BOQ, Position  # noqa: PLC0415
+
+            row = (
+                await self.session.execute(
+                    select(Position, BOQ.project_id)
+                    .join(BOQ, BOQ.id == Position.boq_id)
+                    .where(Position.id == position_id)
+                )
+            ).first()
+        except (ValueError, AttributeError, ImportError):
+            return data
+        if row is None or row[1] != order.project_id:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail={
+                    "problem": "boq_position_not_in_project",
+                    "message": "The bill position is not in this project.",
+                },
+            )
+        position = row[0]
+        patch: dict[str, Any] = {}
+        if _dec(data.original_quantity) == 0 and data.change_type != "added":
+            patch["original_quantity"] = str(_dec(position.quantity))
+        if _dec(data.original_rate) == 0 and data.change_type != "added":
+            patch["original_rate"] = str(_dec(position.unit_rate))
+        if _dec(data.new_rate) == 0 and data.change_type == "modified" and _dec(data.new_quantity) > 0:
+            patch["new_rate"] = str(_dec(position.unit_rate))
+        if not data.unit and position.unit:
+            patch["unit"] = position.unit[:20]
+        return data.model_copy(update=patch) if patch else data
+
     async def add_item(
         self,
         order_id: uuid.UUID,
@@ -2486,6 +2688,7 @@ class ChangeOrderService:
         # expires the session, so accessing `order.code` afterwards would
         # trigger a lazy load and crash with MissingGreenlet in async context.
         order_code = order.code
+        data = await self._price_from_bill(order, data)
 
         # Decimal money math - go through ``str()`` so a float like 0.1
         # doesn't enter the calculation as 0.1000000000000000055…; round
@@ -2493,6 +2696,22 @@ class ChangeOrderService:
         # response builder / UI).
         cost_delta = (_dec(data.new_quantity) * _dec(data.new_rate)) - (
             _dec(data.original_quantity) * _dec(data.original_rate)
+        )
+
+        existing = [self._item_rule_row(i) for i in await self.repo.list_items_for_order(order_id)]
+        warnings = await self._gate_items(
+            order,
+            existing
+            + [
+                {
+                    "original_quantity": data.original_quantity,
+                    "new_quantity": data.new_quantity,
+                    "original_rate": data.original_rate,
+                    "new_rate": data.new_rate,
+                    "cost_delta": _round2(cost_delta),
+                }
+            ],
+            "add_item",
         )
 
         item = ChangeOrderItem(
@@ -2522,6 +2741,7 @@ class ChangeOrderService:
         # stored row.
         await self.session.refresh(item)
 
+        item.validation_warnings = warnings  # type: ignore[attr-defined]
         logger.info("Item added to change order %s: %s", order_code, data.description[:40])
         return item
 
@@ -2603,11 +2823,28 @@ class ChangeOrderService:
             if key in fields:
                 fields[key] = str(fields[key])
 
+        warnings: list[dict[str, Any]] = []
         if fields:
+            others = [self._item_rule_row(i) for i in await self.repo.list_items_for_order(order_id) if i.id != item_id]
+            warnings = await self._gate_items(
+                order,
+                others
+                + [
+                    {
+                        "original_quantity": orig_qty,
+                        "new_quantity": new_qty,
+                        "original_rate": orig_rate,
+                        "new_rate": new_rate,
+                        "cost_delta": fields.get("cost_delta", item.cost_delta),
+                    }
+                ],
+                "update_item",
+            )
             await self.repo.update_item_fields(item_id, **fields)
             await self._recalculate_cost_impact(order_id)
             await self.session.refresh(item)
 
+        item.validation_warnings = warnings  # type: ignore[attr-defined]
         return item
 
     async def delete_item(self, order_id: uuid.UUID, item_id: uuid.UUID) -> None:

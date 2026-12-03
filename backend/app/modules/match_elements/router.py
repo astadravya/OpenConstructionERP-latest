@@ -74,8 +74,13 @@ router = APIRouter(tags=["match_elements"])
 # large photos out of the MatchSession.metadata_ JSON column so session
 # listing pagination stays fast; the ImageSourceAdapter reads the file
 # back lazily on iter_elements. Mirrors the takeoff module's
-# ``_TAKEOFF_DOCUMENTS_DIR`` convention.
-_MATCH_IMAGES_DIR: Path = Path.home() / ".openestimator" / "match_images"
+# ``_TAKEOFF_DOCUMENTS_DIR`` convention. Resolved per call so it follows the
+# operator data dir (``OE_DATA_DIR``) onto a container's persistent volume.
+def _match_images_dir() -> Path:
+    from app.core.home_state import LEGACY_HOME_ROOT, home_state_dir
+
+    return home_state_dir(LEGACY_HOME_ROOT, "match_images")
+
 
 # Per-image upload cap. Vision-LLM providers reject payloads well above
 # this, and a 10 MB photo already exceeds the resolution any model uses
@@ -223,7 +228,12 @@ async def match_readiness(
 # ── Sessions ─────────────────────────────────────────────────────────────
 
 
-@router.post("/sessions", response_model=schemas.SessionRead, status_code=201)
+@router.post(
+    "/sessions",
+    response_model=schemas.SessionRead,
+    status_code=201,
+    dependencies=[Depends(RequirePermission("match_elements.create"))],
+)
 async def create_session(
     spec: schemas.SessionCreate,
     session: SessionDep,
@@ -252,6 +262,7 @@ async def create_session(
     response_model=schemas.SessionRead,
     status_code=201,
     summary="Create a BoQ match session by uploading an xlsx file",
+    dependencies=[Depends(RequirePermission("match_elements.create"))],
 )
 async def create_session_from_excel(
     session: SessionDep,
@@ -345,6 +356,7 @@ async def create_session_from_excel(
     response_model=schemas.SessionRead,
     status_code=201,
     summary="Create a BoQ match session by uploading a PDF file",
+    dependencies=[Depends(RequirePermission("match_elements.create"))],
 )
 async def create_session_from_pdf(
     session: SessionDep,
@@ -444,6 +456,7 @@ async def create_session_from_pdf(
     response_model=schemas.SessionRead,
     status_code=201,
     summary="Create a match session by uploading a photo or drawing snapshot",
+    dependencies=[Depends(RequirePermission("match_elements.create"))],
 )
 async def create_session_from_image(
     session: SessionDep,
@@ -512,8 +525,9 @@ async def create_session_from_image(
     image_id = uuid.uuid4()
     ext = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}[mime]
     try:
-        _MATCH_IMAGES_DIR.mkdir(parents=True, exist_ok=True)
-        file_path = _MATCH_IMAGES_DIR / f"{image_id}{ext}"
+        images_dir = _match_images_dir()
+        images_dir.mkdir(parents=True, exist_ok=True)
+        file_path = images_dir / f"{image_id}{ext}"
         file_path.write_bytes(content)
     except OSError as exc:
         raise HTTPException(
@@ -578,7 +592,11 @@ async def get_session_endpoint(
         raise HTTPException(status_code=501, detail=str(exc)) from exc
 
 
-@router.patch("/sessions/{session_id}", response_model=schemas.SessionRead)
+@router.patch(
+    "/sessions/{session_id}",
+    response_model=schemas.SessionRead,
+    dependencies=[Depends(RequirePermission("match_elements.update"))],
+)
 async def update_session(
     session_id: uuid.UUID,
     patch: schemas.SessionUpdate,
@@ -621,7 +639,11 @@ async def get_match_progress(
     return await get_service().get_progress(session, session_id)
 
 
-@router.post("/sessions/{session_id}/__debug_set_progress", include_in_schema=False)
+@router.post(
+    "/sessions/{session_id}/__debug_set_progress",
+    include_in_schema=False,
+    dependencies=[Depends(RequirePermission("match_elements.update"))],
+)
 async def debug_set_progress(
     session_id: uuid.UUID,
     payload: dict[str, object],
@@ -709,6 +731,7 @@ async def get_group(
 @router.post(
     "/sessions/{session_id}/groups/split",
     response_model=schemas.GroupDetail,
+    dependencies=[Depends(RequirePermission("match_elements.update"))],
 )
 async def split_group(
     session_id: uuid.UUID,
@@ -732,6 +755,7 @@ async def split_group(
 @router.post(
     "/sessions/{session_id}/groups/merge",
     response_model=schemas.GroupDetail,
+    dependencies=[Depends(RequirePermission("match_elements.update"))],
 )
 async def merge_groups(
     session_id: uuid.UUID,
@@ -833,6 +857,7 @@ async def list_project_bim_models(
 @router.post(
     "/sessions/{session_id}/match",
     response_model=list[schemas.GroupSummary],
+    dependencies=[Depends(RequirePermission("match_elements.update"))],
 )
 async def run_match(
     session_id: uuid.UUID,
@@ -855,6 +880,7 @@ async def run_match(
 @router.post(
     "/sessions/{session_id}/confirm",
     response_model=schemas.GroupDetail,
+    dependencies=[Depends(RequirePermission("match_elements.update"))],
 )
 async def confirm_match(
     session_id: uuid.UUID,
@@ -874,7 +900,7 @@ async def confirm_match(
         raise HTTPException(status_code=501, detail=str(exc)) from exc
 
 
-@router.post("/sessions/{session_id}/bulk-confirm")
+@router.post("/sessions/{session_id}/bulk-confirm", dependencies=[Depends(RequirePermission("match_elements.update"))])
 async def bulk_confirm(
     session_id: uuid.UUID,
     spec: schemas.BulkConfirmRequest,
@@ -897,6 +923,7 @@ async def bulk_confirm(
 @router.post(
     "/sessions/{session_id}/apply",
     response_model=schemas.ApplyToBoqResponse,
+    dependencies=[Depends(RequirePermission("match_elements.update"))],
 )
 async def apply_to_boq(
     session_id: uuid.UUID,
@@ -919,6 +946,7 @@ async def apply_to_boq(
 @router.post(
     "/sessions/{session_id}/no-match",
     response_model=schemas.GroupDetail,
+    dependencies=[Depends(RequirePermission("match_elements.update"))],
 )
 async def no_match(
     session_id: uuid.UUID,
@@ -972,7 +1000,9 @@ async def lookup_templates(
         raise HTTPException(status_code=501, detail=str(exc)) from exc
 
 
-@router.delete("/templates/{template_id}", status_code=204)
+@router.delete(
+    "/templates/{template_id}", status_code=204, dependencies=[Depends(RequirePermission("match_elements.delete"))]
+)
 async def delete_template(
     template_id: uuid.UUID,
     session: SessionDep,
@@ -1117,6 +1147,7 @@ async def list_pipeline_stages(
 @router.post(
     "/sessions/{session_id}/stages/{stage_name}/run",
     response_model=schemas.RunStageResponse,
+    dependencies=[Depends(RequirePermission("match_elements.update"))],
 )
 async def run_pipeline_stage(
     session_id: uuid.UUID,
@@ -1219,6 +1250,7 @@ async def get_prompt_template(
     "/prompt-templates",
     response_model=schemas.PromptTemplateRead,
     status_code=201,
+    dependencies=[Depends(RequirePermission("match_elements.create"))],
 )
 async def create_prompt_template(
     spec: schemas.PromptTemplateCreate,
@@ -1274,6 +1306,7 @@ async def create_prompt_template(
 @router.patch(
     "/prompt-templates/{template_id}",
     response_model=schemas.PromptTemplateRead,
+    dependencies=[Depends(RequirePermission("match_elements.update"))],
 )
 async def update_prompt_template(
     template_id: uuid.UUID,
@@ -1305,7 +1338,11 @@ async def update_prompt_template(
     return schemas.PromptTemplateRead.model_validate(row)
 
 
-@router.delete("/prompt-templates/{template_id}", status_code=204)
+@router.delete(
+    "/prompt-templates/{template_id}",
+    status_code=204,
+    dependencies=[Depends(RequirePermission("match_elements.delete"))],
+)
 async def delete_prompt_template(
     template_id: uuid.UUID,
     session: SessionDep,

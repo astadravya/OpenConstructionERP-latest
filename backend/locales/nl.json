@@ -1,4 +1,11 @@
 {
+  "document_tables.rules.empty_ok": "Tabel {table} bevat rijen.",
+  "document_tables.rules.empty_fail": "Tabel {table} is leeg.",
+  "document_tables.rules.no_tables": "Er zijn geen tabellen gevonden.",
+  "document_tables.rules.numeric_ok": "Elke getalkolom van tabel {table} bevat getallen.",
+  "document_tables.rules.numeric_fail": "Tabel {table}, kolom {column}: \"{value}\" is geen getal.",
+  "document_tables.rules.header_ok": "Tabel {table} heeft een koprij.",
+  "document_tables.rules.header_fail": "Tabel {table} heeft geen koprij; de kolommen zijn genummerd.",
   "costs.catalog_name_unavailable": "Deze naam kan niet worden gebruikt voor een nieuwe catalogus. Kies een andere naam.",
   "app": {
     "name": "OpenConstructionERP",
@@ -1388,6 +1395,49 @@
     },
     "boq_pdf": {
       "strings": {
+        "offer_item": "Post",
+        "offer_description": "Omschrijving",
+        "offer_qty": "Aantal",
+        "offer_unit": "Eenh.",
+        "offer_unit_price": "Eenheidsprijs",
+        "offer_total": "Totaal",
+        "offer_optional": "Optioneel",
+        "offer_alternative": "Alternatief voor {ref}",
+        "offer_provisional": "Stelpost",
+        "offer_lump_sum": "Vaste som",
+        "offer_daywork": "Dagtarief",
+        "offer_by_others": "door derden",
+        "offer_not_included": "Niet opgenomen in het totaal",
+        "offer_schedule": "Betalingsschema",
+        "offer_instalment": "Termijn",
+        "offer_percent": "%",
+        "offer_amount": "Netto",
+        "offer_gross": "Bruto",
+        "offer_due": "Vervaldatum",
+        "offer_acceptance": "Acceptatie",
+        "offer_accepted_on": "Datum",
+        "offer_signature": "Handtekening en naam",
+        "offer_number": "Offertenr.",
+        "offer_date": "Datum",
+        "offer_valid_until": "Geldig tot",
+        "offer_reference": "Uw referentie",
+        "offer_project": "Project",
+        "offer_site": "Bouwplaats",
+        "offer_contact": "Contactpersoon",
+        "offer_licence": "Vergunningnr.",
+        "offer_subtotal": "Subtotaal {name}",
+        "offer_net_total": "Netto totaal",
+        "offer_tax_on": "{label} {rate}% over {base}",
+        "offer_exclusions": "Uitsluitingen",
+        "offer_assumptions": "Uitgangspunten",
+        "offer_preliminaries": "Voorbereidende werken",
+        "offer_draft": "CONCEPT",
+        "offer_attn": "T.a.v.",
+        "offer_reverse_charge": "Verlegging: btw verschuldigd door de ontvanger",
+        "offer_tax_exempt": "Vrijgesteld van belasting",
+        "offer_signing": "Bij ondertekening",
+        "offer_completion": "Bij oplevering",
+        "offer_days_after": "{days} dagen na {event}",
         "ai_generated": "Door AI gegenereerd",
         "drawing": "Tekening",
         "cost_estimate": "KOSTENRAMING",
@@ -1426,7 +1476,12 @@
         "status_final": "Definitief",
         "status_archived": "Gearchiveerd",
         "subject": "Aanbestedingsstaat",
-        "tax_vat": "btw"
+        "tax_vat": "btw",
+        "tax_included_in_prices": "{tax} inbegrepen in de prijzen",
+        "client": "Opdrachtgever",
+        "client_address": "Adres opdrachtgever",
+        "project_number": "Projectnummer",
+        "payment_terms": "Betalingsvoorwaarden"
       }
     },
     "einvoice_pdf": {
@@ -1597,7 +1652,8 @@
         "no_rejections": "Er is niets afgekeurd.",
         "sig_delivered_by": "Geleverd door",
         "counterparty_tax_id": "btw-nummer",
-        "counterparty_address": "Adres"
+        "counterparty_address": "Adres",
+        "delivery_address": "Afleveradres"
       },
       "labels": {
         "po_status": {
@@ -1670,7 +1726,8 @@
         "gross_settled": "Afgewikkeld bruto bedrag",
         "no_withholding": "Van deze betaling is niets ingehouden.",
         "counterparty_tax_id": "btw-nummer",
-        "counterparty_address": "Adres"
+        "counterparty_address": "Adres",
+        "supply_date": "Leveringsdatum"
       },
       "labels": {
         "invoice_status": {
@@ -1689,6 +1746,221 @@
         "payment_status": {
           "completed": "Afgerond",
           "refunded": "Terugbetaald"
+        }
+      }
+    },
+    "site_sensors_pour_record": {
+      "strings": {
+        "title": "Stortrapport",
+        "element": "Element",
+        "sensor": "Sensor",
+        "pour": "Stort",
+        "mix": "Mengsel",
+        "cast_at": "Gestort op",
+        "struck_at": "Ontkist op",
+        "target": "Doelsterkte (MPa)",
+        "strength": "Sterkte bij ontkisten (MPa)",
+        "maturity": "Rijpheid bij ontkisten",
+        "struck_by": "Ontkist door",
+        "reason": "Reden voor ontkisten onder doelsterkte",
+        "no_reason": "Ontkist bij of boven doelsterkte.",
+        "curve": "Temperatuur en rijpheid",
+        "time": "Tijd",
+        "temp": "Temperatuur (°C)",
+        "index_c_h": "Rijpheid (°C·u)",
+        "index_h": "Equivalente leeftijd (u)",
+        "status": "ONTKIST",
+        "page": "Pagina {page} van {total}",
+        "generated": "Gemaakt {timestamp}"
+      }
+    },
+    "site_sensors_evidence": {
+      "strings": {
+        "register_title": "Sensorbewijs",
+        "register_filename": "sensorbewijs",
+        "empty_register": "Geen metingen in deze periode.",
+        "device": "Apparaat",
+        "sensor_kind": "Soort",
+        "limit": "Grens",
+        "period_from": "Van (UTC)",
+        "period_to": "Tot (UTC)",
+        "reading_count": "Metingen",
+        "peak": "Hoogste waarde",
+        "lowest": "Laagste waarde",
+        "mean": "Gemiddelde",
+        "over_limit": "Gemelde overschrijdingen",
+        "csv_digest": "Integriteitscode van het CSV-bestand (SHA-256)",
+        "summarised": "Uursamenvattingen van {total} metingen. Het CSV-bestand bevat elke meting.",
+        "col_time": "Tijd (UTC)",
+        "col_value": "Waarde",
+        "col_min": "Laagste",
+        "col_max": "Hoogste",
+        "col_count": "Metingen"
+      }
+    },
+    "gantt_pdf": {
+      "strings": {
+        "title": "Planning (Gantt-diagram)",
+        "project": "Project",
+        "schedule": "Planning",
+        "baseline": "Basisplanning",
+        "no_baseline": "geen",
+        "exported": "Geëxporteerd",
+        "data_date": "Peildatum",
+        "col_wbs": "WBS",
+        "col_activity": "Activiteit",
+        "col_start": "Start",
+        "col_finish": "Einde",
+        "col_duration": "Dagen",
+        "legend_current": "Huidige planning",
+        "legend_progress": "Voortgang",
+        "legend_critical": "Kritiek pad",
+        "legend_baseline": "Basisplanning",
+        "legend_actual": "Werkelijk",
+        "legend_milestone": "Mijlpaal",
+        "legend_summary": "Samenvatting",
+        "week_short": "W{n}",
+        "quarter_short": "K{n}",
+        "sheet_of": "Blad {page} van {total}",
+        "no_activities": "Deze planning heeft nog geen activiteiten."
+      }
+    },
+    "contracts": {
+      "strings": {
+        "doc_title": "Overeenkomst",
+        "col_code": "Code",
+        "col_title": "Titel",
+        "col_type": "Contracttype",
+        "col_role": "Zijde van het contract",
+        "col_counterparty": "Wederpartij",
+        "col_original_value": "Oorspronkelijke waarde",
+        "col_total_value": "Contractwaarde",
+        "col_retention": "Inhouding",
+        "col_start": "Startdatum",
+        "col_end": "Einddatum",
+        "col_signed": "Ondertekend op",
+        "line_code": "Code",
+        "line_description": "Omschrijving",
+        "line_unit": "Eenheid",
+        "line_quantity": "Hoeveelheid",
+        "line_unit_rate": "Eenheidsprijs",
+        "lines": "Waardeverdeling",
+        "signer_company": "Namens het bedrijf"
+      },
+      "labels": {
+        "status": {
+          "draft": "Concept",
+          "active": "Actief",
+          "suspended": "Opgeschort",
+          "completed": "Afgerond",
+          "terminated": "Beëindigd"
+        },
+        "type": {
+          "lump_sum": "Vaste prijs",
+          "gmp": "GMP",
+          "cost_plus": "Kostprijs plus",
+          "tm": "Regie (tijd en materiaal)",
+          "unit_price": "Eenheidsprijzen",
+          "design_build": "Ontwerp en bouw",
+          "combination": "Combinatie",
+          "remeasurement": "Nameting",
+          "framework": "Raamovereenkomst",
+          "call_off": "Afroep"
+        },
+        "party": {
+          "client": "Opdrachtgeverscontract",
+          "subcontractor": "Onderaannemingscontract"
+        }
+      }
+    },
+    "opening_register": {
+      "strings": {
+        "register_title": "Sparingenregister",
+        "col_number": "Nr.",
+        "col_level": "Bouwlaag",
+        "col_host": "Dragend element",
+        "col_title": "Omschrijving",
+        "col_system": "Systeem",
+        "col_size": "Maat (mm)",
+        "col_fire": "Brandwerendheid",
+        "col_seal": "Afdichtingssysteem",
+        "col_decided": "Besloten",
+        "col_requesting": "Aanvragende discipline",
+        "col_host_stable_id": "Element-ID",
+        "col_coordinates": "Coördinaten (m)",
+        "register_filename": "sparingenregister"
+      },
+      "labels": {
+        "status": {
+          "draft": "Concept",
+          "submitted": "Ingediend",
+          "under_review": "In beoordeling",
+          "approved": "Goedgekeurd",
+          "approved_with_changes": "Goedgekeurd met wijzigingen",
+          "rejected": "Afgewezen",
+          "built": "Uitgevoerd",
+          "verified": "Gecontroleerd",
+          "withdrawn": "Ingetrokken",
+          "resolved": "Opgelost"
+        },
+        "system": {
+          "duct": "Luchtkanaal",
+          "pipe": "Leiding",
+          "cable_tray": "Kabelgoot",
+          "conduit": "Mantelbuis",
+          "busbar": "Railkoker",
+          "sprinkler": "Sprinkler",
+          "drainage": "Afvoer",
+          "gas": "Gas",
+          "other": "Overig"
+        }
+      }
+    },
+    "issues_register": {
+      "strings": {
+        "register_title": "Registratie van meldingen",
+        "col_reference": "Ref.",
+        "col_source": "Bron",
+        "col_title": "Melding",
+        "col_status": "Stand",
+        "col_priority": "Prioriteit",
+        "col_assignee": "Toegewezen aan",
+        "col_company": "Bedrijf",
+        "col_due": "Deadline",
+        "col_location": "Locatie",
+        "col_revision": "Gemeld op rev.",
+        "empty_register": "Geen meldingen komen overeen met dit register.",
+        "register_filename": "meldingenregister"
+      },
+      "labels": {
+        "source": {
+          "punch": "Restpunt",
+          "ncr": "NCR",
+          "rfi": "RFI",
+          "clash": "Botsing",
+          "bcf": "BCF-onderwerp",
+          "inspection": "Inspectie",
+          "supervision": "Toezichtopmerking",
+          "task": "Taak",
+          "defect": "Gebrek",
+          "commissioning": "Inbedrijfstelling",
+          "neighbour": "Klacht van buren",
+          "markup": "Markering",
+          "opening": "Aanvraag sparing",
+          "site_notice": "Bouwplaatsmelding"
+        },
+        "status": {
+          "open": "Open",
+          "in_progress": "In behandeling",
+          "resolved": "Opgelost",
+          "closed": "Gesloten"
+        },
+        "priority": {
+          "critical": "Kritiek",
+          "high": "Hoog",
+          "medium": "Gemiddeld",
+          "low": "Laag",
+          "none": "Geen"
         }
       }
     }
@@ -1978,7 +2250,25 @@
       "notifications.portal.user_invited.title": "Portalgebruiker uitgenodigd",
       "notifications.portal.user_invited.body": "{portal_user_email} uitgenodigd met de rol {portal_role}.",
       "notifications.portal.message_received.title": "Nieuw bericht in het portaal",
-      "notifications.portal.message_received.body": "{buyer_name} heeft een bericht gestuurd."
+      "notifications.portal.message_received.body": "{buyer_name} heeft een bericht gestuurd.",
+      "dispatch.notify.plan_title": "Your daily plan is ready",
+      "dispatch.notify.plan_body": "Plan for {day}: {lines} lines.",
+      "notifications.monitoring.alert.title": "Monitoringmelding",
+      "notifications.monitoring.action.title": "Monitoring: actieniveau",
+      "notifications.monitoring.alarm.title": "Monitoringalarm",
+      "notifications.monitoring.crossed.body": "Punt {point}: {displacement} mm, {rate} mm/day.",
+      "notifications.bi.dashboard_snapshot.title": "Dashboardmomentopname opgeslagen",
+      "notifications.bi.dashboard_snapshot.body": "Een PDF-momentopname van {dashboard} staat in het project-CDE.",
+      "notification.opening_submitted_title": "Sparingsaanvraag ter beoordeling",
+      "notification.opening_submitted_body": "{number} - {title}, uiterlijk {due_date}",
+      "notification.opening_approved_title": "Sparingsaanvraag goedgekeurd",
+      "notification.opening_approved_with_changes_title": "Sparing goedgekeurd met wijzigingen",
+      "notification.opening_rejected_title": "Sparingsaanvraag afgewezen",
+      "notification.opening_decided_body": "{number} - {title}",
+      "notifications.issues.assigned.title": "Er is een issue aan u toegewezen",
+      "notifications.issues.assigned.body": "{source}: {title}",
+      "notifications.issues.guest_response.title": "Externe reactie op een issue",
+      "notifications.issues.guest_response.body": "{guest} ({company}) heeft gereageerd op „{title}”."
     },
     "schedule_headers": {
       "headers": {
@@ -2508,5 +2798,122 @@
         "cumulative": "Cumulatieve positie"
       }
     }
+  },
+  "photos": {
+    "errors": {
+      "not_found": "Foto niet gevonden",
+      "no_files": "Kies minstens één foto om te uploaden",
+      "too_many_files": "Upload maximaal {max} foto's tegelijk",
+      "target_not_found": "Het te koppelen record is niet gevonden in dit project",
+      "link_not_found": "Deze foto is niet aan dat record gekoppeld",
+      "album_not_found": "Album niet gevonden",
+      "album_name_required": "Geef het album een naam",
+      "album_exists": "Er bestaat al een album met de naam '{name}' in dit project",
+      "plan_room_unavailable": "Tekeningpins vereisen de module Plan Room",
+      "document_not_found": "Tekening niet gevonden in dit project",
+      "compare_same_photo": "Kies twee verschillende foto's om te vergelijken",
+      "compare_not_found": "Vergelijking niet gevonden",
+      "suggestion_not_found": "Suggestie niet gevonden",
+      "suggestion_reviewed": "Deze suggestie is al beoordeeld",
+      "suggestion_invalid": "De bewerkte suggestie is ongeldig",
+      "bad_source": "Onbekende fotobron",
+      "bad_device": "De opnamegegevens van het apparaat konden niet worden gelezen",
+      "target_incomplete": "Geef zowel het recordtype als de record-id op",
+      "rate_limited": "Te veel verzoeken, probeer het over een minuut opnieuw",
+      "export_not_found": "Export niet gevonden",
+      "export_not_ready": "De export is nog niet klaar",
+      "gps_pair": "Geef breedtegraad en lengtegraad samen op",
+      "bad_ai_kinds": "Kies bijschrift, tags, voortgang of gevaar",
+      "file_missing": "Het fotobestand staat niet in de opslag",
+      "walk_not_found": "Rondgang niet gevonden",
+      "walk_point_not_found": "Opnamepunt niet gevonden in deze rondgang",
+      "walk_route_not_found": "Er is geen rondgang met deze route in het project",
+      "walk_too_many_points": "Een rondgang kan maximaal {max} punten hebben",
+      "walk_station_taken": "Station {station} wordt al gebruikt in deze rondgang",
+      "walk_reorder_mismatch": "De nieuwe volgorde moet elk punt van de rondgang precies één keer bevatten",
+      "issue_module_unavailable": "De module voor dit type melding is niet geïnstalleerd",
+      "walk_without_sheet": "Deze rondgang is niet op een tekeningblad geplaatst"
+    },
+    "validation": {
+      "taken_at_missing": "Foto '{name}' heeft geen opnametijd",
+      "taken_at_missing_fix": "Vul de opnamedatum in of maak de foto opnieuw in de app",
+      "taken_at_future": "Foto '{name}' is gedateerd op {taken_at}, dus in de toekomst",
+      "taken_at_before_project": "Foto '{name}' is gedateerd op {taken_at}, meer dan een jaar voor de start van het project",
+      "taken_at_fix": "Corrigeer de opnamedatum of controleer de klok van de camera",
+      "gps_inaccurate": "De locatie van '{name}' is slechts nauwkeurig tot {accuracy} m",
+      "gps_off_site": "Foto '{name}' is {distance_km} km van de bouwplaats genomen",
+      "gps_fix": "Controleer de locatie of maak de foto opnieuw op de bouwplaats met locatie ingeschakeld",
+      "link_missing": "Foto '{name}' is gekoppeld aan een {kind} die niet meer bestaat in dit project",
+      "link_missing_fix": "Verwijder de koppeling of koppel de foto aan het juiste record",
+      "duplicate": "Foto '{name}' is nog {count} keer gearchiveerd",
+      "duplicate_fix": "Bewaar één kopie en koppel die waar nodig",
+      "evidence_weak": "Foto '{name}' heeft bewijsklasse '{grade}'",
+      "evidence_weak_fix": "Maak de foto in de app met locatie ingeschakeld",
+      "ai_unreviewed": "Een AI-suggestie ({kind}) wacht al meer dan {days} dagen op beoordeling",
+      "ai_unreviewed_fix": "Accepteer of weiger de suggestie",
+      "hazard_open": "Voor het geaccepteerde gevaar '{hazard}' is geen veiligheidsobservatie",
+      "hazard_open_fix": "Leg een veiligheidsobservatie vast en koppel de foto eraan",
+      "file_missing": "Het bestand van foto '{name}' ontbreekt in de opslag",
+      "file_missing_fix": "Upload de foto opnieuw of herstel hem vanuit een back-up"
+    },
+    "walk_validation": {
+      "point_off_sheet": "Punt {station} ligt buiten het blad",
+      "point_off_sheet_fix": "Verplaats het punt naar de tekening",
+      "heading_missing": "Punt {station} heeft geen kijkrichting",
+      "heading_missing_fix": "Stel in welke kant het midden van het panorama op wijst",
+      "point_not_captured": "Punt {station} heeft nog geen foto",
+      "point_not_captured_fix": "Maak op dit punt een panorama",
+      "not_panorama": "De foto bij punt {station} is geen 360°-panorama",
+      "not_panorama_fix": "Maak een 360°-foto of markeer de foto als panorama",
+      "panorama_small": "Het panorama bij punt {station} is {width} px breed, minder dan {min} px",
+      "panorama_small_fix": "Gebruik een hogere opnameresolutie"
+    }
+  },
+  "capital_plan": {
+    "export": {
+      "sheet": "Investeringsplan",
+      "col": {
+        "title": "Project",
+        "priority": "Prioriteit",
+        "status": "Status",
+        "total": "Totale kosten"
+      },
+      "row": {
+        "envelope": "Jaarbudget",
+        "demand": "Vraag",
+        "gap": "Tekort"
+      }
+    }
+  },
+  "monitoring.crossed.fail": "Punt {id}: verplaatsing {d} mm of snelheid {r} mm/dag overschreed niveau {level}",
+  "monitoring.crossed.suggestion": "Controleer het punt en de constructie en bevestig daarna de waarschuwing met een notitie.",
+  "monitoring.level.ok": "OK",
+  "monitoring.level.alert": "Waarschuwing",
+  "monitoring.level.action": "Actie",
+  "monitoring.level.alarm": "Alarm",
+  "monitoring.risk.title": "Meetpunt {id} op niveau {level}",
+  "monitoring.risk.description": "Verplaatsing {d} mm, snelheid {r} mm/dag ten opzichte van {profile}. Concept geopend door monitoring: controleer het en wijs een verantwoordelijke aan.",
+  "monitoring.report.title": "Alarmrapport monitoring",
+  "monitoring.report.project": "Project",
+  "monitoring.report.crs": "Coördinatenstelsel",
+  "monitoring.report.profile": "Grenswaardenprofiel",
+  "monitoring.report.generated": "Gegenereerd",
+  "monitoring.report.point": "Punt",
+  "monitoring.report.baseline": "Referentie (m)",
+  "monitoring.report.latest": "Laatste waarde (m)",
+  "monitoring.report.displacement": "Verplaatsing (mm)",
+  "monitoring.report.rate": "Snelheid (mm/dag)",
+  "monitoring.report.level": "Niveau",
+  "monitoring.report.acknowledged": "Bevestigd",
+  "monitoring.report.counts": "Alarm: {alarm} · Actie: {action} · Waarschuwing: {alert} · OK: {ok}",
+  "monitoring.report.findings": "Bevindingen",
+  "monitoring.report.no_profile": "Geen profiel, stel er een in",
+  "monitoring.report.ack_yes": "Ja",
+  "monitoring.report.ack_no": "Nee",
+  "issues_register": {
+    "overdue": "Punt '{title}' is open en had als deadline {due}",
+    "unassigned": "Punt '{title}' is open en aan niemand toegewezen",
+    "stale": "Punt '{title}' is gemeld op {raised}; de huidige revisie is {current}",
+    "urgent_no_due": "Spoedpunt '{title}' heeft geen deadline"
   }
 }

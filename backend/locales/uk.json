@@ -1,4 +1,11 @@
 {
+  "document_tables.rules.empty_ok": "У таблиці {table} є рядки.",
+  "document_tables.rules.empty_fail": "Таблиця {table} порожня.",
+  "document_tables.rules.no_tables": "Таблиці не знайдено.",
+  "document_tables.rules.numeric_ok": "Кожен числовий стовпець таблиці {table} містить числа.",
+  "document_tables.rules.numeric_fail": "Таблиця {table}, стовпець {column}: «{value}» не є числом.",
+  "document_tables.rules.header_ok": "У таблиці {table} є рядок заголовка.",
+  "document_tables.rules.header_fail": "У таблиці {table} немає рядка заголовка; стовпці пронумеровано.",
   "costs.catalog_name_unavailable": "Цю назву не можна використати для нового каталогу. Виберіть іншу назву.",
   "app": {
     "name": "OpenConstructionERP",
@@ -1388,6 +1395,49 @@
     },
     "boq_pdf": {
       "strings": {
+        "offer_item": "Поз.",
+        "offer_description": "Опис",
+        "offer_qty": "Кільк.",
+        "offer_unit": "Од.",
+        "offer_unit_price": "Ціна за од.",
+        "offer_total": "Разом",
+        "offer_optional": "Опція",
+        "offer_alternative": "Альтернатива до {ref}",
+        "offer_provisional": "Резервна сума",
+        "offer_lump_sum": "Паушальна сума",
+        "offer_daywork": "Денна ставка",
+        "offer_by_others": "силами третіх осіб",
+        "offer_not_included": "Не включено в підсумок",
+        "offer_schedule": "Графік платежів",
+        "offer_instalment": "Платіж",
+        "offer_percent": "%",
+        "offer_amount": "Нетто",
+        "offer_gross": "Брутто",
+        "offer_due": "Строк",
+        "offer_acceptance": "Прийняття",
+        "offer_accepted_on": "Дата",
+        "offer_signature": "Підпис і ПІБ",
+        "offer_number": "№ пропозиції",
+        "offer_date": "Дата",
+        "offer_valid_until": "Дійсна до",
+        "offer_reference": "Ваше посилання",
+        "offer_project": "Проєкт",
+        "offer_site": "Об’єкт",
+        "offer_contact": "Контакт",
+        "offer_licence": "№ ліцензії",
+        "offer_subtotal": "Проміжний підсумок {name}",
+        "offer_net_total": "Разом нетто",
+        "offer_tax_on": "{label} {rate}% від {base}",
+        "offer_exclusions": "Виключення",
+        "offer_assumptions": "Припущення",
+        "offer_preliminaries": "Підготовчі роботи",
+        "offer_draft": "ЧЕРНЕТКА",
+        "offer_attn": "До уваги",
+        "offer_reverse_charge": "Зворотне нарахування: податок сплачує одержувач",
+        "offer_tax_exempt": "Не оподатковується",
+        "offer_signing": "Під час підписання",
+        "offer_completion": "Після завершення",
+        "offer_days_after": "{days} дн. після {event}",
         "ai_generated": "Створено ШІ",
         "drawing": "Креслення",
         "cost_estimate": "КОШТОРИСНИЙ РОЗРАХУНОК",
@@ -1426,7 +1476,12 @@
         "status_final": "Затверджено",
         "status_archived": "В архіві",
         "subject": "Кошторис",
-        "tax_vat": "ПДВ"
+        "tax_vat": "ПДВ",
+        "tax_included_in_prices": "{tax} включено в ціни",
+        "client": "Замовник",
+        "client_address": "Адреса замовника",
+        "project_number": "Номер проєкту",
+        "payment_terms": "Умови оплати"
       }
     },
     "einvoice_pdf": {
@@ -1597,7 +1652,8 @@
         "no_rejections": "Нічого не відхилено.",
         "sig_delivered_by": "Доставив",
         "counterparty_tax_id": "ІПН / ЄДРПОУ",
-        "counterparty_address": "Адреса"
+        "counterparty_address": "Адреса",
+        "delivery_address": "Адреса доставки"
       },
       "labels": {
         "po_status": {
@@ -1670,7 +1726,8 @@
         "gross_settled": "Сума з урахуванням утримання",
         "no_withholding": "З цього платежу нічого не утримано.",
         "counterparty_tax_id": "ІПН / ЄДРПОУ",
-        "counterparty_address": "Адреса"
+        "counterparty_address": "Адреса",
+        "supply_date": "Дата постачання"
       },
       "labels": {
         "invoice_status": {
@@ -1689,6 +1746,221 @@
         "payment_status": {
           "completed": "Завершено",
           "refunded": "Повернено"
+        }
+      }
+    },
+    "site_sensors_pour_record": {
+      "strings": {
+        "title": "Протокол бетонування",
+        "element": "Елемент",
+        "sensor": "Датчик",
+        "pour": "Захватка",
+        "mix": "Склад суміші",
+        "cast_at": "Забетоновано",
+        "struck_at": "Розпалублено",
+        "target": "Цільова міцність (МПа)",
+        "strength": "Міцність при розпалубленні (МПа)",
+        "maturity": "Зрілість при розпалубленні",
+        "struck_by": "Розпалубив",
+        "reason": "Причина розпалублення нижче цільової міцності",
+        "no_reason": "Розпалублено при цільовій міцності або вище.",
+        "curve": "Температура і зрілість",
+        "time": "Час",
+        "temp": "Температура (°C)",
+        "index_c_h": "Зрілість (°C·год)",
+        "index_h": "Еквівалентний вік (год)",
+        "status": "РОЗПАЛУБЛЕНО",
+        "page": "Стор. {page} з {total}",
+        "generated": "Створено {timestamp}"
+      }
+    },
+    "site_sensors_evidence": {
+      "strings": {
+        "register_title": "Дані датчика",
+        "register_filename": "dokazy-datchykiv",
+        "empty_register": "За період показів немає.",
+        "device": "Пристрій",
+        "sensor_kind": "Тип",
+        "limit": "Межа",
+        "period_from": "З (UTC)",
+        "period_to": "По (UTC)",
+        "reading_count": "Покази",
+        "peak": "Максимум",
+        "lowest": "Мінімум",
+        "mean": "Середнє",
+        "over_limit": "Перевищення межі",
+        "csv_digest": "Контрольний код CSV-файлу (SHA-256)",
+        "summarised": "Показано погодинні зведення з {total} показів. CSV-файл містить усі покази.",
+        "col_time": "Час (UTC)",
+        "col_value": "Значення",
+        "col_min": "Мін.",
+        "col_max": "Макс.",
+        "col_count": "Покази"
+      }
+    },
+    "gantt_pdf": {
+      "strings": {
+        "title": "Графік робіт (діаграма Ганта)",
+        "project": "Проєкт",
+        "schedule": "Графік",
+        "baseline": "Базовий план",
+        "no_baseline": "немає",
+        "exported": "Вивантажено",
+        "data_date": "Дата звіту",
+        "col_wbs": "ІСР",
+        "col_activity": "Робота",
+        "col_start": "Початок",
+        "col_finish": "Закінчення",
+        "col_duration": "Дн.",
+        "legend_current": "Поточний план",
+        "legend_progress": "Виконання",
+        "legend_critical": "Критичний шлях",
+        "legend_baseline": "Базовий план",
+        "legend_actual": "Факт",
+        "legend_milestone": "Віха",
+        "legend_summary": "Сумарна робота",
+        "week_short": "Т{n}",
+        "quarter_short": "{n} кв.",
+        "sheet_of": "Аркуш {page} з {total}",
+        "no_activities": "У цьому графіку ще немає робіт."
+      }
+    },
+    "contracts": {
+      "strings": {
+        "doc_title": "Договір",
+        "col_code": "Код",
+        "col_title": "Найменування",
+        "col_type": "Тип договору",
+        "col_role": "Сторона договору",
+        "col_counterparty": "Контрагент",
+        "col_original_value": "Початкова вартість",
+        "col_total_value": "Вартість договору",
+        "col_retention": "Гарантійне утримання",
+        "col_start": "Дата початку",
+        "col_end": "Дата завершення",
+        "col_signed": "Дата підписання",
+        "line_code": "Код",
+        "line_description": "Опис",
+        "line_unit": "Од. вим.",
+        "line_quantity": "Кількість",
+        "line_unit_rate": "Ціна за одиницю",
+        "lines": "Відомість вартості робіт",
+        "signer_company": "Від імені компанії"
+      },
+      "labels": {
+        "status": {
+          "draft": "Чернетка",
+          "active": "Діє",
+          "suspended": "Призупинено",
+          "completed": "Виконано",
+          "terminated": "Розірвано"
+        },
+        "type": {
+          "lump_sum": "Тверда ціна",
+          "gmp": "GMP",
+          "cost_plus": "Витрати плюс винагорода",
+          "tm": "Час і матеріали",
+          "unit_price": "За одиничними розцінками",
+          "design_build": "Проєктування та будівництво",
+          "combination": "Комбінований",
+          "remeasurement": "З перемірами",
+          "framework": "Рамковий договір",
+          "call_off": "Замовлення за рамковим договором"
+        },
+        "party": {
+          "client": "Договір із замовником",
+          "subcontractor": "Договір субпідряду"
+        }
+      }
+    },
+    "opening_register": {
+      "strings": {
+        "register_title": "Реєстр отворів",
+        "col_number": "№",
+        "col_level": "Рівень",
+        "col_host": "Несучий елемент",
+        "col_title": "Опис",
+        "col_system": "Система",
+        "col_size": "Розмір (мм)",
+        "col_fire": "Вогнестійкість",
+        "col_seal": "Система закладення",
+        "col_decided": "Рішення",
+        "col_requesting": "Розділ-ініціатор",
+        "col_host_stable_id": "ID елемента",
+        "col_coordinates": "Координати (м)",
+        "register_filename": "reiestr-otvoriv"
+      },
+      "labels": {
+        "status": {
+          "draft": "Чернетка",
+          "submitted": "Надіслано",
+          "under_review": "На розгляді",
+          "approved": "Погоджено",
+          "approved_with_changes": "Погоджено зі змінами",
+          "rejected": "Відхилено",
+          "built": "Виконано",
+          "verified": "Прийнято",
+          "withdrawn": "Відкликано",
+          "resolved": "Знято"
+        },
+        "system": {
+          "duct": "Повітропровід",
+          "pipe": "Труба",
+          "cable_tray": "Кабельний лоток",
+          "conduit": "Кабелепровід",
+          "busbar": "Шинопровід",
+          "sprinkler": "Спринклер",
+          "drainage": "Каналізація",
+          "gas": "Газ",
+          "other": "Інше"
+        }
+      }
+    },
+    "issues_register": {
+      "strings": {
+        "register_title": "Реєстр зауважень",
+        "col_reference": "Посил.",
+        "col_source": "Джерело",
+        "col_title": "Зауваження",
+        "col_status": "Статус",
+        "col_priority": "Пріоритет",
+        "col_assignee": "Виконавець",
+        "col_company": "Компанія",
+        "col_due": "Термін",
+        "col_location": "Місце",
+        "col_revision": "Створено в рев.",
+        "empty_register": "Жодне зауваження не відповідає цьому реєстру.",
+        "register_filename": "reiestr-zauvazhen"
+      },
+      "labels": {
+        "source": {
+          "punch": "Пункт переліку недоробок",
+          "ncr": "NCR",
+          "rfi": "RFI",
+          "clash": "Колізія",
+          "bcf": "Тема BCF",
+          "inspection": "Інспекція",
+          "supervision": "Зауваження нагляду",
+          "task": "Завдання",
+          "defect": "Дефект",
+          "commissioning": "Пусконалагодження",
+          "neighbour": "Скарга сусідів",
+          "markup": "Позначка",
+          "opening": "Заявка на отвір",
+          "site_notice": "Повідомлення по об'єкту"
+        },
+        "status": {
+          "open": "Відкрито",
+          "in_progress": "У роботі",
+          "resolved": "Вирішено",
+          "closed": "Закрито"
+        },
+        "priority": {
+          "critical": "Критичний",
+          "high": "Високий",
+          "medium": "Середній",
+          "low": "Низький",
+          "none": "Немає"
         }
       }
     }
@@ -1978,7 +2250,25 @@
       "notifications.portal.user_invited.title": "Користувача запрошено до порталу",
       "notifications.portal.user_invited.body": "Запрошення надіслано: {portal_user_email}, роль: {portal_role}.",
       "notifications.portal.message_received.title": "Нове повідомлення в порталі",
-      "notifications.portal.message_received.body": "{buyer_name} надіслав(ла) повідомлення."
+      "notifications.portal.message_received.body": "{buyer_name} надіслав(ла) повідомлення.",
+      "dispatch.notify.plan_title": "Your daily plan is ready",
+      "dispatch.notify.plan_body": "Plan for {day}: {lines} lines.",
+      "notifications.monitoring.alert.title": "Сповіщення моніторингу",
+      "notifications.monitoring.action.title": "Рівень дій моніторингу",
+      "notifications.monitoring.alarm.title": "Тривога моніторингу",
+      "notifications.monitoring.crossed.body": "Точка {point}: {displacement} mm, {rate} mm/day.",
+      "notifications.bi.dashboard_snapshot.title": "Знімок дашборда збережено",
+      "notifications.bi.dashboard_snapshot.body": "PDF-знімок {dashboard} є в CDE проєкту.",
+      "notification.opening_submitted_title": "Заявка на отвір на розгляд",
+      "notification.opening_submitted_body": "{number} - {title}, строк {due_date}",
+      "notification.opening_approved_title": "Заявку на отвір погоджено",
+      "notification.opening_approved_with_changes_title": "Отвір погоджено зі змінами",
+      "notification.opening_rejected_title": "Заявку на отвір відхилено",
+      "notification.opening_decided_body": "{number} - {title}",
+      "notifications.issues.assigned.title": "Вам призначено задачу",
+      "notifications.issues.assigned.body": "{source}: {title}",
+      "notifications.issues.guest_response.title": "Зовнішня відповідь щодо задачі",
+      "notifications.issues.guest_response.body": "{guest} ({company}) відповів(ла) у «{title}»."
     },
     "schedule_headers": {
       "headers": {
@@ -2533,5 +2823,122 @@
         "cumulative": "Накопичена позиція"
       }
     }
+  },
+  "photos": {
+    "errors": {
+      "not_found": "Фото не знайдено",
+      "no_files": "Виберіть принаймні одне фото для завантаження",
+      "too_many_files": "Завантажуйте не більше {max} фото за раз",
+      "target_not_found": "Запис для прив'язки не знайдено в цьому проєкті",
+      "link_not_found": "Це фото не прив'язане до цього запису",
+      "album_not_found": "Альбом не знайдено",
+      "album_name_required": "Вкажіть назву альбому",
+      "album_exists": "Альбом '{name}' уже є в цьому проєкті",
+      "plan_room_unavailable": "Мітки на кресленнях потребують модуль Plan Room",
+      "document_not_found": "Креслення не знайдено в цьому проєкті",
+      "compare_same_photo": "Виберіть два різні фото для порівняння",
+      "compare_not_found": "Порівняння не знайдено",
+      "suggestion_not_found": "Пропозицію не знайдено",
+      "suggestion_reviewed": "Цю пропозицію вже розглянуто",
+      "suggestion_invalid": "Змінена пропозиція недійсна",
+      "bad_source": "Невідоме джерело фото",
+      "bad_device": "Не вдалося прочитати дані зйомки з пристрою",
+      "target_incomplete": "Вкажіть і тип запису, і його ідентифікатор",
+      "rate_limited": "Забагато запитів, повторіть через хвилину",
+      "export_not_found": "Експорт не знайдено",
+      "export_not_ready": "Експорт ще не готовий",
+      "gps_pair": "Вкажіть широту й довготу разом",
+      "bad_ai_kinds": "Виберіть підпис, теги, хід робіт або небезпеку",
+      "file_missing": "Файлу фото немає в сховищі",
+      "walk_not_found": "Обхід не знайдено",
+      "walk_point_not_found": "Точку зйомки не знайдено в цьому обході",
+      "walk_route_not_found": "У проєкті немає обходу з цим маршрутом",
+      "walk_too_many_points": "Обхід може мати не більше {max} точок",
+      "walk_station_taken": "Станція {station} уже використовується в цьому обході",
+      "walk_reorder_mismatch": "Новий порядок має містити кожну точку обходу рівно один раз",
+      "issue_module_unavailable": "Модуль для цього типу зауважень не встановлено",
+      "walk_without_sheet": "Цей обхід не прив'язаний до аркуша креслення"
+    },
+    "validation": {
+      "taken_at_missing": "Фото '{name}' не має часу зйомки",
+      "taken_at_missing_fix": "Вкажіть дату зйомки або перезніміть фото в застосунку",
+      "taken_at_future": "Фото '{name}' датоване {taken_at}, тобто майбутнім числом",
+      "taken_at_before_project": "Фото '{name}' датоване {taken_at}, більш ніж за рік до початку проєкту",
+      "taken_at_fix": "Виправте дату зйомки або перевірте годинник камери",
+      "gps_inaccurate": "Місце зйомки '{name}' визначене лише з точністю {accuracy} м",
+      "gps_off_site": "Фото '{name}' знято за {distance_km} км від об'єкта",
+      "gps_fix": "Перевірте місце або перезніміть фото на об'єкті з увімкненою геолокацією",
+      "link_missing": "Фото '{name}' прив'язане до об'єкта ({kind}), якого вже немає в цьому проєкті",
+      "link_missing_fix": "Зніміть прив'язку або прив'яжіть фото до потрібного запису",
+      "duplicate": "Фото '{name}' заархівовано ще {count} раз(и)",
+      "duplicate_fix": "Залиште одну копію й прив'яжіть її там, де вона потрібна",
+      "evidence_weak": "Фото '{name}' має ступінь доказовості '{grade}'",
+      "evidence_weak_fix": "Знімайте фото в застосунку з увімкненою геолокацією",
+      "ai_unreviewed": "Пропозиція ШІ ({kind}) чекає на перевірку понад {days} дн.",
+      "ai_unreviewed_fix": "Прийміть або відхиліть пропозицію",
+      "hazard_open": "Прийнята небезпека '{hazard}' не має зауваження з охорони праці",
+      "hazard_open_fix": "Внесіть зауваження з охорони праці та прив'яжіть до нього фото",
+      "file_missing": "Файлу фото '{name}' немає в сховищі",
+      "file_missing_fix": "Завантажте фото знову або відновіть із резервної копії"
+    },
+    "walk_validation": {
+      "point_off_sheet": "Точка {station} знаходиться за межами аркуша",
+      "point_off_sheet_fix": "Перемістіть точку на креслення",
+      "heading_missing": "Точка {station} не має напрямку",
+      "heading_missing_fix": "Вкажіть, куди дивиться центр панорами",
+      "point_not_captured": "Точка {station} ще не має фото",
+      "point_not_captured_fix": "Зніміть панораму в цій точці",
+      "not_panorama": "Фото в точці {station} не є панорамою 360°",
+      "not_panorama_fix": "Зніміть фото 360° або позначте фото як панораму",
+      "panorama_small": "Панорама в точці {station} має ширину {width} px, менше {min} px",
+      "panorama_small_fix": "Використовуйте вищу роздільну здатність зйомки"
+    }
+  },
+  "capital_plan": {
+    "export": {
+      "sheet": "План капіталовкладень",
+      "col": {
+        "title": "Проєкт",
+        "priority": "Пріоритет",
+        "status": "Статус",
+        "total": "Загальна вартість"
+      },
+      "row": {
+        "envelope": "Бюджетна рамка",
+        "demand": "Потреба",
+        "gap": "Дефіцит"
+      }
+    }
+  },
+  "monitoring.crossed.fail": "Точка {id}: зміщення {d} мм або швидкість {r} мм/добу перевищили рівень «{level}»",
+  "monitoring.crossed.suggestion": "Перевірте точку та споруду, потім підтвердіть попередження приміткою.",
+  "monitoring.level.ok": "OK",
+  "monitoring.level.alert": "Попередження",
+  "monitoring.level.action": "Дія",
+  "monitoring.level.alarm": "Тривога",
+  "monitoring.risk.title": "Точка моніторингу {id}, рівень «{level}»",
+  "monitoring.risk.description": "Зміщення {d} мм, швидкість {r} мм/добу відносно профілю «{profile}». Чернетку відкрив моніторинг: перегляньте її та призначте відповідального.",
+  "monitoring.report.title": "Звіт про тривоги моніторингу",
+  "monitoring.report.project": "Проєкт",
+  "monitoring.report.crs": "Система координат",
+  "monitoring.report.profile": "Профіль меж",
+  "monitoring.report.generated": "Сформовано",
+  "monitoring.report.point": "Точка",
+  "monitoring.report.baseline": "Базове значення (м)",
+  "monitoring.report.latest": "Останнє значення (м)",
+  "monitoring.report.displacement": "Зміщення (мм)",
+  "monitoring.report.rate": "Швидкість (мм/добу)",
+  "monitoring.report.level": "Рівень",
+  "monitoring.report.acknowledged": "Підтверджено",
+  "monitoring.report.counts": "Тривога: {alarm} · Дія: {action} · Попередження: {alert} · OK: {ok}",
+  "monitoring.report.findings": "Висновки",
+  "monitoring.report.no_profile": "Профілю немає, задайте його",
+  "monitoring.report.ack_yes": "Так",
+  "monitoring.report.ack_no": "Ні",
+  "issues_register": {
+    "overdue": "Зауваження '{title}' відкрите, термін був {due}",
+    "unassigned": "Зауваження '{title}' відкрите, виконавця не призначено",
+    "stale": "Зауваження '{title}' створено {raised}; поточна ревізія — {current}",
+    "urgent_no_due": "Термінове зауваження '{title}' не має терміну"
   }
 }

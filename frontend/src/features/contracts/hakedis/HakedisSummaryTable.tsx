@@ -119,7 +119,7 @@ export function HakedisSummaryTable({
 
   return (
     <div className="overflow-x-auto rounded-lg border border-border-light" data-testid="hakedis-summary">
-      <table className="w-full text-sm">
+      <table className="oe-table w-full">
         <caption className="sr-only">{t('hakedis.section.summary', { defaultValue: 'Summary' })}</caption>
         <thead className="sr-only">
           <tr>
@@ -128,7 +128,7 @@ export function HakedisSummaryTable({
             <th scope="col">{t('hakedis.line.amount', { defaultValue: 'Amount' })}</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-border-light">
+        <tbody>
           {doc.summary.map((line, index) => {
             const previous = doc.summary[index - 1];
             const opensDeductions = line.section === 'deductions' && previous?.section !== 'deductions';
@@ -137,11 +137,10 @@ export function HakedisSummaryTable({
             return (
               <Fragment key={line.key}>
                 {opensDeductions && (
-                  <tr className="bg-surface-secondary/60" data-testid="hakedis-deductions-heading">
+                  <tr data-testid="hakedis-deductions-heading">
                     <th
                       scope="colgroup"
                       colSpan={3}
-                      className="px-3 py-1.5 text-left text-xs font-semibold uppercase tracking-wide text-content-secondary"
                     >
                       {t('hakedis.section.deductions', { defaultValue: 'Deductions and set-offs' })}
                     </th>
@@ -159,8 +158,8 @@ export function HakedisSummaryTable({
                   onEdit={() => setEditingKey(line.key)}
                 />
                 {editing && (
-                  <tr className="bg-surface-secondary/40">
-                    <td colSpan={3} className="px-3 py-3">
+                  <tr>
+                    <td colSpan={3}>
                       <ManualLineEditor
                         key={line.key}
                         line={line}
@@ -224,7 +223,7 @@ function SummaryRow({
       tabIndex={-1}
       className={clsx(
         'align-top focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-oe-blue',
-        held && 'bg-amber-50/60 dark:bg-amber-950/20',
+        held && 'bg-semantic-warning/10',
         line.emphasis && !held && 'bg-surface-secondary/40',
       )}
       data-testid={`hakedis-line-${line.key}`}
@@ -259,10 +258,10 @@ function SummaryRow({
 
         {held && (
           <p
-            className="mt-1 flex items-start gap-1.5 break-words text-xs text-amber-800 dark:text-amber-300"
+            className="mt-1 flex items-start gap-1.5 break-words text-xs text-semantic-warning"
             data-testid={`hakedis-line-reason-${line.key}`}
           >
-            <AlertTriangle size={13} className="mt-0.5 shrink-0" aria-hidden="true" />
+            <AlertTriangle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
             <span>{reasonSentence(t, line.reason_key, line.reason_params, context, line.reason_text[0])}</span>
           </p>
         )}
@@ -279,12 +278,12 @@ function SummaryRow({
             className={clsx(
               'mt-1 flex items-start gap-1.5 break-words text-xs',
               finding.severity === 'error' || finding.engine_error
-                ? 'text-red-700 dark:text-red-400'
-                : 'text-amber-800 dark:text-amber-300',
+                ? 'text-semantic-error'
+                : 'text-semantic-warning',
             )}
             data-testid={`hakedis-line-finding-${line.key}`}
           >
-            <ShieldX size={13} className="mt-0.5 shrink-0" aria-hidden="true" />
+            <ShieldX size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
             <span>{finding.message}</span>
           </p>
         ))}

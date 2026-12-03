@@ -26,7 +26,7 @@
 
 import { useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
 import {
@@ -39,7 +39,8 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { Button, Card, Input, SkeletonText } from '@/shared/ui';
+import { Button, Card, Input, SkeletonText, TabBar } from '@/shared/ui';
+import { ClauseLibraryCard, DocTemplatesList, DocumentLayoutsCard } from '@/features/doc-templates';
 import { ApiError, getErrorMessage, triggerDownload } from '@/shared/lib/api';
 import { fmtFixed, fmtList } from '@/shared/lib/formatters';
 import { useAuthStore } from '@/stores/useAuthStore';
@@ -49,6 +50,8 @@ import { fileToDataUrl } from '@/app/layout/CustomBranding';
 import { isSvgDataUrl, rasteriseSvgToPng } from './rasteriseSvg';
 import { DocumentAppearancePanel } from '@/features/property-dev/DocumentAppearancePanel';
 import { DocumentTemplatesPanel } from './DocumentTemplatesPanel';
+import { CompaniesCard } from '@/features/legal-entities/CompaniesCard';
+import { OfferSettingsPanel } from '@/features/offers/OfferSettingsPanel';
 import { getDocumentAppearance, type DocumentAppearance } from '@/features/property-dev/api';
 import {
   pageNumberSample,
@@ -68,6 +71,7 @@ import {
   type CompanyProfile,
   type CompanyTextField,
 } from './companyProfile';
+import { useRoleReason } from '@/shared/lib/permissionReason';
 
 type CompanyForm = Record<CompanyTextField, string>;
 
@@ -75,6 +79,8 @@ const EMPTY_FORM: CompanyForm = {
   legal_name: '',
   address: '',
   registration_line: '',
+  vat_id: '',
+  tax_number: '',
   phone: '',
   email: '',
   website: '',
@@ -188,7 +194,56 @@ function limitLines(value: string, max: number): string {
   return value.split('\n').slice(0, max).join('\n');
 }
 
+type CompanyDocumentsTab = 'letterhead' | 'documents' | 'emails';
+const COMPANY_DOCUMENTS_TABS: readonly CompanyDocumentsTab[] = ['letterhead', 'documents', 'emails'];
+
+/**
+ * Settings > Documents & templates: the letterhead (logos, company details,
+ * look) and, in their own tabs, the wording of every document and email.
+ * Deep link: ``settings?tab=company&sub=documents&kind=<key>``.
+ */
 export function CompanyDocumentsSettings() {
+  const { t } = useTranslation();
+  const [params, setParams] = useSearchParams();
+  const rawSub = params.get('sub') as CompanyDocumentsTab | null;
+  const sub: CompanyDocumentsTab = rawSub && COMPANY_DOCUMENTS_TABS.includes(rawSub) ? rawSub : 'letterhead';
+  const setSub = (next: CompanyDocumentsTab) => {
+    const p = new URLSearchParams(params);
+    p.set('sub', next);
+    p.delete('kind');
+    setParams(p, { replace: true });
+  };
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-content-secondary">
+        {t('settings.document_templates.page_subtitle', {
+          defaultValue: 'Wording, letterhead and numbering of everything you send',
+        })}
+      </p>
+      <TabBar
+        tabs={[
+          { id: 'letterhead', label: t('settings.document_templates.tab_letterhead', { defaultValue: 'Letterhead' }) },
+          { id: 'documents', label: t('settings.document_templates.tab_documents', { defaultValue: 'Documents' }) },
+          { id: 'emails', label: t('settings.document_templates.tab_emails', { defaultValue: 'Emails' }) },
+        ]}
+        activeId={sub}
+        onChange={setSub}
+        ariaLabel={t('settings.tab_company', { defaultValue: 'Documents & templates' })}
+      />
+      {sub === 'letterhead' && <LetterheadSettings />}
+      {sub === 'documents' && (
+        <>
+          <DocumentLayoutsCard />
+          <ClauseLibraryCard />
+          <DocTemplatesList channel="pdf" initialKind={params.get('kind')} />
+        </>
+      )}
+      {sub === 'emails' && <DocTemplatesList channel="email" initialKind={params.get('kind')} />}
+    </div>
+  );
+}
+
+function LetterheadSettings() {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const addToast = useToastStore((s) => s.addToast);
@@ -196,6 +251,7 @@ export function CompanyDocumentsSettings() {
   // The roles the server's admin gate lets through: superuser and owner are
   // aliases of admin there. A manager lands read-only, as the server would.
   const canEdit = userRole === 'admin' || userRole === 'superuser' || userRole === 'owner';
+  const canEditReason = useRoleReason(canEdit, 'admin');
 
   const profileQ = useQuery({
     queryKey: COMPANY_PROFILE_KEY,
@@ -348,7 +404,7 @@ export function CompanyDocumentsSettings() {
           className="flex items-start gap-2 rounded-lg border border-border-light bg-surface-secondary/50 px-4 py-3 text-sm text-content-secondary"
           data-testid="company-read-only"
         >
-          <Lock size={15} className="mt-0.5 shrink-0" />
+          <Lock size={16} className="mt-0.5 shrink-0" />
           <span>
             {t('settings.company.read_only', {
               defaultValue:
@@ -357,6 +413,8 @@ export function CompanyDocumentsSettings() {
           </span>
         </div>
       )}
+
+      <CompaniesCard canEdit={canEdit} />
 
       {/* ── Logo on documents ── */}
       <Card padding="md">
@@ -470,7 +528,7 @@ export function CompanyDocumentsSettings() {
                 <div className="sm:col-span-2 flex flex-col gap-1.5">
                   <label
                     htmlFor="company-address"
-                    className="text-sm font-medium text-content-primary"
+                    className="oe-label"
                   >
                     {t('settings.company.address', { defaultValue: 'Address' })}
                   </label>
@@ -491,7 +549,7 @@ export function CompanyDocumentsSettings() {
                     placeholder={t('settings.company.address_placeholder', {
                       defaultValue: '12 Harbour Road\nSpringfield 12345\nUnited States',
                     })}
-                    className="w-full resize-none rounded-lg border border-border bg-surface-primary px-3 py-2 text-sm text-content-primary placeholder:text-content-tertiary hover:border-content-tertiary focus:border-oe-blue focus:outline-none focus:ring-2 focus:ring-oe-blue/30"
+                    className="oe-textarea resize-none"
                     aria-describedby="company-address-hint"
                   />
                   {maxAddressLines !== null && (
@@ -523,6 +581,25 @@ export function CompanyDocumentsSettings() {
                   />
                 </div>
 
+                <Input
+                  id="company-vat-id"
+                  label={t('settings.company.vat_id', { defaultValue: 'VAT id' })}
+                  value={form.vat_id}
+                  maxLength={maxLen('vat_id')}
+                  readOnly={!canEdit}
+                  onChange={(e) => setField('vat_id', e.target.value)}
+                  hint={t('settings.company.tax_id_hint', {
+                    defaultValue: 'Invoices need the VAT id or the tax number.',
+                  })}
+                />
+                <Input
+                  id="company-tax-number"
+                  label={t('settings.company.tax_number', { defaultValue: 'Tax number' })}
+                  value={form.tax_number}
+                  maxLength={maxLen('tax_number')}
+                  readOnly={!canEdit}
+                  onChange={(e) => setField('tax_number', e.target.value)}
+                />
                 <Input
                   id="company-phone"
                   type="tel"
@@ -583,7 +660,7 @@ export function CompanyDocumentsSettings() {
                   {t('settings.company.open_sample', { defaultValue: 'Open sample PDF' })}
                 </Button>
                 {(dirty || appearanceDirty) && (
-                  <p className="mt-1.5 text-[11px] leading-snug text-content-secondary">
+                  <p className="mt-1.5 text-2xs leading-snug text-content-secondary">
                     {t('settings.company.sample_saved_only', {
                       defaultValue: 'The sample PDF shows saved settings. Save your changes first.',
                     })}
@@ -592,31 +669,29 @@ export function CompanyDocumentsSettings() {
               </div>
             </div>
 
-            {canEdit && (
-              <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-border pt-3">
-                <Button
-                  variant="primary"
-                  size="sm"
-                  icon={
-                    saveM.isPending ? (
-                      <Loader2 size={14} className="animate-spin" />
-                    ) : (
-                      <Save size={14} />
-                    )
-                  }
-                  disabled={!dirty || saveM.isPending}
-                  onClick={save}
-                  data-testid="company-save"
-                >
-                  {t('settings.company.save', { defaultValue: 'Save company details' })}
-                </Button>
-                {dirty && (
-                  <span className="text-xs text-content-secondary">
-                    {t('settings.company.unsaved', { defaultValue: 'Unsaved changes' })}
-                  </span>
-                )}
-              </div>
-            )}
+            <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-border pt-3">
+              <Button disabledReason={canEditReason}
+                variant="primary"
+                size="sm"
+                icon={
+                  saveM.isPending ? (
+                    <Loader2 size={14} className="animate-spin" />
+                  ) : (
+                    <Save size={14} />
+                  )
+                }
+                disabled={!dirty || saveM.isPending}
+                onClick={save}
+                data-testid="company-save"
+              >
+                {t('settings.company.save', { defaultValue: 'Save company details' })}
+              </Button>
+              {dirty && (
+                <span className="text-xs text-content-secondary">
+                  {t('settings.company.unsaved', { defaultValue: 'Unsaved changes' })}
+                </span>
+              )}
+            </div>
           </>
         )}
       </Card>
@@ -626,6 +701,7 @@ export function CompanyDocumentsSettings() {
 
       {/* ── Per-document look ── */}
       <DocumentTemplatesPanel />
+      <OfferSettingsPanel />
     </div>
   );
 }
@@ -647,7 +723,7 @@ function SectionHeader({
         {icon}
       </div>
       <div className="min-w-0">
-        <h2 className="text-sm font-semibold text-content-primary">{title}</h2>
+        <h2 className="oe-card-title">{title}</h2>
         <p className="mt-0.5 max-w-3xl text-xs text-content-secondary">{subtitle}</p>
       </div>
     </div>
@@ -687,6 +763,7 @@ function LogoSlot({
   onFile,
   onRemove,
 }: LogoSlotProps) {
+  const canEditReason = useRoleReason(canEdit, 'admin');
   const { t } = useTranslation();
   const fileRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
@@ -760,31 +837,29 @@ function LogoSlot({
             <LogoTile src={dataUrl} dark={false} label={t('settings.company.on_white', { defaultValue: 'On white' })} />
             <LogoTile src={dataUrl} dark label={t('settings.company.on_dark', { defaultValue: 'On dark' })} />
           </div>
-          {canEdit && (
-            <div className="mt-3 flex flex-wrap gap-2">
-              <Button
-                variant="secondary"
-                size="sm"
-                icon={busy ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
-                onClick={browse}
-                disabled={!ready}
-              >
-                {t('settings.company.logo_replace', { defaultValue: 'Replace' })}
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                icon={<Trash2 size={14} />}
-                onClick={() => {
-                  setProblem(null);
-                  onRemove();
-                }}
-                disabled={busy}
-              >
-                {t('common.remove', { defaultValue: 'Remove' })}
-              </Button>
-            </div>
-          )}
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button disabledReason={canEditReason}
+              variant="secondary"
+              size="sm"
+              icon={busy ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
+              onClick={browse}
+              disabled={!ready}
+            >
+              {t('settings.company.logo_replace', { defaultValue: 'Replace' })}
+            </Button>
+            <Button disabledReason={canEditReason}
+              variant="ghost"
+              size="sm"
+              icon={<Trash2 size={14} />}
+              onClick={() => {
+                setProblem(null);
+                onRemove();
+              }}
+              disabled={busy}
+            >
+              {t('common.remove', { defaultValue: 'Remove' })}
+            </Button>
+          </div>
         </>
       ) : canEdit ? (
         <div
@@ -831,7 +906,7 @@ function LogoSlot({
       )}
 
       {canEdit && accept && maxBytes !== null && (
-        <p className="mt-2 text-[11px] leading-snug text-content-tertiary">
+        <p className="mt-2 text-2xs leading-snug text-content-tertiary">
           {t('settings.company.logo_formats', {
             defaultValue:
               '{{types}}, up to {{max}} MB. A transparent PNG or an SVG in a wide format prints best.',
@@ -842,7 +917,7 @@ function LogoSlot({
       )}
 
       {!dataUrl && fallbackUrl && (
-        <div className="mt-2 flex items-center gap-2 text-[11px] text-content-secondary">
+        <div className="mt-2 flex items-center gap-2 text-2xs text-content-secondary">
           <img
             src={fallbackUrl}
             alt=""
@@ -886,7 +961,7 @@ function LogoTile({ src, dark, label }: { src: string; dark: boolean; label: str
       >
         <img src={src} alt={label} className="max-h-full max-w-full object-contain" draggable={false} />
       </div>
-      <figcaption className="text-center text-[10px] text-content-tertiary">{label}</figcaption>
+      <figcaption className="text-center text-2xs text-content-tertiary">{label}</figcaption>
     </figure>
   );
 }
@@ -979,7 +1054,7 @@ function LetterheadPreview({
 
   const notice = (text: string, testId?: string) => (
     <p
-      className="rounded border border-dashed border-[#d1d5db] px-2 py-3 text-center text-[10px] text-[#6b7280]"
+      className="rounded border border-dashed border-[#d1d5db] px-2 py-3 text-center text-2xs text-[#6b7280]"
       data-testid={testId}
     >
       {text}
@@ -999,7 +1074,7 @@ function LetterheadPreview({
           data-testid="letterhead-preview-watermark"
         >
           <span
-            className="whitespace-nowrap font-bold text-[#6b7280]"
+            className="whitespace-nowrap font-semibold text-[#6b7280]"
             style={{
               opacity: look.watermark_opacity / 100,
               fontSize: `${Math.max(10, Math.min(28, 220 / Math.max(4, look.watermark_text.length)))}px`,
@@ -1055,7 +1130,7 @@ function LetterheadPreview({
               <div className={clsx('min-w-0 break-words', textAlign, !logo && 'w-full')}>
                 {form.legal_name.trim() && (
                   <div
-                    className="text-[11px] font-bold leading-tight"
+                    className="text-2xs font-semibold leading-tight"
                     style={{ color: accent }}
                     data-testid="letterhead-preview-name"
                   >
@@ -1063,16 +1138,16 @@ function LetterheadPreview({
                   </div>
                 )}
                 {address.map((line, i) => (
-                  <div key={i} className="text-[9px] leading-snug text-[#666666]">
+                  <div key={i} className="text-2xs leading-snug text-[#666666]">
                     {line}
                   </div>
                 ))}
                 {form.registration_line.trim() && (
-                  <div className="text-[9px] leading-snug text-[#666666]">
+                  <div className="text-2xs leading-snug text-[#666666]">
                     {form.registration_line}
                   </div>
                 )}
-                {contact && <div className="text-[9px] leading-snug text-[#666666]">{contact}</div>}
+                {contact && <div className="text-2xs leading-snug text-[#666666]">{contact}</div>}
               </div>
             </div>
             <div className="h-px w-full bg-[#cccccc]" style={{ marginTop: pct(3) }} />

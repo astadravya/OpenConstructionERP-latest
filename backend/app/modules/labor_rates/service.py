@@ -168,6 +168,24 @@ class LaborRateService:
 
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
+        #: Non-blocking findings of the latest write, for the router to report.
+        self.warnings: list[dict[str, Any]] = []
+
+    async def _gate(self, context: dict[str, Any], target_id: str, *, before: dict[str, Any] | None = None) -> None:
+        """Run the labor rate rules; errors raise a coded 422, warnings are kept.
+
+        With ``before`` (the stored record's context) only errors the edit introduces block.
+        """
+        from app.core.validation.cost_gate import raise_on_introduced, run_rule_set, warnings_of  # noqa: PLC0415
+        from app.modules.labor_rates.validators import LABOR_RATES_RULE_SET  # noqa: PLC0415
+
+        report = await run_rule_set(LABOR_RATES_RULE_SET, context, target_type="labor_rate", target_id=target_id)
+
+        async def stored() -> Any:
+            return await run_rule_set(LABOR_RATES_RULE_SET, before, target_type="labor_rate", target_id=target_id)
+
+        await raise_on_introduced(report, stored if before is not None else None, error="labor_rates_rules_failed")
+        self.warnings = warnings_of(report)
 
     # ── Compute ─────────────────────────────────────────────────────────────
 
@@ -208,6 +226,13 @@ class LaborRateService:
         Returns:
             The persisted template with its components loaded.
         """
+        await self._gate(
+            {
+                "template": {"name": data.name, "base_wage": data.base_wage, "currency": data.currency},
+                "components": [c.model_dump(include={"label", "kind", "value"}) for c in data.components],
+            },
+            data.name,
+        )
         template = LaborRateTemplate(
             owner_id=owner_id,
             name=data.name,
@@ -276,6 +301,33 @@ class LaborRateService:
             The updated template.
         """
         fields = data.model_dump(exclude_unset=True)
+
+        merged = (
+            [{"label": c.label, "kind": c.kind, "value": c.value} for c in data.components]
+            if data.components is not None
+            else [{"label": c.label, "kind": c.kind, "value": c.value} for c in template.components]
+        )
+        await self._gate(
+            {
+                "template": {
+                    "id": str(template.id),
+                    "name": template.name,
+                    "base_wage": data.base_wage if data.base_wage is not None else template.base_wage,
+                    "currency": data.currency if data.currency is not None else template.currency,
+                },
+                "components": merged,
+            },
+            str(template.id),
+            before={
+                "template": {
+                    "id": str(template.id),
+                    "name": template.name,
+                    "base_wage": template.base_wage,
+                    "currency": template.currency,
+                },
+                "components": [{"label": c.label, "kind": c.kind, "value": c.value} for c in template.components],
+            },
+        )
 
         if "name" in fields:
             template.name = data.name  # type: ignore[assignment]
@@ -499,6 +551,27 @@ class LaborRateService:
             The saved crew with its blended breakdown.
         """
         crew_id = data.crew_id or uuid.uuid4()
+        await self._gate(
+            {
+                "crew": {
+                    "id": str(crew_id),
+                    "currency": data.currency,
+                    "members": [m.model_dump(include={"trade", "count", "all_in_rate"}) for m in data.members],
+                }
+            },
+            str(crew_id),
+        )
+
+        if data.crew_id is not None:
+            # A crew id held by another owner is not ours to write into; answer as
+            # for a missing crew so ids cannot be probed.
+            foreign = await self.session.execute(
+                select(CrewMember.id)
+                .where(CrewMember.crew_id == crew_id, CrewMember.owner_id.is_distinct_from(owner_id))
+                .limit(1)
+            )
+            if foreign.first() is not None:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Crew not found")
 
         # Replace: drop the crew's existing members for this owner, then insert.
         await self.session.execute(
@@ -517,7 +590,9 @@ class LaborRateService:
                 )
             )
         await self.session.flush()
-        return await self.get_crew(crew_id, owner_id)
+        saved = await self.get_crew(crew_id, owner_id)
+        saved.warnings = self.warnings
+        return saved
 
     async def list_crew_members(self, crew_id: uuid.UUID, owner_id: uuid.UUID | None) -> list[CrewMember]:
         """Return a crew's members ordered by sort order."""
@@ -546,9 +621,10 @@ class LaborRateService:
 
     async def delete_crew(self, crew_id: uuid.UUID, owner_id: uuid.UUID | None) -> int:
         """Delete every member of a crew, returning how many rows were removed."""
-        result = await self.session.execute(
-            delete(CrewMember).where(CrewMember.crew_id == crew_id, CrewMember.owner_id == owner_id)
-        )
+        stmt = delete(CrewMember).where(CrewMember.crew_id == crew_id)
+        if owner_id is not None:  # None is the admin's unscoped view, not "owned by nobody"
+            stmt = stmt.where(CrewMember.owner_id == owner_id)
+        result = await self.session.execute(stmt)
         await self.session.flush()
         return int(result.rowcount or 0)
 

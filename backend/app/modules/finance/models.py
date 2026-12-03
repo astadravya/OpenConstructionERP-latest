@@ -33,6 +33,7 @@ class Invoice(Base):
         # "What has been invoiced against this order?" - the PO view and the
         # invoice-to-order match both ask it per order.
         Index("ix_invoice_purchase_order", "purchase_order_id"),
+        Index("ix_invoice_subcontract_agreement", "subcontract_agreement_id"),
     )
 
     project_id: Mapped[uuid.UUID] = mapped_column(
@@ -60,9 +61,28 @@ class Invoice(Base):
     # ``invoice_po_link``), because a running install gains the column on boot
     # without a backfill.
     purchase_order_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True)
+    # The subcontract agreement a subcontractor's invoice bills against, the
+    # other kind of commitment beside an order. Plain GUID, no cross-module FK,
+    # for the same reasons as ``purchase_order_id``. An invoice names one
+    # commitment or none. Payables raised from a payment application carry the
+    # link as ``metadata_["agreement_id"]`` too (see ``finance.commitment``).
+    subcontract_agreement_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True)
     invoice_number: Mapped[str] = mapped_column(String(50), nullable=False)
     invoice_date: Mapped[str] = mapped_column(String(40), nullable=False)
     due_date: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    # When we plan to pay, as opposed to ``due_date``, the date the terms make
+    # it payable. Payment runs and the cash-flow forecast read this first.
+    scheduled_payment_date: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    # Who sent the invoice for approval (usually the engineer who coded it) and
+    # who approved it, with when. ISO-8601 timestamps, like the change orders.
+    submitted_by: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True)
+    submitted_at: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    approved_by: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True)
+    approved_at: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    # Set once, when a booking export first carries the approved invoice to accounting.
+    released_at: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    released_by: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True)
+    released_export_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True)
     currency_code: Mapped[str] = mapped_column(String(10), nullable=False, default="")
     # Phase 2e: money columns back to NUMERIC on PG while staying VARCHAR
     # on SQLite for dev-DB compatibility. Python always sees ``Decimal``.
@@ -103,6 +123,7 @@ class InvoiceLineItem(Base):
     """A single line item within an invoice."""
 
     __tablename__ = "oe_finance_invoice_item"
+    __table_args__ = (Index("ix_finance_invoice_item_po_line", "po_line_id"),)
 
     invoice_id: Mapped[uuid.UUID] = mapped_column(
         GUID(),
@@ -135,6 +156,8 @@ class InvoiceLineItem(Base):
     # its split when it has one, so a supplier's bill lands where the contract
     # was costed without anyone re-coding it.
     contract_line_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True, index=True)
+    # The purchase order line this supplier invoice line bills.
+    po_line_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True)
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
     # Relationship
@@ -422,6 +445,10 @@ class LedgerAccount(Base):
 # scans each module's ``models.py``) registers the connector tables for
 # ``Base.metadata.create_all``. Defined in a separate module to keep the
 # connector surface self-contained. See TOP-30 #4.
+from app.modules.finance.booking_models import (  # noqa: E402,F401
+    BookingExportBatch,
+    BookingExportItem,
+)
 from app.modules.finance.connector_models import (  # noqa: E402,F401
     AccountingConnectorConfig,
     SyncLog,
@@ -436,6 +463,7 @@ from app.modules.finance.einvoice_settings_models import EInvoiceSettings  # noq
 # Same rationale: re-exported so ``Base.metadata.create_all`` registers the
 # oe_finance_captured_invoice table via the module's models.py scan.
 from app.modules.finance.invoice_capture_models import CapturedInvoice  # noqa: E402,F401
+from app.modules.finance.invoice_mailbox_models import InvoiceMailbox  # noqa: E402,F401
 
 # ── Payment runs ─────────────────────────────────────────────────────────────
 # Same rationale: re-exported so the module's models.py scan registers

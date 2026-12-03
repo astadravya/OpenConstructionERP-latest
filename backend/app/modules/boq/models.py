@@ -10,7 +10,9 @@ Tables:
     oe_boq_snapshot - point-in-time BOQ state for version history
     oe_boq_branch - lifecycle of an estimate branch (variant) of a main BOQ
     oe_boq_quantity_link - live model→position quantity binding
+    oe_boq_template - user-owned editable estimate templates
     oe_boq_exchange_report - what an import or export did not carry across
+    oe_boq_exchange_source - the original file a bill was imported from (exchange_source_models)
 """
 
 import uuid
@@ -705,6 +707,19 @@ class QuantityLink(Base):
     # The arithmetic expression evaluated per element in 'formula' mode
     # (e.g. ``area_m2 * 0.5``). NULL in 'field' mode.
     formula: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # ── Issue #592: lines of a BIM-linked section ("ouvrage") ────────────
+    # 'own' reads ``element_stable_ids``; 'inherit' reads the elements of the
+    # nearest ancestor section linked to the model, at compute time, so an
+    # element linked to the section later reaches every line on refresh.
+    element_source: Mapped[str] = mapped_column(String(16), nullable=False, default="own", server_default="own")
+    # Formula variables imposed by the estimator ({"height": "3"}); they win
+    # over the element's own value on every element. Decimal strings.
+    variable_overrides: Mapped[dict] = mapped_column(  # type: ignore[assignment]
+        JSON,
+        nullable=False,
+        default=dict,
+        server_default="{}",
+    )
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="active", server_default="active")
     source_model_version: Mapped[str | None] = mapped_column(String(20), nullable=True)
     last_applied_quantity: Mapped[str | None] = mapped_column(String(50), nullable=True)
@@ -794,3 +809,44 @@ class BOQExchangeReport(Base):
 # (``oe_boq_change_flag``) is registered the same way.
 from app.modules.boq.change_review_models import BOQChangeFlag  # noqa: E402,F401
 from app.modules.boq.copilot_models import PositionCopilotMessage  # noqa: E402,F401
+from app.modules.boq.exchange_source_models import BOQExchangeSource  # noqa: E402,F401
+
+
+class BOQTemplate(Base):
+    """A user-owned, editable estimate template.
+
+    The built-in templates live in code (``templates.py``) and are never
+    mutated; a user edits a copy, which is a row here. ``sections`` holds the
+    whole structure as JSON in the shape of the built-ins, so one expander
+    serves both. The row carries no project, BOQ or position reference, so a
+    template cannot leak the estimate it was taken from.
+    """
+
+    __tablename__ = "oe_boq_template"
+    __table_args__ = (Index("ix_boq_template_owner_name", "owner_id", "name"),)
+
+    owner_id: Mapped[str] = mapped_column(String(36), nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    icon: Mapped[str] = mapped_column(String(50), nullable=False, default="FileText")
+    #: Classification standard the section/position codes follow (din276, nrm, masterformat ...), "" when none.
+    classification_standard: Mapped[str] = mapped_column(String(50), nullable=False, default="")
+    #: ``manual``, ``boq`` (taken from an estimate) or ``copy`` (duplicate of another template).
+    origin: Mapped[str] = mapped_column(String(20), nullable=False, default="manual")
+    #: Built-in template id this was copied from, when it was.
+    copied_from: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    sections: Mapped[list] = mapped_column(  # type: ignore[assignment]
+        JSON,
+        nullable=False,
+        default=list,
+        server_default="[]",
+    )
+    markups: Mapped[list] = mapped_column(  # type: ignore[assignment]
+        JSON,
+        nullable=False,
+        default=list,
+        server_default="[]",
+    )
+
+    def __repr__(self) -> str:
+        return f"<BOQTemplate {self.name}>"

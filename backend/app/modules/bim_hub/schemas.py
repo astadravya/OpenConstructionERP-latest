@@ -17,6 +17,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator, model_validator
 from pydantic_core import PydanticCustomError
 
+from app.core.decimal_types import FiniteDecimal
 from app.core.i18n import get_locale
 from app.core.validation.messages import translate
 from app.modules.bim_hub.rule_operators import ConditionError, check_property_filter
@@ -396,8 +397,8 @@ class BOQElementLinkBrief(BaseModel):
     boq_position_quantity: float | None = None  # measurement, not money
     boq_position_unit: str | None = None
     # v3 §10 - money as Decimal, serialised to JSON as a plain string.
-    boq_position_unit_rate: Decimal | None = None
-    boq_position_total: Decimal | None = None
+    boq_position_unit_rate: FiniteDecimal | None = None
+    boq_position_total: FiniteDecimal | None = None
     link_type: str
     confidence: str | None = None
 
@@ -779,8 +780,8 @@ class BIMModelBOQLinkAggregate(BaseModel):
     boq_position_quantity: float | None = None  # measurement, not money
     boq_position_unit: str | None = None
     # v3 §10 - money as Decimal, serialised to JSON as a plain string.
-    boq_position_unit_rate: Decimal | None = None
-    boq_position_total: Decimal | None = None
+    boq_position_unit_rate: FiniteDecimal | None = None
+    boq_position_total: FiniteDecimal | None = None
     link_type: str
     confidence: str | None = None
     element_ids: list[UUID] = Field(default_factory=list)
@@ -795,6 +796,51 @@ class BIMModelBOQLinksResponse(BaseModel):
 
     items: list[BIMModelBOQLinkAggregate] = Field(default_factory=list)
     total: int = 0
+
+
+class BIMLinkCheckType(BaseModel):
+    """Elements of one type linked to no BOQ position."""
+
+    element_type: str = ""
+    count: int = 0
+
+
+class BIMLinkCheckPosition(BaseModel):
+    """A BOQ position bound to the model, with its live link count."""
+
+    id: str
+    ordinal: str | None = None
+    unit: str | None = None
+    linked: int = 0
+    status: str = ""
+    manual_kept: bool = False
+
+
+class BIMLinkCheckResponse(BaseModel):
+    """Coverage of one model in the bill and the ``bim_link`` rule findings."""
+
+    model_id: str
+    element_total: int = 0
+    unlinked_total: int = 0
+    unlinked_by_type: list[BIMLinkCheckType] = Field(default_factory=list)
+    positions: list[BIMLinkCheckPosition] = Field(default_factory=list)
+    findings: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class BIMUnlinkedElementsResponse(BaseModel):
+    """Ids of a model's elements linked to no BOQ position."""
+
+    model_id: str
+    element_ids: list[str] = Field(default_factory=list)
+
+
+class RestoredModelQuantityResponse(BaseModel):
+    """A position's quantity after the model figure replaced a manual one, with the provenance written."""
+
+    position_id: str
+    quantity: str | None = None
+    unit: str | None = None
+    provenance: dict[str, Any] | None = None
 
 
 # ── BIMQuantityMap schemas ───────────────────────────────────────────────────
@@ -1287,6 +1333,8 @@ class FederationModelAdd(BaseModel):
     color_hint: str | None = Field(default=None, max_length=20)
     visible: bool = True
     z_order: int = 0
+    opacity: float = Field(default=1.0, ge=0.05, le=1.0)
+    pin_mode: Literal["pinned", "latest"] = "pinned"
 
 
 class FederationModelResponse(BaseModel):
@@ -1301,6 +1349,12 @@ class FederationModelResponse(BaseModel):
     color_hint: str | None = None
     visible: bool
     z_order: int
+    opacity: float = 1.0
+    pin_mode: str = "pinned"
+    cde_container_id: UUID | None = None
+    cde_revision_id: UUID | None = None
+    cde_revision_code: str | None = None
+    update_notice: dict[str, Any] | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -1317,6 +1371,7 @@ class FederationResponse(BaseModel):
     origin_offset: dict[str, Any] = Field(default_factory=dict)
     shared_units: str
     member_count: int = 0
+    version_number: int = 0
     created_at: datetime
     updated_at: datetime
 

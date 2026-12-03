@@ -3,15 +3,16 @@
 /** Modal wizard for previewing a BOQ file import before committing it. */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useMutation } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import {
   X,
   Loader2,
-  Upload,
   AlertTriangle,
   ChevronDown,
   ChevronRight,
   FileSpreadsheet,
+  Download,
 } from 'lucide-react';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useToastStore } from '@/stores/useToastStore';
@@ -28,6 +29,15 @@ import {
   type ImportProgress,
 } from './importJob';
 import type { FidelityReport } from './exchangeFidelityApi';
+import {
+  applyFields,
+  hasReviewableChanges,
+  isSpreadsheetName,
+  previewExcelChanges,
+  type ExcelReviewPreview,
+  type ReviewChoices,
+} from './excelReviewApi';
+import { ExcelReviewDialog } from './ExcelReviewDialog';
 import { needsAttention } from './exchangeFidelityText';
 import { FidelityReportView } from './FidelityReportView';
 
@@ -38,9 +48,10 @@ interface PreviewPosition {
   code: string;
   description: string;
   unit: string;
-  quantity: number | null;
-  unit_rate: number | null;
-  total: number | null;
+  quantity: string | number | null;
+  /** Money arrives as a decimal string ("12.50") so no precision is lost. */
+  unit_rate: string | number | null;
+  total: string | number | null;
   is_section: boolean;
 }
 
@@ -87,6 +98,10 @@ interface ImportPreviewDialogProps {
   onImported: () => void;
   /** Open the stored exchange report of a finished import. */
   onFidelityReport?: (reportId: string) => void;
+  /** A file chosen before the dialog opened; it is previewed at once. */
+  initialFile?: File | null;
+  /** Open the bill structuring tool on the freshly imported bill. */
+  onStructure?: () => void;
 }
 
 type Step = 'upload' | 'preview' | 'confirm';
@@ -116,20 +131,23 @@ const SUPPORTED_FORMATS = ['GAEB', 'Excel', 'PDF', 'CSV', 'XPWE'] as const;
 
 const MAX_PREVIEW_ROWS = 500;
 
-function fmtNumber(v: number | null | undefined): string {
-  if (v == null) return '';
-  return fmtFixed(v, 2);
+function fmtNumber(v: number | string | null | undefined): string {
+  if (v == null || v === '') return '';
+  return fmtFixed(typeof v === 'number' ? v : Number(v), 2);
 }
 
 /* ── Component ──────────────────────────────────────────────────────── */
 
-export function ImportPreviewDialog({ open, onClose, boqId, onImported, onFidelityReport }: ImportPreviewDialogProps) {
+export function ImportPreviewDialog({ open, onClose, boqId, onImported, onFidelityReport, initialFile, onStructure }: ImportPreviewDialogProps) {
   const [fidelityExpanded, setFidelityExpanded] = useState(false);
   const { t } = useTranslation();
   const addToast = useToastStore((s) => s.addToast);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [step, setStep] = useState<Step>('upload');
+  // The dry-run diff of an edited export, shown before it is applied.
+  const [review, setReview] = useState<ExcelReviewPreview | null>(null);
+  const reviewMutation = useMutation({ mutationFn: (f: File) => previewExcelChanges(boqId, f) });
   const [file, setFile] = useState<File | null>(null);
   const [fileFormat, setFileFormat] = useState<string>('');
   const [preview, setPreview] = useState<PreviewResponse | null>(null);
@@ -235,8 +253,11 @@ export function ImportPreviewDialog({ open, onClose, boqId, onImported, onFideli
           const read = data.metadata?.column_mapping ?? {};
           setReadMapping(read);
           setColumnMapping(read);
-          // A header the importer could not read is fixed here, so open it.
-          setMappingExpanded(data.errors.some((e) => e.code === 'header_not_recognised'));
+          // Spreadsheet columns are what the user came to check, so show them open.
+          setMappingExpanded(
+            (data.metadata?.original_columns?.length ?? 0) > 0 ||
+              data.errors.some((e) => e.code === 'header_not_recognised'),
+          );
         }
         setStep('preview');
       } catch (err) {
@@ -261,8 +282,22 @@ export function ImportPreviewDialog({ open, onClose, boqId, onImported, onFideli
 
   /* ── Step 3: Confirm import ─────────────────────────────────────── */
 
-  const handleImport = useCallback(async (force = false) => {
+  const handleImport = useCallback(async (force = false, choices?: ReviewChoices) => {
     if (!file) return;
+    // A spreadsheet that carries Position IDs is a round trip: show what it
+    // would change first. Any failure here falls through to the import, which
+    // reports the same problem in its own words.
+    if (!choices && isSpreadsheetName(file.name)) {
+      try {
+        const found = await reviewMutation.mutateAsync(file);
+        if (hasReviewableChanges(found)) {
+          setReview(found);
+          return;
+        }
+      } catch {
+        /* the import below answers */
+      }
+    }
     setImporting(true);
     setJobProgress(null);
     setError(null);
@@ -272,6 +307,9 @@ export function ImportPreviewDialog({ open, onClose, boqId, onImported, onFideli
     const form = new FormData();
     form.append('file', file);
     if (previewedMapping) form.append('column_mapping', previewedMapping);
+    if (choices) {
+      for (const [key, value] of Object.entries(applyFields(choices))) form.append(key, value);
+    }
 
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 90_000);
@@ -355,7 +393,11 @@ export function ImportPreviewDialog({ open, onClose, boqId, onImported, onFideli
           count: imported,
         }),
         message: unmapped.length > 0 ? unmapped.map((w) => importIssueText(w, t, fmtNumber)).join('\n') : undefined,
-        action: fidelityAction,
+        action:
+          fidelityAction ??
+          (imported > 0 && onStructure
+            ? { label: t('boq.structure_title', { defaultValue: 'Structure the bill' }), onClick: onStructure }
+            : undefined),
       });
 
       onImported();
@@ -389,7 +431,19 @@ export function ImportPreviewDialog({ open, onClose, boqId, onImported, onFideli
       setJobProgress(null);
       jobWaitRef.current = null;
     }
-  }, [file, boqId, addToast, t, onImported, onClose, previewedMapping]);
+  }, [file, boqId, addToast, t, onImported, onStructure, onClose, previewedMapping, reviewMutation]);
+
+  const preloaded = useRef<File | null>(null);
+  useEffect(() => {
+    if (!open) {
+      preloaded.current = null;
+      return;
+    }
+    if (initialFile && preloaded.current !== initialFile) {
+      preloaded.current = initialFile;
+      void handleFile(initialFile);
+    }
+  }, [open, initialFile, handleFile]);
 
   /* ── Drag & drop handlers ───────────────────────────────────────── */
 
@@ -425,7 +479,7 @@ export function ImportPreviewDialog({ open, onClose, boqId, onImported, onFideli
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-lg"
+      className="fixed inset-0 z-modal flex items-center justify-center bg-black/70 backdrop-blur-lg"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
@@ -436,7 +490,7 @@ export function ImportPreviewDialog({ open, onClose, boqId, onImported, onFideli
       >
         {/* ── Header ────────────────────────────────────────────────── */}
         <div className="flex items-center justify-between px-5 py-3 border-b border-border-light">
-          <h2 className="text-sm font-semibold text-content-primary">
+          <h2 className="oe-card-title">
             {t('boq.import_preview.title', { defaultValue: 'Import preview' })}
           </h2>
           <button
@@ -445,7 +499,7 @@ export function ImportPreviewDialog({ open, onClose, boqId, onImported, onFideli
             aria-label={t('common.close', { defaultValue: 'Close' })}
             className="flex h-7 w-7 items-center justify-center rounded text-content-tertiary hover:bg-surface-secondary hover:text-content-primary"
           >
-            <X size={15} />
+            <X size={16} />
           </button>
         </div>
 
@@ -474,7 +528,7 @@ export function ImportPreviewDialog({ open, onClose, boqId, onImported, onFideli
                     : 'border-border-light hover:border-oe-blue hover:bg-oe-blue/5'
                 }`}
               >
-                <Upload size={24} className="text-content-tertiary" />
+                <Download size={24} className="text-content-tertiary" />
                 <span className="text-sm font-medium">
                   {t('boq.import_preview.drop_zone', { defaultValue: 'Drop file here or click to browse' })}
                 </span>
@@ -511,7 +565,7 @@ export function ImportPreviewDialog({ open, onClose, boqId, onImported, onFideli
               />
 
               {error && (
-                <div className="flex items-start gap-2 p-2.5 rounded-lg bg-semantic-error/10 text-semantic-error text-xs">
+                <div className="flex items-start gap-2 p-2 rounded-lg bg-semantic-error/10 text-semantic-error text-xs">
                   <AlertTriangle size={14} className="shrink-0 mt-0.5" />
                   <p>{error}</p>
                 </div>
@@ -660,11 +714,11 @@ export function ImportPreviewDialog({ open, onClose, boqId, onImported, onFideli
 
               {/* Warnings */}
               {preview.warnings.length > 0 && (
-                <div className="rounded-lg border border-amber-200 dark:border-amber-900/40 bg-amber-50 dark:bg-amber-950/20 overflow-hidden">
+                <div className="rounded-lg border border-semantic-warning/30 bg-semantic-warning-bg overflow-hidden">
                   <button
                     type="button"
                     onClick={() => setWarningsExpanded((v) => !v)}
-                    className="flex items-center gap-2 w-full px-3 py-2 text-xs text-amber-800 dark:text-amber-300 font-medium"
+                    className="flex items-center gap-2 w-full px-3 py-2 text-xs text-semantic-warning font-medium"
                   >
                     {warningsExpanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
                     <AlertTriangle size={12} />
@@ -676,7 +730,7 @@ export function ImportPreviewDialog({ open, onClose, boqId, onImported, onFideli
                   {warningsExpanded && (
                     <div className="px-3 pb-2 space-y-1">
                       {preview.warnings.map((w, i) => (
-                        <p key={i} className="text-2xs text-amber-700 dark:text-amber-400">
+                        <p key={i} className="text-2xs text-semantic-warning">
                           {importIssueText(w, t, fmtNumber)}
                         </p>
                       ))}
@@ -687,11 +741,11 @@ export function ImportPreviewDialog({ open, onClose, boqId, onImported, onFideli
 
               {/* Errors */}
               {preview.errors.length > 0 && (
-                <div className="rounded-lg border border-red-200 dark:border-red-900/40 bg-red-50 dark:bg-red-950/20 overflow-hidden">
+                <div className="rounded-lg border border-semantic-error/30 bg-semantic-error-bg overflow-hidden">
                   <button
                     type="button"
                     onClick={() => setErrorsExpanded((v) => !v)}
-                    className="flex items-center gap-2 w-full px-3 py-2 text-xs text-red-800 dark:text-red-300 font-medium"
+                    className="flex items-center gap-2 w-full px-3 py-2 text-xs text-semantic-error font-medium"
                   >
                     {errorsExpanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
                     <AlertTriangle size={12} />
@@ -703,7 +757,7 @@ export function ImportPreviewDialog({ open, onClose, boqId, onImported, onFideli
                   {errorsExpanded && (
                     <div className="px-3 pb-2 space-y-1">
                       {preview.errors.map((e, i) => (
-                        <p key={i} className="text-2xs text-red-700 dark:text-red-400">
+                        <p key={i} className="text-2xs text-semantic-error">
                           {importIssueText(e, t, fmtNumber)}
                         </p>
                       ))}
@@ -725,37 +779,37 @@ export function ImportPreviewDialog({ open, onClose, boqId, onImported, onFideli
               {/* Preview table */}
               <div className="rounded-lg border border-border-light overflow-hidden">
                 <div className="overflow-x-auto max-h-[40vh]">
-                  <table className="w-full text-xs">
-                    <thead className="sticky top-0 bg-surface-secondary border-b border-border-light">
+                  <table className="oe-table-compact w-full">
+                    <thead className="sticky top-0">
                       <tr>
-                        <th className="px-3 py-2 text-left font-medium text-content-tertiary whitespace-nowrap">
+                        <th>
                           {t('boq.import_preview.col_ordinal', { defaultValue: 'Pos. / Code' })}
                         </th>
-                        <th className="px-3 py-2 text-left font-medium text-content-tertiary">
+                        <th>
                           {t('boq.import_preview.col_description', { defaultValue: 'Description' })}
                         </th>
-                        <th className="px-3 py-2 text-left font-medium text-content-tertiary whitespace-nowrap">
+                        <th>
                           {t('boq.import_preview.col_unit', { defaultValue: 'Unit' })}
                         </th>
-                        <th className="px-3 py-2 text-right font-medium text-content-tertiary whitespace-nowrap">
+                        <th className="text-right">
                           {t('boq.import_preview.col_quantity', { defaultValue: 'Qty' })}
                         </th>
-                        <th className="px-3 py-2 text-right font-medium text-content-tertiary whitespace-nowrap">
+                        <th className="text-right">
                           {t('boq.import_preview.col_unit_rate', { defaultValue: 'Unit Rate' })}
                         </th>
-                        <th className="px-3 py-2 text-right font-medium text-content-tertiary whitespace-nowrap">
+                        <th className="text-right">
                           {t('boq.import_preview.col_total', { defaultValue: 'Total' })}
                         </th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-border-light">
+                    <tbody>
                       {visibleRows.map((pos, i) => (
                         <tr
                           key={i}
                           className={
                             pos.is_section
                               ? 'bg-surface-secondary/60'
-                              : 'hover:bg-surface-secondary/30'
+                              : ''
                           }
                         >
                           <td className={`px-3 py-1.5 whitespace-nowrap ${pos.is_section ? 'font-semibold text-content-primary' : 'text-content-secondary'}`}>
@@ -764,16 +818,16 @@ export function ImportPreviewDialog({ open, onClose, boqId, onImported, onFideli
                           <td className={`px-3 py-1.5 max-w-xs truncate ${pos.is_section ? 'font-semibold text-content-primary' : 'text-content-primary'}`}>
                             {pos.description}
                           </td>
-                          <td className="px-3 py-1.5 text-content-secondary whitespace-nowrap">
+                          <td className="text-content-secondary whitespace-nowrap">
                             {pos.is_section ? '' : pos.unit}
                           </td>
-                          <td className="px-3 py-1.5 text-right text-content-secondary tabular-nums whitespace-nowrap">
+                          <td className="text-right text-content-secondary tabular-nums whitespace-nowrap">
                             {pos.is_section ? '' : fmtNumber(pos.quantity)}
                           </td>
-                          <td className="px-3 py-1.5 text-right text-content-secondary tabular-nums whitespace-nowrap">
+                          <td className="text-right text-content-secondary tabular-nums whitespace-nowrap">
                             {pos.is_section ? '' : fmtNumber(pos.unit_rate)}
                           </td>
-                          <td className="px-3 py-1.5 text-right text-content-primary tabular-nums whitespace-nowrap font-medium">
+                          <td className="text-right tabular-nums whitespace-nowrap font-medium">
                             {pos.is_section ? '' : fmtNumber(pos.total)}
                           </td>
                         </tr>
@@ -808,7 +862,7 @@ export function ImportPreviewDialog({ open, onClose, boqId, onImported, onFideli
               </p>
 
               {preview.warnings.length > 0 && (
-                <div className="flex items-start gap-2 p-2.5 rounded-lg bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/40 text-xs text-amber-800 dark:text-amber-300">
+                <div className="flex items-start gap-2 p-3 rounded-lg bg-semantic-warning-bg border border-semantic-warning/30 text-xs text-semantic-warning">
                   <AlertTriangle size={14} className="shrink-0 mt-0.5" />
                   <p>
                     {t('boq.import_preview.confirm_warnings', {
@@ -840,7 +894,7 @@ export function ImportPreviewDialog({ open, onClose, boqId, onImported, onFideli
               )}
 
               {error && (
-                <div className="flex items-start gap-2 p-2.5 rounded-lg bg-semantic-error/10 text-semantic-error text-xs">
+                <div className="flex items-start gap-2 p-2 rounded-lg bg-semantic-error/10 text-semantic-error text-xs">
                   <AlertTriangle size={14} className="shrink-0 mt-0.5" />
                   <p>{error}</p>
                 </div>
@@ -848,7 +902,7 @@ export function ImportPreviewDialog({ open, onClose, boqId, onImported, onFideli
 
               {alreadyDone && (
                 <div
-                  className="flex items-start gap-2 p-2.5 rounded-lg bg-semantic-warning/10 text-content-primary text-xs"
+                  className="flex items-start gap-2 p-2 rounded-lg bg-semantic-warning/10 text-content-primary text-xs"
                   role="alert"
                 >
                   <AlertTriangle size={14} className="shrink-0 mt-0.5 text-semantic-warning" />
@@ -911,14 +965,26 @@ export function ImportPreviewDialog({ open, onClose, boqId, onImported, onFideli
             <button
               type="button"
               onClick={() => handleImport()}
-              disabled={importing}
+              disabled={importing || reviewMutation.isPending}
               className="px-4 py-1.5 text-xs font-medium rounded-lg bg-oe-blue text-white hover:bg-oe-blue/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-1.5"
             >
-              {importing && <Loader2 size={12} className="animate-spin" />}
+              {(importing || reviewMutation.isPending) && <Loader2 size={12} className="animate-spin" />}
               {t('boq.import_preview.confirm_button', { defaultValue: 'Import' })}
             </button>
           )}
         </div>
+        {review && (
+          <ExcelReviewDialog
+            open
+            preview={review}
+            applying={importing}
+            onCancel={() => setReview(null)}
+            onApply={(choices) => {
+              setReview(null);
+              void handleImport(false, choices);
+            }}
+          />
+        )}
       </div>
     </div>
   );

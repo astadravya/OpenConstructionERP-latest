@@ -24,6 +24,7 @@ import {
   type SyncSeverity,
 } from './api';
 import { fmtList } from '@/shared/lib/formatters';
+import { useDismiss } from '@/shared/hooks/useDismiss';
 
 export interface SyncReportDrawerProps {
   presetId: string;
@@ -33,7 +34,7 @@ export interface SyncReportDrawerProps {
 }
 
 const SEVERITY_TONE: Record<SyncSeverity, string> = {
-  warning: 'bg-semantic-warning-bg text-[#b45309] border-semantic-warning',
+  warning: 'bg-semantic-warning-bg text-semantic-warning border-semantic-warning',
   error: 'bg-semantic-error-bg text-semantic-error border-semantic-error',
 };
 
@@ -65,9 +66,10 @@ export function SyncReportDrawer({
       (i) => i.suggested_fix === 'auto_rename' || i.suggested_fix === 'drop_filter',
     );
 
+  const dismiss = useDismiss({ onClose });
   return (
-    <div
-      className="fixed inset-0 z-40 flex justify-end bg-black/40"
+    <div {...dismiss}
+      className="fixed inset-0 z-modal flex justify-end bg-black/40"
       role="dialog"
       aria-modal="true"
       data-testid="sync-report-drawer"
@@ -78,7 +80,7 @@ export function SyncReportDrawer({
         onClick={(e) => e.stopPropagation()}
       >
         <header className="flex items-center justify-between border-b border-border-light px-4 py-3">
-          <h3 className="text-sm font-semibold text-content-primary">
+          <h3 className="oe-card-title">
             {t('dashboards.sync.drawer_title', {
               defaultValue: 'Preset sync report',
             })}
@@ -192,7 +194,7 @@ function IssueGroup({ title, issues, testId }: IssueGroupProps) {
   if (issues.length === 0) return null;
   return (
     <section data-testid={`sync-issue-group-${testId}`}>
-      <h4 className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-content-tertiary">
+      <h4 className="oe-overline mb-1">
         {title}
       </h4>
       <ul className="space-y-1.5">
@@ -219,7 +221,7 @@ function IssueRow({ issue }: { issue: SyncIssue }) {
       <Icon className="mt-0.5 h-3.5 w-3.5 shrink-0" />
       <div className="flex-1">
         <div className="font-medium">{issue.column}</div>
-        <div className="text-[11px] opacity-80">
+        <div className="text-2xs opacity-80">
           {issue.message ||
             (issue.kind === 'column_rename' && issue.new_column
               ? `→ ${issue.new_column}`
@@ -229,7 +231,7 @@ function IssueRow({ issue }: { issue: SyncIssue }) {
                   ? `${issue.old_dtype ?? '?'} → ${issue.new_dtype ?? '?'}`
                   : '')}
         </div>
-        <div className="text-[10px] opacity-60 mt-0.5">
+        <div className="text-2xs opacity-60 mt-0.5">
           {issue.suggested_fix === 'manual'
             ? 'Manual review required'
             : 'Auto-healable'}

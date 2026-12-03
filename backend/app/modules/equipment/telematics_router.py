@@ -5,11 +5,14 @@
 POST /telematics/devices/               - Register a device, returns its token once
 GET  /telematics/devices/               - List devices (equipment_id=)
 POST /telematics/devices/{id}/revoke    - Revoke a device token
+POST /telematics/alerts/silent/         - Notify owners of devices silent for 24 h on hired machines
+POST /telematics/maintenance/prune/     - Drop raw readings older than keep_days (default 90)
 POST /telematics/ingest/                - Device ingest, header ``X-Device-Token``
 POST /telematics/import/aemp/           - ISO 15143-3 (AEMP 2.0) Fleet snapshot, XML or JSON
 POST /telematics/import/csv/            - CSV upload
 GET  /telematics/utilisation/           - Worked / idle / off hours per machine
 POST /telematics/allocate/              - Book machine-days to projects and cost codes
+GET  /telematics/cost-board/            - Owning vs operating cost per machine, rent-or-return
 GET  /telematics/validation/            - Rule results (equipment_telematics)
 """
 
@@ -25,8 +28,10 @@ from pydantic import BaseModel, Field
 
 from app.core.rate_limiter import client_identifier, device_ingest_limiter
 from app.dependencies import CurrentUserId, RequirePermission, SessionDep, verify_project_access
+from app.modules.equipment.cost_board import DEFAULT_DAY_HOURS, DEFAULT_MIN_UTILISATION_PCT
+from app.modules.equipment.cost_board_service import CostBoardService
 from app.modules.equipment.telematics import TelematicsParseError, TelematicsSample, parse_aemp, parse_csv
-from app.modules.equipment.telematics_service import DEFAULT_IDLE_THRESHOLD, TelematicsService
+from app.modules.equipment.telematics_service import DEFAULT_IDLE_THRESHOLD, RAW_RETENTION_DAYS, TelematicsService
 from app.modules.equipment.validators import run_rules
 
 router = APIRouter(prefix="/telematics", tags=["equipment-telematics"])
@@ -48,6 +53,7 @@ class DeviceResponse(BaseModel):
     active: bool
     last_seen_at: datetime | None = None
     token: str | None = None
+    silent_hours: int | None = None
 
 
 class DeviceListResponse(BaseModel):
@@ -84,7 +90,7 @@ def _service(session: SessionDep) -> TelematicsService:
     return TelematicsService(session)
 
 
-def _device_out(d: Any, token: str | None = None) -> DeviceResponse:
+def _device_out(d: Any, token: str | None = None, silent_hours: int | None = None) -> DeviceResponse:
     return DeviceResponse(
         id=d.id,
         equipment_id=d.equipment_id,
@@ -93,6 +99,7 @@ def _device_out(d: Any, token: str | None = None) -> DeviceResponse:
         active=d.active,
         last_seen_at=d.last_seen_at,
         token=token,
+        silent_hours=silent_hours,
     )
 
 
@@ -118,14 +125,20 @@ async def create_device(
 
 @router.get("/devices/", response_model=DeviceListResponse)
 async def list_devices(
+    user_id: CurrentUserId,
+    session: SessionDep,
     equipment_id: uuid.UUID | None = Query(default=None),
+    project_id: uuid.UUID | None = Query(default=None),
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=50, ge=1, le=100),
     _perm: None = Depends(RequirePermission("equipment.read")),
     service: TelematicsService = Depends(_service),
 ) -> DeviceListResponse:
-    rows = await service.list_devices(equipment_id)
-    page = [_device_out(d) for d in rows[offset : offset + limit]]
+    if project_id is not None:
+        await verify_project_access(project_id, user_id, session)
+    rows = await service.list_devices(equipment_id, project_id)
+    silent = {s["device_id"]: s["hours_silent"] for s in await service.silent_devices(project_id=project_id)}
+    page = [_device_out(d, silent_hours=silent.get(d.id)) for d in rows[offset : offset + limit]]
     return DeviceListResponse(items=page, total=len(rows), offset=offset, limit=limit)
 
 
@@ -139,6 +152,35 @@ async def revoke_device(
         await service.revoke_device(device_id)
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.post("/alerts/silent/")
+async def notify_silent(
+    user_id: CurrentUserId,
+    session: SessionDep,
+    project_id: uuid.UUID | None = Query(default=None),
+    _perm: None = Depends(RequirePermission("equipment.update")),
+    service: TelematicsService = Depends(_service),
+) -> dict[str, int]:
+    """Notify project owners about hired machines whose device sent nothing for 24 h."""
+    if project_id is not None:
+        await verify_project_access(project_id, user_id, session)
+    return await service.notify_silent_devices(project_id=project_id)
+
+
+@router.post("/maintenance/prune/")
+async def prune_raw(
+    user_id: CurrentUserId,
+    session: SessionDep,
+    project_id: uuid.UUID | None = Query(default=None),
+    keep_days: int = Query(default=RAW_RETENTION_DAYS, ge=7, le=3650),
+    _perm: None = Depends(RequirePermission("equipment.update")),
+    service: TelematicsService = Depends(_service),
+) -> dict[str, int]:
+    """Delete raw readings older than ``keep_days``; daily utilisation rows are kept."""
+    if project_id is not None:
+        await verify_project_access(project_id, user_id, session)
+    return {"removed": await service.prune_raw(keep_days, project_id=project_id)}
 
 
 @router.post("/ingest/")
@@ -208,6 +250,26 @@ async def utilisation(
         await verify_project_access(project_id, user_id, session)
     start, end = _window(date_from, date_to)
     return await TelematicsService(session).utilisation(start, end, project_id)
+
+
+@router.get("/cost-board/")
+async def cost_board(
+    user_id: CurrentUserId,
+    session: SessionDep,
+    date_from: date | None = Query(default=None),
+    date_to: date | None = Query(default=None),
+    day_hours: Decimal = Query(default=DEFAULT_DAY_HOURS, gt=0, le=24),
+    min_utilisation_pct: Decimal = Query(default=DEFAULT_MIN_UTILISATION_PCT, ge=0, le=100),
+    _perm: None = Depends(RequirePermission("equipment.read")),
+) -> dict[str, Any]:
+    start, end = _window(date_from, date_to)
+    if end < start:
+        raise HTTPException(status_code=422, detail="date_to_before_date_from")
+    if (end - start).days > 731:
+        raise HTTPException(status_code=422, detail="window_too_long")
+    board = await CostBoardService(session).board(start, end, day_hours, min_utilisation_pct)
+    results = await run_rules({"machines": board["machines"]})
+    return {**board, "results": results, "failed": sum(1 for r in results if not r["passed"])}
 
 
 @router.post("/allocate/")

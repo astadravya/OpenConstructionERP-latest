@@ -1,4 +1,27 @@
 {
+  "document_tables.rules.empty_ok": "টেবিল {table}-এ সারি আছে।",
+  "document_tables.rules.empty_fail": "টেবিল {table} খালি।",
+  "document_tables.rules.no_tables": "কোনো টেবিল পাওয়া যায়নি।",
+  "document_tables.rules.numeric_ok": "টেবিল {table}-এর প্রতিটি সংখ্যা কলামে সংখ্যা আছে।",
+  "document_tables.rules.numeric_fail": "টেবিল {table}, কলাম {column}: \"{value}\" সংখ্যা নয়।",
+  "document_tables.rules.header_ok": "টেবিল {table}-এ হেডার সারি আছে।",
+  "document_tables.rules.header_fail": "টেবিল {table}-এ হেডার সারি নেই; কলামগুলো সংখ্যায় চিহ্নিত।",
+  "capital_plan": {
+    "export": {
+      "sheet": "মূলধন পরিকল্পনা",
+      "col": {
+        "title": "প্রকল্প",
+        "priority": "অগ্রাধিকার",
+        "status": "অবস্থা",
+        "total": "মোট ব্যয়"
+      },
+      "row": {
+        "envelope": "বাজেট সীমা",
+        "demand": "চাহিদা",
+        "gap": "ঘাটতি"
+      }
+    }
+  },
   "costs.catalog_name_unavailable": "এই নাম নতুন ক্যাটালগের জন্য ব্যবহার করা যাবে না। অন্য নাম বেছে নিন।",
   "app": {
     "name": "OpenConstructionERP",
@@ -1138,7 +1161,25 @@
       "notifications.portal.user_invited.title": "পোর্টাল ব্যবহারকারীকে আমন্ত্রণ জানানো হয়েছে",
       "notifications.portal.user_invited.body": "{portal_user_email}-কে {portal_role} হিসেবে আমন্ত্রণ জানানো হয়েছে।",
       "notifications.portal.message_received.title": "পোর্টালে নতুন বার্তা",
-      "notifications.portal.message_received.body": "{buyer_name} একটি বার্তা পাঠিয়েছেন।"
+      "notifications.portal.message_received.body": "{buyer_name} একটি বার্তা পাঠিয়েছেন।",
+      "dispatch.notify.plan_title": "Your daily plan is ready",
+      "dispatch.notify.plan_body": "Plan for {day}: {lines} lines.",
+      "notifications.monitoring.alert.title": "মনিটরিং সতর্কতা",
+      "notifications.monitoring.action.title": "মনিটরিং অ্যাকশন স্তর",
+      "notifications.monitoring.alarm.title": "মনিটরিং অ্যালার্ম",
+      "notifications.monitoring.crossed.body": "পয়েন্ট {point}: {displacement} mm, {rate} mm/day।",
+      "notifications.bi.dashboard_snapshot.title": "ড্যাশবোর্ড স্ন্যাপশট সংরক্ষিত",
+      "notifications.bi.dashboard_snapshot.body": "{dashboard}-এর একটি PDF স্ন্যাপশট প্রকল্পের CDE-তে আছে।",
+      "notification.opening_submitted_title": "পর্যালোচনার জন্য ওপেনিং অনুরোধ",
+      "notification.opening_submitted_body": "{number} - {title}, শেষ তারিখ {due_date}",
+      "notification.opening_approved_title": "ওপেনিং অনুরোধ অনুমোদিত",
+      "notification.opening_approved_with_changes_title": "পরিবর্তনসহ ওপেনিং অনুমোদিত",
+      "notification.opening_rejected_title": "ওপেনিং অনুরোধ প্রত্যাখ্যাত",
+      "notification.opening_decided_body": "{number} - {title}",
+      "notifications.issues.assigned.title": "একটি ইস্যু আপনাকে বরাদ্দ করা হয়েছে",
+      "notifications.issues.assigned.body": "{source}: {title}",
+      "notifications.issues.guest_response.title": "একটি ইস্যুতে বাইরের উত্তর",
+      "notifications.issues.guest_response.body": "{guest} ({company}) “{title}”-এ উত্তর দিয়েছেন।"
     },
     "schedule_headers": {
       "headers": {
@@ -1318,6 +1359,49 @@
   "document_forms": {
     "boq_pdf": {
       "strings": {
+        "offer_item": "আইটেম",
+        "offer_description": "বিবরণ",
+        "offer_qty": "পরিমাণ",
+        "offer_unit": "একক",
+        "offer_unit_price": "একক দর",
+        "offer_total": "মোট",
+        "offer_optional": "ঐচ্ছিক",
+        "offer_alternative": "{ref}-এর বিকল্প",
+        "offer_provisional": "সাময়িক অঙ্ক",
+        "offer_lump_sum": "একমুঠো অঙ্ক",
+        "offer_daywork": "দৈনিক দর",
+        "offer_by_others": "অন্যদের দ্বারা",
+        "offer_not_included": "মোটের মধ্যে ধরা হয়নি",
+        "offer_schedule": "পরিশোধের সূচি",
+        "offer_instalment": "কিস্তি",
+        "offer_percent": "%",
+        "offer_amount": "নিট",
+        "offer_gross": "মোট (কর-সহ)",
+        "offer_due": "পরিশোধের তারিখ",
+        "offer_acceptance": "গ্রহণ",
+        "offer_accepted_on": "তারিখ",
+        "offer_signature": "স্বাক্ষর ও নাম",
+        "offer_number": "প্রস্তাব নং",
+        "offer_date": "তারিখ",
+        "offer_valid_until": "মেয়াদ পর্যন্ত বৈধ",
+        "offer_reference": "আপনার রেফারেন্স",
+        "offer_project": "প্রকল্প",
+        "offer_site": "সাইট",
+        "offer_contact": "যোগাযোগ",
+        "offer_licence": "লাইসেন্স নং",
+        "offer_subtotal": "উপমোট {name}",
+        "offer_net_total": "নিট মোট",
+        "offer_tax_on": "{base}-এর উপর {label} {rate}%",
+        "offer_exclusions": "বাদ",
+        "offer_assumptions": "ধারণা",
+        "offer_preliminaries": "প্রাথমিক কাজ",
+        "offer_draft": "খসড়া",
+        "offer_attn": "দৃষ্টি আকর্ষণ",
+        "offer_reverse_charge": "রিভার্স চার্জ: কর গ্রহীতার প্রদেয়",
+        "offer_tax_exempt": "কর-মুক্ত",
+        "offer_signing": "স্বাক্ষরের সময়",
+        "offer_completion": "সম্পন্ন হলে",
+        "offer_days_after": "{event}-এর {days} দিন পরে",
         "ai_generated": "এআই-দ্বারা তৈরি",
         "drawing": "অঙ্কন",
         "cost_estimate": "ব্যয় প্রাক্কলন",
@@ -1356,7 +1440,12 @@
         "status_final": "চূড়ান্ত",
         "status_archived": "আর্কাইভকৃত",
         "subject": "পরিমাণ বিবরণী",
-        "tax_vat": "ভ্যাট"
+        "tax_vat": "ভ্যাট",
+        "tax_included_in_prices": "দামের মধ্যে {tax} অন্তর্ভুক্ত",
+        "client": "ক্লায়েন্ট",
+        "client_address": "ক্লায়েন্টের ঠিকানা",
+        "project_number": "প্রকল্প নম্বর",
+        "payment_terms": "পরিশোধের শর্ত"
       }
     },
     "einvoice_pdf": {
@@ -1527,7 +1616,8 @@
         "no_rejections": "কিছুই প্রত্যাখ্যাত হয়নি।",
         "sig_delivered_by": "সরবরাহকারী",
         "counterparty_tax_id": "করদাতা শনাক্তকরণ নম্বর",
-        "counterparty_address": "ঠিকানা"
+        "counterparty_address": "ঠিকানা",
+        "delivery_address": "ডেলিভারির ঠিকানা"
       },
       "labels": {
         "po_status": {
@@ -1600,7 +1690,8 @@
         "gross_settled": "নিষ্পন্ন স্থূল পরিমাণ",
         "no_withholding": "এই পরিশোধ থেকে কিছু কাটা হয়নি।",
         "counterparty_tax_id": "করদাতা শনাক্তকরণ নম্বর",
-        "counterparty_address": "ঠিকানা"
+        "counterparty_address": "ঠিকানা",
+        "supply_date": "সরবরাহের তারিখ"
       },
       "labels": {
         "invoice_status": {
@@ -1624,6 +1715,172 @@
     },
     "furniture": {
       "footer_page": "পৃষ্ঠা {page} / {total}"
+    },
+    "gantt_pdf": {
+      "strings": {
+        "title": "সময়সূচি (গ্যান্ট চার্ট)",
+        "project": "প্রকল্প",
+        "schedule": "সময়সূচি",
+        "baseline": "বেসলাইন",
+        "no_baseline": "নেই",
+        "exported": "এক্সপোর্টের তারিখ",
+        "data_date": "ডেটা তারিখ",
+        "col_wbs": "WBS",
+        "col_activity": "কার্যক্রম",
+        "col_start": "শুরু",
+        "col_finish": "শেষ",
+        "col_duration": "দিন",
+        "legend_current": "বর্তমান পরিকল্পনা",
+        "legend_progress": "অগ্রগতি",
+        "legend_critical": "ক্রিটিক্যাল পাথ",
+        "legend_baseline": "বেসলাইন পরিকল্পনা",
+        "legend_actual": "প্রকৃত",
+        "legend_milestone": "মাইলস্টোন",
+        "legend_summary": "সারাংশ",
+        "week_short": "স{n}",
+        "quarter_short": "ত্রৈ{n}",
+        "sheet_of": "শীট {page} / {total}",
+        "no_activities": "এই সময়সূচিতে এখনও কোনো কার্যক্রম নেই।"
+      }
+    },
+    "contracts": {
+      "strings": {
+        "doc_title": "চুক্তি",
+        "col_code": "কোড",
+        "col_title": "শিরোনাম",
+        "col_type": "চুক্তির ধরন",
+        "col_role": "চুক্তির পক্ষ",
+        "col_counterparty": "প্রতিপক্ষ",
+        "col_original_value": "মূল মূল্য",
+        "col_total_value": "চুক্তির মূল্য",
+        "col_retention": "রিটেনশন",
+        "col_start": "শুরুর তারিখ",
+        "col_end": "শেষের তারিখ",
+        "col_signed": "স্বাক্ষরের তারিখ",
+        "line_code": "কোড",
+        "line_description": "বিবরণ",
+        "line_unit": "একক",
+        "line_quantity": "পরিমাণ",
+        "line_unit_rate": "একক দর",
+        "lines": "কাজের মূল্যের তালিকা",
+        "signer_company": "কোম্পানির পক্ষে"
+      },
+      "labels": {
+        "status": {
+          "draft": "খসড়া",
+          "active": "সক্রিয়",
+          "suspended": "স্থগিত",
+          "completed": "সম্পন্ন",
+          "terminated": "বাতিল"
+        },
+        "type": {
+          "lump_sum": "একমুঠো অঙ্ক",
+          "gmp": "GMP",
+          "cost_plus": "খরচ-প্লাস",
+          "tm": "সময় ও উপকরণ",
+          "unit_price": "একক দর",
+          "design_build": "ডিজাইন ও নির্মাণ",
+          "combination": "সমন্বিত",
+          "remeasurement": "পুনঃপরিমাপ",
+          "framework": "ফ্রেমওয়ার্ক চুক্তি",
+          "call_off": "কল-অফ আদেশ"
+        },
+        "party": {
+          "client": "ক্লায়েন্ট চুক্তি",
+          "subcontractor": "সাবকন্ট্রাক্ট"
+        }
+      }
+    },
+    "opening_register": {
+      "strings": {
+        "register_title": "ওপেনিং রেজিস্টার",
+        "col_number": "নং",
+        "col_level": "তলা",
+        "col_host": "হোস্ট উপাদান",
+        "col_title": "বিবরণ",
+        "col_system": "সিস্টেম",
+        "col_size": "মাপ (মিমি)",
+        "col_fire": "অগ্নি রেটিং",
+        "col_seal": "সিল সিস্টেম",
+        "col_decided": "সিদ্ধান্তের তারিখ",
+        "col_requesting": "অনুরোধকারী শাখা",
+        "col_host_stable_id": "উপাদান আইডি",
+        "col_coordinates": "স্থানাঙ্ক (মি)",
+        "register_filename": "opening-register"
+      },
+      "labels": {
+        "status": {
+          "draft": "খসড়া",
+          "submitted": "জমা দেওয়া",
+          "under_review": "পর্যালোচনাধীন",
+          "approved": "অনুমোদিত",
+          "approved_with_changes": "পরিবর্তনসহ অনুমোদিত",
+          "rejected": "প্রত্যাখ্যাত",
+          "built": "নির্মিত",
+          "verified": "যাচাইকৃত",
+          "withdrawn": "প্রত্যাহৃত",
+          "resolved": "সমাধানকৃত"
+        },
+        "system": {
+          "duct": "ডাক্ট",
+          "pipe": "পাইপ",
+          "cable_tray": "কেবল ট্রে",
+          "conduit": "কন্ডুইট",
+          "busbar": "বাসবার",
+          "sprinkler": "স্প্রিংকলার",
+          "drainage": "নিষ্কাশন",
+          "gas": "গ্যাস",
+          "other": "অন্যান্য"
+        }
+      }
+    },
+    "issues_register": {
+      "strings": {
+        "register_title": "সমস্যার নিবন্ধন",
+        "col_reference": "সূত্র",
+        "col_source": "উৎস",
+        "col_title": "সমস্যা",
+        "col_status": "অবস্থা",
+        "col_priority": "অগ্রাধিকার",
+        "col_assignee": "দায়িত্বপ্রাপ্ত",
+        "col_company": "কোম্পানি",
+        "col_due": "শেষ তারিখ",
+        "col_location": "অবস্থান",
+        "col_revision": "যে সংস্করণে উত্থাপিত",
+        "empty_register": "এই নিবন্ধনের সাথে কোনো সমস্যা মেলেনি।",
+        "register_filename": "somossha-nibondhon"
+      },
+      "labels": {
+        "source": {
+          "punch": "ত্রুটি সংশোধন আইটেম",
+          "ncr": "NCR",
+          "rfi": "RFI",
+          "clash": "সংঘাত",
+          "bcf": "BCF বিষয়",
+          "inspection": "পরিদর্শন",
+          "supervision": "তত্ত্বাবধান মন্তব্য",
+          "task": "কাজ",
+          "defect": "ত্রুটি",
+          "commissioning": "কমিশনিং",
+          "neighbour": "প্রতিবেশীর অভিযোগ",
+          "markup": "মার্কআপ",
+          "opening": "ওপেনিং অনুরোধ",
+          "site_notice": "সাইট নোটিশ"
+        },
+        "status": {
+          "open": "খোলা",
+          "in_progress": "চলমান",
+          "resolved": "সমাধানকৃত",
+          "closed": "বন্ধ"
+        },
+        "priority": {
+          "critical": "সংকটজনক",
+          "high": "উচ্চ",
+          "medium": "মাঝারি",
+          "low": "নিম্ন",
+          "none": "নেই"
+        }
+      }
     }
   },
   "property_dev": {
@@ -2007,5 +2264,106 @@
         "cumulative": "ক্রমযোজিত স্থিতি"
       }
     }
+  },
+  "photos": {
+    "errors": {
+      "not_found": "ছবি পাওয়া যায়নি",
+      "no_files": "আপলোডের জন্য অন্তত একটি ছবি বেছে নিন",
+      "too_many_files": "একবারে সর্বোচ্চ {max}টি ছবি আপলোড করুন",
+      "target_not_found": "যে রেকর্ডটি যুক্ত করতে চান তা এই প্রকল্পে পাওয়া যায়নি",
+      "link_not_found": "এই ছবিটি ওই রেকর্ডের সঙ্গে যুক্ত নয়",
+      "album_not_found": "অ্যালবাম পাওয়া যায়নি",
+      "album_name_required": "অ্যালবামের একটি নাম দিন",
+      "album_exists": "এই প্রকল্পে '{name}' নামে একটি অ্যালবাম আগেই আছে",
+      "plan_room_unavailable": "ড্রয়িং পিন ব্যবহারে Plan Room মডিউল লাগবে",
+      "document_not_found": "এই প্রকল্পে ড্রয়িং পাওয়া যায়নি",
+      "compare_same_photo": "তুলনার জন্য দুটি ভিন্ন ছবি বেছে নিন",
+      "compare_not_found": "তুলনা পাওয়া যায়নি",
+      "suggestion_not_found": "প্রস্তাব পাওয়া যায়নি",
+      "suggestion_reviewed": "এই প্রস্তাব আগেই পর্যালোচনা করা হয়েছে",
+      "suggestion_invalid": "সম্পাদিত প্রস্তাবটি সঠিক নয়",
+      "bad_source": "ছবির উৎস অজানা",
+      "bad_device": "ডিভাইসের ধারণ-তথ্য পড়া যায়নি",
+      "target_incomplete": "রেকর্ডের ধরন ও রেকর্ডের আইডি দুটোই দিন",
+      "rate_limited": "অনুরোধ অনেক বেশি, এক মিনিট পরে আবার চেষ্টা করুন",
+      "export_not_found": "এক্সপোর্ট পাওয়া যায়নি",
+      "export_not_ready": "এক্সপোর্ট এখনও প্রস্তুত নয়",
+      "gps_pair": "অক্ষাংশ ও দ্রাঘিমাংশ একসঙ্গে দিন",
+      "bad_ai_kinds": "ক্যাপশন, ট্যাগ, অগ্রগতি বা ঝুঁকি বেছে নিন",
+      "file_missing": "ছবির ফাইল স্টোরেজে নেই",
+      "walk_not_found": "সাইট ওয়াক পাওয়া যায়নি",
+      "walk_point_not_found": "এই ওয়াকে ক্যাপচার পয়েন্ট পাওয়া যায়নি",
+      "walk_route_not_found": "প্রকল্পে এই রুটের কোনো ওয়াক নেই",
+      "walk_too_many_points": "একটি ওয়াকে সর্বোচ্চ {max}টি পয়েন্ট থাকতে পারে",
+      "walk_station_taken": "স্টেশন {station} এই ওয়াকে ইতিমধ্যে ব্যবহৃত",
+      "walk_reorder_mismatch": "নতুন ক্রমে ওয়াকের প্রতিটি পয়েন্ট ঠিক একবার থাকতে হবে",
+      "issue_module_unavailable": "এই ধরনের সমস্যার মডিউল ইনস্টল করা নেই",
+      "walk_without_sheet": "এই ওয়াকটি কোনো ড্রয়িং শিটে রাখা হয়নি"
+    },
+    "validation": {
+      "taken_at_missing": "ছবি '{name}'-এর তোলার সময় নেই",
+      "taken_at_missing_fix": "ছবি তোলার তারিখ দিন, অথবা অ্যাপে আবার তুলুন",
+      "taken_at_future": "ছবি '{name}'-এর তারিখ {taken_at}, যা ভবিষ্যতে",
+      "taken_at_before_project": "ছবি '{name}'-এর তারিখ {taken_at}, প্রকল্প শুরুর এক বছরেরও বেশি আগে",
+      "taken_at_fix": "তোলার তারিখ ঠিক করুন বা ক্যামেরার ঘড়ি দেখুন",
+      "gps_inaccurate": "'{name}'-এর অবস্থান মাত্র {accuracy} মি. পর্যন্ত নির্ভুল",
+      "gps_off_site": "ছবি '{name}' সাইট থেকে {distance_km} কিমি দূরে তোলা হয়েছে",
+      "gps_fix": "অবস্থান যাচাই করুন বা লোকেশন চালু রেখে সাইটে আবার ছবি তুলুন",
+      "link_missing": "ছবি '{name}' এমন একটি {kind}-এর সঙ্গে যুক্ত যা এই প্রকল্পে আর নেই",
+      "link_missing_fix": "লিঙ্কটি সরান বা ছবিটি সঠিক রেকর্ডের সঙ্গে যুক্ত করুন",
+      "duplicate": "ছবি '{name}' আরও {count} বার আর্কাইভ করা আছে",
+      "duplicate_fix": "একটি কপি রাখুন এবং যেখানে দরকার সেখানে যুক্ত করুন",
+      "evidence_weak": "ছবি '{name}'-এর প্রমাণ গ্রেড '{grade}'",
+      "evidence_weak_fix": "লোকেশন চালু রেখে অ্যাপে ছবি তুলুন",
+      "ai_unreviewed": "AI-র {kind} প্রস্তাব {days} দিনের বেশি পর্যালোচনার অপেক্ষায়",
+      "ai_unreviewed_fix": "প্রস্তাবটি গ্রহণ বা বাতিল করুন",
+      "hazard_open": "গৃহীত ঝুঁকি '{hazard}'-এর কোনো নিরাপত্তা পর্যবেক্ষণ নেই",
+      "hazard_open_fix": "নিরাপত্তা পর্যবেক্ষণ লিখুন এবং ছবিটি তার সঙ্গে যুক্ত করুন",
+      "file_missing": "ছবি '{name}'-এর ফাইল স্টোরেজে নেই",
+      "file_missing_fix": "ছবিটি আবার আপলোড করুন বা ব্যাকআপ থেকে ফিরিয়ে আনুন"
+    },
+    "walk_validation": {
+      "point_off_sheet": "পয়েন্ট {station} শিটের বাইরে",
+      "point_off_sheet_fix": "পয়েন্টটি ড্রয়িংয়ের উপর সরান",
+      "heading_missing": "পয়েন্ট {station}-এর কোনো দিক নেই",
+      "heading_missing_fix": "প্যানোরামার কেন্দ্র কোন দিকে তা নির্ধারণ করুন",
+      "point_not_captured": "পয়েন্ট {station}-এর এখনও কোনো ছবি নেই",
+      "point_not_captured_fix": "এই পয়েন্টে একটি প্যানোরামা তুলুন",
+      "not_panorama": "পয়েন্ট {station}-এর ছবি 360° প্যানোরামা নয়",
+      "not_panorama_fix": "একটি 360° ছবি তুলুন বা ছবিটিকে প্যানোরামা হিসেবে চিহ্নিত করুন",
+      "panorama_small": "পয়েন্ট {station}-এর প্যানোরামা {width} px চওড়া, {min} px-এর কম",
+      "panorama_small_fix": "উচ্চতর ক্যাপচার রেজোলিউশন ব্যবহার করুন"
+    }
+  },
+  "monitoring.crossed.fail": "পয়েন্ট {id}: সরণ {d} মিমি বা হার {r} মিমি/দিন {level} স্তর অতিক্রম করেছে",
+  "monitoring.crossed.suggestion": "বিন্দু ও কাঠামো যাচাই করুন, তারপর একটি নোট দিয়ে সতর্কতা নিশ্চিত করুন।",
+  "monitoring.level.ok": "OK",
+  "monitoring.level.alert": "সতর্কতা",
+  "monitoring.level.action": "ব্যবস্থা",
+  "monitoring.level.alarm": "অ্যালার্ম",
+  "monitoring.risk.title": "মনিটরিং বিন্দু {id}, স্তর {level}",
+  "monitoring.risk.description": "সরণ {d} মিমি, হার {r} মিমি/দিন, {profile} অনুযায়ী। মনিটরিং থেকে খসড়া খোলা হয়েছে: পর্যালোচনা করে একজন দায়িত্বপ্রাপ্ত ব্যক্তি নির্ধারণ করুন।",
+  "monitoring.report.title": "মনিটরিং অ্যালার্ম প্রতিবেদন",
+  "monitoring.report.project": "প্রকল্প",
+  "monitoring.report.crs": "স্থানাঙ্ক ব্যবস্থা",
+  "monitoring.report.profile": "সীমা প্রোফাইল",
+  "monitoring.report.generated": "তৈরির সময়",
+  "monitoring.report.point": "বিন্দু",
+  "monitoring.report.baseline": "ভিত্তি মান (মি)",
+  "monitoring.report.latest": "সর্বশেষ মান (মি)",
+  "monitoring.report.displacement": "সরণ (মিমি)",
+  "monitoring.report.rate": "হার (মিমি/দিন)",
+  "monitoring.report.level": "স্তর",
+  "monitoring.report.acknowledged": "নিশ্চিত করা হয়েছে",
+  "monitoring.report.counts": "অ্যালার্ম: {alarm} · ব্যবস্থা: {action} · সতর্কতা: {alert} · OK: {ok}",
+  "monitoring.report.findings": "পর্যবেক্ষণ",
+  "monitoring.report.no_profile": "কোনো প্রোফাইল নেই, একটি ঠিক করুন",
+  "monitoring.report.ack_yes": "হ্যাঁ",
+  "monitoring.report.ack_no": "না",
+  "issues_register": {
+    "overdue": "সমস্যা '{title}' খোলা আছে এবং এর শেষ তারিখ ছিল {due}",
+    "unassigned": "সমস্যা '{title}' খোলা আছে কিন্তু কাউকে দায়িত্ব দেওয়া হয়নি",
+    "stale": "সমস্যা '{title}' {raised} তারিখে উত্থাপিত হয়েছে; বর্তমান সংস্করণ {current}",
+    "urgent_no_due": "জরুরি সমস্যা '{title}'-এর কোনো শেষ তারিখ নেই"
   }
 }

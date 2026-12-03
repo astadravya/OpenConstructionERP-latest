@@ -17,21 +17,29 @@ import {
   History,
   Sparkles,
   Info,
+  Camera,
+  Mail,
 } from 'lucide-react';
 import { Button, Card, Badge, EmptyState, SkeletonTable } from '@/shared/ui';
 import { WideModal } from '@/shared/ui/WideModal';
+import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
 import { MoneyDisplay } from '@/shared/ui/MoneyDisplay';
 import { DateDisplay } from '@/shared/ui/DateDisplay';
 import {
   apiGet,
   apiPost,
   apiPatch,
+  apiPut,
   API_BASE,
   getAuthToken,
   extractErrorMessageFromBody,
   downloadWithAuth,
 } from '@/shared/lib/api';
 import { useToastStore } from '@/stores/useToastStore';
+import { InvoiceInboxOrderLink, hasOrderMismatch } from './InvoiceInboxOrderLink';
+import { getNumberLocale } from '@/stores/usePreferencesStore';
+import { InvoiceMailboxSettings } from './InvoiceMailboxSettings';
+import { captureSourceOf, uploadBatch, type CaptureSource } from './invoiceCaptureIntake';
 
 /* ── Types ─────────────────────────────────────────────────────────────── */
 
@@ -60,8 +68,13 @@ interface Capture {
   doc_kind: string;
   original_filename: string;
   has_document: boolean;
+  source?: string;
+  source_sender?: string | null;
   supplier_name: string;
   supplier_tax_id: string | null;
+  supplier_contact_id: string | null;
+  po_reference: string | null;
+  purchase_order_id: string | null;
   invoice_number: string;
   invoice_date: string;
   due_date: string | null;
@@ -100,6 +113,7 @@ interface LedgerAccount {
 type EditableField =
   | 'supplier_name'
   | 'supplier_tax_id'
+  | 'po_reference'
   | 'invoice_number'
   | 'invoice_date'
   | 'due_date'
@@ -138,9 +152,9 @@ const CAPTURE_STATUS_COLORS: Record<CaptureStatus, 'neutral' | 'blue' | 'success
 };
 
 const inputCls =
-  'h-10 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue';
+  'oe-input oe-input-lg w-full';
 
-const labelCls = 'block text-xs font-medium text-content-secondary mb-1';
+const labelCls = 'oe-label';
 
 /* ── Confidence pill ───────────────────────────────────────────────────── */
 
@@ -162,6 +176,8 @@ export function InvoiceInboxTab({ projectId }: { projectId: string }) {
   const queryClient = useQueryClient();
   const addToast = useToastStore((s) => s.addToast);
   const fileRef = useRef<HTMLInputElement>(null);
+  const cameraRef = useRef<HTMLInputElement>(null);
+  const [dragOver, setDragOver] = useState(false);
 
   const [statusFilter, setStatusFilter] = useState<string>('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -175,6 +191,16 @@ export function InvoiceInboxTab({ projectId }: { projectId: string }) {
       );
     },
   });
+
+  const intakeQuery = useQuery({
+    queryKey: ['finance-invoice-intake-info', projectId],
+    queryFn: () =>
+      apiGet<{ address: string | null }>(
+        `/v1/finance/inbox/intake/info?project_id=${encodeURIComponent(projectId)}`,
+      ),
+    staleTime: 5 * 60 * 1000,
+  });
+  const intakeAddress = intakeQuery.data?.address ?? null;
 
   const accountsQuery = useQuery({
     queryKey: ['finance-gl-accounts', projectId],
@@ -194,36 +220,53 @@ export function InvoiceInboxTab({ projectId }: { projectId: string }) {
     queryClient.invalidateQueries({ queryKey: ['finance', 'dashboard', projectId] });
   };
 
-  const uploadMut = useMutation({
-    mutationFn: async (file: File) => {
-      const fd = new FormData();
-      fd.append('file', file);
-      const res = await fetch(
-        `${API_BASE}/v1/finance/inbox/upload?project_id=${encodeURIComponent(projectId)}`,
-        {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${getAuthToken() ?? ''}` },
-          body: fd,
-        },
-      );
-      if (!res.ok) {
-        let detail = t('finance.inbox.upload_failed', { defaultValue: 'Upload failed' });
-        try {
-          detail = extractErrorMessageFromBody(await res.json()) ?? detail;
-        } catch {
-          /* keep default */
-        }
-        throw new Error(detail);
+  const uploadOne = async (file: File, source: CaptureSource): Promise<Capture> => {
+    const fd = new FormData();
+    fd.append('file', file);
+    const res = await fetch(
+      `${API_BASE}/v1/finance/inbox/upload?project_id=${encodeURIComponent(projectId)}&source=${source}`,
+      {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${getAuthToken() ?? ''}` },
+        body: fd,
+      },
+    );
+    if (!res.ok) {
+      let detail = t('finance.inbox.upload_failed', { defaultValue: 'Upload failed' });
+      try {
+        detail = extractErrorMessageFromBody(await res.json()) ?? detail;
+      } catch {
+        /* keep default */
       }
-      return (await res.json()) as Capture;
-    },
-    onSuccess: (row) => {
+      throw new Error(detail);
+    }
+    return (await res.json()) as Capture;
+  };
+
+  const uploadMut = useMutation({
+    mutationFn: ({ files, source }: { files: File[]; source: CaptureSource }) =>
+      uploadBatch(files, (file) => uploadOne(file, source)),
+    onSuccess: (out) => {
       invalidateAll();
-      setSelectedId(row.id);
-      addToast({
-        type: 'success',
-        title: t('finance.inbox.captured', { defaultValue: 'Invoice captured for review' }),
-      });
+      const only = out.captured.length === 1 ? out.captured[0] : undefined;
+      if (only) setSelectedId(only.id);
+      if (out.captured.length > 0) {
+        addToast({
+          type: 'success',
+          title: t('finance.inbox.captured_n', {
+            defaultValue: 'Captured for review: {{count}}',
+            count: out.captured.length,
+          }),
+        });
+      }
+      const problems = [...out.failed.map((f) => `${f.name}: ${f.message}`), ...out.skipped];
+      if (problems.length > 0) {
+        addToast({
+          type: 'error',
+          title: t('finance.inbox.upload_failed', { defaultValue: 'Upload failed' }),
+          message: problems.join('; '),
+        });
+      }
     },
     onError: (e: Error) =>
       addToast({
@@ -243,10 +286,25 @@ export function InvoiceInboxTab({ projectId }: { projectId: string }) {
     onError: (e: Error) => addToast({ type: 'error', title: e.message }),
   });
 
+  const startUpload = (list: FileList | null, source: CaptureSource) => {
+    const files = list ? Array.from(list) : [];
+    if (files.length > 0) uploadMut.mutate({ files, source });
+  };
+
   const onPickFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) uploadMut.mutate(file);
+    startUpload(e.target.files, 'upload');
     if (fileRef.current) fileRef.current.value = '';
+  };
+
+  const onPickPhoto = (e: React.ChangeEvent<HTMLInputElement>) => {
+    startUpload(e.target.files, 'camera');
+    if (cameraRef.current) cameraRef.current.value = '';
+  };
+
+  const onDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    setDragOver(false);
+    startUpload(e.dataTransfer.files, 'upload');
   };
 
   const statusOptions: Array<{ value: string; label: string }> = [
@@ -261,10 +319,19 @@ export function InvoiceInboxTab({ projectId }: { projectId: string }) {
 
   return (
     <div className="space-y-4">
-      <Card className="p-4">
+      <Card
+        className={`p-4 ${dragOver ? 'ring-2 ring-oe-blue' : ''}`}
+        data-testid="invoice-capture-dropzone"
+        onDragOver={(e: React.DragEvent) => {
+          e.preventDefault();
+          setDragOver(true);
+        }}
+        onDragLeave={() => setDragOver(false)}
+        onDrop={onDrop}
+      >
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h3 className="text-base font-semibold text-content-primary">
+            <h3 className="oe-card-title">
               {t('finance.inbox.title', { defaultValue: 'Invoice inbox' })}
             </h3>
             <p className="mt-0.5 max-w-2xl text-sm text-content-secondary">
@@ -278,18 +345,67 @@ export function InvoiceInboxTab({ projectId }: { projectId: string }) {
             <input
               ref={fileRef}
               type="file"
-              accept=".pdf,image/*"
+              accept=".pdf,image/*,.xml,application/xml"
+              multiple
               className="hidden"
               onChange={onPickFile}
             />
+            <input
+              ref={cameraRef}
+              type="file"
+              accept="image/*,application/pdf"
+              capture="environment"
+              className="hidden"
+              data-testid="invoice-capture-camera"
+              onChange={onPickPhoto}
+            />
             <Button variant="secondary" onClick={() => manualMut.mutate()} disabled={manualMut.isPending}>
-              <Plus size={15} />
+              <Plus size={16} />
               {t('finance.inbox.add_manual', { defaultValue: 'Add manually' })}
             </Button>
+            <Button
+              variant="secondary"
+              onClick={() => cameraRef.current?.click()}
+              disabled={uploadMut.isPending}
+            >
+              <Camera size={16} />
+              {t('finance.inbox.take_photo', { defaultValue: 'Take photo' })}
+            </Button>
             <Button onClick={() => fileRef.current?.click()} disabled={uploadMut.isPending}>
-              {uploadMut.isPending ? <Loader2 size={15} className="animate-spin" /> : <Upload size={15} />}
+              {uploadMut.isPending ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />}
               {t('finance.inbox.upload', { defaultValue: 'Upload invoice' })}
             </Button>
+          </div>
+        </div>
+        <p className="mt-2 text-xs text-content-tertiary">
+          {t('finance.inbox.drop_hint', {
+            defaultValue: 'Drop several PDFs or photos here to capture them all at once.',
+          })}
+        </p>
+        <div className="mt-3 flex items-start gap-2 rounded-lg bg-surface-secondary p-3 text-sm text-content-secondary">
+          <Mail size={16} className="mt-0.5 shrink-0" />
+          <div>
+            <div className="font-medium text-content-primary">
+              {t('finance.inbox.scan_help_title', { defaultValue: 'Scan to e-mail' })}
+            </div>
+            <p>
+              {t('finance.inbox.scan_help_body', {
+                defaultValue:
+                  'Set your scanner or copier to "scan to e-mail" and send invoices as PDF or image attachments. Each attachment becomes its own draft here for review. Files already captured are skipped.',
+              })}
+            </p>
+            <p className="mt-1">
+              {intakeAddress
+                ? t('finance.inbox.scan_help_address', {
+                    defaultValue: 'Send scans to: {{address}}',
+                    address: intakeAddress,
+                  })
+                : t('finance.inbox.scan_help_no_address', {
+                    defaultValue:
+                      'No intake address is configured yet. Ask your administrator to set one up.',
+                  })}
+            </p>
+            <InvoiceMailboxSettings projectId={projectId} />
           </div>
         </div>
       </Card>
@@ -299,7 +415,7 @@ export function InvoiceInboxTab({ projectId }: { projectId: string }) {
           {t('finance.inbox.filter_label', { defaultValue: 'Show' })}
         </label>
         <select
-          className={`${inputCls} w-56`}
+          className={`${inputCls} oe-select w-56`}
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
         >
@@ -328,35 +444,38 @@ export function InvoiceInboxTab({ projectId }: { projectId: string }) {
       ) : (
         <Card className="overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="oe-table">
               <thead>
-                <tr className="border-b border-border text-left text-xs uppercase tracking-wide text-content-secondary">
-                  <th className="px-4 py-3 font-medium">
+                <tr>
+                  <th>
                     {t('finance.inbox.col_supplier', { defaultValue: 'Supplier' })}
                   </th>
-                  <th className="px-4 py-3 font-medium">
+                  <th>
                     {t('finance.inbox.col_number', { defaultValue: 'Invoice #' })}
                   </th>
-                  <th className="px-4 py-3 font-medium">
+                  <th>
                     {t('finance.inbox.col_date', { defaultValue: 'Date' })}
                   </th>
-                  <th className="px-4 py-3 text-right font-medium">
+                  <th className="text-right">
                     {t('finance.inbox.col_gross', { defaultValue: 'Gross' })}
                   </th>
-                  <th className="px-4 py-3 font-medium">
+                  <th>
+                    {t('finance.inbox.col_source', { defaultValue: 'Source' })}
+                  </th>
+                  <th>
                     {t('finance.inbox.col_status', { defaultValue: 'Status' })}
                   </th>
-                  <th className="px-4 py-3 font-medium" />
+                  <th />
                 </tr>
               </thead>
               <tbody>
                 {captures.map((c) => (
                   <tr
                     key={c.id}
-                    className="cursor-pointer border-b border-border/60 last:border-0 hover:bg-surface-secondary/50"
+                    className="cursor-pointer last:border-0"
                     onClick={() => setSelectedId(c.id)}
                   >
-                    <td className="px-4 py-3">
+                    <td>
                       <div className="font-medium text-content-primary">
                         {c.supplier_name || t('finance.inbox.unknown_supplier', { defaultValue: 'Unknown supplier' })}
                       </div>
@@ -364,21 +483,26 @@ export function InvoiceInboxTab({ projectId }: { projectId: string }) {
                         <div className="text-xs text-content-secondary">{c.original_filename}</div>
                       )}
                     </td>
-                    <td className="px-4 py-3 text-content-secondary">
+                    <td className="text-content-secondary">
                       {c.invoice_number || <span className="text-content-tertiary">-</span>}
                     </td>
-                    <td className="px-4 py-3 text-content-secondary">
+                    <td className="text-content-secondary">
                       {c.invoice_date ? <DateDisplay value={c.invoice_date} /> : '-'}
                     </td>
-                    <td className="px-4 py-3 text-right">
+                    <td className="text-right">
                       <MoneyDisplay amount={c.amount_gross} currency={c.currency_code || 'EUR'} />
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="text-content-secondary" title={c.source_sender ?? undefined}>
+                      {t(`finance.inbox.source_${captureSourceOf(c.source)}`, {
+                        defaultValue: captureSourceOf(c.source),
+                      })}
+                    </td>
+                    <td>
                       <Badge variant={CAPTURE_STATUS_COLORS[c.status] ?? 'neutral'} size="sm">
                         {t(`finance.inbox.status_${c.status}`, { defaultValue: c.status })}
                       </Badge>
                     </td>
-                    <td className="px-4 py-3 text-right">
+                    <td className="text-right">
                       <Button variant="ghost" size="sm" onClick={() => setSelectedId(c.id)}>
                         {t('finance.inbox.review', { defaultValue: 'Review' })}
                       </Button>
@@ -402,6 +526,11 @@ export function InvoiceInboxTab({ projectId }: { projectId: string }) {
       )}
     </div>
   );
+}
+
+function amountText(v: string | undefined): string {
+  const n = Number(v);
+  return Number.isFinite(n) ? new Intl.NumberFormat(getNumberLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n) : (v ?? '-');
 }
 
 /* ── Detail modal ──────────────────────────────────────────────────────── */
@@ -446,6 +575,8 @@ function CaptureDetail({
   const [verify, setVerify] = useState<ArchiveVerify | null>(null);
   const [rejectReason, setRejectReason] = useState('');
   const [queryNote, setQueryNote] = useState('');
+  const [ackMatch, setAckMatch] = useState(false);
+  const [confirmApprove, setConfirmApprove] = useState(false);
 
   // Seed the local form once the capture loads or changes identity.
   const seededFor = useRef<string | null>(null);
@@ -454,6 +585,7 @@ function CaptureDetail({
     setDraft({
       supplier_name: capture.supplier_name,
       supplier_tax_id: capture.supplier_tax_id,
+      po_reference: capture.po_reference,
       invoice_number: capture.invoice_number,
       invoice_date: capture.invoice_date,
       due_date: capture.due_date,
@@ -470,6 +602,7 @@ function CaptureDetail({
       cost_code: capture.booking_cost_code ?? p?.cost_code ?? '',
     });
     setVerify(null);
+    setAckMatch(false);
   }
 
   const refresh = () => {
@@ -503,6 +636,17 @@ function CaptureDetail({
       addToast({ type: 'error', title: t('finance.inbox.action_failed', { defaultValue: 'Action failed' }), message: e.message }),
   });
 
+  const linkMut = useMutation({
+    mutationFn: (poId: string) =>
+      apiPut<Capture>(`/v1/finance/inbox/${captureId}/purchase-order`, { purchase_order_id: poId || null }),
+    onSuccess: () => {
+      setAckMatch(false);
+      refresh();
+    },
+    onError: (e: Error) =>
+      addToast({ type: 'error', title: t('finance.inbox.action_failed', { defaultValue: 'Action failed' }), message: e.message }),
+  });
+
   const enrichMut = useMutation({
     mutationFn: () => apiPost<Capture>(`/v1/finance/inbox/${captureId}/enrich`),
     onSuccess: () => {
@@ -527,6 +671,7 @@ function CaptureDetail({
     saveMut.mutate({
       supplier_name: draft.supplier_name ?? '',
       supplier_tax_id: draft.supplier_tax_id ?? null,
+      po_reference: draft.po_reference ?? '',
       invoice_number: draft.invoice_number ?? '',
       invoice_date: draft.invoice_date ?? '',
       due_date: draft.due_date || null,
@@ -569,6 +714,7 @@ function CaptureDetail({
   const status = capture?.status;
   const errors = (capture?.validation ?? []).filter((f) => f.severity === 'error');
   const warnings = (capture?.validation ?? []).filter((f) => f.severity === 'warning');
+  const mismatch = hasOrderMismatch(capture?.validation);
 
   const footer = (
     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -584,13 +730,13 @@ function CaptureDetail({
             }
             className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-sm text-content-secondary hover:bg-surface-secondary"
           >
-            <Download size={15} />
+            <Download size={16} />
             {t('finance.inbox.view_original', { defaultValue: 'Original' })}
           </button>
         )}
         {status === 'posted' && (
           <Button variant="secondary" onClick={() => verifyMut.mutate()} disabled={verifyMut.isPending}>
-            {verifyMut.isPending ? <Loader2 size={15} className="animate-spin" /> : <ShieldCheck size={15} />}
+            {verifyMut.isPending ? <Loader2 size={16} className="animate-spin" /> : <ShieldCheck size={16} />}
             {t('finance.inbox.verify', { defaultValue: 'Verify archive' })}
           </Button>
         )}
@@ -607,8 +753,12 @@ function CaptureDetail({
           </Button>
         )}
         {status === 'coded' && (
-          <Button onClick={() => actionMut.mutate({ path: 'approve' })} disabled={actionMut.isPending}>
-            <CheckCircle2 size={15} />
+          <Button
+            onClick={() => setConfirmApprove(true)}
+            data-testid="inbox-approve"
+            disabled={actionMut.isPending || (mismatch && !ackMatch)}
+          >
+            <CheckCircle2 size={16} />
             {t('finance.inbox.approve', { defaultValue: 'Approve' })}
           </Button>
         )}
@@ -627,6 +777,7 @@ function CaptureDetail({
   );
 
   return (
+    <>
     <WideModal
       open
       onClose={onClose}
@@ -662,7 +813,7 @@ function CaptureDetail({
             <div className="space-y-1.5">
               {errors.map((f) => (
                 <div key={f.code} className="flex items-start gap-2 rounded-lg bg-error/10 px-3 py-2 text-sm text-error">
-                  <XCircle size={15} className="mt-0.5 shrink-0" />
+                  <XCircle size={16} className="mt-0.5 shrink-0" />
                   <span>{f.message}</span>
                 </div>
               ))}
@@ -671,7 +822,7 @@ function CaptureDetail({
                   key={f.code}
                   className="flex items-start gap-2 rounded-lg bg-warning/10 px-3 py-2 text-sm text-warning-strong"
                 >
-                  <AlertTriangle size={15} className="mt-0.5 shrink-0" />
+                  <AlertTriangle size={16} className="mt-0.5 shrink-0" />
                   <span>{f.message}</span>
                 </div>
               ))}
@@ -679,7 +830,7 @@ function CaptureDetail({
           )}
           {errors.length === 0 && warnings.length === 0 && status !== 'posted' && (
             <div className="flex items-center gap-2 rounded-lg bg-success/10 px-3 py-2 text-sm text-success">
-              <CheckCircle2 size={15} />
+              <CheckCircle2 size={16} />
               {t('finance.inbox.checks_pass', { defaultValue: 'All checks pass.' })}
             </div>
           )}
@@ -687,7 +838,7 @@ function CaptureDetail({
           {/* Extracted / reviewed fields */}
           <section>
             <div className="mb-2 flex items-center justify-between">
-              <h4 className="text-sm font-semibold text-content-primary">
+              <h4 className="oe-card-title">
                 {t('finance.inbox.fields', { defaultValue: 'Invoice fields' })}
               </h4>
               {editable && (
@@ -800,11 +951,53 @@ function CaptureDetail({
             </div>
           </section>
 
+          {/* Purchase order and goods-receipt match */}
+          <section>
+            <h4 className="oe-card-title mb-2">
+              {t('finance.inbox.po_section', { defaultValue: 'Purchase order' })}
+            </h4>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Field label={t('finance.inbox.po_reference', { defaultValue: 'Order reference on the invoice' })}>
+                <input
+                  className={inputCls}
+                  disabled={!editable}
+                  maxLength={100}
+                  value={draft.po_reference ?? ''}
+                  onChange={(e) => setField('po_reference', e.target.value)}
+                />
+              </Field>
+              <Field label={t('finance.inbox.po_label', { defaultValue: 'Purchase order' })}>
+                <InvoiceInboxOrderLink
+                  projectId={capture.project_id}
+                  supplierContactId={capture.supplier_contact_id}
+                  value={capture.purchase_order_id ?? ''}
+                  disabled={!editable || linkMut.isPending}
+                  onChange={(poId) => linkMut.mutate(poId)}
+                />
+              </Field>
+            </div>
+            {mismatch && status === 'coded' && (
+              <label className="mt-3 flex items-start gap-2 text-sm text-content-primary" data-testid="inbox-po-ack">
+                <input
+                  type="checkbox"
+                  className="mt-0.5"
+                  checked={ackMatch}
+                  onChange={(e) => setAckMatch(e.target.checked)}
+                />
+                <span>
+                  {t('finance.inbox.po_ack', {
+                    defaultValue: 'I accept the mismatch between this invoice and its order or goods receipts.',
+                  })}
+                </span>
+              </label>
+            )}
+          </section>
+
           {/* Booking */}
           {status !== 'posted' ? (
             <section>
               <div className="mb-2 flex items-center gap-2">
-                <h4 className="text-sm font-semibold text-content-primary">
+                <h4 className="oe-card-title">
                   {t('finance.inbox.booking', { defaultValue: 'Booking proposal' })}
                 </h4>
                 {capture.booking_proposal && (
@@ -815,7 +1008,7 @@ function CaptureDetail({
                 <ul className="mb-3 space-y-1 text-xs text-content-secondary">
                   {capture.booking_proposal.rationale.map((r, i) => (
                     <li key={i} className="flex items-start gap-1.5">
-                      <Info size={13} className="mt-0.5 shrink-0 text-oe-blue" />
+                      <Info size={14} className="mt-0.5 shrink-0 text-oe-blue" />
                       {r}
                     </li>
                   ))}
@@ -874,7 +1067,7 @@ function CaptureDetail({
           {/* Send-back actions for reviewers */}
           {status && ['captured', 'coded', 'queried', 'approved'].includes(status) && (
             <section className="rounded-lg border border-border p-3">
-              <h4 className="mb-2 text-sm font-semibold text-content-primary">
+              <h4 className="oe-card-title mb-2">
                 {t('finance.inbox.decision', { defaultValue: 'Reject or query' })}
               </h4>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -922,8 +1115,8 @@ function CaptureDetail({
 
           {/* Audit trail */}
           <section>
-            <h4 className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-content-primary">
-              <History size={15} />
+            <h4 className="oe-card-title mb-2 flex items-center gap-1.5">
+              <History size={16} />
               {t('finance.inbox.audit', { defaultValue: 'Audit trail' })}
             </h4>
             <div className="space-y-1.5">
@@ -949,6 +1142,27 @@ function CaptureDetail({
         </div>
       )}
     </WideModal>
+    <ConfirmDialog
+      open={confirmApprove}
+      variant="warning"
+      title={t('finance.inbox.approve_confirm_title', { defaultValue: 'Approve this invoice?' })}
+      message={t('finance.inbox.approve_confirm_message', {
+        defaultValue: 'Approve invoice {{number}} from {{supplier}} for {{amount}} {{currency}}? Posting to the ledger is a separate step.',
+        number: capture?.invoice_number || '-',
+        supplier: capture?.supplier_name || '-',
+        amount: amountText(capture?.amount_gross),
+        currency: capture?.currency_code || '-',
+      })}
+      confirmLabel={t('finance.inbox.approve', { defaultValue: 'Approve' })}
+      cancelLabel={t('common.cancel', { defaultValue: 'Cancel' })}
+      loading={actionMut.isPending}
+      onCancel={() => setConfirmApprove(false)}
+      onConfirm={() => {
+        setConfirmApprove(false);
+        actionMut.mutate({ path: 'approve', body: { acknowledge_match: ackMatch } });
+      }}
+    />
+    </>
   );
 }
 
@@ -966,7 +1180,7 @@ function Field({
   return (
     <div>
       <div className="mb-1 flex items-center justify-between">
-        <label className="text-xs font-medium text-content-secondary">{label}</label>
+        <label className="oe-label">{label}</label>
         <ConfidencePill score={conf} />
       </div>
       {children}
@@ -989,7 +1203,7 @@ function AccountSelect({
 }) {
   const { t } = useTranslation();
   return (
-    <select className={inputCls} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
+    <select className={`${inputCls} oe-select`} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
       <option value="">
         {allowEmpty
           ? t('finance.inbox.no_account', { defaultValue: 'None' })
@@ -1016,7 +1230,7 @@ function PostedArchivePanel({
     <section className="rounded-lg border border-success/40 bg-success/5 p-4">
       <div className="mb-2 flex items-center gap-2">
         <ShieldCheck size={16} className="text-success" />
-        <h4 className="text-sm font-semibold text-content-primary">
+        <h4 className="oe-card-title">
           {t('finance.inbox.archived', { defaultValue: 'Posted and archived' })}
         </h4>
       </div>
@@ -1040,9 +1254,9 @@ function PostedArchivePanel({
           }`}
         >
           {verify.overall_intact ? (
-            <ShieldCheck size={15} className="mt-0.5 shrink-0" />
+            <ShieldCheck size={16} className="mt-0.5 shrink-0" />
           ) : (
-            <ShieldAlert size={15} className="mt-0.5 shrink-0" />
+            <ShieldAlert size={16} className="mt-0.5 shrink-0" />
           )}
           <span>{verify.message}</span>
         </div>

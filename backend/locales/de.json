@@ -1,4 +1,11 @@
 {
+  "document_tables.rules.empty_ok": "Tabelle {table} enthält Zeilen.",
+  "document_tables.rules.empty_fail": "Tabelle {table} ist leer.",
+  "document_tables.rules.no_tables": "Es wurden keine Tabellen gefunden.",
+  "document_tables.rules.numeric_ok": "Jede Zahlenspalte der Tabelle {table} enthält Zahlen.",
+  "document_tables.rules.numeric_fail": "Tabelle {table}, Spalte {column}: „{value}“ ist keine Zahl.",
+  "document_tables.rules.header_ok": "Tabelle {table} hat eine Kopfzeile.",
+  "document_tables.rules.header_fail": "Tabelle {table} hat keine Kopfzeile; ihre Spalten sind nummeriert.",
   "costs.catalog_name_unavailable": "Dieser Name kann nicht für einen neuen Katalog verwendet werden. Wählen Sie einen anderen Namen.",
   "app": {
     "name": "OpenConstructionERP",
@@ -764,7 +771,8 @@
         "no_rejections": "Nichts beanstandet.",
         "sig_delivered_by": "Übergeben von",
         "counterparty_tax_id": "Steuer-Nr. / USt-IdNr.",
-        "counterparty_address": "Anschrift"
+        "counterparty_address": "Anschrift",
+        "delivery_address": "Lieferadresse"
       },
       "labels": {
         "po_status": {
@@ -837,7 +845,8 @@
         "gross_settled": "Abgerechneter Bruttobetrag",
         "no_withholding": "Von dieser Zahlung wurde nichts einbehalten.",
         "counterparty_tax_id": "Steuer-Nr. / USt-IdNr.",
-        "counterparty_address": "Anschrift"
+        "counterparty_address": "Anschrift",
+        "supply_date": "Leistungsdatum"
       },
       "labels": {
         "invoice_status": {
@@ -1369,6 +1378,49 @@
     },
     "boq_pdf": {
       "strings": {
+        "offer_item": "Pos.",
+        "offer_description": "Beschreibung",
+        "offer_qty": "Menge",
+        "offer_unit": "Einheit",
+        "offer_unit_price": "Einzelpreis",
+        "offer_total": "Gesamt",
+        "offer_optional": "Optional",
+        "offer_alternative": "Alternative zu {ref}",
+        "offer_provisional": "Pauschalbetrag nach Aufwand",
+        "offer_lump_sum": "pauschal",
+        "offer_daywork": "Tagessatz",
+        "offer_by_others": "bauseits",
+        "offer_not_included": "Nicht in der Summe enthalten",
+        "offer_schedule": "Zahlungsplan",
+        "offer_instalment": "Rate",
+        "offer_percent": "%",
+        "offer_amount": "Netto",
+        "offer_gross": "Brutto",
+        "offer_due": "Fällig",
+        "offer_acceptance": "Annahme",
+        "offer_accepted_on": "Datum",
+        "offer_signature": "Unterschrift und Name",
+        "offer_number": "Angebots-Nr.",
+        "offer_date": "Datum",
+        "offer_valid_until": "Gültig bis",
+        "offer_reference": "Ihr Zeichen",
+        "offer_project": "Bauvorhaben",
+        "offer_site": "Baustelle",
+        "offer_contact": "Ansprechpartner",
+        "offer_licence": "Lizenz-Nr.",
+        "offer_subtotal": "Zwischensumme {name}",
+        "offer_net_total": "Nettosumme",
+        "offer_tax_on": "{label} {rate}% auf {base}",
+        "offer_exclusions": "Nicht enthalten",
+        "offer_assumptions": "Annahmen",
+        "offer_preliminaries": "Baustelleneinrichtung",
+        "offer_draft": "ENTWURF",
+        "offer_attn": "z. Hd.",
+        "offer_reverse_charge": "Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge)",
+        "offer_tax_exempt": "Steuerfrei",
+        "offer_signing": "Bei Auftragserteilung",
+        "offer_completion": "Bei Fertigstellung",
+        "offer_days_after": "{days} Tage nach {event}",
         "ai_generated": "KI-generiert",
         "drawing": "Zeichnung",
         "cost_estimate": "KOSTENSCHÄTZUNG",
@@ -1407,7 +1459,12 @@
         "status_final": "Freigegeben",
         "status_archived": "Archiviert",
         "subject": "Leistungsverzeichnis",
-        "tax_vat": "MwSt."
+        "tax_vat": "MwSt.",
+        "tax_included_in_prices": "{tax} in den Preisen enthalten",
+        "client": "Auftraggeber",
+        "client_address": "Anschrift des Auftraggebers",
+        "project_number": "Projektnummer",
+        "payment_terms": "Zahlungsbedingungen"
       }
     },
     "report": {
@@ -1530,6 +1587,221 @@
     },
     "furniture": {
       "footer_page": "Seite {page} von {total}"
+    },
+    "site_sensors_pour_record": {
+      "strings": {
+        "title": "Betonierprotokoll",
+        "element": "Bauteil",
+        "sensor": "Sensor",
+        "pour": "Betonierabschnitt",
+        "mix": "Rezeptur",
+        "cast_at": "Betoniert am",
+        "struck_at": "Ausgeschalt am",
+        "target": "Zielfestigkeit (MPa)",
+        "strength": "Festigkeit beim Ausschalen (MPa)",
+        "maturity": "Reife beim Ausschalen",
+        "struck_by": "Ausgeschalt von",
+        "reason": "Begründung für Ausschalen unter Zielfestigkeit",
+        "no_reason": "Bei oder über Zielfestigkeit ausgeschalt.",
+        "curve": "Temperatur und Reife",
+        "time": "Zeit",
+        "temp": "Temperatur (°C)",
+        "index_c_h": "Reife (°C·h)",
+        "index_h": "Wirksames Alter (h)",
+        "status": "AUSGESCHALT",
+        "page": "Seite {page} von {total}",
+        "generated": "Erstellt {timestamp}"
+      }
+    },
+    "site_sensors_evidence": {
+      "strings": {
+        "register_title": "Sensornachweis",
+        "register_filename": "sensor-nachweis",
+        "empty_register": "Im Zeitraum wurden keine Messwerte erfasst.",
+        "device": "Gerät",
+        "sensor_kind": "Art",
+        "limit": "Grenzwert",
+        "period_from": "Von (UTC)",
+        "period_to": "Bis (UTC)",
+        "reading_count": "Messwerte",
+        "peak": "Höchstwert",
+        "lowest": "Tiefstwert",
+        "mean": "Mittelwert",
+        "over_limit": "Ausgelöste Grenzwertüberschreitungen",
+        "csv_digest": "Prüfcode der CSV-Datei (SHA-256)",
+        "summarised": "Als Stundenwerte aus {total} Messwerten dargestellt. Die CSV-Datei enthält jeden Messwert.",
+        "col_time": "Zeit (UTC)",
+        "col_value": "Wert",
+        "col_min": "Tiefster",
+        "col_max": "Höchster",
+        "col_count": "Messwerte"
+      }
+    },
+    "gantt_pdf": {
+      "strings": {
+        "title": "Terminplan (Balkenplan)",
+        "project": "Projekt",
+        "schedule": "Terminplan",
+        "baseline": "Basisplan",
+        "no_baseline": "keiner",
+        "exported": "Exportiert",
+        "data_date": "Stichtag",
+        "col_wbs": "PSP",
+        "col_activity": "Vorgang",
+        "col_start": "Anfang",
+        "col_finish": "Ende",
+        "col_duration": "Tage",
+        "legend_current": "Aktueller Plan",
+        "legend_progress": "Fortschritt",
+        "legend_critical": "Kritischer Pfad",
+        "legend_baseline": "Basisplan",
+        "legend_actual": "Ist",
+        "legend_milestone": "Meilenstein",
+        "legend_summary": "Sammelvorgang",
+        "week_short": "KW{n}",
+        "quarter_short": "Q{n}",
+        "sheet_of": "Blatt {page} von {total}",
+        "no_activities": "Dieser Terminplan hat noch keine Vorgänge."
+      }
+    },
+    "contracts": {
+      "strings": {
+        "doc_title": "Vertrag",
+        "col_code": "Nummer",
+        "col_title": "Bezeichnung",
+        "col_type": "Vertragsart",
+        "col_role": "Vertragsseite",
+        "col_counterparty": "Vertragspartner",
+        "col_original_value": "Ursprüngliche Summe",
+        "col_total_value": "Vertragssumme",
+        "col_retention": "Sicherheitseinbehalt",
+        "col_start": "Beginn",
+        "col_end": "Ende",
+        "col_signed": "Unterzeichnet am",
+        "line_code": "Pos.",
+        "line_description": "Beschreibung",
+        "line_unit": "Einheit",
+        "line_quantity": "Menge",
+        "line_unit_rate": "Einheitspreis",
+        "lines": "Leistungsverzeichnis",
+        "signer_company": "Für das Unternehmen"
+      },
+      "labels": {
+        "status": {
+          "draft": "Entwurf",
+          "active": "Aktiv",
+          "suspended": "Ruht",
+          "completed": "Abgeschlossen",
+          "terminated": "Gekündigt"
+        },
+        "type": {
+          "lump_sum": "Pauschalvertrag",
+          "gmp": "GMP",
+          "cost_plus": "Selbstkostenerstattung",
+          "tm": "Stundenlohn",
+          "unit_price": "Einheitspreisvertrag",
+          "design_build": "Planen und Bauen",
+          "combination": "Kombination",
+          "remeasurement": "Aufmaßvertrag",
+          "framework": "Rahmenvertrag",
+          "call_off": "Abruf"
+        },
+        "party": {
+          "client": "Auftraggebervertrag",
+          "subcontractor": "Nachunternehmervertrag"
+        }
+      }
+    },
+    "opening_register": {
+      "strings": {
+        "register_title": "Öffnungsverzeichnis",
+        "col_number": "Nr.",
+        "col_level": "Geschoss",
+        "col_host": "Wirtsbauteil",
+        "col_title": "Beschreibung",
+        "col_system": "Gewerk",
+        "col_size": "Größe (mm)",
+        "col_fire": "Feuerwiderstand",
+        "col_seal": "Abschottungssystem",
+        "col_decided": "Entschieden",
+        "col_requesting": "Anfordernde Fachdisziplin",
+        "col_host_stable_id": "Bauteil-ID",
+        "col_coordinates": "Koordinaten (m)",
+        "register_filename": "oeffnungsverzeichnis"
+      },
+      "labels": {
+        "status": {
+          "draft": "Entwurf",
+          "submitted": "Eingereicht",
+          "under_review": "In Prüfung",
+          "approved": "Freigegeben",
+          "approved_with_changes": "Mit Änderungen freigegeben",
+          "rejected": "Abgelehnt",
+          "built": "Hergestellt",
+          "verified": "Abgenommen",
+          "withdrawn": "Zurückgezogen",
+          "resolved": "Erledigt"
+        },
+        "system": {
+          "duct": "Lüftungskanal",
+          "pipe": "Rohr",
+          "cable_tray": "Kabeltrasse",
+          "conduit": "Leerrohr",
+          "busbar": "Stromschiene",
+          "sprinkler": "Sprinkler",
+          "drainage": "Entwässerung",
+          "gas": "Gas",
+          "other": "Sonstiges"
+        }
+      }
+    },
+    "issues_register": {
+      "strings": {
+        "register_title": "Vorgangsregister",
+        "col_reference": "Nr.",
+        "col_source": "Quelle",
+        "col_title": "Vorgang",
+        "col_status": "Bearbeitungsstatus",
+        "col_priority": "Priorität",
+        "col_assignee": "Bearbeiter",
+        "col_company": "Firma",
+        "col_due": "Fällig",
+        "col_location": "Ort",
+        "col_revision": "Erfasst in Rev.",
+        "empty_register": "Keine Vorgänge entsprechen diesem Register.",
+        "register_filename": "vorgangsregister"
+      },
+      "labels": {
+        "source": {
+          "punch": "Mängelpunkt",
+          "ncr": "NCR",
+          "rfi": "RFI",
+          "clash": "Kollision",
+          "bcf": "BCF-Thema",
+          "inspection": "Prüfung",
+          "supervision": "Aufsichtsbemerkung",
+          "task": "Aufgabe",
+          "defect": "Mangel",
+          "commissioning": "Inbetriebnahme",
+          "neighbour": "Nachbarbeschwerde",
+          "markup": "Markierung",
+          "opening": "Durchbruchsantrag",
+          "site_notice": "Baustellenmitteilung"
+        },
+        "status": {
+          "open": "Offen",
+          "in_progress": "In Bearbeitung",
+          "resolved": "Gelöst",
+          "closed": "Geschlossen"
+        },
+        "priority": {
+          "critical": "Kritisch",
+          "high": "Hoch",
+          "medium": "Mittel",
+          "low": "Niedrig",
+          "none": "Keine"
+        }
+      }
     }
   },
   "cost_control": {
@@ -1957,7 +2229,25 @@
       "notifications.portal.user_invited.title": "Portalnutzer eingeladen",
       "notifications.portal.user_invited.body": "{portal_user_email} wurde als {portal_role} eingeladen.",
       "notifications.portal.message_received.title": "Neue Portalnachricht",
-      "notifications.portal.message_received.body": "{buyer_name} hat eine Nachricht gesendet."
+      "notifications.portal.message_received.body": "{buyer_name} hat eine Nachricht gesendet.",
+      "dispatch.notify.plan_title": "Your daily plan is ready",
+      "dispatch.notify.plan_body": "Plan for {day}: {lines} lines.",
+      "notifications.monitoring.alert.title": "Überwachungswarnung",
+      "notifications.monitoring.action.title": "Überwachung: Maßnahmenwert",
+      "notifications.monitoring.alarm.title": "Überwachungsalarm",
+      "notifications.monitoring.crossed.body": "Punkt {point}: {displacement} mm, {rate} mm/day.",
+      "notifications.bi.dashboard_snapshot.title": "Dashboard-Snapshot abgelegt",
+      "notifications.bi.dashboard_snapshot.body": "Ein PDF-Snapshot von {dashboard} liegt im Projekt-CDE.",
+      "notification.opening_submitted_title": "Öffnungsantrag zur Prüfung",
+      "notification.opening_submitted_body": "{number} - {title}, fällig am {due_date}",
+      "notification.opening_approved_title": "Öffnungsantrag freigegeben",
+      "notification.opening_approved_with_changes_title": "Öffnung mit Änderungen freigegeben",
+      "notification.opening_rejected_title": "Öffnungsantrag abgelehnt",
+      "notification.opening_decided_body": "{number} - {title}",
+      "notifications.issues.assigned.title": "Ihnen wurde ein Problem zugewiesen",
+      "notifications.issues.assigned.body": "{source}: {title}",
+      "notifications.issues.guest_response.title": "Externe Antwort zu einem Problem",
+      "notifications.issues.guest_response.body": "{guest} ({company}) hat zu „{title}“ geantwortet."
     },
     "schedule_headers": {
       "headers": {
@@ -2510,5 +2800,122 @@
         "cumulative": "Kumulierte Position"
       }
     }
+  },
+  "photos": {
+    "errors": {
+      "not_found": "Foto nicht gefunden",
+      "no_files": "Wählen Sie mindestens ein Foto zum Hochladen",
+      "too_many_files": "Laden Sie höchstens {max} Fotos auf einmal hoch",
+      "target_not_found": "Der zu verknüpfende Datensatz wurde in diesem Projekt nicht gefunden",
+      "link_not_found": "Dieses Foto ist nicht mit diesem Datensatz verknüpft",
+      "album_not_found": "Album nicht gefunden",
+      "album_name_required": "Geben Sie dem Album einen Namen",
+      "album_exists": "In diesem Projekt gibt es bereits ein Album mit dem Namen '{name}'",
+      "plan_room_unavailable": "Planmarkierungen erfordern das Modul Plan Room",
+      "document_not_found": "Plan in diesem Projekt nicht gefunden",
+      "compare_same_photo": "Wählen Sie zwei verschiedene Fotos zum Vergleichen",
+      "compare_not_found": "Vergleich nicht gefunden",
+      "suggestion_not_found": "Vorschlag nicht gefunden",
+      "suggestion_reviewed": "Dieser Vorschlag wurde bereits geprüft",
+      "suggestion_invalid": "Der bearbeitete Vorschlag ist ungültig",
+      "bad_source": "Unbekannte Fotoquelle",
+      "bad_device": "Die Aufnahmedaten des Geräts konnten nicht gelesen werden",
+      "target_incomplete": "Geben Sie Datensatztyp und Datensatz-ID an",
+      "rate_limited": "Zu viele Anfragen, versuchen Sie es in einer Minute erneut",
+      "export_not_found": "Export nicht gefunden",
+      "export_not_ready": "Der Export ist noch nicht fertig",
+      "gps_pair": "Breiten- und Längengrad nur zusammen angeben",
+      "bad_ai_kinds": "Wählen Sie Beschriftung, Tags, Baufortschritt oder Gefährdung",
+      "file_missing": "Die Fotodatei ist nicht im Speicher vorhanden",
+      "walk_not_found": "Begehung nicht gefunden",
+      "walk_point_not_found": "Aufnahmepunkt in dieser Begehung nicht gefunden",
+      "walk_route_not_found": "Im Projekt gibt es keine Begehung mit dieser Route",
+      "walk_too_many_points": "Eine Begehung kann höchstens {max} Punkte haben",
+      "walk_station_taken": "Station {station} ist in dieser Begehung bereits vergeben",
+      "walk_reorder_mismatch": "Die neue Reihenfolge muss jeden Punkt der Begehung genau einmal enthalten",
+      "issue_module_unavailable": "Das Modul für diese Art von Mangel ist nicht installiert",
+      "walk_without_sheet": "Diese Begehung ist keinem Planblatt zugeordnet"
+    },
+    "validation": {
+      "taken_at_missing": "Foto '{name}' hat keine Aufnahmezeit",
+      "taken_at_missing_fix": "Geben Sie das Aufnahmedatum ein oder fotografieren Sie erneut in der App",
+      "taken_at_future": "Foto '{name}' ist auf {taken_at} datiert, also in der Zukunft",
+      "taken_at_before_project": "Foto '{name}' ist auf {taken_at} datiert, mehr als ein Jahr vor Projektbeginn",
+      "taken_at_fix": "Aufnahmedatum korrigieren oder die Kamerauhr prüfen",
+      "gps_inaccurate": "Der Standort von '{name}' ist nur auf {accuracy} m genau",
+      "gps_off_site": "Foto '{name}' wurde {distance_km} km von der Baustelle entfernt aufgenommen",
+      "gps_fix": "Standort prüfen oder das Foto auf der Baustelle mit aktivierter Ortung erneut aufnehmen",
+      "link_missing": "Foto '{name}' ist mit einem Objekt ({kind}) verknüpft, das in diesem Projekt nicht mehr existiert",
+      "link_missing_fix": "Verknüpfung entfernen oder das Foto mit dem richtigen Datensatz verknüpfen",
+      "duplicate": "Foto '{name}' ist noch {count} weitere(s) Mal archiviert",
+      "duplicate_fix": "Eine Kopie behalten und dort verknüpfen, wo sie gebraucht wird",
+      "evidence_weak": "Foto '{name}' hat die Beweisgüte '{grade}'",
+      "evidence_weak_fix": "Foto in der App mit aktivierter Ortung aufnehmen",
+      "ai_unreviewed": "Ein KI-Vorschlag ({kind}) wartet seit mehr als {days} Tagen auf Prüfung",
+      "ai_unreviewed_fix": "Vorschlag annehmen oder ablehnen",
+      "hazard_open": "Für die akzeptierte Gefährdung '{hazard}' gibt es keine Sicherheitsbeobachtung",
+      "hazard_open_fix": "Sicherheitsbeobachtung erfassen und das Foto damit verknüpfen",
+      "file_missing": "Die Datei von Foto '{name}' fehlt im Speicher",
+      "file_missing_fix": "Foto erneut hochladen oder aus einer Sicherung wiederherstellen"
+    },
+    "walk_validation": {
+      "point_off_sheet": "Punkt {station} liegt außerhalb des Plans",
+      "point_off_sheet_fix": "Verschieben Sie den Punkt auf die Zeichnung",
+      "heading_missing": "Punkt {station} hat keine Blickrichtung",
+      "heading_missing_fix": "Legen Sie fest, wohin die Panoramamitte zeigt",
+      "point_not_captured": "Punkt {station} hat noch kein Foto",
+      "point_not_captured_fix": "Nehmen Sie an diesem Punkt ein Panorama auf",
+      "not_panorama": "Das Foto an Punkt {station} ist kein 360-Grad-Panorama",
+      "not_panorama_fix": "Nehmen Sie ein 360-Grad-Foto auf oder markieren Sie das Foto als Panorama",
+      "panorama_small": "Das Panorama an Punkt {station} ist {width} px breit, weniger als {min} px",
+      "panorama_small_fix": "Verwenden Sie eine höhere Aufnahmeauflösung"
+    }
+  },
+  "capital_plan": {
+    "export": {
+      "sheet": "Investitionsplan",
+      "col": {
+        "title": "Projekt",
+        "priority": "Priorität",
+        "status": "Status",
+        "total": "Gesamtkosten"
+      },
+      "row": {
+        "envelope": "Budgetrahmen",
+        "demand": "Bedarf",
+        "gap": "Deckungslücke"
+      }
+    }
+  },
+  "monitoring.crossed.fail": "Punkt {id}: Verschiebung {d} mm oder Geschwindigkeit {r} mm/Tag hat Stufe {level} überschritten",
+  "monitoring.crossed.suggestion": "Prüfen Sie den Punkt und das Bauwerk und bestätigen Sie den Alarm danach mit einer Notiz.",
+  "monitoring.level.ok": "OK",
+  "monitoring.level.alert": "Warnung",
+  "monitoring.level.action": "Eingriff",
+  "monitoring.level.alarm": "Alarm",
+  "monitoring.risk.title": "Überwachungspunkt {id} auf Stufe {level}",
+  "monitoring.risk.description": "Verschiebung {d} mm, Geschwindigkeit {r} mm/Tag gegen {profile}. Entwurf von der Überwachung angelegt: bitte prüfen und einen Verantwortlichen benennen.",
+  "monitoring.report.title": "Alarmbericht Überwachung",
+  "monitoring.report.project": "Projekt",
+  "monitoring.report.crs": "Koordinatensystem",
+  "monitoring.report.profile": "Grenzwertprofil",
+  "monitoring.report.generated": "Erstellt",
+  "monitoring.report.point": "Punkt",
+  "monitoring.report.baseline": "Ausgangswert (m)",
+  "monitoring.report.latest": "Letzter Wert (m)",
+  "monitoring.report.displacement": "Verschiebung (mm)",
+  "monitoring.report.rate": "Geschwindigkeit (mm/Tag)",
+  "monitoring.report.level": "Stufe",
+  "monitoring.report.acknowledged": "Bestätigt",
+  "monitoring.report.counts": "Alarm: {alarm} · Eingriff: {action} · Warnung: {alert} · OK: {ok}",
+  "monitoring.report.findings": "Befunde",
+  "monitoring.report.no_profile": "Kein Profil, bitte festlegen",
+  "monitoring.report.ack_yes": "Ja",
+  "monitoring.report.ack_no": "Nein",
+  "issues_register": {
+    "overdue": "Vorgang '{title}' ist offen und war fällig am {due}",
+    "unassigned": "Vorgang '{title}' ist offen und niemandem zugewiesen",
+    "stale": "Vorgang '{title}' wurde zu Revision {raised} erfasst; aktuell gilt {current}",
+    "urgent_no_due": "Dringender Vorgang '{title}' hat keinen Fälligkeitstermin"
   }
 }

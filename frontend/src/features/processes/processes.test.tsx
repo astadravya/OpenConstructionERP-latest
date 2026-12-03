@@ -26,6 +26,7 @@ import { ProcessesButton } from './ProcessesButton';
 import { ProcessesPanel } from './ProcessesPanel';
 import { ModuleProcessesNotice } from './ModuleProcessesNotice';
 import { useProcessesUi } from './useProcessesUi';
+import { useInfoBlockPrefsStore } from '@/stores/useInfoBlockPrefsStore';
 import { useToastStore } from '@/stores/useToastStore';
 
 function proc(over) {
@@ -169,7 +170,7 @@ describe('ProcessesPanel', () => {
     expect(await screen.findByTestId('process-toggle')).toBeDisabled();
     expect(screen.queryByTestId('process-restart')).toBeNull();
     expect(screen.getByTestId('processes-readonly')).toBeInTheDocument();
-    expect(screen.queryByTestId('processes-profile-choose-minimal')).toBeNull();
+    expect(screen.getByTestId('processes-profile-choose-minimal')).toBeDisabled();
   });
 
   describe('profiles', () => {
@@ -238,8 +239,20 @@ describe('ProcessesPanel', () => {
       role = 'editor';
       await open([core(), search({ enabled: true }), heavy()]);
       expect(screen.getByTestId('processes-profile-recommended')).toHaveAttribute('data-active', 'true');
-      expect(screen.queryByTestId('processes-profile-choose-minimal')).toBeNull();
-      expect(screen.queryByTestId('processes-profile-choose-all')).toBeNull();
+      // Never a silently dead card: the button stays, disabled, with the reason inline.
+      expect(screen.getByTestId('processes-profile-choose-minimal')).toBeDisabled();
+      expect(screen.getByTestId('processes-profile-choose-all')).toBeDisabled();
+      expect(screen.getByTestId('processes-profile-readonly')).toHaveTextContent('Only an administrator');
+    });
+
+    it('lets an admin whose role arrives capitalised pick a profile', async () => {
+      role = 'Admin';
+      await open([core(), search({ enabled: true }), heavy()]);
+      const choose = screen.getByTestId('processes-profile-choose-minimal');
+      expect(choose).toBeEnabled();
+      expect(screen.queryByTestId('processes-profile-readonly')).toBeNull();
+      fireEvent.click(choose);
+      await waitFor(() => expect(apiPost).toHaveBeenCalledWith('/v1/processes/preset', { preset: 'minimal' }));
     });
 
     it('keeps locked services as they are and says how many', async () => {
@@ -452,6 +465,18 @@ describe('ModuleProcessesNotice', () => {
     await waitFor(() => expect(apiGet).toHaveBeenCalled());
     await new Promise((r) => setTimeout(r, 50));
     expect(container.querySelector('[data-testid^="module-processes-notice"]')).toBeNull();
+  });
+
+  it('folds to one line when collapsible and keeps the reader choice', async () => {
+    vi.mocked(apiGet).mockResolvedValue(snapshot([proc()]));
+    useInfoBlockPrefsStore.setState({ blocks: {} });
+    renderWith(<ModuleProcessesNotice moduleId="costs" collapsible />);
+    const toggle = await screen.findByTestId('module-processes-toggle');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByTestId('module-processes-turn-on')).toBeInTheDocument();
+    fireEvent.click(toggle);
+    expect(useInfoBlockPrefsStore.getState().blocks['processes-notice.costs']).toBe(false);
+    expect(screen.getByTestId('module-processes-toggle')).toHaveAttribute('aria-expanded', 'true');
   });
 
   it('tells a non-admin to ask an administrator', async () => {

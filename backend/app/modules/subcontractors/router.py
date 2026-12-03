@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import io
 import logging
+import re
 import uuid
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -38,6 +39,7 @@ from app.core.file_signature import (
 )
 from app.core.file_signature import require as require_signature
 from app.core.storage import module_uploads_dir
+from app.core.valuation_grid import ValuationGridResponse, ValuationNote
 from app.dependencies import (
     CurrentUserId,
     RequirePermission,
@@ -51,10 +53,25 @@ from app.modules.contracts.schemas import (
     HakedisResponse,
     HakedisTaxesInput,
 )
-from app.modules.subcontractors.models import LienWaiver
+from app.modules.subcontractors.change_chain import (
+    MarkBilled,
+    OwnerChangeChainResponse,
+    SovChangeLine,
+    SovChangeLineListResponse,
+    SpawnFromOwnerChange,
+    SubcontractChangeCreate,
+    SubcontractChangeDecision,
+    SubcontractChangeListResponse,
+    SubcontractChangeResponse,
+    SubcontractChangeService,
+    SubcontractChangeUpdate,
+)
+from app.modules.subcontractors.models import LienWaiver, SubcontractDocument
 from app.modules.subcontractors.repository import PrimeContractReader
 from app.modules.subcontractors.schemas import (
     AgreementCreate,
+    AgreementDocumentListResponse,
+    AgreementDocumentResponse,
     AgreementResponse,
     AgreementUpdate,
     AwardEligibility,
@@ -64,6 +81,8 @@ from app.modules.subcontractors.schemas import (
     CertificateUpdate,
     ClaimSubRollupResponse,
     DismissTwinRequest,
+    DocumentPolicy,
+    DocumentPolicyResponse,
     ExpiryAlert,
     IncludePaymentApplicationsRequest,
     InsuranceExpiryEntry,
@@ -72,9 +91,11 @@ from app.modules.subcontractors.schemas import (
     LienWaiverFormFields,
     LienWaiverResponse,
     MonthlyRatingComputeRequest,
+    PayAppStatementResponse,
     PaymentApplicationCreate,
     PaymentApplicationFinanceApproval,
     PaymentApplicationLineListResponse,
+    PaymentApplicationLineQuantities,
     PaymentApplicationLineResponse,
     PaymentApplicationLineUpdate,
     PaymentApplicationResponse,
@@ -89,9 +110,11 @@ from app.modules.subcontractors.schemas import (
     ProjectInsuranceDashboard,
     RatingCreate,
     RatingResponse,
+    RequiredDocumentStatus,
     RetentionLedgerEntryResponse,
     RetentionReleasePayload,
     SOVSummaryResponse,
+    StatementPreviewRequest,
     SubcontractorContactCreate,
     SubcontractorContactResponse,
     SubcontractorContactUpdate,
@@ -627,6 +650,82 @@ async def delete_certificate(
     await svc.delete_certificate(certificate_id)
 
 
+@router.post("/certificates/{certificate_id}/verify", response_model=CertificateResponse)
+async def verify_certificate(
+    certificate_id: uuid.UUID,
+    session: SessionDep,
+    user_id: CurrentUserId,
+    _perm: None = Depends(RequirePermission("subcontractors.approve_prequalification")),
+) -> CertificateResponse:
+    """Mark a certificate as checked. Needs the same permission as approving a qualification."""
+    svc = SubcontractorService(session)
+    entity = await svc.verify_certificate(certificate_id, str(user_id))
+    await session.commit()
+    await session.refresh(entity)
+    return CertificateResponse.model_validate(entity)
+
+
+@router.delete("/certificates/{certificate_id}/verify", response_model=CertificateResponse)
+async def unverify_certificate(
+    certificate_id: uuid.UUID,
+    session: SessionDep,
+    _user: CurrentUserId,
+    _perm: None = Depends(RequirePermission("subcontractors.approve_prequalification")),
+) -> CertificateResponse:
+    """Withdraw a verification; the certificate goes back to awaiting review."""
+    svc = SubcontractorService(session)
+    entity = await svc.unverify_certificate(certificate_id)
+    await session.commit()
+    await session.refresh(entity)
+    return CertificateResponse.model_validate(entity)
+
+
+async def _download_bid_file_certificate(session: Any, user_id: Any, meta: dict) -> StreamingResponse:
+    """The file a bidder sent through its tender link, for a member of the tender's project."""
+    from app.core.storage import is_within_safe_root  # noqa: PLC0415
+    from app.modules.tendering.models import TenderBidFile, TenderPackage  # noqa: PLC0415
+
+    try:
+        file_id = uuid.UUID(str(meta["bid_file_id"]))
+    except ValueError:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No file attached") from None
+    row = await session.get(TenderBidFile, file_id)
+    package = await session.get(TenderPackage, row.package_id) if row is not None else None
+    if row is None or package is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found")
+    await verify_project_access(package.project_id, user_id, session)
+    path = Path(row.file_path).resolve()
+    if not is_within_safe_root(path, extra_roots=[module_uploads_dir("tendering").resolve()]) or not path.is_file():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found")
+    data = await asyncio.to_thread(path.read_bytes)
+    return StreamingResponse(
+        io.BytesIO(data),
+        media_type=row.mime_type or "application/octet-stream",
+        headers={"Content-Disposition": attachment_disposition(row.file_name), "X-Content-Type-Options": "nosniff"},
+    )
+
+
+@router.get("/certificates/{certificate_id}/download")
+async def download_certificate(
+    certificate_id: uuid.UUID,
+    session: SessionDep,
+    user_id: CurrentUserId,
+    _perm: None = Depends(RequirePermission("subcontractors.read")),
+) -> StreamingResponse:
+    """Open the file behind a certificate attached through an agreement or sent through a bid link."""
+    svc = SubcontractorService(session)
+    entity = await svc.certs.get_by_id(certificate_id)
+    meta = (entity.metadata_ or {}) if entity is not None else {}
+    if meta.get("bid_file_id"):
+        return await _download_bid_file_certificate(session, user_id, meta)
+    try:
+        agreement_id = uuid.UUID(str(meta.get("agreement_id")))
+        document_id = uuid.UUID(str(meta.get("source_document_id")))
+    except ValueError:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No file attached") from None
+    return await download_agreement_document(agreement_id, document_id, session, user_id)
+
+
 # ── Agreements ─────────────────────────────────────────────────────────
 
 
@@ -1022,6 +1121,105 @@ async def update_payment_application_line(
     await _verify_payment_application_project(line.payment_application_id, user_id, session, svc)
     entity = await svc.update_payment_application_line(line_id, data)
     return PaymentApplicationLineResponse.model_validate(entity)
+
+
+def _valuation_findings_input(rows: list[object]) -> dict[str, object]:
+    return {
+        "valuation_lines": [
+            {
+                "id": str(r.id),  # type: ignore[attr-defined]
+                "label": str(r.work_package_id),  # type: ignore[attr-defined]
+                "submitted": str(r.claimed_qty),  # type: ignore[attr-defined]
+                "assessed": str(r.assessed_qty),  # type: ignore[attr-defined]
+                "certified": str(r.certified_qty),  # type: ignore[attr-defined]
+            }
+            for r in rows
+        ]
+    }
+
+
+@router.patch(
+    "/payment-application-lines/{line_id}/quantities",
+    response_model=PaymentApplicationLineResponse,
+)
+async def update_payment_application_line_quantities(
+    line_id: uuid.UUID,
+    data: PaymentApplicationLineQuantities,
+    session: SessionDep,
+    user_id: CurrentUserId,
+    _perm: None = Depends(RequirePermission("subcontractors.update")),
+) -> PaymentApplicationLineResponse:
+    """Save the claimed, assessed and certified quantity of one pay-application line."""
+    from app.core.validation.rules.commercial_control import evaluate
+
+    svc = SubcontractorService(session)
+    line = await svc.payment_lines.get_by_id(line_id)
+    if line is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Payment application line not found")
+    await _verify_payment_application_project(line.payment_application_id, user_id, session, svc)
+    entity = await svc.update_payment_application_line_quantities(line_id, data, actor_id=user_id)
+    resp = PaymentApplicationLineResponse.model_validate(entity)
+    resp.findings = await evaluate(
+        _valuation_findings_input([entity]), target_type="subcontract_payment_line", target_id=str(line_id)
+    )
+    return resp
+
+
+async def _load_application_for_grid(
+    payment_id: uuid.UUID, user_id: str, session: SessionDep, svc: SubcontractorService
+) -> Any:
+    pa = await svc.payments.get_by_id(payment_id)
+    if pa is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Payment application not found")
+    await _verify_agreement_project(pa.agreement_id, user_id, session, svc)
+    return pa
+
+
+@router.get("/payment-applications/{payment_id}/valuation-grid", response_model=ValuationGridResponse)
+async def get_payment_application_valuation_grid(
+    payment_id: uuid.UUID,
+    session: SessionDep,
+    user_id: CurrentUserId,
+    _perm: None = Depends(RequirePermission("subcontractors.read")),
+) -> ValuationGridResponse:
+    """Claimed, assessed and certified quantity and amount per line, each with its source."""
+    from app.modules.subcontractors.valuation_grid import build_application_grid
+
+    pa = await _load_application_for_grid(payment_id, user_id, session, SubcontractorService(session))
+    return ValuationGridResponse(**await build_application_grid(session, pa))
+
+
+@router.put("/payment-applications/{payment_id}/valuation-note", response_model=ValuationGridResponse)
+async def set_payment_application_valuation_note(
+    payment_id: uuid.UUID,
+    data: ValuationNote,
+    session: SessionDep,
+    user_id: CurrentUserId,
+    _perm: None = Depends(RequirePermission("subcontractors.update")),
+) -> ValuationGridResponse:
+    """Record why a running total went down (or any remark on the valuation). Audited."""
+    from sqlalchemy.orm.attributes import flag_modified
+
+    from app.core.audit_log import log_activity
+    from app.modules.subcontractors.valuation_grid import NOTE_KEY, application_note, build_application_grid
+
+    pa = await _load_application_for_grid(payment_id, user_id, session, SubcontractorService(session))
+    before = application_note(pa)
+    meta = dict(pa.metadata_ or {})
+    meta[NOTE_KEY] = data.note.strip()
+    pa.metadata_ = meta
+    flag_modified(pa, "metadata_")
+    await session.flush()
+    await log_activity(
+        session,
+        actor_id=user_id,
+        entity_type="sub_payment_application",
+        entity_id=str(payment_id),
+        action="valuation_note_updated",
+        module="subcontractors",
+        metadata={"from": before, "to": meta[NOTE_KEY]},
+    )
+    return ValuationGridResponse(**await build_application_grid(session, pa))
 
 
 # ── GC claim rollup ────────────────────────────────────────────────────
@@ -1881,3 +2079,459 @@ async def run_insurance_alerts(
     from app.modules.subcontractors.insurance import InsuranceComplianceService  # noqa: PLC0415
 
     return {"sent": await InsuranceComplianceService(session).run_expiry_alerts()}
+
+
+# ── Subcontract changes (owner change -> subcontract change chain) ──────────
+
+
+async def _change_service(session: SessionDep, user_id: str, change_id: uuid.UUID) -> SubcontractChangeService:
+    svc = SubcontractChangeService(session)
+    row = await svc.get(change_id)
+    await verify_project_access(row.project_id, user_id, session)
+    return svc
+
+
+@router.get("/agreements/{agreement_id}/changes/", response_model=SubcontractChangeListResponse)
+async def list_agreement_changes(
+    agreement_id: uuid.UUID,
+    session: SessionDep,
+    user_id: CurrentUserId,
+    offset: int = Query(0, ge=0),
+    limit: int = Query(200, ge=1, le=500),
+    _perm: None = Depends(RequirePermission("subcontractors.read")),
+) -> SubcontractChangeListResponse:
+    """Every change to one subcontract agreement, oldest first."""
+    await _verify_agreement_project(agreement_id, user_id, session, SubcontractorService(session))
+    rows, total = await SubcontractChangeService(session).page_for_agreement(agreement_id, offset=offset, limit=limit)
+    return SubcontractChangeListResponse(
+        items=[SubcontractChangeResponse.of(r) for r in rows], total=total, offset=offset, limit=limit
+    )
+
+
+@router.get("/agreements/{agreement_id}/changes/sov-lines", response_model=SovChangeLineListResponse)
+async def agreement_change_sov_lines(
+    agreement_id: uuid.UUID,
+    session: SessionDep,
+    user_id: CurrentUserId,
+    offset: int = Query(0, ge=0),
+    limit: int = Query(200, ge=1, le=500),
+    _perm: None = Depends(RequirePermission("subcontractors.read")),
+) -> SovChangeLineListResponse:
+    """Approved changes not yet billed, as candidate lines for the next payment application."""
+    await _verify_agreement_project(agreement_id, user_id, session, SubcontractorService(session))
+    rows = await SubcontractChangeService(session).sov_lines(agreement_id)
+    return SovChangeLineListResponse(
+        items=[SovChangeLine.of(r) for r in rows[offset : offset + limit]], total=len(rows), offset=offset, limit=limit
+    )
+
+
+@router.post("/changes/{change_id}/mark-billed/", response_model=SubcontractChangeResponse)
+async def mark_subcontract_change_billed(
+    change_id: uuid.UUID,
+    data: MarkBilled,
+    session: SessionDep,
+    user_id: CurrentUserId,
+    _perm: None = Depends(RequirePermission("subcontractors.approve_change")),
+) -> SubcontractChangeResponse:
+    """Record the payment application that billed an approved change; a replay changes nothing."""
+    svc = await _change_service(session, user_id, change_id)
+    return SubcontractChangeResponse.of(await svc.mark_billed(change_id, data.application_id))
+
+
+@router.post("/changes/", response_model=SubcontractChangeResponse, status_code=201)
+async def create_subcontract_change(
+    data: SubcontractChangeCreate,
+    session: SessionDep,
+    user_id: CurrentUserId,
+    _perm: None = Depends(RequirePermission("subcontractors.update")),
+) -> SubcontractChangeResponse:
+    """Raise a change against a subcontract agreement, optionally linked to an owner change."""
+    await _verify_agreement_project(data.agreement_id, user_id, session, SubcontractorService(session))
+    row = await SubcontractChangeService(session).create(data, user_id=user_id)
+    return SubcontractChangeResponse.of(row)
+
+
+@router.post("/changes/from-owner-change/", response_model=list[SubcontractChangeResponse], status_code=201)
+async def spawn_subcontract_changes(
+    data: SpawnFromOwnerChange,
+    session: SessionDep,
+    user_id: CurrentUserId,
+    _perm: None = Depends(RequirePermission("subcontractors.update")),
+) -> list[SubcontractChangeResponse]:
+    """Pass one owner change down to one or more subcontract agreements."""
+    svc = SubcontractorService(session)
+    for line in data.lines:
+        await _verify_agreement_project(line.agreement_id, user_id, session, svc)
+    rows = await SubcontractChangeService(session).spawn_from_owner_change(data, user_id=user_id)
+    return [SubcontractChangeResponse.of(r) for r in rows]
+
+
+@router.get("/changes/by-owner-change/{owner_change_type}/{owner_change_id}", response_model=OwnerChangeChainResponse)
+async def owner_change_chain(
+    owner_change_type: str,
+    owner_change_id: uuid.UUID,
+    session: SessionDep,
+    user_id: CurrentUserId,
+    _perm: None = Depends(RequirePermission("subcontractors.read")),
+) -> OwnerChangeChainResponse:
+    """Owner value, subcontract cost and margin for one owner change."""
+    svc = SubcontractChangeService(session)
+    owner = await svc.owner_change(owner_change_type, owner_change_id)
+    if owner is None:
+        raise HTTPException(status_code=404, detail="Owner change not found")
+    await verify_project_access(owner["project_id"], user_id, session)
+    return await svc.chain(owner_change_type, owner_change_id)
+
+
+@router.patch("/changes/{change_id}", response_model=SubcontractChangeResponse)
+async def update_subcontract_change(
+    change_id: uuid.UUID,
+    data: SubcontractChangeUpdate,
+    session: SessionDep,
+    user_id: CurrentUserId,
+    _perm: None = Depends(RequirePermission("subcontractors.update")),
+) -> SubcontractChangeResponse:
+    svc = await _change_service(session, user_id, change_id)
+    return SubcontractChangeResponse.of(await svc.update(change_id, data))
+
+
+@router.post("/changes/{change_id}/submit/", response_model=SubcontractChangeResponse)
+async def submit_subcontract_change(
+    change_id: uuid.UUID,
+    session: SessionDep,
+    user_id: CurrentUserId,
+    _perm: None = Depends(RequirePermission("subcontractors.update")),
+) -> SubcontractChangeResponse:
+    svc = await _change_service(session, user_id, change_id)
+    return SubcontractChangeResponse.of(await svc.transition(change_id, "submitted", user_id))
+
+
+@router.post("/changes/{change_id}/approve/", response_model=SubcontractChangeResponse)
+async def approve_subcontract_change(
+    change_id: uuid.UUID,
+    session: SessionDep,
+    user_id: CurrentUserId,
+    data: SubcontractChangeDecision | None = None,
+    _perm: None = Depends(RequirePermission("subcontractors.approve_change")),
+) -> SubcontractChangeResponse:
+    """Approve: the agreement value and the cost-control commitment move by the change amount, once."""
+    svc = await _change_service(session, user_id, change_id)
+    note = data.note if data else ""
+    return SubcontractChangeResponse.of(await svc.transition(change_id, "approved", user_id, note))
+
+
+@router.post("/changes/{change_id}/reject/", response_model=SubcontractChangeResponse)
+async def reject_subcontract_change(
+    change_id: uuid.UUID,
+    session: SessionDep,
+    user_id: CurrentUserId,
+    data: SubcontractChangeDecision | None = None,
+    _perm: None = Depends(RequirePermission("subcontractors.approve_change")),
+) -> SubcontractChangeResponse:
+    svc = await _change_service(session, user_id, change_id)
+    note = data.note if data else ""
+    return SubcontractChangeResponse.of(await svc.transition(change_id, "rejected", user_id, note))
+
+
+@router.post("/changes/{change_id}/withdraw/", response_model=SubcontractChangeResponse)
+async def withdraw_subcontract_change(
+    change_id: uuid.UUID,
+    session: SessionDep,
+    user_id: CurrentUserId,
+    _perm: None = Depends(RequirePermission("subcontractors.update")),
+) -> SubcontractChangeResponse:
+    svc = await _change_service(session, user_id, change_id)
+    return SubcontractChangeResponse.of(await svc.transition(change_id, "withdrawn", user_id))
+
+
+@router.get("/changes/{change_id}/validate/")
+async def validate_subcontract_change(
+    change_id: uuid.UUID,
+    session: SessionDep,
+    user_id: CurrentUserId,
+    _perm: None = Depends(RequirePermission("subcontractors.read")),
+) -> dict[str, Any]:
+    """Run the subcontract-change checks (owner link, amount, margin); read-only."""
+    svc = await _change_service(session, user_id, change_id)
+    return SubcontractorService._agreement_report_to_dict(await svc.validate(change_id))
+
+
+# ── Progress statement of a pay application ──────────────────────────────
+
+
+@router.get(
+    "/payment-applications/{payment_id}/statement",
+    response_model=PayAppStatementResponse,
+)
+async def get_pay_application_statement(
+    payment_id: uuid.UUID,
+    session: SessionDep,
+    user_id: CurrentUserId,
+    _perm: None = Depends(RequirePermission("subcontractors.read")),
+) -> PayAppStatementResponse:
+    """Schedule-of-values statement of one pay application, and what the rules say about it.
+
+    Per line: scheduled value, previous applications, this period, total
+    completed to date, percent complete, retention and balance to finish. The
+    previous figures come from the earlier approved pay applications of the same
+    agreement only. The summary block carries the original sum, change orders,
+    completed to date, retention held, previous certified and the amount due.
+    """
+    svc = SubcontractorService(session)
+    await _verify_payment_application_project(payment_id, user_id, session, svc)
+    return PayAppStatementResponse.model_validate(await svc.pay_app_statement(payment_id))
+
+
+@router.post(
+    "/agreements/{agreement_id}/statement-preview",
+    response_model=PayAppStatementResponse,
+)
+async def preview_pay_application_statement(
+    agreement_id: uuid.UUID,
+    data: StatementPreviewRequest,
+    session: SessionDep,
+    user_id: CurrentUserId,
+    _perm: None = Depends(RequirePermission("subcontractors.read")),
+) -> PayAppStatementResponse:
+    """The statement a new pay application would carry for the typed lines. Saves nothing."""
+    svc = SubcontractorService(session)
+    await _verify_agreement_project(agreement_id, user_id, session, svc)
+    return PayAppStatementResponse.model_validate(await svc.preview_statement(agreement_id, data))
+
+
+# ── Agreement documents and the required-documents policy ────────────────
+
+AGREEMENT_DOCUMENT_MAX_BYTES: int = 50 * 1024 * 1024
+AGREEMENT_DOCUMENTS_DIR: Path = module_uploads_dir("subcontractors", "agreement_documents")
+_ROLE_SLUG = re.compile(r"^[a-z0-9][a-z0-9_]{0,39}$")
+
+
+def _optional_date(raw: str | None, field: str):  # noqa: ANN202
+    from datetime import date as _date  # noqa: PLC0415
+
+    if not raw:
+        return None
+    try:
+        return _date.fromisoformat(raw)
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=f"{field} is not a valid ISO date: {raw!r}",
+        ) from None
+
+
+@router.get(
+    "/agreements/{agreement_id}/documents",
+    response_model=AgreementDocumentListResponse,
+)
+async def list_agreement_documents(
+    agreement_id: uuid.UUID,
+    session: SessionDep,
+    user_id: CurrentUserId,
+    offset: int = Query(0, ge=0),
+    limit: int = Query(200, ge=1, le=500),
+    _perm: None = Depends(RequirePermission("subcontractors.read")),
+) -> AgreementDocumentListResponse:
+    """Files attached to a subcontract agreement, newest first."""
+    svc = SubcontractorService(session)
+    await _verify_agreement_project(agreement_id, user_id, session, svc)
+    rows = await svc.agreement_documents.list_for_agreement(agreement_id)
+    return AgreementDocumentListResponse(
+        items=[AgreementDocumentResponse.model_validate(r) for r in rows[offset : offset + limit]],
+        total=len(rows),
+        offset=offset,
+        limit=limit,
+    )
+
+
+@router.post(
+    "/agreements/{agreement_id}/documents/upload",
+    response_model=AgreementDocumentResponse,
+    status_code=201,
+)
+async def upload_agreement_document(
+    agreement_id: uuid.UUID,
+    user_id: CurrentUserId,
+    session: SessionDep,
+    doc_role: str = Form(default="other"),
+    file: UploadFile = File(...),
+    title: str | None = Form(default=None),
+    signed_date: str | None = Form(default=None),
+    valid_until: str | None = Form(default=None),
+    notes: str | None = Form(default=None),
+    _perm: None = Depends(RequirePermission("subcontractors.update")),
+) -> AgreementDocumentResponse:
+    """Attach a file to an agreement under a document role.
+
+    Magic-byte gated like a lien waiver: the first bytes are sniffed against
+    :data:`ALLOWED_DOCUMENT_TYPES` (415 outside it), and the stored MIME type is
+    the detected one, never the request header.
+    """
+    role = (doc_role or "other").strip().lower()
+    if not _ROLE_SLUG.match(role):
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="invalid document role")
+    signed = _optional_date(signed_date, "signed_date")
+    until = _optional_date(valid_until, "valid_until")
+
+    raw = await file.read(AGREEMENT_DOCUMENT_MAX_BYTES + 1)
+    if len(raw) > AGREEMENT_DOCUMENT_MAX_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail=f"file exceeds maximum size of {AGREEMENT_DOCUMENT_MAX_BYTES} bytes",
+        )
+    if not raw:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="file body is empty")
+    try:
+        detected = require_signature(
+            raw[:SIGNATURE_BYTES_REQUIRED],
+            ALLOWED_DOCUMENT_TYPES,
+            filename=file.filename,
+        )
+    except FileSignatureMismatch as exc:
+        raise HTTPException(status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail=str(exc)) from exc
+
+    svc = SubcontractorService(session)
+    # IDOR-safe and before any disk write: an unknown agreement leaves no orphan file.
+    await _verify_agreement_project(agreement_id, user_id, session, svc)
+    if await svc.agreements.get_by_id(agreement_id) is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Agreement not found")
+
+    ext = Path(file.filename or "document.pdf").suffix[:12] or ".pdf"
+    stored = f"{role}_{uuid.uuid4().hex[:10]}{ext}"
+    target_dir = AGREEMENT_DOCUMENTS_DIR / str(agreement_id)
+    try:
+        target_dir.mkdir(parents=True, exist_ok=True)
+        (target_dir / stored).write_bytes(raw)
+    except OSError:
+        logger.exception("Failed to persist agreement document for %s", agreement_id)
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="storage error") from None
+
+    entity = await svc.create_agreement_document(
+        agreement_id=agreement_id,
+        doc_role=role,
+        title=(title or Path(file.filename or "").stem)[:500],
+        filename=Path(file.filename or stored).name[:500],
+        document_url=f"subcontractors/agreement_documents/{agreement_id}/{stored}",
+        mime_type=mime_for_signature(detected),
+        file_size=len(raw),
+        signed_date=signed,
+        valid_until=until,
+        notes=notes,
+        uploaded_by=user_id,
+    )
+    if role == "insurance":
+        agreement = await svc.agreements.get_by_id(agreement_id)
+        await svc.record_certificate_from_document(agreement, entity)
+    await session.commit()
+    await session.refresh(entity)
+    return AgreementDocumentResponse.model_validate(entity)
+
+
+async def _agreement_document_or_404(
+    svc: SubcontractorService, agreement_id: uuid.UUID, document_id: uuid.UUID
+) -> SubcontractDocument:
+    entity = await svc.agreement_documents.get_by_id(document_id)
+    if entity is None or entity.agreement_id != agreement_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
+    return entity
+
+
+@router.get("/agreements/{agreement_id}/documents/{document_id}/download")
+async def download_agreement_document(
+    agreement_id: uuid.UUID,
+    document_id: uuid.UUID,
+    session: SessionDep,
+    user_id: CurrentUserId,
+    _perm: None = Depends(RequirePermission("subcontractors.read")),
+) -> StreamingResponse:
+    """Download one attached file. The row, not the URL, decides which file is read."""
+    svc = SubcontractorService(session)
+    await _verify_agreement_project(agreement_id, user_id, session, svc)
+    entity = await _agreement_document_or_404(svc, agreement_id, document_id)
+    path = AGREEMENT_DOCUMENTS_DIR / str(agreement_id) / Path(entity.document_url).name
+    try:
+        data = await asyncio.to_thread(path.read_bytes)
+    except OSError:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found") from None
+    return StreamingResponse(
+        io.BytesIO(data),
+        media_type=entity.mime_type or "application/octet-stream",
+        headers={
+            "Content-Disposition": attachment_disposition(entity.filename or path.name),
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@router.delete("/agreements/{agreement_id}/documents/{document_id}", status_code=204)
+async def delete_agreement_document(
+    agreement_id: uuid.UUID,
+    document_id: uuid.UUID,
+    session: SessionDep,
+    user_id: CurrentUserId,
+    _perm: None = Depends(RequirePermission("subcontractors.delete")),
+) -> None:
+    """Remove the record (the file stays on disk for audit, like a lien waiver)."""
+    svc = SubcontractorService(session)
+    await _verify_agreement_project(agreement_id, user_id, session, svc)
+    await _agreement_document_or_404(svc, agreement_id, document_id)
+    await svc.agreement_documents.delete(document_id)
+    await session.commit()
+
+
+@router.get(
+    "/agreements/{agreement_id}/required-documents",
+    response_model=RequiredDocumentStatus,
+)
+async def get_required_documents_status(
+    agreement_id: uuid.UUID,
+    session: SessionDep,
+    user_id: CurrentUserId,
+    _perm: None = Depends(RequirePermission("subcontractors.read")),
+) -> RequiredDocumentStatus:
+    """Which required documents this agreement lacks, and whether a gap blocks."""
+    svc = SubcontractorService(session)
+    await _verify_agreement_project(agreement_id, user_id, session, svc)
+    return RequiredDocumentStatus.model_validate(await svc.required_documents_status(agreement_id))
+
+
+@router.get("/document-policy", response_model=DocumentPolicyResponse)
+async def get_document_policy(
+    session: SessionDep,
+    user_id: CurrentUserId,
+    project_id: uuid.UUID | None = Query(default=None),
+    _perm: None = Depends(RequirePermission("subcontractors.read")),
+) -> DocumentPolicyResponse:
+    """The required-documents policy, the roles the platform names, and national presets for a project."""
+    from app.modules.subcontractors.validators import DOCUMENT_ROLES  # noqa: PLC0415
+
+    svc = SubcontractorService(session)
+    if project_id is not None:
+        await verify_project_access(project_id, user_id, session)
+    policy = await svc.document_policy()
+    return DocumentPolicyResponse(
+        required=policy.required,
+        enforcement=policy.enforcement,
+        is_default=await svc.document_policy_is_default(),
+        roles=list(DOCUMENT_ROLES),
+        presets=await svc.document_presets(project_id),
+    )
+
+
+@router.put("/document-policy", response_model=DocumentPolicy)
+async def put_document_policy(
+    data: DocumentPolicy,
+    session: SessionDep,
+    user_id: CurrentUserId,
+    _perm: None = Depends(RequirePermission("subcontractors.configure_documents")),
+) -> DocumentPolicy:
+    """Set which documents every subcontract needs and whether a gap warns or blocks."""
+    svc = SubcontractorService(session)
+    policy = await svc.set_document_policy(data, user_id)
+    await session.commit()
+    return policy
+
+
+from app.modules.subcontractors.terms_router import terms_router  # noqa: E402
+
+router.include_router(terms_router)

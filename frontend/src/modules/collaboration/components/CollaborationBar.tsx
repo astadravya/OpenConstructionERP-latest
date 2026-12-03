@@ -93,13 +93,13 @@ function UserAvatar({
 
   return (
     <div
-      className="relative flex h-7 w-7 items-center justify-center rounded-full border-2 border-surface-primary text-[10px] font-bold text-white"
+      className="relative flex h-7 w-7 items-center justify-center rounded-full border-2 border-surface-primary text-2xs font-semibold text-white"
       style={{ backgroundColor: color }}
       title={`${name}${isLocal ? ' (you)' : ''}`}
     >
       {initials || '?'}
       {isLocal && (
-        <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-emerald-400 border border-surface-primary" />
+        <span className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-semantic-success border border-surface-primary" />
       )}
     </div>
   );

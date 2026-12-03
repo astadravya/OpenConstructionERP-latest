@@ -44,13 +44,21 @@ from app.modules.boq.importers._encoding import (
     decode_text_bytes,
     dot_groups_thousands,
     fold_width,
+    is_malformed_cell,
     parse_numeric_cell,
     safe_float,
     wide_bom_codec,
 )
 from app.modules.boq.importers._workbook import open_workbook
 from app.modules.boq.importers.hungary_workbook import parse_hungarian_workbook
-from app.modules.boq.roundtrip import ID_COLUMN_ALIASES, normalise_id
+from app.modules.boq.roundtrip import (
+    EXPORT_META_SHEET,
+    ID_COLUMN_ALIASES,
+    ROW_VERSION_COLUMN_ALIASES,
+    is_formula_id,
+    normalise_id,
+    parse_row_version,
+)
 from app.modules.boq.units import is_lump_sum_unit
 
 logger = logging.getLogger(__name__)
@@ -712,7 +720,10 @@ def _build_column_aliases(
     for headers in table.values():
         for canonical, words in headers.items():
             merged.setdefault(canonical, set()).update(words)
-    aliases: dict[str, frozenset[str]] = {"position_id": ID_COLUMN_ALIASES}
+    aliases: dict[str, frozenset[str]] = {
+        "position_id": ID_COLUMN_ALIASES,
+        "row_version": ROW_VERSION_COLUMN_ALIASES,
+    }
     for canonical in _CANONICAL_COLUMNS:
         aliases[canonical] = frozenset(merged.pop(canonical, set()))
     for canonical in sorted(merged):
@@ -1601,6 +1612,8 @@ def _pick_item_sheets(workbook: Any) -> tuple[list[Any], list[dict[str, Any]]]:
     sheets: list[Any] = []
     notes: list[dict[str, Any]] = []
     for name in workbook.sheetnames:
+        if name == EXPORT_META_SHEET:
+            continue
         worksheet = workbook[name]
         if _sheet_is_hidden(worksheet):
             if _sheet_has_content(worksheet):
@@ -2541,7 +2554,10 @@ def _rows_to_positions(
             # column an export stamped. Blank -> new row; a value belonging to
             # the target BOQ -> update in place (resolved downstream by the
             # diff against the BOQ's current ids).
+            if is_formula_id(row.get("position_id")):
+                raise ValueError("Position ID cell starts with a formula character (boq.roundtrip.formula_in_id)")
             position_id = normalise_id(row.get("position_id"))
+            row_version = parse_row_version(row.get("row_version"))
 
             unit_raw = fold_width(str(row.get("unit", ""))).strip()
             quantity_raw = row.get("quantity")
@@ -2561,16 +2577,12 @@ def _rows_to_positions(
                 result.warnings.extend(_dot_thousands_warnings(row, row_idx, ordinal))
             if comma_thousands:
                 result.warnings.extend(_comma_thousands_warnings(row, row_idx, ordinal))
-            if q_err is not None:
-                result.errors.append(
-                    {
-                        "row": row_idx,
-                        "ordinal": ordinal,
-                        "error": f"Invalid quantity at row {row_idx}: {q_err}",
-                    }
-                )
-                continue
-            if r_err is not None:
+            # A text cell in the quantity or rate column ("PM", "Inclus", "-")
+            # is part of the bill: keep the line at 0 and quote the text.
+            text_cells: dict[str, str] = {}
+            if r_err is not None and any(not _is_blank_value(row.get(k)) for k in _SPLIT_COLUMNS):
+                # An unread half of a split rate: pricing the other half alone
+                # would be a guess, so the row is reported instead.
                 result.errors.append(
                     {
                         "row": row_idx,
@@ -2579,6 +2591,44 @@ def _rows_to_positions(
                     }
                 )
                 continue
+            bad_cell = next(
+                (
+                    (field, err)
+                    for field, err, raw in (
+                        ("quantity", q_err, quantity_raw),
+                        ("unit_rate", r_err, unit_rate_raw),
+                    )
+                    if err is not None and is_malformed_cell(field, raw)
+                ),
+                None,
+            )
+            if bad_cell is not None:
+                result.errors.append(
+                    {
+                        "row": row_idx,
+                        "ordinal": ordinal,
+                        "column": bad_cell[0],
+                        "error": f"Invalid {bad_cell[0]} at row {row_idx}: {bad_cell[1]}",
+                    }
+                )
+                continue
+            for field, err, raw in (("quantity", q_err, quantity_raw), ("unit_rate", r_err, unit_rate_raw)):
+                if err is None:
+                    continue
+                shown = str(raw).strip()
+                text_cells[field] = shown
+                result.warnings.append(
+                    {
+                        "row": row_idx,
+                        "ordinal": ordinal,
+                        "severity": "warning",
+                        "message": f"{'Quantity' if field == 'quantity' else 'Unit rate'} '{shown}' is not a number: imported at 0.",
+                    }
+                )
+            if q_err is not None:
+                quantity = 0.0
+            if r_err is not None:
+                unit_rate = 0.0
             assert quantity is not None
             assert unit_rate is not None
 
@@ -2604,6 +2654,7 @@ def _rows_to_positions(
                         },
                         is_section=True,
                         position_id=position_id,
+                        row_version=row_version,
                     )
                 )
                 continue
@@ -2679,6 +2730,8 @@ def _rows_to_positions(
             metadata: dict[str, Any] = {"import_row_index": row_idx}
             if row.get("_sheet"):
                 metadata["import_sheet"] = row["_sheet"]
+            if text_cells:
+                metadata["non_numeric_cells"] = text_cells
             if contingency is not None:
                 metadata["contingency"] = True
             split = _split_metadata(row, header_language, dot_thousands=dot_thousands, comma_thousands=comma_thousands)
@@ -2696,6 +2749,7 @@ def _rows_to_positions(
                     source=source,
                     metadata=metadata,
                     position_id=position_id,
+                    row_version=row_version,
                 )
             )
 

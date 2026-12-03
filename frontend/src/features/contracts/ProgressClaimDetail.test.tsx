@@ -69,6 +69,7 @@ vi.mock('./api', () => ({
   populateClaimPreview: vi.fn(),
   commitClaimLines: vi.fn(),
   updateClaimLine: vi.fn(),
+  updateClaimLineQuantities: vi.fn(),
   // Billing a line by hand, and the schedule of values it is picked from.
   createClaimLine: vi.fn(),
   listContractLines: vi.fn(),
@@ -80,6 +81,9 @@ vi.mock('./api', () => ({
   getAiaApplication: vi.fn(),
   getPaymentApplication: vi.fn().mockResolvedValue({ summary: { previous_certificates_basis: 'snapshot' } }),
 }));
+
+const marketScopeSpy = vi.hoisted(() => vi.fn((_enabled?: boolean, _projectId?: string | null) => ({ data: undefined })));
+vi.mock('@/features/market/api', () => ({ useMarketScope: marketScopeSpy }));
 
 vi.mock('@/stores/useToastStore', () => ({
   useToastStore: (sel) => sel({ addToast: vi.fn() }),
@@ -244,6 +248,14 @@ describe('ProgressClaimDetailPage', () => {
     // assert on at least one match rather than a unique element.
     await waitFor(() => expect(screen.getAllByText(/PC-0001/).length).toBeGreaterThan(0));
     expect(screen.getByTestId('progress-claim-detail')).toBeTruthy();
+  });
+
+  it('reads the market scope of the claim project', async () => {
+    api.getProgressClaim.mockResolvedValue(claim());
+    api.listClaimLines.mockResolvedValue([]);
+    renderDetail();
+    await waitFor(() => expect(screen.getAllByText(/PC-0001/).length).toBeGreaterThan(0));
+    expect(marketScopeSpy).toHaveBeenCalledWith(true, PROJECT_ID);
   });
 
   it('says a certified client claim is a receivable and a subcontract claim a payable', async () => {
@@ -616,6 +628,26 @@ describe('ProgressClaimLineTable', () => {
       'cl-1',
       expect.objectContaining({ period_completed_pct: 55 }),
     );
+  });
+
+  it('records the assessed and certified quantity once the claim is submitted', async () => {
+    api.updateClaimLineQuantities.mockResolvedValue({ ...line, assessed_qty: '90', certified_qty: '85' });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={client}>
+        <ProgressClaimLineTable claimId={CLAIM_ID} lines={[line]} currency="USD" editable={false} claimStatus="submitted" />
+      </QueryClientProvider>,
+    );
+    expect(screen.queryByText(/^Edit$/i)).toBeNull();
+    fireEvent.click(screen.getByText(/Record valuation/i));
+    const row = within(screen.getByTestId('claim-line-table'));
+    expect(row.queryByLabelText(/% complete/i)).toBeNull();
+    fireEvent.change(row.getByLabelText(/Assessed qty/i), { target: { value: '90' } });
+    fireEvent.change(row.getByLabelText(/Certified qty/i), { target: { value: '85' } });
+    fireEvent.click(screen.getByText(/^Save$/i));
+    await waitFor(() => expect(api.updateClaimLineQuantities).toHaveBeenCalledTimes(1));
+    expect(api.updateClaimLineQuantities).toHaveBeenCalledWith('cl-1', { assessed_qty: '90', certified_qty: '85' });
+    expect(api.updateClaimLine).not.toHaveBeenCalled();
   });
 
   it('re-reads the claim, its lines, the G702 and the register after a save', async () => {

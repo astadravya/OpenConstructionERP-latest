@@ -11,19 +11,26 @@ import { TranslationManager } from './TranslationManager';
 import { BackupRestore } from './BackupRestore';
 import { RegionalSettings } from './RegionalSettings';
 import { EInvoiceSettings } from './EInvoiceSettings';
+import { DataFeedsSettings } from './DataFeedsSettings';
 import { ModulesSettings } from './ModulesSettings';
 import { SettingsTeamPanel } from './SettingsTeamPanel';
 import { CompanyDocumentsSettings } from './CompanyDocumentsSettings';
+import { MarketSettings } from '@/features/market/MarketSettings';
 import { WebhookLeads } from './WebhookLeads';
 import { McpSettingsPanel } from '@/features/mcp';
 import { DesktopServerCard } from './DesktopServerCard';
 import { TextSizeSetting } from './TextSizeSetting';
 import { AppearanceStyleCard } from './AppearanceStyleCard';
+import { TableOptionsCard } from './TableOptionsCard';
+import { WorkModesCard } from './WorkModesCard';
 import { WorkspaceBrandCard } from './WorkspaceBrandCard';
 import { WorkPrefsCard } from './WorkPrefsCard';
 import { MenuAppearanceCard } from './MenuAppearanceCard';
+import { MenuSizeCard } from './MenuSizeCard';
 import { SidebarFooterCard } from './SidebarFooterCard';
+import { TopBarCard } from './TopBarCard';
 import { FloatingButtonsCard } from './FloatingButtonsCard';
+import { LearningTipsCard } from './LearningTipsCard';
 import { NotificationChannelsCard } from './NotificationChannelsCard';
 import { ChordShortcutsCard } from './ChordShortcutsCard';
 import VectorStatusCard from './VectorStatusCard';
@@ -42,6 +49,7 @@ import {
   Sun,
   Moon,
   Monitor,
+  Clock,
   Pencil,
   Save,
   Lock,
@@ -49,6 +57,7 @@ import {
   Globe,
   Sparkles,
   Plug,
+  KeyRound,
   ShieldAlert,
   ShieldCheck,
   SlidersHorizontal,
@@ -63,6 +72,7 @@ import {
   ScrollText,
   Building2,
   Boxes,
+  Database,
 } from 'lucide-react';
 import { Card, CardHeader, CardContent, CardFooter, Button, Badge, InfoHint, Skeleton, Breadcrumb, DismissibleInfo, IntroRichText, ConfirmDialog, ModuleGuideButton, CountryFlag } from '@/shared/ui';
 import { PageHeader } from '@/shared/ui/PageHeader';
@@ -76,6 +86,9 @@ import { sortLanguagesByName } from '@/shared/lib/languageOrder';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useThemeStore } from '@/stores/useThemeStore';
 import { useToastStore } from '@/stores/useToastStore';
+import { ScimPanel } from './ScimPanel';
+import { SamlPanel } from './SamlPanel';
+import { AvatarEditor } from './AvatarEditor';
 import { useViewModeStore } from '@/stores/useViewModeStore';
 import {
   aiApi,
@@ -97,6 +110,7 @@ import { invalidateProjectLists } from '@/features/projects/invalidateProjectLis
 // Audit log now lives as a Settings section (moved out of the sidebar admin
 // grid). We reuse the exact same page component - lazy-loaded so its filter /
 // table code only enters the bundle when an admin actually opens the tab.
+const DeveloperTab = lazy(() => import('./DeveloperTab'));
 const AuditLogPanel = lazy(() =>
   import('@/features/admin/AuditLogPage').then((m) => ({ default: m.AuditLogPage })),
 );
@@ -110,6 +124,7 @@ interface UserProfile {
   role: string;
   locale: string;
   is_active: boolean;
+  avatar_url?: string | null;
   created_at: string;
 }
 
@@ -652,12 +667,9 @@ export function AIConfigurationCard() {
 
   // Shared utility-class strings for the endpoint field, hoisted so the markup
   // below stays readable. Values are the exact class lists Tailwind emits.
-  const baseUrlLabelClass = 'text-sm font-medium text-content-primary block mb-1.5';
+  const baseUrlLabelClass = 'oe-label';
   const baseUrlInputClass =
-    'h-10 w-full rounded-lg border border-border bg-surface-primary px-3 font-mono text-sm ' +
-    'text-content-primary placeholder:text-content-tertiary focus:outline-none focus:ring-2 ' +
-    'focus:ring-oe-blue/30 focus:border-oe-blue transition-all duration-normal ease-oe ' +
-    'hover:border-content-tertiary';
+    'oe-input oe-input-lg font-mono';
   const baseUrlHintClass = 'mt-1.5 text-xs text-content-tertiary';
 
   return (
@@ -679,7 +691,7 @@ export function AIConfigurationCard() {
         <div className="space-y-6">
           {/* Provider selection */}
           <div>
-            <label className="text-sm font-medium text-content-primary block mb-1">
+            <label className="oe-label">
               {t('settings.ai_provider', { defaultValue: 'AI Provider' })}
             </label>
             <p className="text-xs text-content-tertiary mb-3">
@@ -751,7 +763,7 @@ export function AIConfigurationCard() {
           {!isKeyless && (
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <label htmlFor="ai-api-key" className="text-sm font-medium text-content-primary">
+              <label htmlFor="ai-api-key" className="oe-label">
                 {keyIsOptional
                   ? t('settings.ai_key_optional_label', { defaultValue: 'API key (optional)' })
                   : t('settings.ai_api_key', { defaultValue: 'API Key' })}
@@ -764,7 +776,7 @@ export function AIConfigurationCard() {
                 className="flex items-center gap-1 text-xs text-oe-blue hover:underline"
               >
                 {t('settings.ai_get_key', { defaultValue: 'Get an API key' })}
-                <ExternalLink size={11} />
+                <ExternalLink size={12} />
               </a>
               )}
             </div>
@@ -783,7 +795,7 @@ export function AIConfigurationCard() {
                         defaultValue: `Paste your ${AI_PROVIDERS.find((p) => p.id === selectedProvider)?.keyPrefix || ''}... key here`,
                       })
                 }
-                className="h-10 w-full rounded-lg border border-border bg-surface-primary px-3 pr-20 font-mono text-sm text-content-primary placeholder:text-content-tertiary focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue focus:shadow-[0_0_0_4px_rgba(0,113,227,0.08)] transition-all duration-normal ease-oe hover:border-content-tertiary"
+                className="oe-input oe-input-lg pr-20 font-mono"
               />
               <button
                 type="button"
@@ -859,7 +871,7 @@ export function AIConfigurationCard() {
                   setToolModeInput(event.currentTarget.value as ToolCallingMode | '');
                   setToolModeTouched(true);
                 }}
-                className={baseUrlInputClass}
+                className="oe-select oe-input-lg"
               >
                 <option value="">
                   {t('settings.ai_tool_calling_default', {
@@ -929,7 +941,7 @@ export function AIConfigurationCard() {
           <div>
             <label
               htmlFor="ai-model-name"
-              className="text-sm font-medium text-content-primary block mb-1.5"
+              className="oe-label"
             >
               {t('settings.ai_model_name', { defaultValue: 'Model name' })}
             </label>
@@ -953,7 +965,7 @@ export function AIConfigurationCard() {
               }
               spellCheck={false}
               autoComplete="off"
-              className="h-10 w-full rounded-lg border border-border bg-surface-primary px-3 font-mono text-sm text-content-primary placeholder:text-content-tertiary focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue transition-all duration-normal ease-oe hover:border-content-tertiary"
+              className="oe-input oe-input-lg font-mono"
             />
             <p className="mt-1.5 text-xs text-content-tertiary">
               {t('settings.ai_model_hint', {
@@ -1030,7 +1042,44 @@ const THEME_OPTIONS = [
   { value: 'light' as const, icon: Sun, labelKey: 'settings.theme_light', defaultLabel: 'Light' },
   { value: 'dark' as const, icon: Moon, labelKey: 'settings.theme_dark', defaultLabel: 'Dark' },
   { value: 'system' as const, icon: Monitor, labelKey: 'settings.theme_system', defaultLabel: 'System' },
+  { value: 'schedule' as const, icon: Clock, labelKey: 'settings.theme_schedule', defaultLabel: 'By time of day' },
 ];
+
+const HOURS = Array.from({ length: 24 }, (_, h) => h);
+
+/** Hours of the dark window for the time-of-day theme. */
+function ThemeScheduleSetting() {
+  const { t, i18n } = useTranslation();
+  const schedule = useThemeStore((s) => s.schedule);
+  const setSchedule = useThemeStore((s) => s.setSchedule);
+  const hourLabel = (h: number) =>
+    new Date(2000, 0, 1, h).toLocaleTimeString(i18n.language, { hour: '2-digit', minute: '2-digit' });
+  const select = (key: 'darkFrom' | 'darkTo', label: string) => (
+    <label className="flex items-center gap-2 text-sm text-content-secondary">
+      {label}
+      <select
+        value={schedule[key]}
+        onChange={(e) => setSchedule({ ...schedule, [key]: Number(e.target.value) })}
+        className="oe-select"
+      >
+        {HOURS.map((h) => (
+          <option key={h} value={h}>
+            {hourLabel(h)}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-4 rounded-lg bg-surface-secondary/50 px-3 py-2">
+      <span className="text-sm font-medium text-content-primary">
+        {t('settings.theme_schedule_dark', { defaultValue: 'Dark' })}
+      </span>
+      {select('darkFrom', t('settings.theme_schedule_from', { defaultValue: 'from' }))}
+      {select('darkTo', t('settings.theme_schedule_to', { defaultValue: 'until' }))}
+    </div>
+  );
+}
 
 function InterfaceModeCard() {
   const { t } = useTranslation();
@@ -1058,7 +1107,7 @@ function InterfaceModeCard() {
           >
             <span className="text-sm font-semibold">{t('nav.mode_simple', { defaultValue: 'Simple' })}</span>
             <span className="text-xs text-center leading-snug">{t('settings.mode_simple_detail', { defaultValue: 'Essential estimation tools. Clean interface for focused work.' })}</span>
-            <span className={`mt-1 inline-flex h-5 items-center rounded-full px-2 text-2xs font-bold tracking-wide ${
+            <span className={`mt-1 inline-flex h-5 items-center rounded-full px-2 text-2xs font-semibold tracking-wide ${
               !isAdvanced ? 'bg-oe-blue/15 text-oe-blue' : 'bg-surface-tertiary text-content-tertiary'
             }`}>STD</span>
           </button>
@@ -1074,14 +1123,14 @@ function InterfaceModeCard() {
           >
             <span className="text-sm font-semibold">{t('nav.mode_advanced', { defaultValue: 'Advanced' })}</span>
             <span className="text-xs text-center leading-snug">{t('settings.mode_advanced_detail', { defaultValue: 'Full professional toolset with all modules and features visible.' })}</span>
-            <span className={`mt-1 inline-flex h-5 items-center rounded-full px-2 text-2xs font-bold tracking-wide ${
+            <span className={`mt-1 inline-flex h-5 items-center rounded-full px-2 text-2xs font-semibold tracking-wide ${
               isAdvanced ? 'bg-oe-blue/15 text-oe-blue' : 'bg-surface-tertiary text-content-tertiary'
             }`}>PRO</span>
           </button>
         </div>
         <Link
           to="/modules"
-          className="mt-4 flex items-center gap-2.5 rounded-lg border border-border-light bg-surface-secondary/40 px-4 py-3 text-left transition-all hover:bg-surface-secondary hover:border-border"
+          className="mt-4 flex items-center gap-2 rounded-lg border border-border-light bg-surface-secondary/40 px-4 py-3 text-left transition-all hover:bg-surface-secondary hover:border-border"
         >
           <Package size={16} className="shrink-0 text-oe-blue" />
           <div className="min-w-0">
@@ -1096,7 +1145,7 @@ function InterfaceModeCard() {
         </Link>
         <Link
           to="/governance"
-          className="mt-2 flex items-center gap-2.5 rounded-lg border border-border-light bg-surface-secondary/40 px-4 py-3 text-left transition-all hover:bg-surface-secondary hover:border-border"
+          className="mt-2 flex items-center gap-2 rounded-lg border border-border-light bg-surface-secondary/40 px-4 py-3 text-left transition-all hover:bg-surface-secondary hover:border-border"
         >
           <Scale size={16} className="shrink-0 text-oe-blue" />
           <div className="min-w-0">
@@ -1128,7 +1177,7 @@ function AppearanceCard() {
         })}
       />
       <CardContent>
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {THEME_OPTIONS.map((option) => {
             const isActive = theme === option.value;
             const Icon = option.icon;
@@ -1144,7 +1193,7 @@ function AppearanceCard() {
                     : 'border-2 border-transparent hover:bg-surface-secondary text-content-secondary hover:text-content-primary'
                 }`}
               >
-                <Icon size={18} strokeWidth={1.75} className="shrink-0" />
+                <Icon size={20} strokeWidth={1.75} className="shrink-0" />
                 <span className="truncate text-sm font-medium">
                   {t(option.labelKey, { defaultValue: option.defaultLabel })}
                 </span>
@@ -1152,6 +1201,7 @@ function AppearanceCard() {
             );
           })}
         </div>
+        {theme === 'schedule' && <ThemeScheduleSetting />}
         <TextSizeSetting />
       </CardContent>
     </Card>
@@ -1183,14 +1233,8 @@ function ProfileCard({ profile, loading, editing, setEditing, formName, setFormN
       />
       <CardContent>
         {profile ? (
-          <div className="flex flex-col sm:flex-row sm:items-center gap-5">
-            {/* Avatar */}
-            <div
-              className="flex h-20 w-20 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-oe-blue to-oe-blue-hover text-3xl font-bold text-oe-on-accent shadow-sm"
-              aria-hidden="true"
-            >
-              {profile.full_name?.charAt(0)?.toUpperCase() || 'U'}
-            </div>
+          <div className="flex flex-col sm:flex-row sm:items-start gap-5">
+            <AvatarEditor name={profile.full_name} avatarUrl={profile.avatar_url} />
 
             {/* Info */}
             <div className="flex-1 min-w-0 space-y-3">
@@ -1204,7 +1248,7 @@ function ProfileCard({ profile, loading, editing, setEditing, formName, setFormN
                     <input
                       value={formName}
                       onChange={(e) => setFormName(e.target.value)}
-                      className="text-base font-semibold text-content-primary bg-surface-secondary rounded-lg px-3 py-1.5 border border-border-light focus:outline-none focus:ring-2 focus:ring-oe-blue/30 max-w-xs"
+                      className="oe-input max-w-xs"
                       placeholder={t('settings.full_name', { defaultValue: 'Full name' })}
                       autoFocus
                       onKeyDown={(e) => {
@@ -1432,7 +1476,7 @@ function DemoLoginAdminRow() {
 
 // ── Tab definitions ──────────────────────────────────────────────────────────
 
-type SettingsTab = 'general' | 'dashboard' | 'team' | 'company' | 'account' | 'regional' | 'einvoice' | 'converters' | 'ai' | 'security' | 'integrations' | 'packages' | 'modules' | 'governance' | 'audit' | 'advanced';
+type SettingsTab = 'general' | 'dashboard' | 'team' | 'company' | 'account' | 'market' | 'einvoice' | 'converters' | 'ai' | 'security' | 'integrations' | 'datafeeds' | 'developer' | 'packages' | 'modules' | 'governance' | 'identity' | 'audit' | 'advanced';
 
 interface TabDef {
   id: SettingsTab;
@@ -1459,13 +1503,16 @@ const TABS: readonly TabDef[] = [
   { id: 'team',         labelKey: 'settings.tab_team',         defaultLabel: 'Team & Plan',  icon: Users,    descKey: 'settings.tab_team_desc',         descDefault: 'Members, roles, and license' },
   // Company & documents - logos and the letterhead printed on exported
   // documents. Visible to everyone; the panel is read-only below admin.
-  { id: 'company',      labelKey: 'settings.tab_company',      defaultLabel: 'Company & documents', icon: Building2, descKey: 'settings.tab_company_desc', descDefault: 'Logos, letterhead, and how printed documents look' },
-  { id: 'regional',     labelKey: 'settings.tab_regional',     defaultLabel: 'Regional',     icon: Globe,    descKey: 'settings.tab_regional_desc',     descDefault: 'Language, timezone, and formats' },
+  { id: 'company',      labelKey: 'settings.tab_company',      defaultLabel: 'Documents & templates', icon: Building2, descKey: 'settings.tab_company_desc', descDefault: 'Logos, letterhead, and how printed documents look' },
+  // Market & standards: country, packs, standards and units; language and formats sit below as display formats.
+  { id: 'market',       labelKey: 'settings.tab_market',       defaultLabel: 'Market & standards', icon: Globe, descKey: 'settings.tab_market_desc', descDefault: 'Country, packs, standards and units' },
   { id: 'einvoice',     labelKey: 'settings.tab_einvoice',     defaultLabel: 'E-invoice',    icon: ReceiptText, descKey: 'settings.tab_einvoice_desc',  descDefault: 'Seller identity and bank account for electronic invoices' },
   { id: 'converters',   labelKey: 'settings.tab_converters',   defaultLabel: 'Converters',  icon: Layers,   descKey: 'settings.tab_converters_desc',   descDefault: 'DDC converters - installed versions and GitHub sources' },
   { id: 'ai',           labelKey: 'settings.tab_ai',           defaultLabel: 'AI',           icon: Sparkles, descKey: 'settings.tab_ai_desc',           descDefault: 'AI provider and semantic search' },
   { id: 'security',     labelKey: 'settings.tab_security',     defaultLabel: 'Data & Security', icon: ShieldCheck, descKey: 'settings.tab_security_desc', descDefault: 'Where your data lives and what leaves this instance' },
   { id: 'integrations', labelKey: 'settings.tab_integrations', defaultLabel: 'Integrations', icon: Plug,     descKey: 'settings.tab_integrations_desc', descDefault: 'Slack, Teams, Telegram, webhooks' },
+  { id: 'datafeeds',    labelKey: 'settings.tab_datafeeds',    defaultLabel: 'Data feeds',   icon: Database, descKey: 'settings.tab_datafeeds_desc',    descDefault: 'Tables for Excel, Power Query and BI tools' },
+  { id: 'developer',    labelKey: 'settings.tab_developer',    defaultLabel: 'Developer',    icon: KeyRound, descKey: 'settings.tab_developer_desc',    descDefault: 'API keys and signed webhooks for your own systems' },
   // Modules — installing and removing backend modules. Visible to everyone
   // (seeing what this instance runs is not privileged), but the toggles are
   // admin-only inside the panel because `system.modules.enable/disable` is.
@@ -1475,6 +1522,8 @@ const TABS: readonly TabDef[] = [
   // page component enforces `audit.view` on the backend, and we role-gate the
   // tab itself in the component so it never shows for viewers/editors.
   { id: 'governance',   labelKey: 'settings.tab_governance',   defaultLabel: 'Governance',   icon: Scale,    descKey: 'settings.tab_governance_desc',   descDefault: 'Permissions, approval routes, and validation rules' },
+  // Single sign-on provisioning (SCIM). Admin only: it hands out a token that creates accounts.
+  { id: 'identity',     labelKey: 'settings.tab_identity',     defaultLabel: 'Identity',     icon: KeyRound, descKey: 'settings.tab_identity_desc',     descDefault: 'Connect your identity provider: SCIM provisioning and group roles' },
   { id: 'audit',        labelKey: 'settings.tab_audit',        defaultLabel: 'Audit log',    icon: ScrollText, descKey: 'settings.tab_audit_desc',      descDefault: 'Read-only timeline of every recorded change' },
   { id: 'advanced',     labelKey: 'settings.tab_advanced',     defaultLabel: 'Advanced',     icon: Wrench,   descKey: 'settings.tab_advanced_desc',     descDefault: 'Backup, databases, setup wizard' },
 ];
@@ -1482,6 +1531,8 @@ const TABS: readonly TabDef[] = [
 // ── Main Settings Page ───────────────────────────────────────────────────────
 
 export function SettingsPage() {
+  // Remounts the cards a work mode changes, so they show its values.
+  const [modeKey, setModeKey] = useState(0);
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const logout = useAuthStore((s) => s.logout);
@@ -1597,6 +1648,9 @@ export function SettingsPage() {
     'bim_cad': 'converters',
     cad: 'converters',
     mcp: 'integrations',
+    regional: 'market',
+    // The Letters tab was folded into Documents & templates; its saved wording opens there.
+    letters: 'company',
   };
   // Audit log is Manager+ only. Hide the tab for everyone else so a viewer
   // never lands on a section that 403s on load. The backend `audit.view`
@@ -1612,9 +1666,11 @@ export function SettingsPage() {
     () =>
       TABS.filter(
         (tab) =>
-          (tab.id !== 'audit' || canViewAudit) && (tab.id !== 'einvoice' || canEditEInvoice),
+          (tab.id !== 'audit' || canViewAudit) &&
+          (tab.id !== 'einvoice' || canEditEInvoice) &&
+          (tab.id !== 'identity' || userRole === 'admin'),
       ),
-    [canViewAudit, canEditEInvoice],
+    [canViewAudit, canEditEInvoice, userRole],
   );
 
   const rawTab = searchParams.get('tab') ?? '';
@@ -1792,7 +1848,7 @@ export function SettingsPage() {
               className="inline-flex items-center gap-1 text-xs text-content-tertiary hover:text-oe-blue transition-colors"
             >
               {t('settings.about_link', { defaultValue: 'About OpenConstructionERP' })}
-              <ChevronRight size={11} />
+              <ChevronRight size={12} />
             </Link>
           </div>
         </aside>
@@ -1810,7 +1866,7 @@ export function SettingsPage() {
               <ActiveIcon size={20} strokeWidth={2} />
             </div>
             <div className="min-w-0">
-              <h2 className="text-lg font-semibold text-content-primary">
+              <h2 className="oe-section-title">
                 {t(activeTabDef.labelKey, { defaultValue: activeTabDef.defaultLabel })}
               </h2>
               <p className="text-sm text-content-secondary mt-0.5">
@@ -1842,12 +1898,17 @@ export function SettingsPage() {
                 <AppearanceCard />
                 <InterfaceModeCard />
               </div>
-              <AppearanceStyleCard />
+              <WorkModesCard onApplied={() => setModeKey((k) => k + 1)} />
+              <AppearanceStyleCard key={`style-${modeKey}`} />
               <MenuAppearanceCard />
+              <MenuSizeCard />
               <WorkspaceBrandCard />
               <WorkPrefsCard />
+              <TableOptionsCard key={`tables-${modeKey}`} />
+              <TopBarCard />
               <SidebarFooterCard />
               <FloatingButtonsCard />
+              <LearningTipsCard />
               <NotificationChannelsCard />
               <ChordShortcutsCard />
             </>
@@ -1890,27 +1951,27 @@ export function SettingsPage() {
                       }}
                     >
                       <div>
-                        <label htmlFor="pw-current" className="block text-sm font-medium text-content-primary mb-1">
+                        <label htmlFor="pw-current" className="oe-label">
                           {t('settings.current_password', { defaultValue: 'Current password' })}
                         </label>
                         <input
                           id="pw-current"
                           type="password"
                           autoComplete="current-password"
-                          className="w-full rounded-lg border border-border bg-surface-primary px-3 py-2 text-sm text-content-primary placeholder:text-content-tertiary focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue transition-colors"
+                          className="oe-input"
                           value={pwForm.current}
                           onChange={(e) => setPwForm((f) => ({ ...f, current: e.target.value }))}
                         />
                       </div>
                       <div>
-                        <label htmlFor="pw-new" className="block text-sm font-medium text-content-primary mb-1">
+                        <label htmlFor="pw-new" className="oe-label">
                           {t('settings.new_password', { defaultValue: 'New password' })}
                         </label>
                         <input
                           id="pw-new"
                           type="password"
                           autoComplete="new-password"
-                          className="w-full rounded-lg border border-border bg-surface-primary px-3 py-2 text-sm text-content-primary placeholder:text-content-tertiary focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue transition-colors"
+                          className="oe-input"
                           placeholder={t('settings.password_min_hint', { defaultValue: 'Minimum 8 characters' })}
                           value={pwForm.new_}
                           onChange={(e) => setPwForm((f) => ({ ...f, new_: e.target.value }))}
@@ -1920,14 +1981,14 @@ export function SettingsPage() {
                         </p>
                       </div>
                       <div>
-                        <label htmlFor="pw-confirm" className="block text-sm font-medium text-content-primary mb-1">
+                        <label htmlFor="pw-confirm" className="oe-label">
                           {t('settings.confirm_new_password', { defaultValue: 'Confirm new password' })}
                         </label>
                         <input
                           id="pw-confirm"
                           type="password"
                           autoComplete="new-password"
-                          className="w-full rounded-lg border border-border bg-surface-primary px-3 py-2 text-sm text-content-primary placeholder:text-content-tertiary focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue transition-colors"
+                          className="oe-input"
                           value={pwForm.confirm}
                           onChange={(e) => setPwForm((f) => ({ ...f, confirm: e.target.value }))}
                         />
@@ -2055,14 +2116,25 @@ export function SettingsPage() {
           )}
 
           {/* ── TEAM & PLAN ──────────────────────────────────────── */}
-          {activeTab === 'team' && <SettingsTeamPanel />}
+          {/* These panels are one block each: without the span they sit in the
+              left half of the two-column grid and leave the right half empty. */}
+          {activeTab === 'team' && (
+            <div className="lg:col-span-2 min-w-0">
+              <SettingsTeamPanel />
+            </div>
+          )}
 
           {/* ── COMPANY & DOCUMENTS ──────────────────────────────── */}
-          {activeTab === 'company' && <CompanyDocumentsSettings />}
+          {activeTab === 'company' && (
+            <div className="lg:col-span-2 min-w-0">
+              <CompanyDocumentsSettings />
+            </div>
+          )}
 
           {/* ── REGIONAL ─────────────────────────────────────────── */}
-          {activeTab === 'regional' && (
+          {activeTab === 'market' && (
             <>
+              <MarketSettings />
               {/* Language picker */}
               <Card className="lg:col-span-2">
                 <CardHeader
@@ -2195,6 +2267,24 @@ export function SettingsPage() {
             </div>
           )}
 
+          {/* ── DATA FEEDS ───────────────────────────────────────── */}
+          {activeTab === 'datafeeds' && (<div className="lg:col-span-2"><DataFeedsSettings /></div>)}
+          {/* ── DEVELOPER ────────────────────────────────────────── */}
+          {activeTab === 'developer' && (
+            <div className="lg:col-span-2">
+              <Suspense
+                fallback={
+                  <div className="space-y-3" aria-busy="true">
+                    <Skeleton className="h-40 w-full rounded-2xl" />
+                    <Skeleton className="h-40 w-full rounded-2xl" />
+                  </div>
+                }
+              >
+                <DeveloperTab />
+              </Suspense>
+            </div>
+          )}
+
           {/* ── GOVERNANCE ─────────────────────────────────────── */}
           {activeTab === 'governance' && (
             <div className="lg:col-span-2">
@@ -2206,7 +2296,7 @@ export function SettingsPage() {
                 <CardContent className="space-y-3">
                   <Link
                     to="/governance?tab=permissions"
-                    className="flex items-center gap-2.5 rounded-lg border border-border-light bg-surface-secondary/40 px-4 py-3 text-left transition-all hover:bg-surface-secondary hover:border-border"
+                    className="flex items-center gap-2 rounded-lg border border-border-light bg-surface-secondary/40 px-4 py-3 text-left transition-all hover:bg-surface-secondary hover:border-border"
                   >
                     <ShieldCheck size={16} className="shrink-0 text-oe-blue" />
                     <div className="min-w-0">
@@ -2221,7 +2311,7 @@ export function SettingsPage() {
                   </Link>
                   <Link
                     to="/governance?tab=approvals"
-                    className="flex items-center gap-2.5 rounded-lg border border-border-light bg-surface-secondary/40 px-4 py-3 text-left transition-all hover:bg-surface-secondary hover:border-border"
+                    className="flex items-center gap-2 rounded-lg border border-border-light bg-surface-secondary/40 px-4 py-3 text-left transition-all hover:bg-surface-secondary hover:border-border"
                   >
                     <Scale size={16} className="shrink-0 text-oe-blue" />
                     <div className="min-w-0">
@@ -2236,7 +2326,7 @@ export function SettingsPage() {
                   </Link>
                   <Link
                     to="/governance?tab=validation"
-                    className="flex items-center gap-2.5 rounded-lg border border-border-light bg-surface-secondary/40 px-4 py-3 text-left transition-all hover:bg-surface-secondary hover:border-border"
+                    className="flex items-center gap-2 rounded-lg border border-border-light bg-surface-secondary/40 px-4 py-3 text-left transition-all hover:bg-surface-secondary hover:border-border"
                   >
                     <ShieldAlert size={16} className="shrink-0 text-oe-blue" />
                     <div className="min-w-0">
@@ -2251,6 +2341,16 @@ export function SettingsPage() {
                   </Link>
                 </CardContent>
               </Card>
+            </div>
+          )}
+
+          {/* ── IDENTITY (SCIM) ──────────────────────────────────── */}
+          {activeTab === 'identity' && userRole === 'admin' && (
+            <div className="lg:col-span-2">
+              <SamlPanel />
+              <div className="mt-4">
+                <ScimPanel />
+              </div>
             </div>
           )}
 
@@ -2290,7 +2390,7 @@ export function SettingsPage() {
                   <ul className="divide-y divide-border-light rounded-xl border border-border-light bg-surface-secondary/30">
                     <li className="flex flex-col sm:flex-row sm:items-center gap-3 p-4">
                       <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-oe-blue/10 text-oe-blue">
-                        <Package size={18} />
+                        <Package size={20} />
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-semibold text-content-primary">
@@ -2308,7 +2408,7 @@ export function SettingsPage() {
                     </li>
                     <li className="flex flex-col sm:flex-row sm:items-center gap-3 p-4">
                       <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-oe-blue/10 text-oe-blue">
-                        <Wrench size={18} />
+                        <Wrench size={20} />
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-semibold text-content-primary">
@@ -2478,7 +2578,7 @@ function ConverterStatusPanel() {
         )}
 
         {!isLoading && isError && (
-          <div className="rounded-lg border border-red-300/40 bg-red-50 px-3 py-3 text-xs text-red-900 dark:bg-red-950/40 dark:text-red-100">
+          <div className="rounded-lg border border-semantic-error/30 bg-semantic-error-bg px-3 py-3 text-xs text-semantic-error">
             <div className="flex items-start gap-2">
               <AlertCircle size={14} className="mt-0.5 shrink-0" />
               <div className="space-y-1">
@@ -2501,7 +2601,7 @@ function ConverterStatusPanel() {
         {!isLoading && !isError && data && (
           <>
             {!data.network_ok && (
-              <div className="mb-3 rounded-md border border-amber-300/40 bg-amber-50 px-3 py-2 text-2xs text-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
+              <div className="mb-3 rounded-md border border-semantic-warning/30 bg-semantic-warning-bg px-3 py-2 text-2xs text-semantic-warning">
                 {t('settings.converters_offline_hint', {
                   defaultValue:
                     'GitHub is not reachable from the server right now. Showing installed-only status; the up-to-date check is skipped.',
@@ -2523,10 +2623,10 @@ function ConverterStatusPanel() {
                       : t('settings.converter_status_current', { defaultValue: 'Up to date' });
                 const statusClass =
                   status === 'missing'
-                    ? 'bg-slate-100 text-slate-700 ring-1 ring-slate-300/60 dark:bg-slate-800 dark:text-slate-200 dark:ring-slate-700'
+                    ? 'bg-surface-secondary text-content-secondary ring-1 ring-border'
                     : status === 'outdated'
-                      ? 'bg-amber-100 text-amber-900 ring-1 ring-amber-300/60 dark:bg-amber-950 dark:text-amber-200 dark:ring-amber-700/60'
-                      : 'bg-emerald-100 text-emerald-900 ring-1 ring-emerald-300/60 dark:bg-emerald-950 dark:text-emerald-200 dark:ring-emerald-700/60';
+                      ? 'bg-semantic-warning-bg text-semantic-warning ring-1 ring-semantic-warning/30'
+                      : 'bg-semantic-success-bg text-semantic-success ring-1 ring-semantic-success/30';
                 const StatusIcon = status === 'current' ? CheckCircle2 : status === 'outdated' ? AlertCircle : XCircle;
                 return (
                   <li
@@ -2547,7 +2647,7 @@ function ConverterStatusPanel() {
                         <span
                           className={['inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-2xs font-medium', statusClass].join(' ')}
                         >
-                          <StatusIcon size={11} />
+                          <StatusIcon size={12} />
                           {statusLabel}
                         </span>
                       </div>
@@ -2580,7 +2680,7 @@ function ConverterStatusPanel() {
                           rel="noreferrer noopener"
                           className="inline-flex items-center gap-1 rounded-md border border-border-light px-2 py-1 text-2xs font-medium text-content-secondary hover:bg-surface-secondary hover:text-content-primary"
                         >
-                          <ExternalLink size={11} />
+                          <ExternalLink size={12} />
                           {t('settings.converter_view_source', { defaultValue: 'GitHub' })}
                         </a>
                       )}
@@ -2597,7 +2697,7 @@ function ConverterStatusPanel() {
                               : 'border border-border-light text-content-secondary hover:bg-surface-secondary hover:text-content-primary',
                           ].join(' ')}
                         >
-                          <Package size={11} />
+                          <Package size={12} />
                           {status === 'missing'
                             ? t('settings.converter_install', { defaultValue: 'Download' })
                             : status === 'outdated'

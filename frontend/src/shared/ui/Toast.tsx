@@ -64,13 +64,13 @@ export function Toast({ toast, onDismiss }: ToastProps) {
 
   return (
     <div
-      className={`flex items-start gap-3 w-80 rounded-xl border px-4 py-3 shadow-md animate-toast-in ${styles.bg} ${styles.border}`}
+      className={`flex items-start gap-3 w-full sm:w-80 rounded-xl border px-3 py-2.5 shadow-md animate-toast-in ${styles.bg} ${styles.border}`}
       role="alert"
     >
       <div className="relative shrink-0 mt-0.5">
         <Icon size={18} className={styles.icon} />
         {(toast.count ?? 1) > 1 && (
-          <span className="absolute -top-1.5 -end-2 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-oe-blue px-1 text-[10px] font-bold text-white tabular-nums">
+          <span className="absolute -top-1.5 -end-2 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-oe-blue px-1 text-2xs font-semibold text-white tabular-nums">
             {toast.count}
           </span>
         )}

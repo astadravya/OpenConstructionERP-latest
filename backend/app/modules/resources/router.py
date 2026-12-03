@@ -9,11 +9,12 @@ from __future__ import annotations
 
 import logging
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from app.dependencies import (
+    CurrentTenantId,
     CurrentUserId,
     RequirePermission,
     SessionDep,
@@ -35,6 +36,7 @@ from app.modules.resources.schemas import (
     BoardResponse,
     CertificationCreate,
     CertificationResponse,
+    CertificationTypeListResponse,
     CertificationUpdate,
     ConflictDetail,
     PortfolioCapacityResponse,
@@ -284,6 +286,17 @@ async def list_certifications_for_resource(
 ) -> list[CertificationResponse]:
     rows = await service.list_certifications_for_resource(resource_id)
     return [CertificationResponse.model_validate(r) for r in rows]
+
+
+@router.get("/certifications/types", response_model=CertificationTypeListResponse)
+async def list_certification_types(
+    offset: int = Query(0, ge=0),
+    limit: int = Query(500, ge=1, le=1000),
+    _perm: None = Depends(RequirePermission("resources.read")),
+    service: ResourcesService = Depends(_get_service),
+) -> CertificationTypeListResponse:
+    items, total = await service.list_certification_types(offset=offset, limit=limit)
+    return CertificationTypeListResponse(items=items, total=total, offset=offset, limit=limit)
 
 
 @router.get("/certifications/expiring", response_model=list[CertificationResponse])
@@ -791,6 +804,7 @@ async def board(
     start: datetime = Query(...),
     end: datetime = Query(...),
     project_id: uuid.UUID | None = Query(default=None),
+    tenant_id: CurrentTenantId = None,
     _perm: None = Depends(RequirePermission("resources.read")),
     service: ResourcesService = Depends(_get_service),
 ) -> BoardResponse:
@@ -804,7 +818,7 @@ async def board(
     # and is gated by ``resources.read`` only.
     if project_id is not None:
         await verify_project_access(project_id, user_id, session)
-    entries = await service.board(start, end, project_id=project_id)
+    entries = await service.board(start, end, project_id=project_id, tenant_id=tenant_id)
     return BoardResponse(
         period_start=start,
         period_end=end,
@@ -813,6 +827,7 @@ async def board(
             BoardEntry(
                 resource=ResourceResponse.model_validate(e["resource"]),
                 assignments=[AssignmentResponse.model_validate(a) for a in e["assignments"]],
+                phone=e.get("phone"),
             )
             for e in entries
         ],
@@ -841,6 +856,25 @@ async def portfolio_capacity(
         )
     payload = await service.portfolio_capacity(start, end, bucket=bucket)
     return PortfolioCapacityResponse.model_validate(payload)
+
+
+@router.get("/portfolio/workforce-demand", response_model=None)
+async def portfolio_workforce_demand(
+    session: SessionDep,
+    start: date = Query(...),
+    weeks: int = Query(default=12, ge=1, le=52),
+    _perm: None = Depends(RequirePermission("resources.read")),
+) -> dict:
+    """Labour demand by trade per week across every project, against availability.
+
+    Demand comes from schedule activity labour and open staffing positions,
+    availability from active people, crews and subcontractors. Each cell lists
+    the activities and positions behind its demand. FTE figures are strings.
+    """
+    from app.core.i18n import get_locale
+    from app.modules.resources.workforce_demand import WorkforceDemandService
+
+    return await WorkforceDemandService(session).forecast(start, weeks, locale=get_locale())
 
 
 @router.get("/portfolio/leveling", response_model=PortfolioLevelingResponse)

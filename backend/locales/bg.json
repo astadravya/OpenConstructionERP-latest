@@ -1,4 +1,11 @@
 {
+  "document_tables.rules.empty_ok": "Таблица {table} има редове.",
+  "document_tables.rules.empty_fail": "Таблица {table} е празна.",
+  "document_tables.rules.no_tables": "Не са намерени таблици.",
+  "document_tables.rules.numeric_ok": "Всяка числова колона на таблица {table} съдържа числа.",
+  "document_tables.rules.numeric_fail": "Таблица {table}, колона {column}: „{value}“ не е число.",
+  "document_tables.rules.header_ok": "Таблица {table} има ред със заглавия.",
+  "document_tables.rules.header_fail": "Таблица {table} няма ред със заглавия; колоните ѝ са номерирани.",
   "costs.catalog_name_unavailable": "Това име не може да се използва за нов каталог. Изберете друго име.",
   "app": {
     "name": "OpenConstructionERP",
@@ -1388,6 +1395,49 @@
     },
     "boq_pdf": {
       "strings": {
+        "offer_item": "Поз.",
+        "offer_description": "Описание",
+        "offer_qty": "Кол.",
+        "offer_unit": "Мярка",
+        "offer_unit_price": "Единична цена",
+        "offer_total": "Общо",
+        "offer_optional": "По избор",
+        "offer_alternative": "Алтернатива на {ref}",
+        "offer_provisional": "Резервна сума",
+        "offer_lump_sum": "Паушална сума",
+        "offer_daywork": "Дневна ставка",
+        "offer_by_others": "от трети лица",
+        "offer_not_included": "Не е включено в общата сума",
+        "offer_schedule": "График на плащанията",
+        "offer_instalment": "Вноска",
+        "offer_percent": "%",
+        "offer_amount": "Нето",
+        "offer_gross": "Бруто",
+        "offer_due": "Падеж",
+        "offer_acceptance": "Приемане",
+        "offer_accepted_on": "Дата",
+        "offer_signature": "Подпис и име",
+        "offer_number": "Оферта №",
+        "offer_date": "Дата",
+        "offer_valid_until": "Валидна до",
+        "offer_reference": "Вашата референция",
+        "offer_project": "Проект",
+        "offer_site": "Обект",
+        "offer_contact": "Контакт",
+        "offer_licence": "Лиценз №",
+        "offer_subtotal": "Междинна сума {name}",
+        "offer_net_total": "Общо нето",
+        "offer_tax_on": "{label} {rate}% върху {base}",
+        "offer_exclusions": "Изключения",
+        "offer_assumptions": "Допускания",
+        "offer_preliminaries": "Подготвителни работи",
+        "offer_draft": "ЧЕРНОВА",
+        "offer_attn": "Вн.",
+        "offer_reverse_charge": "Обратно начисляване: данъкът се дължи от получателя",
+        "offer_tax_exempt": "Освободено от данък",
+        "offer_signing": "При подписване",
+        "offer_completion": "При завършване",
+        "offer_days_after": "{days} дни след {event}",
         "ai_generated": "Генерирано с ИИ",
         "drawing": "Чертеж",
         "cost_estimate": "КОСТОВА ОЦЕНКА",
@@ -1426,7 +1476,12 @@
         "status_final": "Окончателна",
         "status_archived": "Архивирана",
         "subject": "Количествена сметка",
-        "tax_vat": "ДДС"
+        "tax_vat": "ДДС",
+        "tax_included_in_prices": "{tax} е включен в цените",
+        "client": "Клиент",
+        "client_address": "Адрес на клиента",
+        "project_number": "Номер на проекта",
+        "payment_terms": "Условия на плащане"
       }
     },
     "einvoice_pdf": {
@@ -1597,7 +1652,8 @@
         "no_rejections": "Нищо не е отхвърлено.",
         "sig_delivered_by": "Доставил",
         "counterparty_tax_id": "ИН по ДДС",
-        "counterparty_address": "Адрес"
+        "counterparty_address": "Адрес",
+        "delivery_address": "Адрес за доставка"
       },
       "labels": {
         "po_status": {
@@ -1670,7 +1726,8 @@
         "gross_settled": "Уредена брутна сума",
         "no_withholding": "От това плащане не е удържано задържане.",
         "counterparty_tax_id": "ИН по ДДС",
-        "counterparty_address": "Адрес"
+        "counterparty_address": "Адрес",
+        "supply_date": "Дата на доставка"
       },
       "labels": {
         "invoice_status": {
@@ -1689,6 +1746,221 @@
         "payment_status": {
           "completed": "Завършено",
           "refunded": "Възстановено"
+        }
+      }
+    },
+    "site_sensors_pour_record": {
+      "strings": {
+        "title": "Протокол за бетониране",
+        "element": "Елемент",
+        "sensor": "Сензор",
+        "pour": "Участък",
+        "mix": "Рецепта",
+        "cast_at": "Бетонирано на",
+        "struck_at": "Декофрирано на",
+        "target": "Целева якост (MPa)",
+        "strength": "Якост при декофриране (MPa)",
+        "maturity": "Зрялост при декофриране",
+        "struck_by": "Декофрирал",
+        "reason": "Причина за декофриране под целевата якост",
+        "no_reason": "Декофрирано при или над целевата якост.",
+        "curve": "Температура и зрялост",
+        "time": "Час",
+        "temp": "Температура (°C)",
+        "index_c_h": "Зрялост (°C·ч)",
+        "index_h": "Еквивалентна възраст (ч)",
+        "status": "ДЕКОФРИРАНО",
+        "page": "Стр. {page} от {total}",
+        "generated": "Създадено {timestamp}"
+      }
+    },
+    "site_sensors_evidence": {
+      "strings": {
+        "register_title": "Данни от сензор",
+        "register_filename": "sensor-evidence",
+        "empty_register": "Няма показания за периода.",
+        "device": "Устройство",
+        "sensor_kind": "Вид",
+        "limit": "Граница",
+        "period_from": "От (UTC)",
+        "period_to": "До (UTC)",
+        "reading_count": "Показания",
+        "peak": "Най-висока стойност",
+        "lowest": "Най-ниска стойност",
+        "mean": "Средна стойност",
+        "over_limit": "Превишения на границата",
+        "csv_digest": "Контролен код на CSV файла (SHA-256)",
+        "summarised": "Показани са почасови обобщения на {total} показания. CSV файлът съдържа всички.",
+        "col_time": "Час (UTC)",
+        "col_value": "Стойност",
+        "col_min": "Мин.",
+        "col_max": "Макс.",
+        "col_count": "Показания"
+      }
+    },
+    "gantt_pdf": {
+      "strings": {
+        "title": "График (диаграма на Гант)",
+        "project": "Проект",
+        "schedule": "График",
+        "baseline": "Базов план",
+        "no_baseline": "няма",
+        "exported": "Експортирано",
+        "data_date": "Дата на състоянието",
+        "col_wbs": "СРР",
+        "col_activity": "Дейност",
+        "col_start": "Начало",
+        "col_finish": "Край",
+        "col_duration": "Дни",
+        "legend_current": "Текущ план",
+        "legend_progress": "Напредък",
+        "legend_critical": "Критичен път",
+        "legend_baseline": "Базов план",
+        "legend_actual": "Действително",
+        "legend_milestone": "Ключово събитие",
+        "legend_summary": "Обобщение",
+        "week_short": "С{n}",
+        "quarter_short": "Т{n}",
+        "sheet_of": "Лист {page} от {total}",
+        "no_activities": "Този график все още няма дейности."
+      }
+    },
+    "contracts": {
+      "strings": {
+        "doc_title": "Договор",
+        "col_code": "Код",
+        "col_title": "Наименование",
+        "col_type": "Вид договор",
+        "col_role": "Страна по договора",
+        "col_counterparty": "Контрагент",
+        "col_original_value": "Първоначална стойност",
+        "col_total_value": "Стойност на договора",
+        "col_retention": "Удръжка",
+        "col_start": "Начална дата",
+        "col_end": "Крайна дата",
+        "col_signed": "Подписан на",
+        "line_code": "Код",
+        "line_description": "Описание",
+        "line_unit": "Мярка",
+        "line_quantity": "Количество",
+        "line_unit_rate": "Единична цена",
+        "lines": "Количествено-стойностна сметка",
+        "signer_company": "За дружеството"
+      },
+      "labels": {
+        "status": {
+          "draft": "Чернова",
+          "active": "Действащ",
+          "suspended": "Спрян",
+          "completed": "Приключен",
+          "terminated": "Прекратен"
+        },
+        "type": {
+          "lump_sum": "Фиксирана цена",
+          "gmp": "GMP",
+          "cost_plus": "Разходи плюс",
+          "tm": "Време и материали",
+          "unit_price": "Единични цени",
+          "design_build": "Проектиране и изпълнение",
+          "combination": "Комбиниран",
+          "remeasurement": "Преизмерване",
+          "framework": "Рамков договор",
+          "call_off": "Заявка по рамков договор"
+        },
+        "party": {
+          "client": "Договор с възложител",
+          "subcontractor": "Договор с подизпълнител"
+        }
+      }
+    },
+    "opening_register": {
+      "strings": {
+        "register_title": "Регистър на отворите",
+        "col_number": "№",
+        "col_level": "Ниво",
+        "col_host": "Носещ елемент",
+        "col_title": "Описание",
+        "col_system": "Система",
+        "col_size": "Размер (мм)",
+        "col_fire": "Огнеустойчивост",
+        "col_seal": "Система за уплътнение",
+        "col_decided": "Решение",
+        "col_requesting": "Заявяваща специалност",
+        "col_host_stable_id": "ID на елемента",
+        "col_coordinates": "Координати (м)",
+        "register_filename": "registar-otvori"
+      },
+      "labels": {
+        "status": {
+          "draft": "Чернова",
+          "submitted": "Изпратена",
+          "under_review": "В преглед",
+          "approved": "Одобрена",
+          "approved_with_changes": "Одобрена с промени",
+          "rejected": "Отхвърлена",
+          "built": "Изпълнен",
+          "verified": "Проверен",
+          "withdrawn": "Оттеглена",
+          "resolved": "Решена"
+        },
+        "system": {
+          "duct": "Въздуховод",
+          "pipe": "Тръба",
+          "cable_tray": "Кабелна скара",
+          "conduit": "Защитна тръба",
+          "busbar": "Шинопровод",
+          "sprinkler": "Спринклер",
+          "drainage": "Канализация",
+          "gas": "Газ",
+          "other": "Друго"
+        }
+      }
+    },
+    "issues_register": {
+      "strings": {
+        "register_title": "Регистър на проблемите",
+        "col_reference": "Реф.",
+        "col_source": "Източник",
+        "col_title": "Проблем",
+        "col_status": "Статус",
+        "col_priority": "Приоритет",
+        "col_assignee": "Отговорник",
+        "col_company": "Фирма",
+        "col_due": "Срок",
+        "col_location": "Местоположение",
+        "col_revision": "Повдигнат в рев.",
+        "empty_register": "Няма проблеми, отговарящи на този регистър.",
+        "register_filename": "registar-na-problemite"
+      },
+      "labels": {
+        "source": {
+          "punch": "Забележка за довършване",
+          "ncr": "NCR",
+          "rfi": "RFI",
+          "clash": "Колизия",
+          "bcf": "BCF тема",
+          "inspection": "Проверка",
+          "supervision": "Забележка от надзор",
+          "task": "Задача",
+          "defect": "Дефект",
+          "commissioning": "Пускане в експлоатация",
+          "neighbour": "Жалба от съсед",
+          "markup": "Маркировка",
+          "opening": "Заявка за отвор",
+          "site_notice": "Уведомление на обекта"
+        },
+        "status": {
+          "open": "Отворен",
+          "in_progress": "В процес",
+          "resolved": "Решен",
+          "closed": "Затворен"
+        },
+        "priority": {
+          "critical": "Критичен",
+          "high": "Висок",
+          "medium": "Среден",
+          "low": "Нисък",
+          "none": "Няма"
         }
       }
     }
@@ -1978,7 +2250,25 @@
       "notifications.portal.user_invited.title": "Поканен е потребител на портала",
       "notifications.portal.user_invited.body": "{portal_user_email} е поканен с роля: {portal_role}.",
       "notifications.portal.message_received.title": "Ново съобщение в портала",
-      "notifications.portal.message_received.body": "{buyer_name} изпрати съобщение."
+      "notifications.portal.message_received.body": "{buyer_name} изпрати съобщение.",
+      "dispatch.notify.plan_title": "Your daily plan is ready",
+      "dispatch.notify.plan_body": "Plan for {day}: {lines} lines.",
+      "notifications.monitoring.alert.title": "Сигнал от мониторинг",
+      "notifications.monitoring.action.title": "Ниво на действие при мониторинг",
+      "notifications.monitoring.alarm.title": "Аларма от мониторинг",
+      "notifications.monitoring.crossed.body": "Точка {point}: {displacement} mm, {rate} mm/day.",
+      "notifications.bi.dashboard_snapshot.title": "Снимката на таблото е запазена",
+      "notifications.bi.dashboard_snapshot.body": "PDF снимка на {dashboard} е в CDE на проекта.",
+      "notification.opening_submitted_title": "Заявка за отвор за преглед",
+      "notification.opening_submitted_body": "{number} - {title}, срок {due_date}",
+      "notification.opening_approved_title": "Заявката за отвор е одобрена",
+      "notification.opening_approved_with_changes_title": "Отворът е одобрен с промени",
+      "notification.opening_rejected_title": "Заявката за отвор е отхвърлена",
+      "notification.opening_decided_body": "{number} - {title}",
+      "notifications.issues.assigned.title": "На вас бе възложен проблем",
+      "notifications.issues.assigned.body": "{source}: {title}",
+      "notifications.issues.guest_response.title": "Външен отговор по проблем",
+      "notifications.issues.guest_response.body": "{guest} ({company}) отговори в „{title}“."
     },
     "schedule_headers": {
       "headers": {
@@ -2536,5 +2826,122 @@
         "cumulative": "Натрупана позиция"
       }
     }
+  },
+  "photos": {
+    "errors": {
+      "not_found": "Снимката не е намерена",
+      "no_files": "Изберете поне една снимка за качване",
+      "too_many_files": "Качвайте най-много {max} снимки наведнъж",
+      "target_not_found": "Записът за свързване не е намерен в този проект",
+      "link_not_found": "Тази снимка не е свързана с този запис",
+      "album_not_found": "Албумът не е намерен",
+      "album_name_required": "Задайте име на албума",
+      "album_exists": "Албум с име '{name}' вече съществува в този проект",
+      "plan_room_unavailable": "Маркерите върху чертежи изискват модула Plan Room",
+      "document_not_found": "Чертежът не е намерен в този проект",
+      "compare_same_photo": "Изберете две различни снимки за сравнение",
+      "compare_not_found": "Сравнението не е намерено",
+      "suggestion_not_found": "Предложението не е намерено",
+      "suggestion_reviewed": "Това предложение вече е прегледано",
+      "suggestion_invalid": "Редактираното предложение не е валидно",
+      "bad_source": "Неизвестен източник на снимката",
+      "bad_device": "Данните от заснемането на устройството не могат да се прочетат",
+      "target_incomplete": "Задайте и тип, и идентификатор на записа",
+      "rate_limited": "Твърде много заявки, опитайте отново след минута",
+      "export_not_found": "Експортът не е намерен",
+      "export_not_ready": "Експортът още не е готов",
+      "gps_pair": "Задайте географска ширина и дължина заедно",
+      "bad_ai_kinds": "Изберете: описание, етикети, напредък или опасност",
+      "file_missing": "Файлът на снимката липсва в хранилището",
+      "walk_not_found": "Обходът не е намерен",
+      "walk_point_not_found": "Точката на заснемане не е намерена в този обход",
+      "walk_route_not_found": "В проекта няма обход с този маршрут",
+      "walk_too_many_points": "Един обход може да има най-много {max} точки",
+      "walk_station_taken": "Станция {station} вече се използва в този обход",
+      "walk_reorder_mismatch": "Новият ред трябва да съдържа всяка точка от обхода точно веднъж",
+      "issue_module_unavailable": "Модулът за този тип проблем не е инсталиран",
+      "walk_without_sheet": "Този обход не е поставен върху лист от чертеж"
+    },
+    "validation": {
+      "taken_at_missing": "Снимка '{name}' няма час на заснемане",
+      "taken_at_missing_fix": "Въведете датата на снимката или я заснемете отново в приложението",
+      "taken_at_future": "Снимка '{name}' е с дата {taken_at}, т.е. в бъдещето",
+      "taken_at_before_project": "Снимка '{name}' е с дата {taken_at}, повече от година преди началото на проекта",
+      "taken_at_fix": "Поправете датата на заснемане или проверете часовника на камерата",
+      "gps_inaccurate": "Местоположението на '{name}' е точно само до {accuracy} м",
+      "gps_off_site": "Снимка '{name}' е заснета на {distance_km} км от обекта",
+      "gps_fix": "Проверете местоположението или заснемете отново на обекта с включена локация",
+      "link_missing": "Снимка '{name}' е свързана с {kind}, който вече не съществува в този проект",
+      "link_missing_fix": "Премахнете връзката или свържете снимката с правилния запис",
+      "duplicate": "Снимка '{name}' е архивирана още {count} път/пъти",
+      "duplicate_fix": "Запазете едно копие и го свържете където е нужно",
+      "evidence_weak": "Снимка '{name}' има степен на доказателство '{grade}'",
+      "evidence_weak_fix": "Направете снимката в приложението с включена локация",
+      "ai_unreviewed": "Предложение от AI ({kind}) чака преглед повече от {days} дни",
+      "ai_unreviewed_fix": "Приемете или отхвърлете предложението",
+      "hazard_open": "Приетата опасност '{hazard}' няма запис за безопасност",
+      "hazard_open_fix": "Запишете наблюдение по безопасност и свържете снимката с него",
+      "file_missing": "Файлът на снимка '{name}' липсва в хранилището",
+      "file_missing_fix": "Качете снимката отново или я възстановете от резервно копие"
+    },
+    "walk_validation": {
+      "point_off_sheet": "Точка {station} е извън листа",
+      "point_off_sheet_fix": "Преместете точката върху чертежа",
+      "heading_missing": "Точка {station} няма посока",
+      "heading_missing_fix": "Задайте накъде сочи центърът на панорамата",
+      "point_not_captured": "Точка {station} все още няма снимка",
+      "point_not_captured_fix": "Заснемете панорама в тази точка",
+      "not_panorama": "Снимката в точка {station} не е панорама 360°",
+      "not_panorama_fix": "Заснемете снимка 360° или я отбележете като панорама",
+      "panorama_small": "Панорамата в точка {station} е широка {width} px, под {min} px",
+      "panorama_small_fix": "Използвайте по-висока резолюция на заснемане"
+    }
+  },
+  "capital_plan": {
+    "export": {
+      "sheet": "Капиталов план",
+      "col": {
+        "title": "Проект",
+        "priority": "Приоритет",
+        "status": "Статус",
+        "total": "Обща стойност"
+      },
+      "row": {
+        "envelope": "Бюджетна рамка",
+        "demand": "Потребност",
+        "gap": "Недостиг"
+      }
+    }
+  },
+  "monitoring.crossed.fail": "Точка {id}: преместване {d} мм или скорост {r} мм/ден премина {level}",
+  "monitoring.crossed.suggestion": "Проверете точката и съоръжението, после потвърдете сигнала с бележка.",
+  "monitoring.level.ok": "OK",
+  "monitoring.level.alert": "Предупреждение",
+  "monitoring.level.action": "Действие",
+  "monitoring.level.alarm": "Аларма",
+  "monitoring.risk.title": "Точка за наблюдение {id} на ниво {level}",
+  "monitoring.risk.description": "Преместване {d} мм, скорост {r} мм/ден спрямо {profile}. Черновата е създадена от мониторинга: прегледайте я и посочете отговорен.",
+  "monitoring.report.title": "Аларменен доклад за мониторинг",
+  "monitoring.report.project": "Проект",
+  "monitoring.report.crs": "Координатна система",
+  "monitoring.report.profile": "Профил с граници",
+  "monitoring.report.generated": "Генериран",
+  "monitoring.report.point": "Точка",
+  "monitoring.report.baseline": "Базова стойност (м)",
+  "monitoring.report.latest": "Последна стойност (м)",
+  "monitoring.report.displacement": "Преместване (мм)",
+  "monitoring.report.rate": "Скорост (мм/ден)",
+  "monitoring.report.level": "Ниво",
+  "monitoring.report.acknowledged": "Потвърдено",
+  "monitoring.report.counts": "Аларма: {alarm} · Действие: {action} · Предупреждение: {alert} · OK: {ok}",
+  "monitoring.report.findings": "Констатации",
+  "monitoring.report.no_profile": "Няма профил, задайте такъв",
+  "monitoring.report.ack_yes": "Да",
+  "monitoring.report.ack_no": "Не",
+  "issues_register": {
+    "overdue": "Проблемът '{title}' е отворен и срокът му беше {due}",
+    "unassigned": "Проблемът '{title}' е отворен и не е възложен на никого",
+    "stale": "Проблемът '{title}' е повдигнат на {raised}; текущата ревизия е {current}",
+    "urgent_no_due": "Спешният проблем '{title}' няма срок"
   }
 }

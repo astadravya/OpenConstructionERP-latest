@@ -9,7 +9,6 @@ import {
   AlertOctagon,
   Search,
   Plus,
-  X,
   ChevronDown,
   ChevronRight,
   DollarSign,
@@ -33,7 +32,8 @@ import {
   Ban,
   Save,
 } from 'lucide-react';
-import { Button, Card, Badge, EmptyState, Breadcrumb, ConfirmDialog, RecoveryCard, SkeletonTable, IntroRichText, ModuleGuideButton, MoneyDisplay, CollapsibleSection } from '@/shared/ui';
+import { Button, Card, Badge, EmptyState, Breadcrumb, ConfirmDialog, RecoveryCard, SkeletonTable, IntroRichText, ModuleGuideButton, MoneyDisplay, CollapsibleSection, WideModal } from '@/shared/ui';
+import { NormReferencesPanel } from '@/features/norms-registry';
 import { RequiresProject } from '@/shared/auth/RequiresProject';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { SectionIntro } from '@/features/validation';
@@ -61,7 +61,9 @@ import { ncrGuide } from './ncrGuide';
 import { InsightsPanel, InsightsToggleButton, useModuleInsights } from '@/features/insights';
 import { buildNCRInsights } from './ncrInsights';
 import { IssueHubLink } from '@/features/issues/IssueHubLink';
+import { IssueNoticeButton } from '@/features/site-notices/IssueNoticeButton';
 import { RaiseBackCharge } from '@/features/cost-recovery/RaiseBackCharge';
+import { LocationPicker } from '@/features/locations/LocationPicker';
 
 // English fallbacks for the computed `ncr.severity_*` keys. The default used to be
 // the raw value, so until the key lands in a locale the screen shows the bare
@@ -99,11 +101,11 @@ const SEVERITY_CONFIG: Record<
   major: { variant: 'warning', cls: '' },
   minor: {
     variant: 'warning',
-    cls: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-300',
+    cls: 'bg-semantic-warning-bg text-semantic-warning',
   },
   observation: {
     variant: 'neutral',
-    cls: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400',
+    cls: 'bg-surface-secondary text-content-secondary',
   },
 };
 
@@ -118,14 +120,14 @@ const STATUS_CONFIG: Record<
   closed: { variant: 'success', cls: '' },
   void: {
     variant: 'neutral',
-    cls: 'bg-gray-200 text-gray-700 dark:bg-gray-700 dark:text-gray-300',
+    cls: 'bg-surface-secondary text-content-secondary',
   },
 };
 
 const inputCls =
-  'h-10 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue';
+  'oe-input oe-input-lg w-full';
 const textareaCls =
-  'w-full rounded-lg border border-border bg-surface-primary px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue resize-none';
+  'oe-textarea w-full resize-none';
 
 const NCR_TYPES: NCRType[] = ['material', 'workmanship', 'design', 'documentation', 'safety'];
 
@@ -133,17 +135,17 @@ const NCR_SEVERITIES: NCRSeverity[] = ['critical', 'major', 'minor', 'observatio
 
 const NCR_TYPE_CARD_CONFIG: Record<NCRType, { icon: React.ElementType; color: string }> = {
   material: { icon: Package, color: 'text-blue-600 bg-blue-50 border-blue-200 dark:text-blue-400 dark:bg-blue-950/30 dark:border-blue-800' },
-  workmanship: { icon: Wrench, color: 'text-amber-600 bg-amber-50 border-amber-200 dark:text-amber-400 dark:bg-amber-950/30 dark:border-amber-800' },
+  workmanship: { icon: Wrench, color: 'text-semantic-warning bg-semantic-warning-bg border-semantic-warning/30' },
   design: { icon: PenTool, color: 'text-purple-600 bg-purple-50 border-purple-200 dark:text-purple-400 dark:bg-purple-950/30 dark:border-purple-800' },
-  documentation: { icon: FileText, color: 'text-gray-600 bg-gray-50 border-gray-200 dark:text-gray-400 dark:bg-gray-800/50 dark:border-gray-700' },
-  safety: { icon: ShieldAlert, color: 'text-red-600 bg-red-50 border-red-200 dark:text-red-400 dark:bg-red-950/30 dark:border-red-800' },
+  documentation: { icon: FileText, color: 'text-content-secondary bg-surface-secondary border-border-light' },
+  safety: { icon: ShieldAlert, color: 'text-semantic-error bg-semantic-error-bg border-semantic-error/30' },
 };
 
 const SEVERITY_CARD_CONFIG: Record<NCRSeverity, { icon: React.ElementType; color: string; ringColor: string }> = {
-  critical: { icon: AlertOctagon, color: 'text-red-700 bg-red-50 border-red-300 dark:text-red-400 dark:bg-red-950/30 dark:border-red-800', ringColor: 'ring-red-300' },
+  critical: { icon: AlertOctagon, color: 'text-semantic-error bg-semantic-error-bg border-semantic-error/30', ringColor: 'ring-semantic-error/30' },
   major: { icon: AlertCircle, color: 'text-orange-600 bg-orange-50 border-orange-200 dark:text-orange-400 dark:bg-orange-950/30 dark:border-orange-800', ringColor: 'ring-orange-300' },
-  minor: { icon: AlertTriangle, color: 'text-yellow-600 bg-yellow-50 border-yellow-200 dark:text-yellow-400 dark:bg-yellow-950/30 dark:border-yellow-800', ringColor: 'ring-yellow-300' },
-  observation: { icon: Info, color: 'text-gray-500 bg-gray-50 border-gray-200 dark:text-gray-400 dark:bg-gray-800/50 dark:border-gray-700', ringColor: 'ring-gray-300' },
+  minor: { icon: AlertTriangle, color: 'text-semantic-warning bg-semantic-warning-bg border-semantic-warning/30', ringColor: 'ring-semantic-warning/30' },
+  observation: { icon: Info, color: 'text-content-tertiary bg-surface-secondary border-border-light', ringColor: 'ring-border' },
 };
 
 const NCR_STATUSES: NCRStatus[] = [
@@ -163,6 +165,7 @@ interface NCRFormData {
   severity: NCRSeverity;
   description: string;
   location: string;
+  location_id: string | null;
   root_cause: string;
 }
 
@@ -172,6 +175,7 @@ const EMPTY_FORM: NCRFormData = {
   severity: 'minor',
   description: '',
   location: '',
+  location_id: null,
   root_cause: '',
 };
 
@@ -180,11 +184,13 @@ function CreateNCRModal({
   onSubmit,
   isPending,
   projectName,
+  projectId,
 }: {
   onClose: () => void;
   onSubmit: (data: NCRFormData) => void;
   isPending: boolean;
   projectName?: string;
+  projectId: string;
 }) {
   const { t } = useTranslation();
   const [form, setForm] = useState<NCRFormData>(EMPTY_FORM);
@@ -202,46 +208,39 @@ function CreateNCRModal({
     if (canSubmit) onSubmit(form);
   };
 
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', handler);
-    return () => document.removeEventListener('keydown', handler);
-  }, [onClose]);
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-lg animate-fade-in">
-      <div className="w-full max-w-2xl bg-surface-elevated rounded-xl shadow-xl border border-border animate-card-in mx-4 max-h-[90vh] overflow-y-auto" role="dialog" aria-modal="true" aria-label={t('ncr.new_ncr', { defaultValue: 'New NCR' })}>
-        {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-border-light">
-          <div>
-            <h2 className="text-lg font-semibold text-content-primary">
-              {t('ncr.new_ncr', { defaultValue: 'New NCR' })}
-            </h2>
-            {projectName && (
-              <p className="text-xs text-content-tertiary mt-0.5">
-                {t('common.creating_in_project', {
-                  defaultValue: 'In {{project}}',
-                  project: projectName,
-                })}
-              </p>
+    <WideModal
+      open
+      onClose={onClose}
+      busy={isPending}
+      size="md"
+      title={t('ncr.new_ncr', { defaultValue: 'New NCR' })}
+      subtitle={
+        projectName
+          ? t('common.creating_in_project', { defaultValue: 'In {{project}}', project: projectName })
+          : undefined
+      }
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={isPending}>
+            {t('common.cancel', { defaultValue: 'Cancel' })}
+          </Button>
+          <Button variant="primary" onClick={handleSubmit} disabled={isPending || !canSubmit}>
+            {isPending ? (
+              <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent mr-2 shrink-0" />
+            ) : (
+              <Plus size={16} className="mr-1.5 shrink-0" />
             )}
-          </div>
-          <button
-            onClick={onClose}
-            aria-label={t('common.close', { defaultValue: 'Close' })}
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-content-tertiary hover:bg-surface-secondary hover:text-content-primary transition-colors"
-          >
-            <X size={18} />
-          </button>
-        </div>
-
+            <span>{t('ncr.create_ncr', { defaultValue: 'Create NCR' })}</span>
+          </Button>
+        </>
+      }
+    >
         {/* Form */}
-        <div className="px-6 py-4 space-y-5">
+        <div className="space-y-5">
           {/* ── NCR Type ── */}
           <div>
-            <label className="block text-sm font-medium text-content-primary mb-2">
+            <label className="oe-label">
               {t('ncr.field_type', { defaultValue: 'Non-Conformance Type' })}
             </label>
             <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
@@ -261,7 +260,7 @@ function CreateNCRModal({
                         : 'border-border bg-surface-primary text-content-tertiary hover:border-border-light hover:bg-surface-secondary',
                     )}
                   >
-                    <TypeIcon size={18} />
+                    <TypeIcon size={20} />
                     <span className="text-2xs font-medium leading-tight">
                       {t(`ncr.type_${nt}`, {
                         defaultValue: nt.charAt(0).toUpperCase() + nt.slice(1),
@@ -275,7 +274,7 @@ function CreateNCRModal({
 
           {/* ── Severity ── */}
           <div>
-            <label className="block text-sm font-medium text-content-primary mb-2">
+            <label className="oe-label">
               {t('ncr.field_severity', { defaultValue: 'Severity' })}
             </label>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -318,7 +317,7 @@ function CreateNCRModal({
 
           {/* Title */}
           <div>
-            <label htmlFor="ncr-title" className="block text-sm font-medium text-content-primary mb-1.5">
+            <label htmlFor="ncr-title" className="oe-label">
               {t('ncr.field_title', { defaultValue: 'Title' })}{' '}
               <span className="text-semantic-error">*</span>
             </label>
@@ -332,11 +331,8 @@ function CreateNCRModal({
               placeholder={t('ncr.title_placeholder', {
                 defaultValue: 'e.g. Concrete strength below specification at Column C3',
               })}
-              className={clsx(
-                inputCls,
-                titleError &&
-                  'border-semantic-error focus:ring-red-300 focus:border-semantic-error',
-              )}
+              className={inputCls}
+              aria-invalid={titleError ? true : undefined}
               autoFocus
             />
             {titleError && (
@@ -348,7 +344,7 @@ function CreateNCRModal({
 
           {/* Description */}
           <div>
-            <label htmlFor="ncr-description" className="block text-sm font-medium text-content-primary mb-1.5">
+            <label htmlFor="ncr-description" className="oe-label">
               {t('ncr.field_description', { defaultValue: 'Description' })}{' '}
               <span className="text-semantic-error">*</span>
             </label>
@@ -360,11 +356,8 @@ function CreateNCRModal({
                 setTouched(true);
               }}
               rows={5}
-              className={clsx(
-                textareaCls,
-                descError &&
-                  'border-semantic-error focus:ring-red-300 focus:border-semantic-error',
-              )}
+              className={textareaCls}
+              aria-invalid={descError ? true : undefined}
               placeholder={t('ncr.description_placeholder', {
                 defaultValue: 'Describe the non-conformance in detail: what was observed, where, and what specification was not met...',
               })}
@@ -386,7 +379,7 @@ function CreateNCRModal({
           </div>
 
           <div>
-            <label htmlFor="ncr-location" className="block text-sm font-medium text-content-primary mb-1.5">
+            <label htmlFor="ncr-location" className="oe-label">
               {t('ncr.field_location', { defaultValue: 'Location' })}
             </label>
             <input
@@ -400,9 +393,21 @@ function CreateNCRModal({
             />
           </div>
 
+          <div>
+            <label htmlFor="ncr-location-id" className="oe-label">
+              {t('locations.field_location', { defaultValue: 'Location' })}
+            </label>
+            <LocationPicker
+              id="ncr-location-id"
+              projectId={projectId}
+              value={form.location_id}
+              onChange={(id) => set('location_id', id)}
+            />
+          </div>
+
           {/* Root Cause */}
           <div>
-            <label htmlFor="ncr-root-cause" className="block text-sm font-medium text-content-primary mb-1.5">
+            <label htmlFor="ncr-root-cause" className="oe-label">
               {t('ncr.field_root_cause', { defaultValue: 'Root Cause (if known)' })}
             </label>
             <textarea
@@ -417,23 +422,7 @@ function CreateNCRModal({
             />
           </div>
         </div>
-
-        {/* Footer */}
-        <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-border-light">
-          <Button variant="ghost" onClick={onClose} disabled={isPending}>
-            {t('common.cancel', { defaultValue: 'Cancel' })}
-          </Button>
-          <Button variant="primary" onClick={handleSubmit} disabled={isPending || !canSubmit}>
-            {isPending ? (
-              <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent mr-2 shrink-0" />
-            ) : (
-              <Plus size={16} className="mr-1.5 shrink-0" />
-            )}
-            <span>{t('ncr.create_ncr', { defaultValue: 'Create NCR' })}</span>
-          </Button>
-        </div>
-      </div>
-    </div>
+    </WideModal>
   );
 }
 
@@ -587,7 +576,7 @@ const NCRRow = React.memo(function NCRRow({
               amount={ncr.cost_impact}
               currency={currency}
               compact
-              className="text-amber-500 font-medium"
+              className="text-semantic-warning font-medium"
             />
           ) : (
             '\u2014'
@@ -605,6 +594,7 @@ const NCRRow = React.memo(function NCRRow({
       {/* Expanded detail */}
       {expanded && (
         <div className="px-4 pb-4 pl-12 space-y-3 animate-fade-in">
+          <NormReferencesPanel targetKind="ncr" targetId={ncr.id} projectId={ncr.project_id} />
           {/* Description */}
           <div className="rounded-lg bg-surface-secondary p-3">
             <p className="text-xs text-content-tertiary mb-1 font-medium uppercase tracking-wide">
@@ -637,8 +627,8 @@ const NCRRow = React.memo(function NCRRow({
 
           {/* Preventive Action */}
           {ncr.preventive_action && (
-            <div className="rounded-lg bg-green-50 dark:bg-green-950/20 border border-green-200 dark:border-green-800 p-3">
-              <p className="text-xs text-green-700 dark:text-green-400 mb-1 font-medium uppercase tracking-wide">
+            <div className="rounded-lg bg-semantic-success-bg border border-semantic-success/30 p-3">
+              <p className="text-xs text-semantic-success mb-1 font-medium uppercase tracking-wide">
                 {t('ncr.label_preventive_action', { defaultValue: 'Preventive Action' })}
               </p>
               <p className="text-sm text-content-primary whitespace-pre-wrap">
@@ -652,7 +642,7 @@ const NCRRow = React.memo(function NCRRow({
               check, not the full register. */}
           {ncr.linked_inspection_number != null && (
             <div className="flex items-center gap-2">
-              <ClipboardCheck size={13} className="text-content-tertiary" />
+              <ClipboardCheck size={14} className="text-content-tertiary" />
               <span className="text-xs text-content-tertiary">
                 {t('ncr.linked_inspection', { defaultValue: 'Linked Inspection' })}:
               </span>
@@ -663,7 +653,7 @@ const NCRRow = React.memo(function NCRRow({
                     e.stopPropagation();
                     navigate(inspectionDeepLink);
                   }}
-                  className="rounded-md transition-opacity hover:opacity-80 focus:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue/40"
+                  className="rounded-lg transition-opacity hover:opacity-80 focus:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue/40"
                   title={t('ncr.view_inspection', { defaultValue: 'View Inspection' })}
                 >
                   <Badge variant="blue" size="sm">
@@ -681,7 +671,7 @@ const NCRRow = React.memo(function NCRRow({
           {/* Change Order traceability banner */}
           {ncr.change_order_id && (
             <div
-              className="flex items-center gap-2.5 rounded-lg border border-blue-200 bg-blue-50 dark:bg-blue-950/20 dark:border-blue-800 px-3.5 py-2.5 cursor-pointer hover:bg-blue-100 dark:hover:bg-blue-950/30 transition-colors"
+              className="flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 dark:bg-blue-950/20 dark:border-blue-800 px-3.5 py-2.5 cursor-pointer hover:bg-blue-100 dark:hover:bg-blue-950/30 transition-colors"
               onClick={(e) => {
                 e.stopPropagation();
                 navigate('/changeorders');
@@ -695,7 +685,7 @@ const NCRRow = React.memo(function NCRRow({
                 }
               }}
             >
-              <Link2 size={15} className="text-blue-600 dark:text-blue-400 shrink-0" />
+              <Link2 size={16} className="text-blue-600 dark:text-blue-400 shrink-0" />
               <span className="text-sm font-medium text-blue-700 dark:text-blue-300">
                 {t('ncr.linked_change_order', { defaultValue: 'Linked to Change Order' })}
               </span>
@@ -734,8 +724,8 @@ const NCRRow = React.memo(function NCRRow({
             </p>
             {ncr.status === 'void' ? (
               <div className="flex items-center gap-1.5">
-                <Ban size={14} className="text-red-500" />
-                <span className="text-sm font-medium text-red-600 dark:text-red-400">
+                <Ban size={14} className="text-semantic-error" />
+                <span className="text-sm font-medium text-semantic-error">
                   {t('ncr.status_void', { defaultValue: 'Void' })}
                 </span>
               </div>
@@ -753,11 +743,11 @@ const NCRRow = React.memo(function NCRRow({
                         className={clsx(
                           'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-2xs font-medium whitespace-nowrap',
                           current && 'bg-oe-blue/15 text-oe-blue-text ring-1 ring-inset ring-oe-blue/30',
-                          done && 'text-emerald-600 dark:text-emerald-400',
+                          done && 'text-semantic-success',
                           !done && !current && 'text-content-quaternary',
                         )}
                       >
-                        {done && <CheckCircle2 size={11} />}
+                        {done && <CheckCircle2 size={12} />}
                         {t(`ncr.status_${stage}`, { defaultValue: stage.replace(/_/g, ' ') })}
                       </span>
                     </React.Fragment>
@@ -776,7 +766,7 @@ const NCRRow = React.memo(function NCRRow({
               onClick={(e) => e.stopPropagation()}
             >
               <div>
-                <label className="block text-xs font-medium text-content-tertiary mb-1 uppercase tracking-wide">
+                <label className="oe-overline block mb-1">
                   {t('ncr.label_severity', { defaultValue: 'Severity' })}
                 </label>
                 <select
@@ -784,7 +774,7 @@ const NCRRow = React.memo(function NCRRow({
                   onChange={(e) =>
                     setDraft((d) => ({ ...d, severity: e.target.value as NCRSeverity }))
                   }
-                  className={inputCls}
+                  className={`${inputCls} oe-select`}
                 >
                   {(['critical', 'major', 'minor', 'observation'] as NCRSeverity[]).map((s) => (
                     <option key={s} value={s}>
@@ -794,7 +784,17 @@ const NCRRow = React.memo(function NCRRow({
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-medium text-content-tertiary mb-1 uppercase tracking-wide">
+                <label className="oe-overline block mb-1">
+                  {t('locations.field_location', { defaultValue: 'Location' })}
+                </label>
+                <LocationPicker
+                  projectId={ncr.project_id}
+                  value={draft.location_id !== undefined ? draft.location_id : (ncr.location_id ?? null)}
+                  onChange={(id) => setDraft((d) => ({ ...d, location_id: id }))}
+                />
+              </div>
+              <div>
+                <label className="oe-overline block mb-1">
                   {t('ncr.label_root_cause', { defaultValue: 'Root Cause' })}
                 </label>
                 <textarea
@@ -805,7 +805,7 @@ const NCRRow = React.memo(function NCRRow({
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-content-tertiary mb-1 uppercase tracking-wide">
+                <label className="oe-overline block mb-1">
                   {t('ncr.label_root_cause_category', { defaultValue: 'Root cause category' })}
                 </label>
                 <input
@@ -818,7 +818,7 @@ const NCRRow = React.memo(function NCRRow({
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-content-tertiary mb-1 uppercase tracking-wide">
+                <label className="oe-overline block mb-1">
                   {t('ncr.label_corrective_action', { defaultValue: 'Corrective Action' })}
                 </label>
                 <textarea
@@ -832,7 +832,7 @@ const NCRRow = React.memo(function NCRRow({
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-content-tertiary mb-1 uppercase tracking-wide">
+                <label className="oe-overline block mb-1">
                   {t('ncr.label_preventive_action', { defaultValue: 'Preventive Action' })}
                 </label>
                 <textarea
@@ -846,7 +846,7 @@ const NCRRow = React.memo(function NCRRow({
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-content-tertiary mb-1 uppercase tracking-wide">
+                <label className="oe-overline block mb-1">
                   {t('ncr.label_cost_impact', { defaultValue: 'Cost impact' })}
                 </label>
                 <input
@@ -944,7 +944,7 @@ const NCRRow = React.memo(function NCRRow({
                   variant="ghost"
                   size="sm"
                   disabled={busy}
-                  className="text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/20"
+                  className="text-semantic-error hover:bg-semantic-error-bg"
                   onClick={(e) => {
                     e.stopPropagation();
                     onVoid(ncr.id);
@@ -974,7 +974,7 @@ const NCRRow = React.memo(function NCRRow({
           {/* Closure gate hint - the Close button above is disabled until a
               corrective action exists; spell out why. */}
           {!isTerminal && ncr.status === 'verification' && !ncr.corrective_action && (
-            <p className="text-2xs text-amber-600 dark:text-amber-400">
+            <p className="text-2xs text-semantic-warning">
               {t('ncr.corrective_action_required_hint', {
                 defaultValue: 'Record a corrective action before this NCR can be closed.',
               })}
@@ -1002,7 +1002,7 @@ const NCRRow = React.memo(function NCRRow({
                   navigate(inspectionDeepLink);
                 }}
               >
-                <ClipboardCheck size={11} className="mr-1" />
+                <ClipboardCheck size={12} className="mr-1" />
                 {t('ncr.view_inspection', { defaultValue: 'View Inspection' })}
               </Button>
             )}
@@ -1015,7 +1015,7 @@ const NCRRow = React.memo(function NCRRow({
                 navigate('/changeorders');
               }}
             >
-              <DollarSign size={11} className="mr-1" />
+              <DollarSign size={12} className="mr-1" />
               {t('ncr.view_change_orders', { defaultValue: 'View Change Orders' })}
             </Button>
             <Button
@@ -1027,7 +1027,7 @@ const NCRRow = React.memo(function NCRRow({
                 navigate('/punchlist');
               }}
             >
-              <ListChecks size={11} className="mr-1" />
+              <ListChecks size={12} className="mr-1" />
               {t('ncr.view_punchlist', { defaultValue: 'View Punch List' })}
             </Button>
           </div>
@@ -1092,7 +1092,7 @@ function HowNcrWork() {
   return (
     <CollapsibleSection
       storageKey="ncr.how"
-      icon={<Network size={15} className="text-oe-blue" />}
+      icon={<Network size={16} className="text-oe-blue" />}
       title={t('ncr.how_title', { defaultValue: 'How NCRs fit together' })}
     >
       <p className="text-xs text-content-tertiary">
@@ -1102,7 +1102,7 @@ function HowNcrWork() {
         })}
       </p>
 
-      <ol className="mt-3 flex flex-col gap-2 lg:flex-row lg:items-stretch">
+      <ol className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 2xl:flex 2xl:flex-row 2xl:items-stretch">
         {steps.map((s, i) => (
           <React.Fragment key={s.title}>
             <li className="flex-1 rounded-lg border border-border-light bg-surface-primary/70 p-3">
@@ -1117,7 +1117,7 @@ function HowNcrWork() {
             {i < steps.length - 1 && (
               <li
                 aria-hidden="true"
-                className="hidden shrink-0 items-center self-center text-content-quaternary lg:flex"
+                className="hidden shrink-0 items-center self-center text-content-quaternary 2xl:flex"
               >
                 <ArrowRight size={16} />
               </li>
@@ -1173,6 +1173,7 @@ export function NCRPage() {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [searchQuery, setSearchQuery] = useState(() => subParam ?? '');
   const [statusFilter, setStatusFilter] = useState<NCRStatus | ''>('');
+  const [locationFilter, setLocationFilter] = useState<string | null>(null);
 
   // Data
   const { data: projects = [] } = useQuery({
@@ -1206,10 +1207,16 @@ export function NCRPage() {
     error: ncrsErrorValue,
     refetch: refetchNcrs,
   } = useQuery({
-    queryKey: ['ncrs', projectId, statusFilter],
+    queryKey: ['ncrs', projectId, statusFilter, locationFilter],
     queryFn: () =>
       fetchAllPages<NCR>((offset, limit) =>
-        fetchNCRs({ project_id: projectId, status: statusFilter || undefined, offset, limit }),
+        fetchNCRs({
+          project_id: projectId,
+          status: statusFilter || undefined,
+          location_id: locationFilter,
+          offset,
+          limit,
+        }),
       ),
     enabled: !!projectId,
   });
@@ -1240,7 +1247,7 @@ export function NCRPage() {
   // client-side from the NCRs already loaded; when the project has none the
   // panel draws nothing rather than inventing rows to fill it. Declared with
   // the other top-of-component hooks so the hook order stays stable.
-  const insights = useModuleInsights('ncr', { defaultOpen: true });
+  const insights = useModuleInsights('ncr');
   const { datasets: insightDatasets, builtins: insightBuiltins } = useMemo(
     () => buildNCRInsights(ncrs, projectCurrency, t),
     [ncrs, projectCurrency, t],
@@ -1345,6 +1352,7 @@ export function NCRPage() {
         severity: formData.severity,
         description: formData.description,
         location_description: formData.location || undefined,
+        location_id: formData.location_id,
         root_cause: formData.root_cause || undefined,
       });
     },
@@ -1455,6 +1463,7 @@ export function NCRPage() {
             <InsightsToggleButton open={insights.open} onClick={insights.toggle} />
             <ModuleGuideButton content={ncrGuide} />
             <IssueHubLink />
+            <IssueNoticeButton projectId={projectId} sourceType="ncr" />
             <Button
               variant="primary"
               size="sm"
@@ -1546,7 +1555,7 @@ export function NCRPage() {
           <p className="text-2xs font-medium text-content-tertiary uppercase tracking-wide">
             {t('ncr.stat_under_review', { defaultValue: 'Under Review' })}
           </p>
-          <p className="text-lg font-semibold mt-1 tabular-nums text-amber-500">{stats.underReview}</p>
+          <p className="text-lg font-semibold mt-1 tabular-nums text-semantic-warning">{stats.underReview}</p>
         </div>
         <div className="rounded-xl border border-border-light bg-surface-elevated/90 p-4 shadow-xs transition-shadow duration-normal ease-oe hover:shadow-sm animate-card-in">
           <p className="text-2xs font-medium text-content-tertiary uppercase tracking-wide">
@@ -1583,7 +1592,7 @@ export function NCRPage() {
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as NCRStatus | '')}
             aria-label={t('ncr.filter_all_statuses', { defaultValue: 'All Statuses' })}
-            className="h-10 appearance-none rounded-lg border border-border bg-surface-primary ps-3 pe-9 text-sm text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue sm:w-40"
+            className="oe-select oe-input-lg ps-3 pe-9 sm:w-40"
           >
             <option value="">
               {t('ncr.filter_all_statuses', { defaultValue: 'All Statuses' })}
@@ -1600,6 +1609,11 @@ export function NCRPage() {
             <ChevronDown size={14} />
           </div>
         </div>
+
+        {/* Location filter */}
+        <div className="sm:w-48" aria-label={t('locations.filter_location', { defaultValue: 'Location' })}>
+          <LocationPicker projectId={projectId} value={locationFilter} onChange={(id) => setLocationFilter(id)} />
+        </div>
       </div>
 
       {/* Table */}
@@ -1612,12 +1626,12 @@ export function NCRPage() {
           <EmptyState
             icon={<AlertOctagon size={28} strokeWidth={1.5} />}
             title={
-              searchQuery || statusFilter
+              searchQuery || statusFilter || locationFilter
                 ? t('ncr.no_results', { defaultValue: 'No matching NCRs' })
                 : t('ncr.no_ncrs', { defaultValue: 'No NCRs yet' })
             }
             description={
-              searchQuery || statusFilter
+              searchQuery || statusFilter || locationFilter
                 ? t('ncr.no_results_hint', {
                     defaultValue: 'Try adjusting your search or filters',
                   })
@@ -1626,7 +1640,7 @@ export function NCRPage() {
                   })
             }
             action={
-              !searchQuery && !statusFilter
+              !searchQuery && !statusFilter && !locationFilter
                 ? {
                     label: t('ncr.new_ncr', { defaultValue: 'New NCR' }),
                     onClick: () => setShowCreateModal(true),
@@ -1685,7 +1699,6 @@ export function NCRPage() {
       </>
       ) : (
         <RequiresProject
-          emptyHint={t('ncr.select_project', { defaultValue: 'Open a project first to view and manage NCRs.' })}
         >{null}</RequiresProject>
       )}
 
@@ -1696,6 +1709,7 @@ export function NCRPage() {
           onSubmit={handleCreateSubmit}
           isPending={createMut.isPending}
           projectName={projectName}
+          projectId={projectId}
         />
       )}
 

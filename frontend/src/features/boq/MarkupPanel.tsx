@@ -7,6 +7,7 @@ import { boqApi, type Markup, type CreateMarkupData, type UpdateMarkupData } fro
 import { fmtWithCurrency } from './boqHelpers';
 import { markupRegionLabel, type MarkupRegion } from './markupRegionLabel';
 import { toNum } from '@/shared/lib/money';
+import { levyAdjusted } from './markupLevy';
 import { parseDecimalInput } from '@/shared/lib/parseDecimal';
 import { useToastStore } from '@/stores/useToastStore';
 import clsx from 'clsx';
@@ -99,15 +100,16 @@ const REGIONS: MarkupRegion[] = [
 
 const CATEGORY_COLORS: Record<string, string> = {
   overhead: 'bg-blue-100 text-blue-700 dark:text-blue-300 dark:bg-blue-900/30',
-  profit: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300',
-  tax: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300',
+  profit: 'bg-semantic-success-bg text-semantic-success',
+  tax: 'bg-semantic-warning-bg text-semantic-warning',
   contingency: 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-300',
   insurance: 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300',
   bond: 'bg-pink-100 text-pink-700 dark:bg-pink-900/30 dark:text-pink-300',
-  other: 'bg-gray-100 text-gray-700 dark:bg-gray-900/30 dark:text-gray-300',
+  tender_adjustment: 'bg-teal-100 text-teal-700 dark:bg-teal-900/30 dark:text-teal-300',
+  other: 'bg-surface-secondary text-content-secondary',
 };
 
-const CATEGORIES = ['overhead', 'profit', 'tax', 'contingency', 'insurance', 'bond', 'other'] as const;
+const CATEGORIES = ['overhead', 'profit', 'tax', 'contingency', 'insurance', 'bond', 'tender_adjustment', 'other'] as const;
 
 /**
  * Charge each tranche of `base` at its own band rate and add them up.
@@ -191,6 +193,13 @@ interface MarkupPanelProps {
   openSignal?: number;
   /** Available sections for scoping markups to a specific section. */
   sections?: SectionEntry[];
+  /** The bill's `metadata.priced_from_published_rates`: its rates already contain overhead and profit. */
+  pricedFromPublishedRates?: boolean;
+  /** The bill's `metadata.tax_included_in_prices`: unit prices already contain the sales tax or VAT. */
+  taxIncludedInPrices?: boolean;
+  /** Direct cost already carrying its tax (``metadata.tax_inclusive`` lines); kept out of every tax line's base. */
+  taxInclusiveCost?: number;
+  readOnly?: boolean;
 }
 
 interface EditState {
@@ -199,7 +208,7 @@ interface EditState {
   value: string;
 }
 
-export function MarkupPanel({ boqId, markups, directCost, currencySymbol, currencyCode, locale, fmt, openSignal, sections }: MarkupPanelProps) {
+export function MarkupPanel({ boqId, markups, directCost, currencySymbol, currencyCode, locale, fmt, openSignal, sections, pricedFromPublishedRates = false, taxIncludedInPrices = false, taxInclusiveCost = 0, readOnly = false }: MarkupPanelProps) {
   const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const addToast = useToastStore((s) => s.addToast);
@@ -220,6 +229,16 @@ export function MarkupPanel({ boqId, markups, directCost, currencySymbol, curren
     queryClient.invalidateQueries({ queryKey: ['boq', boqId] });
     queryClient.invalidateQueries({ queryKey: ['boq-cost-breakdown', boqId] });
   }, [queryClient, boqId]);
+
+  const publishedRatesMutation = useMutation({
+    mutationFn: (next: boolean) => boqApi.update(boqId, { metadata: { priced_from_published_rates: next } }),
+    onSuccess: invalidate,
+  });
+
+  const taxIncludedMutation = useMutation({
+    mutationFn: (next: boolean) => boqApi.update(boqId, { metadata: { tax_included_in_prices: next } }),
+    onSuccess: invalidate,
+  });
 
   const addMutation = useMutation({
     mutationFn: (data: CreateMarkupData) => boqApi.addMarkup(boqId, data),
@@ -313,7 +332,8 @@ export function MarkupPanel({ boqId, markups, directCost, currencySymbol, curren
       .map((m) => {
         let amount = 0;
         const pct = typeof m.percentage === 'number' && Number.isFinite(m.percentage) ? m.percentage : 0;
-        const base = m.apply_to === 'cumulative' || m.apply_to === 'subtotal' ? running : directCost;
+        const exempt = m.category === 'tax' ? taxInclusiveCost : 0;
+        const base = (m.apply_to === 'cumulative' || m.apply_to === 'subtotal' ? running : directCost) - exempt;
         if (m.markup_type === 'fixed') {
           // fixed_amount arrives as a Decimal-as-string ("500.00"), so a
           // ``typeof === 'number'`` guard rejected it and rendered every fixed
@@ -337,15 +357,17 @@ export function MarkupPanel({ boqId, markups, directCost, currencySymbol, curren
           // direct cost + the markups before it); GAEB import persists tax
           // markups as 'subtotal', so basing it on directCost here would
           // under-state the Amount column and the grand total against the server.
-          amount = running * (pct / 100);
+          amount = (running - exempt) * (pct / 100);
         } else {
-          amount = directCost * (pct / 100);
+          amount = (directCost - exempt) * (pct / 100);
         }
-        running += amount;
+        const levy = levyAdjusted(m.metadata, base, amount);
+        amount = levy.amount;
+        if (levy.compounds) running += amount;
         return { id: m.id, amount };
       });
     return { calcMap: new Map(calculated.map((c) => [c.id, c.amount])), grandTotal: running, calculated };
-  }, [markups, directCost]);
+  }, [markups, directCost, taxInclusiveCost]);
 
   const handleAddMarkup = useCallback(() => {
     addMutation.mutate({
@@ -411,15 +433,23 @@ export function MarkupPanel({ boqId, markups, directCost, currencySymbol, curren
       updateMutation.mutate({ markupId, data: { name: value } });
     } else if (field === 'percentage') {
       const num = parseDecimalInput(value);
-      if (num === null || num < 0 || num > 100) {
+      // A tender premium (+) or rebate (-) on a schedule of rates may be negative.
+      const signed = (Array.isArray(markups) ? markups : []).some(
+        (m) => m.id === markupId && m.category === 'tender_adjustment',
+      );
+      if (num === null || num < (signed ? -100 : 0) || num > 100) {
         // Keep the editor open and explain, rather than silently reverting the
         // typed value with no feedback (a number input's min/max does not block
         // out-of-range typing).
         addToast({
           type: 'error',
-          title: t('boq.markup_pct_invalid_title', {
-            defaultValue: 'Enter a percentage from 0 to 100',
-          }),
+          title: signed
+            ? t('boq.markup_pct_invalid_signed_title', {
+                defaultValue: 'Enter a percentage from -100 to 100 (negative = below the schedule of rates)',
+              })
+            : t('boq.markup_pct_invalid_title', {
+                defaultValue: 'Enter a percentage from 0 to 100',
+              }),
           message: t('boq.markup_pct_invalid_msg', {
             defaultValue: 'The markup percentage must be a number between 0 and 100.',
           }),
@@ -431,7 +461,7 @@ export function MarkupPanel({ boqId, markups, directCost, currencySymbol, curren
       updateMutation.mutate({ markupId, data: { category: value } });
     }
     setEditState(null);
-  }, [editState, updateMutation, addToast, t]);
+  }, [editState, updateMutation, addToast, t, markups]);
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
@@ -500,6 +530,42 @@ export function MarkupPanel({ boqId, markups, directCost, currencySymbol, curren
 
       {isOpen && (
         <div className="border-t border-border-light">
+          <label className="flex items-start gap-2 px-5 py-2.5 text-sm text-content-primary border-b border-border-light">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={pricedFromPublishedRates}
+              disabled={readOnly || publishedRatesMutation.isPending}
+              onChange={(e) => publishedRatesMutation.mutate(e.target.checked)}
+              data-testid="priced-from-published-rates"
+            />
+            <span>
+              {t('boq.priced_from_published_rates', { defaultValue: 'Prices are published unit prices' })}
+              <span className="block text-xs text-content-tertiary">
+                {t('boq.priced_from_published_rates_hint', {
+                  defaultValue: 'They already contain overhead and profit. Validation warns if a markup adds them again.',
+                })}
+              </span>
+            </span>
+          </label>
+          <label className="flex items-start gap-2 px-5 py-2.5 text-sm text-content-primary border-b border-border-light">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={taxIncludedInPrices}
+              disabled={readOnly || taxIncludedMutation.isPending}
+              onChange={(e) => taxIncludedMutation.mutate(e.target.checked)}
+              data-testid="tax-included-in-prices"
+            />
+            <span>
+              {t('boq.tax_included_in_prices', { defaultValue: 'Tax included in prices' })}
+              <span className="block text-xs text-content-tertiary">
+                {t('boq.tax_included_in_prices_hint', {
+                  defaultValue: "Unit prices already contain sales tax or VAT. The printed bill then shows 'included' instead of a 0% tax line.",
+                })}
+              </span>
+            </span>
+          </label>
           {/* Toolbar: Regional template + Add */}
           <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-2.5 bg-surface-secondary/30">
             {/* Regional template dropdown */}
@@ -528,7 +594,7 @@ export function MarkupPanel({ boqId, markups, directCost, currencySymbol, curren
                         applyDefaultsMutation.mutate(region.code);
                       }}
                       disabled={applyDefaultsMutation.isPending}
-                      className="w-full text-left px-3 py-2 text-sm hover:bg-surface-secondary transition-colors flex items-center gap-2.5"
+                      className="w-full text-left px-3 py-2 text-sm hover:bg-surface-secondary transition-colors flex items-center gap-2"
                     >
                       <span className="text-base leading-none">{region.flag}</span>
                       <div className="min-w-0">
@@ -605,16 +671,16 @@ export function MarkupPanel({ boqId, markups, directCost, currencySymbol, curren
           {/* Markup table */}
           {markups.length > 0 ? (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm whitespace-nowrap">
+              <table className="oe-table w-full whitespace-nowrap">
                 <thead>
-                  <tr className="border-b border-border-light bg-surface-secondary/20 text-content-tertiary text-xs">
-                    <th className="w-6 px-2 py-2" />
-                    <th className="text-left px-3 py-2 font-medium">{t('boq.markup_name', { defaultValue: 'Name' })}</th>
-                    <th className="text-left px-3 py-2 font-medium">{t('boq.markup_category', { defaultValue: 'Category' })}</th>
-                    <th className="text-right px-3 py-2 font-medium w-20">{t('boq.markup_percentage', { defaultValue: '%' })}</th>
-                    <th className="text-right px-3 py-2 font-medium w-32">{t('boq.markup_amount', { defaultValue: 'Amount' })}</th>
-                    <th className="text-center px-3 py-2 font-medium w-16">{t('boq.markup_active', { defaultValue: 'Active' })}</th>
-                    <th className="w-10 px-2 py-2" />
+                  <tr>
+                    <th className="w-6" />
+                    <th>{t('boq.markup_name', { defaultValue: 'Name' })}</th>
+                    <th>{t('boq.markup_category', { defaultValue: 'Category' })}</th>
+                    <th className="text-right w-20">{t('boq.markup_percentage', { defaultValue: '%' })}</th>
+                    <th className="text-right w-32">{t('boq.markup_amount', { defaultValue: 'Amount' })}</th>
+                    <th className="text-center w-16">{t('boq.markup_active', { defaultValue: 'Active' })}</th>
+                    <th className="w-10" />
                   </tr>
                 </thead>
                 <tbody>
@@ -627,9 +693,9 @@ export function MarkupPanel({ boqId, markups, directCost, currencySymbol, curren
                         key={markup.id}
                         data-markup-id={markup.id}
                         className={clsx(
-                          'group border-b border-border-light last:border-b-0 transition-colors',
+                          'group last:border-b-0',
                           !markup.is_active && 'opacity-50',
-                          'hover:bg-surface-secondary/30',
+                          '',
                         )}
                       >
                         {/* Grip. Rests at `secondary`, the same step the assembly
@@ -638,13 +704,13 @@ export function MarkupPanel({ boqId, markups, directCost, currencySymbol, curren
                             resting at either one is a grey the user never sees. */}
                         <td
                           data-testid="markup-drag-grip"
-                          className="px-2 py-2 text-content-secondary group-hover:text-content-primary transition-colors"
+                          className="text-content-secondary group-hover:text-content-primary transition-colors"
                         >
                           <GripVertical size={14} className="cursor-grab" />
                         </td>
 
                         {/* Name */}
-                        <td className="px-3 py-2">
+                        <td>
                           {isEditing && editState.field === 'name' ? (
                             <input
                               autoFocus
@@ -652,7 +718,7 @@ export function MarkupPanel({ boqId, markups, directCost, currencySymbol, curren
                               onChange={(e) => setEditState({ ...editState, value: e.target.value })}
                               onBlur={handleCommitEdit}
                               onKeyDown={handleKeyDown}
-                              className="w-full rounded border border-oe-blue px-1.5 py-0.5 text-sm bg-surface-primary outline-none"
+                              className="oe-input-sm w-full"
                             />
                           ) : (
                             <span className="flex items-center gap-1.5 min-w-0">
@@ -692,7 +758,7 @@ export function MarkupPanel({ boqId, markups, directCost, currencySymbol, curren
                         </td>
 
                         {/* Category badge */}
-                        <td className="px-3 py-2">
+                        <td>
                           {isEditing && editState.field === 'category' ? (
                             <select
                               autoFocus
@@ -701,7 +767,7 @@ export function MarkupPanel({ boqId, markups, directCost, currencySymbol, curren
                                 setEditState({ ...editState, value: e.target.value });
                               }}
                               onBlur={handleCommitEdit}
-                              className="rounded border border-oe-blue px-1 py-0.5 text-xs bg-surface-primary outline-none"
+                              className="oe-select-sm"
                             >
                               {CATEGORIES.map((cat) => (
                                 <option key={cat} value={cat}>
@@ -728,7 +794,7 @@ export function MarkupPanel({ boqId, markups, directCost, currencySymbol, curren
                             decided. Offering an editable percentage on those
                             would take a number the estimator typed and price
                             nothing with it. */}
-                        <td className="px-3 py-2 text-right">
+                        <td className="text-right">
                           {isEditing && editState.field === 'percentage' ? (
                             <input
                               autoFocus
@@ -738,7 +804,7 @@ export function MarkupPanel({ boqId, markups, directCost, currencySymbol, curren
                               onChange={(e) => setEditState({ ...editState, value: e.target.value })}
                               onBlur={handleCommitEdit}
                               onKeyDown={handleKeyDown}
-                              className="w-16 rounded border border-oe-blue px-1.5 py-0.5 text-sm text-right bg-surface-primary outline-none"
+                              className="oe-input-sm w-16 text-right"
                             />
                           ) : markup.markup_type === 'percentage' ? (
                             <span
@@ -753,17 +819,17 @@ export function MarkupPanel({ boqId, markups, directCost, currencySymbol, curren
                         </td>
 
                         {/* Amount */}
-                        <td className="px-3 py-2 text-right tabular-nums text-content-secondary">
+                        <td className="text-right tabular-nums text-content-secondary">
                           {fmtWithCurrency(amount, locale, currencyCode)}
                         </td>
 
                         {/* Active toggle */}
-                        <td className="px-3 py-2 text-center">
+                        <td className="text-center">
                           <button
                             onClick={() => handleToggleActive(markup)}
                             className={clsx(
                               'relative inline-flex h-5 w-9 items-center rounded-full transition-colors',
-                              markup.is_active ? 'bg-oe-blue' : 'bg-gray-300 dark:bg-gray-600',
+                              markup.is_active ? 'bg-oe-blue' : 'bg-border',
                             )}
                             aria-label={t('boq.markup_active', { defaultValue: 'Active' })}
                           >
@@ -777,11 +843,11 @@ export function MarkupPanel({ boqId, markups, directCost, currencySymbol, curren
                         </td>
 
                         {/* Delete */}
-                        <td className="px-2 py-2 text-center">
+                        <td className="text-center">
                           <button
                             onClick={() => deleteMutation.mutate(markup.id)}
                             disabled={deleteMutation.isPending}
-                            className="text-content-quaternary hover:text-red-500 transition-colors"
+                            className="text-content-quaternary hover:text-semantic-error transition-colors"
                             aria-label={t('common.delete', { defaultValue: 'Delete' })}
                           >
                             <Trash2 size={14} />

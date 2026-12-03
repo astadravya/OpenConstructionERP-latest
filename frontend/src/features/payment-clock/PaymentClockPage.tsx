@@ -13,8 +13,10 @@ import { Link } from 'react-router-dom';
 import { Scale } from 'lucide-react';
 
 import { CollapsibleSection } from '@/shared/ui/CollapsibleSection';
+import { PageHeader } from '@/shared/ui/PageHeader';
 
 import { PaymentClockPanel } from './PaymentClockPanel';
+import { VideoHint } from '@/features/videos/VideoHint';
 
 function ModLink({ to, children }: { to: string; children: ReactNode }) {
   return (
@@ -28,14 +30,19 @@ export function PaymentClockPage() {
   const { t } = useTranslation();
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 animate-fade-in">
+      <PageHeader
+        srTitle={t('nav.payment_clock', { defaultValue: 'Payment Clock' })}
+        subtitle={t('onboarding.mod_payment_clock_desc', { defaultValue: 'Statutory payment regimes: due dates, notice deadlines and the consequence of missing one' })}
+      />
       <CollapsibleSection
         storageKey="payment_clock.how"
-        icon={<Scale size={15} className="text-oe-blue" />}
+        icon={<Scale size={16} className="text-oe-blue" />}
         title={t('payment_clock.flow_title', {
           defaultValue: 'How the payment clock works, and what it protects',
         })}
       >
+        <VideoHint topic="payment-notice" className="float-right ml-2" />
         <p className="text-xs text-content-tertiary">
           {t('payment_clock.flow_intro', {
             defaultValue:

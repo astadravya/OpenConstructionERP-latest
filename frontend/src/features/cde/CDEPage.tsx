@@ -3,13 +3,12 @@
 import React, { Fragment, useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Link, useParams, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import clsx from 'clsx';
 import {
   Database,
   Search,
   Plus,
-  X,
   ChevronDown,
   ChevronRight,
   ArrowRight,
@@ -24,7 +23,7 @@ import {
   Users,
   Gauge,
 } from 'lucide-react';
-import { Button, Card, Badge, EmptyState, Breadcrumb, DateDisplay, ConfirmDialog, RecoveryCard, SkeletonTable, ModuleGuideButton, CollapsibleSection } from '@/shared/ui';
+import { Button, Card, Badge, EmptyState, Breadcrumb, DateDisplay, ConfirmDialog, WideModal, KpiBand, RecoveryCard, SkeletonTable, ModuleGuideButton, CollapsibleSection } from '@/shared/ui';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { DismissibleInfo, IntroRichText } from '@/shared/ui/DismissibleInfo';
 import { RequiresProject } from '@/shared/auth/RequiresProject';
@@ -33,7 +32,7 @@ import { apiGet, type Page } from '@/shared/lib/api';
 import { fetchProjectList } from '@/shared/lib/projectList';
 import { TruncationNotice } from '@/shared/ui/TruncationNotice';
 import { useToastStore } from '@/stores/useToastStore';
-import { useProjectContextStore } from '@/stores/useProjectContextStore';
+import { useResolvedProjectId } from '@/shared/hooks/useActiveProjectId';
 import { useAuthStore } from '@/stores/useAuthStore';
 import {
   fetchCDEContainers,
@@ -54,6 +53,7 @@ import {
   type TransitionPayload,
 } from './api';
 import { CDEApprovalPresetsCard } from './CDEApprovalPresetsCard';
+import { CDENamingCard } from './CDENamingCard';
 import { CDEHistoryDrawer } from './CDEHistoryDrawer';
 import { CDETransmittalsBadge } from './CDETransmittalsBadge';
 import { CDESetupWizard } from './CDESetupWizard';
@@ -85,14 +85,14 @@ const STATE_CONFIG: Record<
 > = {
   wip: {
     variant: 'warning',
-    cls: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400',
+    cls: 'bg-semantic-warning-bg text-semantic-warning',
     label: 'WIP',
   },
   shared: { variant: 'blue', cls: '', label: 'Shared' },
   published: { variant: 'success', cls: '', label: 'Published' },
   archived: {
     variant: 'neutral',
-    cls: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400',
+    cls: 'bg-surface-secondary text-content-secondary',
     label: 'Archived',
   },
 };
@@ -128,12 +128,12 @@ const DISCIPLINE_LABELS: Record<CDEDiscipline, string> = {
 
 const DISCIPLINE_COLORS: Record<CDEDiscipline, string> = {
   architecture: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400',
-  structural: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400',
-  mep: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400',
-  civil: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400',
-  landscape: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400',
+  structural: 'bg-semantic-error-bg text-semantic-error',
+  mep: 'bg-semantic-success-bg text-semantic-success',
+  civil: 'bg-semantic-warning-bg text-semantic-warning',
+  landscape: 'bg-semantic-success-bg text-semantic-success',
   interior: 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400',
-  other: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400',
+  other: 'bg-surface-secondary text-content-secondary',
 };
 
 const inputCls =
@@ -215,24 +215,28 @@ function CreateCDEModal({
   }, [onClose]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-lg animate-fade-in">
-      <div className="w-full max-w-2xl bg-surface-elevated rounded-xl shadow-xl border border-border animate-card-in mx-4 max-h-[90vh] overflow-y-auto" role="dialog" aria-label={t('cde.new_container', { defaultValue: 'New Container' })}>
-        {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-border-light">
-          <h2 className="text-lg font-semibold text-content-primary">
-            {t('cde.new_container', { defaultValue: 'New Container' })}
-          </h2>
-          <button
-            onClick={onClose}
-            aria-label={t('common.close', { defaultValue: 'Close' })}
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-content-tertiary hover:bg-surface-secondary hover:text-content-primary transition-colors"
-          >
-            <X size={18} />
-          </button>
-        </div>
-
-        {/* Form */}
-        <div className="px-6 py-4 space-y-4">
+    <WideModal
+      open
+      onClose={onClose}
+      title={t('cde.new_container', { defaultValue: 'New Container' })}
+      size="md"
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={isPending}>
+            {t('common.cancel', { defaultValue: 'Cancel' })}
+          </Button>
+          <Button variant="primary" onClick={handleSubmit} disabled={isPending}>
+            {isPending ? (
+              <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent mr-2 shrink-0" />
+            ) : (
+              <Plus size={16} className="mr-1.5 shrink-0" />
+            )}
+            <span>{t('cde.create_container', { defaultValue: 'Create Container' })}</span>
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
           {errorMessage && (
             <div
               className="flex items-start gap-2 rounded-lg border border-semantic-error/30 bg-semantic-error/5 px-3 py-2 text-sm text-semantic-error"
@@ -250,7 +254,7 @@ function CreateCDEModal({
           {/* Two-column: Code + Discipline */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium text-content-primary mb-1.5">
+              <label className="oe-label">
                 {t('cde.field_code', { defaultValue: 'Container Code' })}{' '}
                 <span className="text-semantic-error">*</span>
               </label>
@@ -265,9 +269,7 @@ function CreateCDEModal({
                 })}
                 className={clsx(
                   inputCls,
-                  codeError &&
-                    'border-semantic-error focus:ring-red-300 focus:border-semantic-error',
-                )}
+                )} aria-invalid={!!(codeError)}
                 autoFocus
               />
               {codeError && (
@@ -277,14 +279,14 @@ function CreateCDEModal({
               )}
             </div>
             <div>
-              <label className="block text-sm font-medium text-content-primary mb-1.5">
+              <label className="oe-label">
                 {t('cde.field_discipline', { defaultValue: 'Discipline' })}
               </label>
               <div className="relative">
                 <select
                   value={form.discipline}
                   onChange={(e) => set('discipline', e.target.value as CDEDiscipline)}
-                  className={inputCls + ' appearance-none pr-9'}
+                  className={inputCls}
                 >
                   {(Object.keys(DISCIPLINE_LABELS) as CDEDiscipline[]).map((d) => (
                     <option key={d} value={d}>
@@ -301,7 +303,7 @@ function CreateCDEModal({
 
           {/* Title */}
           <div>
-            <label className="block text-sm font-medium text-content-primary mb-1.5">
+            <label className="oe-label">
               {t('cde.field_title', { defaultValue: 'Title' })}{' '}
               <span className="text-semantic-error">*</span>
             </label>
@@ -316,9 +318,7 @@ function CreateCDEModal({
               })}
               className={clsx(
                 inputCls,
-                titleError &&
-                  'border-semantic-error focus:ring-red-300 focus:border-semantic-error',
-              )}
+              )} aria-invalid={!!(titleError)}
             />
             {titleError && (
               <p className="mt-1 text-xs text-semantic-error">
@@ -330,14 +330,14 @@ function CreateCDEModal({
           {/* Two-column: State + Suitability Code (state-aware dropdown) */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium text-content-primary mb-1.5">
+              <label className="oe-label">
                 {t('cde.field_state', { defaultValue: 'State' })}
               </label>
               <div className="relative">
                 <select
                   value={form.cde_state}
                   onChange={(e) => set('cde_state', e.target.value as CDEState)}
-                  className={inputCls + ' appearance-none pr-9'}
+                  className={inputCls}
                   aria-label={t('cde.field_state', { defaultValue: 'State' })}
                 >
                   {STATE_ORDER.map((s) => (
@@ -354,7 +354,7 @@ function CreateCDEModal({
             <div>
               <label
                 htmlFor="cde-suitability-select"
-                className="block text-sm font-medium text-content-primary mb-1.5"
+                className="oe-label"
               >
                 {t('cde.field_suitability', { defaultValue: 'Suitability Code' })}
               </label>
@@ -363,7 +363,7 @@ function CreateCDEModal({
                   id="cde-suitability-select"
                   value={form.suitability_code}
                   onChange={(e) => set('suitability_code', e.target.value)}
-                  className={inputCls + ' appearance-none pr-9'}
+                  className={inputCls}
                   aria-label={t('cde.field_suitability', { defaultValue: 'Suitability Code' })}
                 >
                   <option value="">
@@ -384,7 +384,7 @@ function CreateCDEModal({
 
           {/* Classification */}
           <div>
-            <label className="block text-sm font-medium text-content-primary mb-1.5">
+            <label className="oe-label">
               {t('cde.field_classification', { defaultValue: 'Classification' })}
             </label>
             <input
@@ -396,24 +396,8 @@ function CreateCDEModal({
               className={inputCls}
             />
           </div>
-        </div>
-
-        {/* Footer */}
-        <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-border-light">
-          <Button variant="ghost" onClick={onClose} disabled={isPending}>
-            {t('common.cancel', { defaultValue: 'Cancel' })}
-          </Button>
-          <Button variant="primary" onClick={handleSubmit} disabled={isPending}>
-            {isPending ? (
-              <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent mr-2 shrink-0" />
-            ) : (
-              <Plus size={16} className="mr-1.5 shrink-0" />
-            )}
-            <span>{t('cde.create_container', { defaultValue: 'Create Container' })}</span>
-          </Button>
-        </div>
       </div>
-    </div>
+    </WideModal>
   );
 }
 
@@ -457,26 +441,31 @@ function ApprovalSignatureModal({
   }, [onClose]);
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-lg animate-fade-in"
-      role="dialog"
-      aria-label={t('cde.approval_modal_title', { defaultValue: 'Gate B approval signature' })}
-    >
-      <div className="w-full max-w-lg bg-surface-elevated rounded-xl shadow-xl border border-border animate-card-in mx-4">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-border-light">
-          <h2 className="text-lg font-semibold text-content-primary">
-            {t('cde.approval_modal_title', { defaultValue: 'Gate B approval signature' })}
-          </h2>
-          <button
-            onClick={onClose}
-            aria-label={t('common.close', { defaultValue: 'Close' })}
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-content-tertiary hover:bg-surface-secondary"
+    <WideModal
+      open
+      onClose={onClose}
+      title={t('cde.approval_modal_title', { defaultValue: 'Gate B approval signature' })}
+      size="sm"
+      busy={isPending}
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={isPending}>
+            {t('common.cancel', { defaultValue: 'Cancel' })}
+          </Button>
+          <Button
+            variant="primary"
+            onClick={handleSubmit}
+            disabled={isPending || !canSubmit}
           >
-            <X size={18} />
-          </button>
-        </div>
-
-        <div className="px-6 py-4 space-y-4">
+            {isPending && (
+              <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent mr-2 shrink-0" />
+            )}
+            {t('cde.approval_submit', { defaultValue: 'Sign and publish' })}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
           <p className="text-sm text-content-secondary">
             {t('cde.approval_modal_body', {
               defaultValue:
@@ -487,7 +476,7 @@ function ApprovalSignatureModal({
           <div>
             <label
               htmlFor="cde-approval-sig"
-              className="block text-sm font-medium text-content-primary mb-1.5"
+              className="oe-label"
             >
               {t('cde.approval_field_signature', { defaultValue: 'Signature' })}{' '}
               <span className="text-semantic-error">*</span>
@@ -504,8 +493,7 @@ function ApprovalSignatureModal({
               })}
               className={clsx(
                 inputCls,
-                sigError && 'border-semantic-error focus:ring-red-300 focus:border-semantic-error',
-              )}
+              )} aria-invalid={!!(sigError)}
               autoFocus
             />
             {sigError && (
@@ -519,7 +507,7 @@ function ApprovalSignatureModal({
           <div>
             <label
               htmlFor="cde-approval-comments"
-              className="block text-sm font-medium text-content-primary mb-1.5"
+              className="oe-label"
             >
               {t('cde.approval_field_comments', { defaultValue: 'Comments' })}
             </label>
@@ -528,31 +516,14 @@ function ApprovalSignatureModal({
               value={comments}
               onChange={(e) => setComments(e.target.value)}
               rows={3}
-              className="w-full rounded-lg border border-border bg-surface-primary px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue resize-none"
+              className="oe-textarea w-full resize-none"
               placeholder={t('cde.approval_comments_placeholder', {
                 defaultValue: 'Optional notes for the audit trail...',
               })}
             />
           </div>
-        </div>
-
-        <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-border-light">
-          <Button variant="ghost" onClick={onClose} disabled={isPending}>
-            {t('common.cancel', { defaultValue: 'Cancel' })}
-          </Button>
-          <Button
-            variant="primary"
-            onClick={handleSubmit}
-            disabled={isPending || !canSubmit}
-          >
-            {isPending && (
-              <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent mr-2 shrink-0" />
-            )}
-            {t('cde.approval_submit', { defaultValue: 'Sign and publish' })}
-          </Button>
-        </div>
       </div>
-    </div>
+    </WideModal>
   );
 }
 
@@ -707,36 +678,38 @@ function LinkDocumentModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-lg animate-fade-in"
-      onClick={onClose}
-    >
-      <div
-        className="bg-surface-primary rounded-xl shadow-2xl border border-border w-full max-w-lg mx-4 max-h-[80vh] flex flex-col animate-scale-in"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-border shrink-0">
-          <div>
-            <div className="flex items-center gap-2">
-              <Link2 size={18} className="text-oe-blue" />
-              <h3 className="text-base font-semibold">
-                {t('cde.link_documents', { defaultValue: 'Link Documents' })}
-              </h3>
-            </div>
-            <p className="text-xs text-content-secondary mt-0.5">
-              {container.container_code} — {container.title}
-            </p>
+    <WideModal
+      open
+      onClose={onClose}
+      title={t('cde.link_documents', { defaultValue: 'Link Documents' })}
+      subtitle={`${container.container_code} - ${container.title}`}
+      size="md"
+      busy={linking}
+      footer={
+        <div className="flex w-full items-center justify-between gap-2">
+          <span className="text-xs text-content-tertiary">
+            {filtered.length} {t('cde.documents_available', { defaultValue: 'documents available' })}
+          </span>
+          <div className="flex gap-2">
+            <Button variant="ghost" size="sm" onClick={onClose}>
+              {t('common.cancel', { defaultValue: 'Cancel' })}
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={handleLink}
+              disabled={selected.length === 0 || linking}
+            >
+              <Link2 size={14} className="mr-1" />
+              {linking
+                ? t('cde.linking', { defaultValue: 'Linking...' })
+                : `${t('cde.link_selected', { defaultValue: 'Link' })} ${selected.length} ${t('cde.documents', { defaultValue: 'Document(s)' })}`}
+            </Button>
           </div>
-          <button
-            onClick={onClose}
-            aria-label={t('common.close', { defaultValue: 'Close' })}
-            className="p-1 rounded hover:bg-surface-secondary"
-          >
-            <X size={16} />
-          </button>
         </div>
-
+      }
+    >
+      <div className="-mx-5 -my-4 flex flex-col">
         {/* Search */}
         <div className="px-5 py-3 border-b border-border shrink-0">
           <div className="relative">
@@ -745,7 +718,7 @@ function LinkDocumentModal({
               className="absolute start-3 top-1/2 -translate-y-1/2 text-content-quaternary"
             />
             <input
-              className="h-9 w-full rounded-lg border border-border bg-surface-primary ps-9 pe-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue"
+              className="oe-input w-full ps-9 pe-3"
               placeholder={t('cde.search_documents', {
                 defaultValue: 'Search documents...',
               })}
@@ -830,31 +803,8 @@ function LinkDocumentModal({
             is not linkable and only this line would say so. Gated on the
             server page, never on the search-filtered rows. */}
         {docPage ? <TruncationNotice page={docPage} className="px-5 pb-2" /> : null}
-
-        {/* Footer */}
-        <div className="flex items-center justify-between px-5 py-3 border-t border-border shrink-0">
-          <span className="text-xs text-content-tertiary">
-            {filtered.length} {t('cde.documents_available', { defaultValue: 'documents available' })}
-          </span>
-          <div className="flex gap-2">
-            <Button variant="ghost" size="sm" onClick={onClose}>
-              {t('common.cancel', { defaultValue: 'Cancel' })}
-            </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={handleLink}
-              disabled={selected.length === 0 || linking}
-            >
-              <Link2 size={14} className="mr-1" />
-              {linking
-                ? t('cde.linking', { defaultValue: 'Linking...' })
-                : `${t('cde.link_selected', { defaultValue: 'Link' })} ${selected.length} ${t('cde.documents', { defaultValue: 'Document(s)' })}`}
-            </Button>
-          </div>
-        </div>
       </div>
-    </div>
+    </WideModal>
   );
 }
 
@@ -943,6 +893,16 @@ const ContainerRow = React.memo(function ContainerRow({
         <span className="flex-1 min-w-0">
           <span className="block text-sm text-content-primary truncate">
             {container.title}
+            {container.owner_org_code && (
+              <span
+                className="ms-2"
+                title={t('cde.org_owner_badge', { defaultValue: 'Owned by {{name}}', name: container.owner_org_name ?? '' })}
+              >
+                <Badge variant="neutral" size="sm" className="font-mono">
+                  {container.owner_org_code}
+                </Badge>
+              </span>
+            )}
           </span>
           {container.description && (
             <span className="block text-2xs text-content-tertiary truncate">
@@ -1036,7 +996,7 @@ const ContainerRow = React.memo(function ContainerRow({
                 navigate(`/transmittals?create=true&container_id=${container.id}`);
               }}
             >
-              <Send size={13} className="mr-1" />
+              <Send size={14} className="mr-1" />
               {t('cde.send_transmittal', { defaultValue: 'Send via Transmittal' })}
             </Button>
             {/* Submit for approval — hands the container off into the
@@ -1053,7 +1013,7 @@ const ContainerRow = React.memo(function ContainerRow({
                 defaultValue: 'Raise a submittal for this container',
               })}
             >
-              <FileCheck size={13} className="mr-1" />
+              <FileCheck size={14} className="mr-1" />
               {t('cde.submit_for_approval', { defaultValue: 'Submit for approval' })}
             </Button>
             {/* History drawer */}
@@ -1074,7 +1034,7 @@ const ContainerRow = React.memo(function ContainerRow({
 
           {/* Revision history / Documents in container */}
           <div>
-            <p className="text-xs text-content-tertiary mb-2 font-medium uppercase tracking-wide">
+            <p className="oe-overline mb-2">
               {t('cde.label_revisions', { defaultValue: 'Revisions' })}
             </p>
             {revisionsLoading ? (
@@ -1110,7 +1070,7 @@ const ContainerRow = React.memo(function ContainerRow({
 function RevisionItem({ revision }: { revision: CDERevision }) {
   const { t } = useTranslation();
   return (
-    <div className="flex items-center gap-3 rounded-lg bg-surface-secondary p-2.5 text-sm">
+    <div className="flex items-center gap-3 rounded-lg bg-surface-secondary p-2 text-sm">
       <span className="font-mono font-semibold text-content-secondary w-12 shrink-0">
         {revision.revision_code}
       </span>
@@ -1191,7 +1151,7 @@ function HowCdeWorks() {
   return (
     <CollapsibleSection
       storageKey="cde.how"
-      icon={<Network size={15} className="text-oe-blue" />}
+      icon={<Network size={16} className="text-oe-blue" />}
       title={t('cde.flow_title', { defaultValue: 'How the CDE fits together' })}
     >
       <p className="text-xs text-content-tertiary">
@@ -1201,12 +1161,12 @@ function HowCdeWorks() {
         })}
       </p>
 
-      <ol className="mt-3 flex flex-col gap-2 lg:flex-row lg:items-stretch">
+      <ol className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 2xl:flex 2xl:flex-row 2xl:items-stretch">
         {steps.map((s, i) => (
           <Fragment key={s.title}>
             <li className="flex-1 rounded-lg border border-border-light bg-surface-secondary/40 p-3">
               <div className="flex items-center gap-2">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-oe-blue-subtle text-2xs font-bold text-oe-blue-text">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-oe-blue-subtle text-2xs font-semibold text-oe-blue-text">
                   {i + 1}
                 </span>
                 <span className="flex items-center gap-1 text-xs font-semibold text-content-primary">
@@ -1219,7 +1179,7 @@ function HowCdeWorks() {
             {i < steps.length - 1 && (
               <li
                 aria-hidden="true"
-                className="hidden shrink-0 items-center self-center text-content-quaternary lg:flex"
+                className="hidden shrink-0 items-center self-center text-content-quaternary 2xl:flex"
               >
                 <ArrowRight size={16} />
               </li>
@@ -1258,9 +1218,9 @@ function HowCdeWorks() {
  *  approver, viewer throughout). Initial-badge colours, no extra icon imports. */
 const ROLE_ACCENT: Record<string, string> = {
   author: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400',
-  reviewer: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400',
-  approver: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400',
-  viewer: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400',
+  reviewer: 'bg-semantic-warning-bg text-semantic-warning',
+  approver: 'bg-semantic-success-bg text-semantic-success',
+  viewer: 'bg-surface-secondary text-content-secondary',
 };
 
 /**
@@ -1281,12 +1241,13 @@ function CdeFunctionalRoles() {
   const { roles, states, matrix } = data;
 
   return (
-    <Card padding="md">
-      <h2 className="flex items-center gap-1.5 text-sm font-semibold text-content-primary">
-        <Users size={15} className="text-oe-blue" />
-        {t('cde.roles_title', { defaultValue: 'Roles and responsibilities' })}
-      </h2>
-      <p className="mt-1 text-xs text-content-tertiary">
+    <CollapsibleSection
+      storageKey="cde.roles"
+      defaultCollapsed
+      icon={<Users size={16} className="text-oe-blue" />}
+      title={t('cde.roles_title', { defaultValue: 'Roles and responsibilities' })}
+    >
+      <p className="text-xs text-content-tertiary">
         {t('cde.roles_intro', {
           defaultValue:
             'ISO 19650 organises information work around four functional roles. Agree who does what once and reuse it on every discipline - the same person can author their own package and only view another.',
@@ -1305,7 +1266,7 @@ function CdeFunctionalRoles() {
               <div className="flex items-center gap-2">
                 <span
                   className={clsx(
-                    'flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-2xs font-bold',
+                    'flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-2xs font-semibold',
                     ROLE_ACCENT[role.key] ?? ROLE_ACCENT.viewer,
                   )}
                   aria-hidden="true"
@@ -1329,14 +1290,14 @@ function CdeFunctionalRoles() {
 
       {/* Responsibility matrix: what each role does in each state */}
       <div className="mt-3 overflow-x-auto">
-        <table className="w-full min-w-[34rem] border-collapse text-2xs">
+        <table className="oe-table-compact w-full min-w-[34rem] text-2xs">
           <thead>
-            <tr className="text-content-tertiary">
-              <th className="px-2 py-1.5 text-left font-medium uppercase tracking-wide">
+            <tr>
+              <th>
                 {t('cde.roles_matrix_state', { defaultValue: 'State' })}
               </th>
               {roles.map((role) => (
-                <th key={role.key} className="px-2 py-1.5 text-left font-medium">
+                <th key={role.key}>
                   {t(`cde.role_${role.key}_name`, { defaultValue: role.name })}
                 </th>
               ))}
@@ -1346,8 +1307,8 @@ function CdeFunctionalRoles() {
             {states.map((state) => {
               const cfg = STATE_CONFIG[state] ?? STATE_CONFIG.wip;
               return (
-                <tr key={state} className="border-t border-border-light">
-                  <td className="px-2 py-1.5">
+                <tr key={state}>
+                  <td>
                     <Badge variant={cfg.variant} size="sm" className={cfg.cls}>
                       {t(`cde.state_${state}`, { defaultValue: cfg.label })}
                     </Badge>
@@ -1359,7 +1320,7 @@ function CdeFunctionalRoles() {
                       <td
                         key={role.key}
                         className={clsx(
-                          'px-2 py-1.5',
+                          '',
                           idle ? 'text-content-quaternary' : 'text-content-secondary',
                         )}
                       >
@@ -1373,7 +1334,7 @@ function CdeFunctionalRoles() {
           </tbody>
         </table>
       </div>
-    </Card>
+    </CollapsibleSection>
   );
 }
 
@@ -1388,10 +1349,10 @@ const READINESS_LEVEL: Record<
   ReadinessLevel,
   { variant: 'neutral' | 'blue' | 'success' | 'warning'; bar: string; label: string }
 > = {
-  not_started: { variant: 'neutral', bar: 'bg-gray-300 dark:bg-gray-600', label: 'Not started' },
-  forming: { variant: 'warning', bar: 'bg-amber-400', label: 'Forming' },
+  not_started: { variant: 'neutral', bar: 'bg-border', label: 'Not started' },
+  forming: { variant: 'warning', bar: 'bg-semantic-warning', label: 'Forming' },
   operational: { variant: 'blue', bar: 'bg-oe-blue', label: 'Operational' },
-  mature: { variant: 'success', bar: 'bg-green-500', label: 'Mature' },
+  mature: { variant: 'success', bar: 'bg-semantic-success', label: 'Mature' },
 };
 
 /**
@@ -1434,15 +1395,17 @@ function CdeReadiness({ projectId }: { projectId: string }) {
   const done = data.signals.filter((s) => s.done).length;
 
   return (
-    <Card padding="md">
+    <CollapsibleSection
+      storageKey="cde.readiness"
+      defaultCollapsed
+      icon={<Gauge size={16} className="text-oe-blue" />}
+      title={t('cde.readiness_title', { defaultValue: 'Go-live readiness' })}
+      subtitle={`${data.score}/100 · ${t(`cde.readiness_level_${level}`, { defaultValue: cfg.label })}`}
+    >
       {/* Header + score */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="flex items-center gap-1.5 text-sm font-semibold text-content-primary">
-            <Gauge size={15} className="text-oe-blue" />
-            {t('cde.readiness_title', { defaultValue: 'Go-live readiness' })}
-          </h2>
-          <p className="mt-1 max-w-xl text-xs text-content-tertiary">
+          <p className="max-w-xl text-xs text-content-tertiary">
             {t('cde.readiness_intro', {
               defaultValue:
                 'Standing up a CDE is more than switching it on. This scores how far this project has actually run the ISO 19650 workflow - naming, classification, the move through Shared and Published, signed gates and versioned revisions - and points at the next few things to fix.',
@@ -1452,7 +1415,7 @@ function CdeReadiness({ projectId }: { projectId: string }) {
         <div className="flex shrink-0 items-center gap-3">
           <div className="text-right">
             <div className="flex items-baseline gap-1">
-              <span className="text-3xl font-bold tabular-nums leading-none text-content-primary">
+              <span className="text-3xl font-semibold tabular-nums leading-none text-content-primary">
                 {data.score}
               </span>
               <span className="text-sm font-medium text-content-tertiary">/100</span>
@@ -1509,7 +1472,7 @@ function CdeReadiness({ projectId }: { projectId: string }) {
               className={clsx(
                 'flex items-center gap-2 rounded-lg border px-2.5 py-1.5',
                 s.done
-                  ? 'border-green-200 bg-green-50/60 dark:border-green-900/40 dark:bg-green-900/10'
+                  ? 'border-semantic-success/30 bg-semantic-success/10'
                   : 'border-border-light bg-surface-secondary/40',
               )}
               title={hint}
@@ -1518,12 +1481,12 @@ function CdeReadiness({ projectId }: { projectId: string }) {
                 className={clsx(
                   'flex h-4 w-4 shrink-0 items-center justify-center rounded-full border',
                   s.done
-                    ? 'border-green-500 bg-green-500 text-white'
+                    ? 'border-semantic-success/60 bg-semantic-success text-white'
                     : 'border-border text-transparent',
                 )}
                 aria-hidden="true"
               >
-                {s.done && <Check size={11} strokeWidth={3} />}
+                {s.done && <Check size={12} strokeWidth={3} />}
               </span>
               <span
                 className={clsx(
@@ -1541,7 +1504,7 @@ function CdeReadiness({ projectId }: { projectId: string }) {
       {/* Next actions nudge */}
       {data.next_actions.length > 0 && (
         <div className="mt-3 flex flex-col gap-1 border-t border-border-light pt-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-2">
-          <span className="text-2xs font-semibold uppercase tracking-wide text-content-secondary">
+          <span className="oe-overline">
             {t('cde.readiness_next', { defaultValue: 'Next' })}
           </span>
           {data.next_actions.map((a, i) => (
@@ -1554,7 +1517,7 @@ function CdeReadiness({ projectId }: { projectId: string }) {
           ))}
         </div>
       )}
-    </Card>
+    </CollapsibleSection>
   );
 }
 
@@ -1563,14 +1526,12 @@ function CdeReadiness({ projectId }: { projectId: string }) {
 export function CDEPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { projectId: routeProjectId } = useParams<{ projectId: string }>();
   // `?container=<id>` deep-links one container (the notification sent when a
   // container is published points here).
   const [searchParams] = useSearchParams();
   const focusContainerId = searchParams.get('container');
   const qc = useQueryClient();
   const addToast = useToastStore((s) => s.addToast);
-  const activeProjectId = useProjectContextStore((s) => s.activeProjectId);
   // Authoritative role drives which container actions are offered (the
   // backend gates promotions by role — see canRoleCrossGate).
   const userRole = useAuthStore((s) => s.userRole);
@@ -1582,13 +1543,13 @@ export function CDEPage() {
   const [stateFilter, setStateFilter] = useState<CDEState | ''>('');
 
   // Data
-  const { data: projects = [] } = useQuery({
+  const { data: projects = [], isSuccess: projectsLoaded } = useQuery({
     queryKey: ['projects'],
     queryFn: () => fetchProjectList<Project[]>(),
     staleTime: 5 * 60_000,
   });
 
-  const projectId = routeProjectId || activeProjectId || projects[0]?.id || '';
+  const projectId = useResolvedProjectId(projects, projectsLoaded);
   const projectName = projects.find((p) => p.id === projectId)?.name || '';
 
   const {
@@ -1973,53 +1934,24 @@ export function CDEPage() {
           apply_approval_preset). Renders whenever a project is in context. */}
       {projectId && <CDEApprovalPresetsCard projectId={projectId} />}
 
+      {/* Document naming mask: preset, code lists, enforcement, folder overrides. */}
+      {projectId && <CDENamingCard projectId={projectId} />}
+
       {/* Summary cards — fed by the /cde/stats aggregate endpoint. Shows the
           full ISO 19650 lifecycle (Total + every state) so users can see how
           many containers sit in WIP, Shared, Published and Archived at a
           glance. */}
       {projectId && stats && stats.total > 0 && (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-          <div className="flex flex-col rounded-xl border border-border-light bg-surface-elevated/90 p-3 shadow-xs transition-shadow duration-normal ease-oe hover:shadow-sm">
-            <span className="text-2xs font-medium uppercase tracking-wide text-content-tertiary">
-              {t('cde.stat_total', { defaultValue: 'Total containers' })}
-            </span>
-            <span className="mt-1 text-2xl font-bold tabular-nums text-content-primary">
-              {stats.total}
-            </span>
-          </div>
-          <div className="flex flex-col rounded-xl border border-border-light bg-surface-elevated/90 p-3 shadow-xs transition-shadow duration-normal ease-oe hover:shadow-sm">
-            <span className="text-2xs font-medium uppercase tracking-wide text-content-tertiary">
-              {t('cde.state_wip', { defaultValue: 'WIP' })}
-            </span>
-            <span className="mt-1 text-2xl font-bold tabular-nums text-content-primary">
-              {stats.by_state?.wip ?? 0}
-            </span>
-          </div>
-          <div className="flex flex-col rounded-xl border border-border-light bg-surface-elevated/90 p-3 shadow-xs transition-shadow duration-normal ease-oe hover:shadow-sm">
-            <span className="text-2xs font-medium uppercase tracking-wide text-content-tertiary">
-              {t('cde.state_shared', { defaultValue: 'Shared' })}
-            </span>
-            <span className="mt-1 text-2xl font-bold tabular-nums text-content-primary">
-              {stats.by_state?.shared ?? 0}
-            </span>
-          </div>
-          <div className="flex flex-col rounded-xl border border-border-light bg-surface-elevated/90 p-3 shadow-xs transition-shadow duration-normal ease-oe hover:shadow-sm">
-            <span className="text-2xs font-medium uppercase tracking-wide text-content-tertiary">
-              {t('cde.state_published', { defaultValue: 'Published' })}
-            </span>
-            <span className="mt-1 text-2xl font-bold tabular-nums text-content-primary">
-              {stats.by_state?.published ?? 0}
-            </span>
-          </div>
-          <div className="flex flex-col rounded-xl border border-border-light bg-surface-elevated/90 p-3 shadow-xs transition-shadow duration-normal ease-oe hover:shadow-sm">
-            <span className="text-2xs font-medium uppercase tracking-wide text-content-tertiary">
-              {t('cde.state_archived', { defaultValue: 'Archived' })}
-            </span>
-            <span className="mt-1 text-2xl font-bold tabular-nums text-content-primary">
-              {stats.by_state?.archived ?? 0}
-            </span>
-          </div>
-        </div>
+        <KpiBand
+          columns={5}
+          items={[
+            { key: 'total', label: t('cde.stat_total', { defaultValue: 'Total containers' }), value: stats.total },
+            { key: 'wip', label: t('cde.state_wip', { defaultValue: 'WIP' }), value: stats.by_state?.wip ?? 0 },
+            { key: 'shared', label: t('cde.state_shared', { defaultValue: 'Shared' }), value: stats.by_state?.shared ?? 0 },
+            { key: 'published', label: t('cde.state_published', { defaultValue: 'Published' }), value: stats.by_state?.published ?? 0 },
+            { key: 'archived', label: t('cde.state_archived', { defaultValue: 'Archived' }), value: stats.by_state?.archived ?? 0 },
+          ]}
+        />
       )}
 
       {/* State filter tabs */}
@@ -2073,7 +2005,7 @@ export function CDEPage() {
           placeholder={t('cde.search_placeholder', {
             defaultValue: 'Search containers...',
           })}
-          className={inputCls + ' pl-9'}
+          className={inputCls.replace('h-10', 'h-8') + ' pl-9'}
         />
       </div>
 
@@ -2130,7 +2062,7 @@ export function CDEPage() {
             </p>
             <Card padding="none" className="overflow-x-auto">
               {/* Table header */}
-              <div className="flex items-center gap-3 px-4 py-2.5 border-b border-border-light bg-surface-secondary/30 text-2xs font-medium text-content-tertiary uppercase tracking-wider min-w-[640px]">
+              <div className="oe-overline flex items-center gap-3 px-4 py-2.5 border-b border-border-light bg-surface-secondary/30 min-w-[640px]">
                 <span className="w-5" />
                 <span className="w-36">
                   {t('cde.col_code', { defaultValue: 'Code' })}

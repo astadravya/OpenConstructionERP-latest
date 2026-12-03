@@ -137,12 +137,16 @@ export function SideDrawer({
   // commits the initial transform before the transition kicks in.
   const [isShown, setIsShown] = useState(false);
 
+  // Registered before the Escape effect so Escape can yield to a newer overlay.
+  // See the ordering note on the initial-focus effect below.
+  const isTopmost = useFocusTrap(panelRef, open);
+
   // Escape closes (unless busy). Listener attached to document, NOT
   // window, with capture phase so we beat any page-level keybindings.
   useEffect(() => {
     if (!open) return;
     const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !busy) {
+      if (e.key === 'Escape' && !busy && isTopmost()) {
         e.preventDefault();
         e.stopPropagation();
         onClose();
@@ -150,7 +154,7 @@ export function SideDrawer({
     };
     document.addEventListener('keydown', handler, { capture: true });
     return () => document.removeEventListener('keydown', handler, { capture: true });
-  }, [open, onClose, busy]);
+  }, [open, onClose, busy, isTopmost]);
 
   // Body scroll lock — capture the previous overflow so nested drawers
   // restore the correct value (not a hard-coded empty string).
@@ -184,7 +188,6 @@ export function SideDrawer({
   // would capture the close button as the "previously focused" element
   // and on close try to restore focus to a control that has been
   // unmounted, leaving the page with no focus at all.
-  useFocusTrap(panelRef, open);
 
   // Move initial focus into the first focusable element (matches
   // WideModal). If there is nothing focusable, focus the panel itself.
@@ -210,13 +213,16 @@ export function SideDrawer({
       // Outer wrapper covers the viewport; backdrop click handler lives
       // here so any click NOT inside the panel collapses to close.
       onMouseDown={handleBackdrop}
-      className="fixed inset-0 z-50 flex justify-end"
+      // The app sidebar (z-dropdown) stays in front on lg, so the panel only
+      // takes the width beside it, the same width the page content has.
+      className="fixed inset-0 z-drawer flex justify-end lg:ps-sidebar"
+      data-testid="side-drawer-root"
     >
       {/* Backdrop — separate node so we can fade it independently. */}
       <div
         aria-hidden="true"
         className={clsx(
-          'absolute inset-0 bg-black/30 transition-opacity duration-200',
+          'absolute inset-0 bg-black/40 transition-opacity duration-200',
           isShown ? 'opacity-100' : 'opacity-0',
         )}
       />
@@ -231,13 +237,12 @@ export function SideDrawer({
         // focus trap, but initial focus needs *something*).
         tabIndex={-1}
         className={clsx(
-          'relative h-full w-full sm:w-auto',
-          // Narrow viewports → full width; sm breakpoint → caller's
-          // configured width with sane fallback.
-          `sm:${widthClass}`,
-          widthClass, // also apply unprefixed so the panel never exceeds it
-          'overflow-y-auto bg-surface-elevated shadow-xl',
-          'transform transition-transform duration-250 ease-out',
+          // Always fill the width the caller caps with max-w-*; without w-full
+          // the panel shrinks to its content and ignores the cap.
+          'relative h-full w-full',
+          widthClass,
+          'overflow-y-auto bg-surface-elevated border-s border-border-light shadow-xl sm:rounded-s-2xl',
+          'transform transition-transform duration-200 ease-out',
           isShown ? 'translate-x-0' : 'translate-x-full',
           // Safe-area inset on the right matters on iOS notch landscape;
           // the bottom inset is reserved for body padding so the close
@@ -250,7 +255,7 @@ export function SideDrawer({
         onMouseDown={(e) => e.stopPropagation()}
       >
         {/* Sticky header */}
-        <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-border-light bg-surface-elevated px-5 py-3">
+        <div className="sticky top-0 z-10 flex items-center justify-between gap-2 border-b border-border-light bg-surface-elevated px-4 py-3 sm:rounded-ss-2xl">
           <div className="min-w-0 flex-1">
             <h2
               id={headingId}
@@ -271,7 +276,7 @@ export function SideDrawer({
                 disabled={busy}
                 aria-label={t('common.close', { defaultValue: 'Close' })}
                 className={clsx(
-                  'inline-flex h-7 w-7 items-center justify-center rounded',
+                  'inline-flex h-8 w-8 items-center justify-center rounded-lg',
                   'text-content-secondary hover:text-content-primary hover:bg-surface-secondary',
                   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue',
                   'disabled:opacity-40 disabled:pointer-events-none transition-colors',

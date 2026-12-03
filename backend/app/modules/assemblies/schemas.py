@@ -18,6 +18,9 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator, model_validator
 
+from app.core.decimal_types import FiniteDecimal
+from app.modules.catalog.schemas import TaxProfile
+
 
 # ── v3 §10 money serialisation helper ─────────────────────────────────────
 # Mirrors backend/app/modules/boq/schemas.py::_serialise_money - money
@@ -118,7 +121,7 @@ class AssemblyParameter(BaseModel):
 
     name: str = Field(..., min_length=1, max_length=64)
     kind: Literal["input", "calculated", "constant"] = "input"
-    value: Decimal | None = Field(default=None, le=_NUM_MAX, ge=-_NUM_MAX)
+    value: FiniteDecimal | None = Field(default=None, le=_NUM_MAX, ge=-_NUM_MAX)
     formula: str | None = Field(default=None, max_length=512)
     unit: str = Field(default="", max_length=32)
     description: str = Field(default="", max_length=255)
@@ -148,7 +151,7 @@ class AssemblyParameter(BaseModel):
         return _serialise_money(v)
 
 
-class ComponentCreate(BaseModel):
+class ComponentCreate(TaxProfile):
     """Create a new assembly component.
 
     Accepts ``name`` as an alias for ``description`` and ``unit_rate`` as an
@@ -184,8 +187,8 @@ class ComponentCreate(BaseModel):
     quantity_formula: str | None = Field(default=None, max_length=512)
     unit: str = Field(..., min_length=1, max_length=20)
     # v3 §10 - money is Decimal-in / Decimal-as-string out.
-    unit_cost: Decimal = Field(default=Decimal("0"), ge=0, le=_NUM_MAX)
-    unit_rate: Decimal | None = Field(default=None, ge=0, le=_NUM_MAX, exclude=True)
+    unit_cost: FiniteDecimal = Field(default=Decimal("0"), ge=0, le=_NUM_MAX)
+    unit_rate: FiniteDecimal | None = Field(default=None, ge=0, le=_NUM_MAX, exclude=True)
     resource_type: str | None = Field(default=None, max_length=20)
     metadata: dict[str, Any] | None = None
 
@@ -211,7 +214,7 @@ class ComponentCreate(BaseModel):
         return self.unit_rate if self.unit_rate is not None else Decimal("0")
 
 
-class ComponentUpdate(BaseModel):
+class ComponentUpdate(TaxProfile):
     """Partial update for an assembly component."""
 
     model_config = ConfigDict(str_strip_whitespace=True)
@@ -225,7 +228,7 @@ class ComponentUpdate(BaseModel):
     # string to clear it back to the static quantity.
     quantity_formula: str | None = Field(default=None, max_length=512)
     unit: str | None = Field(default=None, min_length=1, max_length=20)
-    unit_cost: Decimal | None = Field(default=None, ge=0, le=_NUM_MAX)
+    unit_cost: FiniteDecimal | None = Field(default=None, ge=0, le=_NUM_MAX)
     resource_type: str | None = Field(default=None, max_length=20)
     sort_order: int | None = None
     metadata: dict[str, Any] | None = None
@@ -255,6 +258,11 @@ class ComponentResponse(BaseModel):
     quantity: float
     # Issue #365 - the per-component quantity formula (NULL for a static line).
     quantity_formula: str | None = None
+    tax_code: str | None = None
+    tax_rate: str | None = None
+    tax_status: str | None = None
+    price_includes_tax: bool | None = None
+    input_tax_treatment: str | None = None
     unit: str
     unit_cost: Decimal = Decimal("0")
     # Decimal (not float) so JSON serialises an exact string like "90.0"
@@ -422,7 +430,59 @@ class AssemblyWithComponents(AssemblyResponse):
     computed_total: float = 0.0
 
 
+# ── Component tax (issue #559) ───────────────────────────────────────────────
+
+
+class TaxRecalcRequest(BaseModel):
+    """Explicit re-pricing of component tax; ``as_of`` is the day registry rates are read for."""
+
+    as_of: str | None = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")
+
+
+class TaxFinding(BaseModel):
+    """One tax rule finding on a component."""
+
+    rule_id: str
+    severity: str
+    message: str
+    component_id: str = ""
+
+
+class TaxFindingsResponse(BaseModel):
+    """All tax findings of one assembly; the set is computed whole, never paged."""
+
+    items: list[TaxFinding] = Field(default_factory=list)
+    total: int = 0
+
+
+class TaxRecalcResponse(BaseModel):
+    """What an explicit tax recalculation did to one assembly."""
+
+    assembly_id: UUID
+    updated: bool
+    skipped_reason: str | None = None
+    tax_totals: dict[str, str] = Field(default_factory=dict)
+    total_rate: float = 0.0
+    findings: list[TaxFinding] = Field(default_factory=list)
+
+
+class ProjectTaxRecalcResponse(BaseModel):
+    """Bulk recalculation of a project's assemblies: approved ones are reported, never changed."""
+
+    updated: list[UUID] = Field(default_factory=list)
+    skipped_approved: list[UUID] = Field(default_factory=list)
+    skipped_other: list[UUID] = Field(default_factory=list)
+
+
 # ── Action schemas ───────────────────────────────────────────────────────────
+
+
+def _check_parameter_values(v: dict[str, float]) -> dict[str, float]:
+    """Reject NaN / Infinity / out-of-range input-parameter overrides."""
+    for name, val in v.items():
+        if not math.isfinite(val) or abs(val) > _NUM_MAX:
+            raise ValueError(f"parameter '{name}' must be a finite number within +/-{_NUM_MAX:g}")
+    return v
 
 
 class ApplyToBOQRequest(BaseModel):
@@ -447,6 +507,28 @@ class ApplyToBOQRequest(BaseModel):
     # lines are then computed against the resolved parameter values.
     parameter_values: dict[str, float] = Field(default_factory=dict)
 
+    _finite_parameter_values = field_validator("parameter_values")(_check_parameter_values)
+
+
+class ApplyToPositionRequest(BaseModel):
+    """Request body for pricing an existing BOQ position from an assembly.
+
+    ``factor`` is how many assembly units one unit of the position takes (1 when
+    both share a unit; 0.0929 to price a square-foot line from a square-metre
+    assembly). ``replace`` swaps the position's resources for the assembly's,
+    ``append`` adds them. ``dry_run`` returns the result without saving it.
+    """
+
+    position_id: UUID
+    factor: float = Field(default=1.0, gt=0.0, le=10000.0, allow_inf_nan=False)
+    mode: Literal["replace", "append"] = "replace"
+    region: str | None = Field(default=None, max_length=100)
+    parameter_values: dict[str, float] = Field(default_factory=dict)
+    dry_run: bool = False
+    version: int | None = Field(default=None, ge=0)
+
+    _finite_parameter_values = field_validator("parameter_values")(_check_parameter_values)
+
 
 # ── Parametric validation & expand preview (Issue #365) ──────────────────────
 
@@ -470,6 +552,8 @@ class ExpandPreviewRequest(BaseModel):
     """Request body for previewing an assembly expansion at given inputs."""
 
     parameter_values: dict[str, float] = Field(default_factory=dict)
+
+    _finite_parameter_values = field_validator("parameter_values")(_check_parameter_values)
 
 
 class ExpandLine(BaseModel):
@@ -635,7 +719,7 @@ class AppliedComponent(BaseModel):
     factor: float = 0.0
     scaled_quantity: float = 0.0
     unit: str
-    unit_rate: Decimal = Decimal("0")
+    unit_rate: FiniteDecimal = Decimal("0")
     total: float = 0.0
     currency: str = ""
     converted_to_target: bool = False
@@ -659,7 +743,7 @@ class CurrencySubtotal(BaseModel):
     """
 
     currency: str = ""
-    amount: Decimal = Decimal("0")
+    amount: FiniteDecimal = Decimal("0")
     component_count: int = 0
     is_target: bool = False
 

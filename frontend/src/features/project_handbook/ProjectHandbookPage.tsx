@@ -17,6 +17,7 @@ import { AlertTriangle, BookOpen, Download, FolderTree, Star } from 'lucide-reac
 
 import { Badge } from '@/shared/ui/Badge';
 import { Breadcrumb } from '@/shared/ui/Breadcrumb';
+import { PageHeader } from '@/shared/ui/PageHeader';
 import { Button } from '@/shared/ui/Button';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { ErrorState } from '@/shared/ui/ErrorState';
@@ -82,10 +83,10 @@ function Head({ handbook, findings }: { handbook: Handbook; findings: Finding[] 
   const open = handbook.counts.required - handbook.counts.required_approved;
   const errors = findings.filter((f) => f.severity === 'error');
   return (
-    <section className="space-y-3 rounded-lg border border-border bg-surface-elevated shadow-sm px-4 py-3" data-testid="handbook-head">
+    <section className="space-y-3 rounded-xl border border-border-light bg-surface-elevated px-4 py-3" data-testid="handbook-head">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-base font-semibold text-content-primary">{handbook.title}</h2>
+          <h2 className="oe-section-title">{handbook.title}</h2>
           {handbook.edition ? <p className="text-sm text-content-secondary">{handbook.edition}</p> : null}
         </div>
         <Button
@@ -149,7 +150,7 @@ function CreateHandbook({ projectId, onDone }: { projectId: string; onDone: () =
           {t('projectHandbook.title_field', { defaultValue: 'Title of the handbook' })}
         </span>
         <input
-          className="w-full rounded-md border border-border-light bg-surface-primary px-2.5 py-1.5 text-sm text-content-primary focus:border-oe-blue focus:outline-none"
+          className="oe-input"
           value={title}
           maxLength={255}
           onChange={(e) => setTitle(e.target.value)}
@@ -185,20 +186,18 @@ export function ProjectHandbookPage() {
           { label: t('projectHandbook.title', { defaultValue: 'Project handbook' }) },
         ]}
       />
-      <div>
-        <h1 className="text-xl font-semibold text-content-primary">{t('projectHandbook.title', { defaultValue: 'Project handbook' })}</h1>
-        <p className="text-sm text-content-secondary">
-          {t('projectHandbook.subtitle', {
+      <PageHeader
+        srTitle={t('projectHandbook.title', { defaultValue: 'Project handbook' })}
+        subtitle={t('projectHandbook.subtitle', {
             defaultValue: 'How the project is run: principles, organisation, communication rules and the data room, with an owner and an approval for every chapter.',
           })}
-        </p>
-      </div>
+      />
     </>
   );
 
   if (handbookQ.isLoading) {
     return (
-      <div className="space-y-5 animate-fade-in bg-surface-page rounded-2xl p-4 sm:p-5" data-testid="project-handbook-page">
+      <div className="space-y-5 animate-fade-in" data-testid="project-handbook-page">
         {header}
         <SkeletonTable rows={6} columns={4} />
       </div>
@@ -206,7 +205,7 @@ export function ProjectHandbookPage() {
   }
   if (handbookQ.isError) {
     return (
-      <div className="space-y-5 animate-fade-in bg-surface-page rounded-2xl p-4 sm:p-5" data-testid="project-handbook-page">
+      <div className="space-y-5 animate-fade-in" data-testid="project-handbook-page">
         {header}
         <ErrorState
           title={t('projectHandbook.load_failed', { defaultValue: 'The project handbook could not be loaded' })}
@@ -218,7 +217,7 @@ export function ProjectHandbookPage() {
   }
   if (!handbook) {
     return (
-      <div className="space-y-5 animate-fade-in bg-surface-page rounded-2xl p-4 sm:p-5" data-testid="project-handbook-page">
+      <div className="space-y-5 animate-fade-in" data-testid="project-handbook-page">
         {header}
         <EmptyState
           icon={<BookOpen size={28} />}
@@ -243,7 +242,7 @@ export function ProjectHandbookPage() {
   };
 
   return (
-    <div className="space-y-5 animate-fade-in bg-surface-page rounded-2xl p-4 sm:p-5" data-testid="project-handbook-page">
+    <div className="space-y-5 animate-fade-in" data-testid="project-handbook-page">
       {header}
       <Head handbook={handbook} findings={findingsQ.data ?? []} />
       <TabBar<Tab>

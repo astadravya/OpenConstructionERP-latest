@@ -19,6 +19,7 @@ import { updateActivityBIMLinks } from './api';
 import type { BIMElementData } from '@/shared/ui/BIMViewer';
 import { TruncationNotice } from '@/shared/ui/TruncationNotice';
 import { useToastStore } from '@/stores/useToastStore';
+import { useDismiss } from '@/shared/hooks/useDismiss';
 
 interface ScheduleHeader {
   id: string;
@@ -165,25 +166,26 @@ export default function LinkActivityToBIMModal({
 
   const isLoading = schedulesQuery.isLoading || activitiesQuery.isLoading;
 
+  const dismiss = useDismiss({ onClose });
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-lg p-4"
+    <div {...dismiss}
+      className="fixed inset-0 z-modal flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
       role="dialog"
       aria-modal="true"
       onClick={onClose}
     >
       <div
-        className="bg-surface-primary rounded-xl shadow-2xl w-full max-w-2xl max-h-[85vh] flex flex-col border border-border-light"
+        className="bg-surface-primary rounded-2xl shadow-xl w-full max-w-2xl max-h-[85vh] flex flex-col border border-border-light"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-border-light shrink-0">
           <div className="flex items-center gap-2">
-            <Calendar size={16} className="text-emerald-600" />
-            <h2 className="text-sm font-semibold text-content-primary">
+            <Calendar size={16} className="text-semantic-success" />
+            <h2 className="oe-card-title">
               {t('bim.link_act_title', { defaultValue: 'Link a schedule activity' })}
             </h2>
-            <span className="text-[11px] text-content-tertiary">
+            <span className="text-2xs text-content-tertiary">
               {elements.length === 1
                 ? '→ ' + (elements[0]!.name || elements[0]!.element_type)
                 : t('bim.link_act_bulk', {
@@ -205,7 +207,7 @@ export default function LinkActivityToBIMModal({
         <div className="px-5 py-3 border-b border-border-light shrink-0">
           <div className="relative">
             <Search
-              size={13}
+              size={14}
               className="absolute start-2.5 top-1/2 -translate-y-1/2 text-content-quaternary pointer-events-none"
             />
             <input
@@ -216,7 +218,7 @@ export default function LinkActivityToBIMModal({
                 defaultValue: 'Search activities by name…',
               })}
               autoFocus
-              className="w-full ps-8 pe-3 py-1.5 text-sm rounded border border-border-light bg-surface-primary focus:outline-none focus:ring-1 focus:ring-oe-blue"
+              className="oe-input w-full ps-8 pe-3"
             />
           </div>
         </div>
@@ -229,7 +231,7 @@ export default function LinkActivityToBIMModal({
               {t('common.loading', { defaultValue: 'Loading…' })}
             </div>
           ) : filtered.length === 0 ? (
-            <div className="text-center py-8 text-[11px] text-content-tertiary italic">
+            <div className="text-center py-8 text-2xs text-content-tertiary italic">
               {schedules.length === 0
                 ? t('bim.no_schedules', {
                     defaultValue: 'No schedules in this project yet - create one in /schedule first',
@@ -259,13 +261,13 @@ export default function LinkActivityToBIMModal({
                       type="button"
                       onClick={() => linkMut.mutate(act)}
                       disabled={linkMut.isPending}
-                      className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded text-start hover:bg-emerald-50 dark:hover:bg-emerald-950/30 border border-transparent hover:border-emerald-300/50 disabled:opacity-50 transition-colors"
+                      className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded text-start hover:bg-semantic-success-bg border border-transparent hover:border-semantic-success/50 disabled:opacity-50 transition-colors"
                     >
                       <div className="min-w-0 flex-1">
                         <div className="text-xs font-medium text-content-primary truncate">
                           {act.name}
                         </div>
-                        <div className="flex items-center gap-2 text-[10px] text-content-tertiary tabular-nums">
+                        <div className="flex items-center gap-2 text-2xs text-content-tertiary tabular-nums">
                           {act.start_date && <span>{act.start_date.slice(0, 10)}</span>}
                           {act.start_date && act.end_date && <span>→</span>}
                           {act.end_date && <span>{act.end_date.slice(0, 10)}</span>}
@@ -273,13 +275,13 @@ export default function LinkActivityToBIMModal({
                             <span>· {act.percent_complete}%</span>
                           )}
                           {linkedCount > 0 && (
-                            <span className="text-emerald-700 dark:text-emerald-400">
+                            <span className="text-semantic-success">
                               · {linkedCount} linked
                             </span>
                           )}
                         </div>
                       </div>
-                      <Link2 size={12} className="text-emerald-600 shrink-0" />
+                      <Link2 size={12} className="text-semantic-success shrink-0" />
                     </button>
                   </li>
                 );
@@ -293,7 +295,7 @@ export default function LinkActivityToBIMModal({
                         Math.min(c + PAGE_SIZE, filtered.length),
                       )
                     }
-                    className="w-full text-center text-[11px] text-oe-blue hover:bg-oe-blue/5 rounded py-1.5 border border-dashed border-oe-blue/30"
+                    className="w-full text-center text-2xs text-oe-blue hover:bg-oe-blue/5 rounded py-1.5 border border-dashed border-oe-blue/30"
                   >
                     {t('bim.load_more', {
                       defaultValue:

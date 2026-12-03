@@ -297,7 +297,7 @@ export function AutocompleteInput({
         value={inputValue}
         onChange={(e) => handleInputChange(e.target.value)}
         onKeyDown={handleKeyDown}
-        className="w-full bg-surface-elevated border border-oe-blue/40 rounded px-1.5 py-0.5 outline-none text-sm text-content-primary ring-2 ring-oe-blue/20"
+        className="oe-input-sm w-full"
         placeholder={placeholder}
       />
 
@@ -310,16 +310,16 @@ export function AutocompleteInput({
 
       {/* Dropdown */}
       {showDropdown && suggestions.length > 0 && (
-        <div className="absolute left-0 top-full mt-1 z-[100] w-[480px] max-h-[320px] overflow-y-auto rounded-lg border border-border-light bg-surface-elevated shadow-lg animate-fade-in">
+        <div className="absolute left-0 top-full mt-1 z-dropdown w-[480px] max-h-[320px] overflow-y-auto rounded-lg border border-border-light bg-surface-elevated shadow-lg animate-fade-in">
           {/* AI Search header */}
           <div className="flex items-center gap-1.5 px-3 py-1.5 border-b border-border-light bg-gradient-to-r from-violet-50 to-blue-50 dark:from-violet-950/30 dark:to-blue-950/30">
             <svg width="12" height="12" viewBox="0 0 16 16" fill="none" className="text-violet-500 shrink-0">
               <path d="M8 1l1.5 4.5L14 7l-4.5 1.5L8 13l-1.5-4.5L2 7l4.5-1.5L8 1z" fill="currentColor" />
             </svg>
-            <span className="text-[10px] font-medium text-violet-600 dark:text-violet-400">
+            <span className="text-2xs font-medium text-violet-600 dark:text-violet-400">
               AI Semantic Search
             </span>
-            <span className="text-[10px] text-content-tertiary ml-auto">
+            <span className="text-2xs text-content-tertiary ml-auto">
               {suggestions.length} matches
             </span>
           </div>
@@ -354,7 +354,7 @@ export function AutocompleteInput({
                 <div className="mt-0.5 flex items-center gap-1.5">
                   <span className="text-2xs text-content-tertiary font-mono">{item.code}</span>
                   {item.classification && Object.keys(item.classification).length > 0 && (
-                    <span className="text-[9px] px-1 py-0 rounded bg-violet-100 text-violet-600 dark:bg-violet-900/30 dark:text-violet-400 font-medium">
+                    <span className="text-2xs px-1 py-0 rounded bg-violet-100 text-violet-600 dark:bg-violet-900/30 dark:text-violet-400 font-medium">
                       {Object.values(item.classification)[0]}
                     </span>
                   )}

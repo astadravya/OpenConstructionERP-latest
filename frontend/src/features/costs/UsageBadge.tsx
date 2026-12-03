@@ -24,7 +24,7 @@ import { useTranslation } from 'react-i18next';
 import { Check } from 'lucide-react';
 import clsx from 'clsx';
 
-import type { CertaintyBadge as CertaintyBadgeData } from './api';
+import type { AppliedRateStats, CertaintyBadge as CertaintyBadgeData } from './api';
 
 /** Sentinel age the backend uses for "never logged". Mirrors
  *  ``intelligence.py::NEVER_USED_AGE_DAYS`` (rounded for the day-diff). */
@@ -62,7 +62,7 @@ interface UsageBadgeProps {
 // reserved for genuine errors, and a used rate is not an error.
 const PILL_TINTS = {
   green: 'bg-semantic-success/10 text-semantic-success ring-semantic-success/25',
-  amber: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 ring-amber-500/30',
+  amber: 'bg-semantic-warning/10 text-semantic-warning ring-semantic-warning/30',
 } as const;
 
 export function UsageBadge({ count, band, className }: UsageBadgeProps) {
@@ -134,6 +134,47 @@ export function UsageBadge({ count, band, className }: UsageBadgeProps) {
     >
       <Check size={10} strokeWidth={3} className="shrink-0" />
       {count}
+    </span>
+  );
+}
+
+/** The spread of unit rates BOQ lines applied this rate at, under its price.
+ *  Shown once a rate has been applied with a rate in its own currency. */
+export function AppliedRateSpread({
+  stats,
+  format,
+}: {
+  stats: AppliedRateStats | null | undefined;
+  /** Formats one decimal-string amount in the row's currency. */
+  format: (amount: string) => string;
+}) {
+  const { t } = useTranslation();
+  if (!stats || !stats.rate_count || stats.min == null || stats.max == null || stats.avg == null) {
+    return null;
+  }
+  const min = format(stats.min);
+  const avg = format(stats.avg);
+  const max = format(stats.max);
+  const title = t('costs.usage.applied_spread_title', {
+    lines: stats.boq_lines,
+    min,
+    avg,
+    max,
+    defaultValue: 'BOQ lines citing this rate: {{lines}}. Applied rates: min {{min}}, average {{avg}}, max {{max}}',
+  });
+  return (
+    <span
+      data-applied-spread={stats.boq_lines}
+      title={title}
+      aria-label={title}
+      className="block text-2xs font-normal text-content-tertiary tabular-nums"
+    >
+      {t('costs.usage.applied_spread', {
+        min,
+        avg,
+        max,
+        defaultValue: 'min {{min}} / avg {{avg}} / max {{max}}',
+      })}
     </span>
   );
 }

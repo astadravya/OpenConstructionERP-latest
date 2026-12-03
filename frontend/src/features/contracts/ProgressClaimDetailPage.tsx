@@ -32,6 +32,7 @@ import {
   Card,
   Badge,
   Breadcrumb,
+  PageHeader,
   DismissibleInfo,
   IntroRichText,
   RecoveryCard,
@@ -56,11 +57,15 @@ import {
 } from './api';
 import { ClaimValidationPanel, claimValidationKey } from './ClaimValidationPanel';
 import { ClaimPeriod } from './ClaimPeriod';
-import { invalidateClaimAfterLineWrite } from './claimQueries';
+import { invalidateClaimAfterLineWrite, valuationGridKey } from './claimQueries';
+import { getClaimValuationGrid, setClaimValuationNote } from './api';
+import { ValuationGrid } from '@/shared/ui/ValuationGrid';
 import { contractsTabHref } from './contractsTabs';
 import { PopulatePreviewModal } from './PopulatePreviewModal';
 import { ProgressClaimLineTable } from './ProgressClaimLineTable';
 import { AIAApplicationPanel } from './AIAApplicationPanel';
+import { useMarketScope } from '@/features/market/api';
+import { showAiaForProject } from '@/features/market/logic';
 import { GaebInvoicePanel } from './GaebInvoicePanel';
 import { HakedisPanel, claimMayHaveHakedis, recordHakedisRefusal } from './hakedis';
 import { SubRollupPanel } from './SubRollupPanel';
@@ -160,7 +165,9 @@ export function ProgressClaimDetailPage() {
   });
 
   const claim = claimQ.data;
-  const aiaEligible = projectQ.data?.is_aia_eligible === true;
+  // AIA needs both: a tenant market whose packs offer AIA forms, and an eligible project country.
+  const { data: marketScope } = useMarketScope(!!projectId, projectId ?? null);
+  const aiaEligible = showAiaForProject(marketScope, projectQ.data?.is_aia_eligible === true);
   // The certificate is asked for only where the project's country or the
   // contract's own terms give it a layout; anywhere else the answer is a 404.
   const hakedisMayApply = claimMayHaveHakedis(
@@ -264,33 +271,34 @@ export function ProgressClaimDetailPage() {
         ]}
       />
 
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-3">
+      <PageHeader
+        srTitle={t('contracts.claim_title', { number: claim.claim_number, defaultValue: 'Progress claim {{number}}' })}
+        subtitle={
+          <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
             <Link
               to={claimsHref}
               className="text-content-tertiary hover:text-oe-blue"
               aria-label={t('common.back', { defaultValue: 'Back' })}
             >
-              <ArrowLeft size={18} />
+              <ArrowLeft size={16} />
             </Link>
-            <h1 className="text-2xl font-semibold text-content-primary">
+            <span className="font-semibold text-content-primary">
               {t('contracts.claim_title', {
                 number: claim.claim_number,
                 defaultValue: 'Progress claim {{number}}',
               })}
-            </h1>
+            </span>
             <Badge variant={CLAIM_STATUS_VARIANT[claim.status]} dot>
               {claimStatusLabel(t, claim.status)}
             </Badge>
-          </div>
-          <p className="mt-1 text-sm text-content-secondary" data-testid="claim-period">
-            {/* The same component the claims list uses, so the two agree. */}
-            <ClaimPeriod claim={claim} />
-          </p>
-        </div>
-
-        <div className="flex flex-wrap gap-2">
+            <span data-testid="claim-period">
+              {/* The same component the claims list uses, so the two agree. */}
+              <ClaimPeriod claim={claim} />
+            </span>
+          </span>
+        }
+        actions={
+          <>
           {linesEditable && (
             <Button
               variant="primary"
@@ -352,8 +360,9 @@ export function ProgressClaimDetailPage() {
               {t('contracts.mark_paid', { defaultValue: 'Mark paid' })}
             </Button>
           )}
-        </div>
-      </div>
+          </>
+        }
+      />
 
       {editable && (
         <ClaimValidationPanel
@@ -450,7 +459,7 @@ export function ProgressClaimDetailPage() {
 
       {/* Line items */}
       <Card padding="sm">
-        <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-content-secondary">
+        <p className="oe-overline mb-2">
           {t('contracts.claim_lines', { defaultValue: 'Claim lines' })}
           <span className="ml-2 normal-case text-content-tertiary">
             ({(linesQ.data ?? []).length})
@@ -479,8 +488,30 @@ export function ProgressClaimDetailPage() {
           lines={linesQ.data ?? []}
           currency={claim.currency}
           editable={linesEditable}
+          claimStatus={claim.status}
           isLoading={linesQ.isLoading}
           contractLines={sovQ.data ?? []}
+        />
+      </Card>
+
+      <Card padding="sm" data-testid="claim-valuation-grid-card">
+        <h3 className="oe-card-title">
+          {t('valuation_grid.title', { defaultValue: 'Submitted, assessed and certified' })}
+        </h3>
+        <p className="oe-subtitle">
+          {t('valuation_grid.subtitle', {
+            defaultValue: 'Each figure shows where it comes from. Hover an amount to see its source.',
+          })}
+        </p>
+        <ValuationGrid
+          queryKey={valuationGridKey(claimId as string)}
+          fetchGrid={() => getClaimValuationGrid(claimId as string)}
+          saveNote={
+            claim.status === 'certified' || claim.status === 'paid'
+              ? undefined
+              : (note) => setClaimValuationNote(claimId as string, note)
+          }
+          cumulativeIsMoney
         />
       </Card>
 
@@ -554,7 +585,7 @@ export function ProgressClaimDetailPage() {
 function KPI({ label, value }: { label: React.ReactNode; value: React.ReactNode }) {
   return (
     <div className="rounded-lg border border-border-light bg-surface-secondary px-3 py-2">
-      <p className="text-[10px] uppercase tracking-wide text-content-tertiary">
+      <p className="text-2xs uppercase tracking-wide text-content-tertiary">
         {label}
       </p>
       <p className="mt-0.5 text-sm font-semibold text-content-primary">{value}</p>

@@ -289,7 +289,11 @@ async def seed_variations_demo(
     # pass used to abort on ``NOT-0001`` instead of doing nothing. Callers
     # carried this check externally; holding it here means a direct call is
     # safe too, which is what a re-seed of the demo box actually does.
-    already_seeded = (await session.execute(select(Notice.id).where(Notice.project_id.in_(projects)).limit(1))).first()
+    seeded_projects = set(
+        (await session.execute(select(Notice.project_id).where(Notice.project_id.in_(projects)))).scalars().all()
+    )
+    projects = [pid for pid in projects if pid not in seeded_projects]
+    already_seeded = None if projects else True
     if already_seeded is not None:
         logger.info("seed_variations_demo: variations already present, skipping")
         return {
@@ -311,8 +315,9 @@ async def seed_variations_demo(
 
     # ── Notices ───────────────────────────────────────────────────────────
     notices: list[Notice] = []
+    # Round-robin, not random: a random draw left some demo projects with no register at all.
     for i in range(_NOTICE_COUNT):
-        pid = rng.choice(projects)
+        pid = projects[i % len(projects)]
         recipient = rng.choice(_NOTICE_RECIPIENTS)
         notice = Notice(
             project_id=pid,
@@ -333,7 +338,7 @@ async def seed_variations_demo(
     # ── Variation Requests ────────────────────────────────────────────────
     vrs: list[VariationRequest] = []
     for i in range(_VR_COUNT):
-        pid = rng.choice(projects)
+        pid = projects[i % len(projects)]
         notice_id = rng.choice(notices).id if notices and rng.random() < 0.4 else None
         classification = rng.choice(_VR_CLASSIFICATIONS)
         vr = VariationRequest(
@@ -357,7 +362,7 @@ async def seed_variations_demo(
     # ── Variation Orders ──────────────────────────────────────────────────
     vos: list[VariationOrder] = []
     for i in range(_VO_COUNT):
-        pid = rng.choice(projects)
+        pid = projects[i % len(projects)]
         source_vr = (
             rng.choice([v for v in vrs if v.project_id == pid]) if any(v.project_id == pid for v in vrs) else None
         )
@@ -415,7 +420,7 @@ async def seed_variations_demo(
 
     # ── Site Measurements (50) ────────────────────────────────────────────
     for i in range(_SM_COUNT):
-        pid = rng.choice(projects)
+        pid = projects[i % len(projects)]
         sm = SiteMeasurement(
             project_id=pid,
             recorded_at=_date_offset(rng),
@@ -436,7 +441,7 @@ async def seed_variations_demo(
     # ── Daywork Sheets (80) ───────────────────────────────────────────────
     sheets: list[DayworkSheet] = []
     for i in range(_DW_COUNT):
-        pid = rng.choice(projects)
+        pid = projects[i % len(projects)]
         ds = DayworkSheet(
             project_id=pid,
             sheet_number=_dw_number(i),

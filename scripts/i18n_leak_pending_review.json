@@ -3430,5 +3430,281 @@
     "en_value": "v{{n}}",
     "n": 37,
     "reason": "Version abbreviation template, v plus a number, written the same in Latin-script locales; the differing locales use their own script."
+  },
+  "site_sensors.units.degC_h": {
+    "added_by": "release 19.3.0 (2026-11-08)",
+    "differs_in": [
+      "bg",
+      "kk",
+      "ky",
+      "mn",
+      "ru",
+      "uk"
+    ],
+    "en_value": "°C·h",
+    "n": 32,
+    "reason": "Site sensors unit abbreviation: Latin in most locales, Cyrillic in the Cyrillic-script ones. Identical text is the correct translation where it matches; left for a per-locale review rather than allowlisted because it is not identical everywhere."
+  },
+  "site_sensors.units.degF_h": {
+    "added_by": "release 19.3.0 (2026-11-08)",
+    "differs_in": [
+      "bg",
+      "kk",
+      "ky",
+      "mn",
+      "ru",
+      "uk"
+    ],
+    "en_value": "°F·h",
+    "n": 32,
+    "reason": "Site sensors unit abbreviation: Latin in most locales, Cyrillic in the Cyrillic-script ones. Identical text is the correct translation where it matches; left for a per-locale review rather than allowlisted because it is not identical everywhere."
+  },
+  "site_sensors.units.h": {
+    "added_by": "release 19.3.0 (2026-11-08)",
+    "differs_in": [
+      "bg",
+      "kk",
+      "ky",
+      "mn",
+      "ru",
+      "uk"
+    ],
+    "en_value": "h",
+    "n": 32,
+    "reason": "Site sensors unit abbreviation: Latin in most locales, Cyrillic in the Cyrillic-script ones. Identical text is the correct translation where it matches; left for a per-locale review rather than allowlisted because it is not identical everywhere."
+  },
+  "site_sensors.units.m": {
+    "added_by": "release 19.3.0 (2026-11-08)",
+    "differs_in": [
+      "bg",
+      "kk",
+      "ky",
+      "mn",
+      "ru",
+      "uk"
+    ],
+    "en_value": "m",
+    "n": 32,
+    "reason": "Site sensors unit abbreviation: Latin in most locales, Cyrillic in the Cyrillic-script ones. Identical text is the correct translation where it matches; left for a per-locale review rather than allowlisted because it is not identical everywhere."
+  },
+  "site_sensors.units.m_s": {
+    "added_by": "release 19.3.0 (2026-11-08)",
+    "differs_in": [
+      "bg",
+      "kk",
+      "ky",
+      "mn",
+      "ru",
+      "uk"
+    ],
+    "en_value": "m/s",
+    "n": 32,
+    "reason": "Site sensors unit abbreviation: Latin in most locales, Cyrillic in the Cyrillic-script ones. Identical text is the correct translation where it matches; left for a per-locale review rather than allowlisted because it is not identical everywhere."
+  },
+  "site_sensors.units.mm_s": {
+    "added_by": "release 19.3.0 (2026-11-08)",
+    "differs_in": [
+      "bg",
+      "kk",
+      "ky",
+      "mn",
+      "ru",
+      "uk"
+    ],
+    "en_value": "mm/s",
+    "n": 32,
+    "reason": "Site sensors unit abbreviation: Latin in most locales, Cyrillic in the Cyrillic-script ones. Identical text is the correct translation where it matches; left for a per-locale review rather than allowlisted because it is not identical everywhere."
+  },
+  "site_sensors.units.mpa": {
+    "added_by": "release 19.3.0 (2026-11-08)",
+    "differs_in": [
+      "bg",
+      "kk",
+      "ky",
+      "mn",
+      "ru",
+      "uk"
+    ],
+    "en_value": "MPa",
+    "n": 32,
+    "reason": "Site sensors unit abbreviation: Latin in most locales, Cyrillic in the Cyrillic-script ones. Identical text is the correct translation where it matches; left for a per-locale review rather than allowlisted because it is not identical everywhere."
+  },
+  "site_sensors.units.ugm3": {
+    "added_by": "release 19.3.0 (2026-11-08)",
+    "differs_in": [
+      "bg",
+      "kk",
+      "ky",
+      "mn",
+      "ru",
+      "uk"
+    ],
+    "en_value": "µg/m³",
+    "n": 32,
+    "reason": "Site sensors unit abbreviation: Latin in most locales, Cyrillic in the Cyrillic-script ones. Identical text is the correct translation where it matches; left for a per-locale review rather than allowlisted because it is not identical everywhere."
+  },
+  "framework.pack_field.leitweg_id": {
+    "added_by": "wip/integrate-1980 (2026-11-17)",
+    "differs_in": [
+      "zh"
+    ],
+    "en_value": "Leitweg-ID (XRechnung BT-10)",
+    "n": 41,
+    "reason": "German e-invoicing routing identifier and its XRechnung term code, kept untranslated by design. Identical in every locale including ru except zh, which writes the same text with full-width brackets; that is Chinese typography, not a translation, but it keeps the key out of the allowlist, which needs identity in every locale."
+  },
+  "designOptions.source.carbonValue": {
+    "added_by": "wip/hk-pack-20261118",
+    "differs_in": [
+      "ar",
+      "bn",
+      "cs",
+      "fa",
+      "fi",
+      "he",
+      "hr",
+      "kk",
+      "ky",
+      "mn",
+      "pl",
+      "ro",
+      "ru",
+      "uk",
+      "ur"
+    ],
+    "en_value": "{{amount}} kgCO2e",
+    "n": 24,
+    "reason": "Crossed the count threshold when zh-HK joined: an acronym, unit or code several locales keep as written. Unresolved until a native reviewer decides per locale."
+  },
+  "enterprise_workflows.entity_rfi": {
+    "added_by": "wip/hk-pack-20261118",
+    "differs_in": [
+      "ar",
+      "bn",
+      "de",
+      "el",
+      "es",
+      "es-CL",
+      "es-CO",
+      "es-MX",
+      "fa",
+      "fi",
+      "fil",
+      "fr",
+      "he",
+      "hu",
+      "it",
+      "ja",
+      "kk",
+      "ru",
+      "ur"
+    ],
+    "en_value": "RFI",
+    "n": 24,
+    "reason": "Crossed the count threshold when zh-HK joined: an acronym, unit or code several locales keep as written. Unresolved until a native reviewer decides per locale."
+  },
+  "onboarding.mod_group_ai": {
+    "added_by": "wip/hk-pack-20261118",
+    "differs_in": [
+      "ar",
+      "bn",
+      "de",
+      "el",
+      "es",
+      "es-CL",
+      "es-CO",
+      "es-MX",
+      "fa",
+      "fr",
+      "he",
+      "it",
+      "kk",
+      "mn",
+      "pt",
+      "pt-BR",
+      "ru",
+      "uk",
+      "ur"
+    ],
+    "en_value": "AI",
+    "n": 24,
+    "reason": "Crossed the count threshold when zh-HK joined: an acronym, unit or code several locales keep as written. Unresolved until a native reviewer decides per locale."
+  },
+  "users.modules.rfi": {
+    "added_by": "wip/hk-pack-20261118",
+    "differs_in": [
+      "ar",
+      "bn",
+      "de",
+      "el",
+      "es",
+      "es-CL",
+      "es-CO",
+      "es-MX",
+      "fa",
+      "fi",
+      "fil",
+      "fr",
+      "he",
+      "hu",
+      "it",
+      "ja",
+      "kk",
+      "ru",
+      "ur"
+    ],
+    "en_value": "RFI",
+    "n": 24,
+    "reason": "Crossed the count threshold when zh-HK joined: an acronym, unit or code several locales keep as written. Unresolved until a native reviewer decides per locale."
+  },
+  "variations.critical_path": {
+    "added_by": "wip/hk-pack-20261118",
+    "differs_in": [
+      "bn",
+      "cs",
+      "da",
+      "de",
+      "el",
+      "et",
+      "fa",
+      "fi",
+      "fil",
+      "he",
+      "hr",
+      "kk",
+      "ky",
+      "nl",
+      "pl",
+      "ru",
+      "tr",
+      "uk",
+      "ur"
+    ],
+    "en_value": "CP",
+    "n": 24,
+    "reason": "Crossed the count threshold when zh-HK joined: an acronym, unit or code several locales keep as written. Unresolved until a native reviewer decides per locale."
+  },
+  "plan.stake.deltas": {
+    "added_by": "wip/201-revB-20261121",
+    "differs_in": [
+      "ar",
+      "bg",
+      "bn",
+      "el",
+      "fa",
+      "he",
+      "hi",
+      "kk",
+      "ky",
+      "mn",
+      "ru",
+      "th",
+      "uk",
+      "ur",
+      "zh",
+      "zh-HK"
+    ],
+    "en_value": "dE {{de}} · dN {{dn}} · d {{d}} mm",
+    "n": 27,
+    "reason": "Setting-out deltas in millimetres: Latin-script locales write the unit as mm, so the whole string is legitimately identical there, while Cyrillic, Greek, Arabic-script, Indic, Thai and Chinese locales write the unit in their own script. Not allowlist material because ru differs; unresolved until a native reviewer confirms each Latin-script locale keeps mm."
   }
 }

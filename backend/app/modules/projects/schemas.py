@@ -4,7 +4,7 @@
 
 import re
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
@@ -15,6 +15,37 @@ _DECIMAL_RE = re.compile(r"^[0-9]+(\.[0-9]+)?$")
 _UNIT_CODE_RE = re.compile(r"^[A-Za-z0-9._/²³-]{1,20}$")
 #: A project's works, the vocabulary of ``contracts.country_defaults.CEILING_WORKS``.
 _WORKS_PATTERN = r"^(public|private)$"
+_COLOR_PATTERN = r"^#[0-9a-fA-F]{6}$"
+_COLOR_DESCRIPTION = "Project colour as #rrggbb, shown to the whole team. Null clears it."
+
+
+#: Longest external folder link stored; matches the column width.
+EXTERNAL_FOLDER_URL_MAX = 500
+_FOLDER_SCHEME_RE = re.compile(r"^(https?|file|smb)://\S+$", re.IGNORECASE)
+_FOLDER_UNC_RE = re.compile(r"^\\\\[^\\/\s]+\\[^\s]+$")
+_CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]")
+
+
+def validate_external_folder_url(v: str | None) -> str | None:
+    """Accept http(s)/file/smb URLs and UNC paths; blank clears the link."""
+    if v is None:
+        return None
+    v = v.strip()
+    if not v:
+        return None
+    if len(v) > EXTERNAL_FOLDER_URL_MAX:
+        raise ValueError(f"external_folder_url must be at most {EXTERNAL_FOLDER_URL_MAX} characters")
+    if _CONTROL_CHARS_RE.search(v):
+        raise ValueError("external_folder_url must not contain control characters")
+    if not (_FOLDER_SCHEME_RE.match(v) or _FOLDER_UNC_RE.match(v)):
+        raise ValueError("external_folder_url must be an http(s), file or smb link, or a UNC path")
+    return v
+
+
+def _normalise_color(v: str | None) -> str | None:
+    """Lower-case a valid hex colour so equal colours compare equal."""
+    return v.lower() if v else None
+
 
 # Valid date formats accepted by the platform (ISO 8601 preferred)
 _DATE_FORMATS = ("%Y-%m-%d", "%Y-%m-%dT%H:%M:%S", "%d.%m.%Y", "%m/%d/%Y")
@@ -227,6 +258,8 @@ def _validate_money(value: str | None, field_name: str) -> str | None:
         amount = Decimal(cleaned)
     except (InvalidOperation, ValueError) as exc:
         raise ValueError(f"{field_name}: '{value}' is not a valid number") from exc
+    if not amount.is_finite():
+        raise ValueError(f"{field_name}: '{value}' is not a valid number")
     if amount < 0:
         raise ValueError(f"{field_name} must be >= 0 (got {value})")
     return cleaned
@@ -250,12 +283,40 @@ def _validate_percentage(value: str | None, field_name: str) -> str | None:
         pct = Decimal(cleaned)
     except (InvalidOperation, ValueError) as exc:
         raise ValueError(f"{field_name}: '{value}' is not a valid number") from exc
+    if not pct.is_finite():
+        raise ValueError(f"{field_name}: '{value}' is not a valid number")
     if pct < 0 or pct > 100:
         raise ValueError(f"{field_name} must be between 0 and 100 (got {value})")
     return cleaned
 
 
 # ── Create / Update ───────────────────────────────────────────────────────
+
+
+def _normalise_address(value: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Store the site point as numeric ``lat``/``lng``, the keys every reader uses.
+
+    Numeric strings are coerced, ``lon`` is renamed to ``lng`` and a point out of the
+    WGS-84 range is refused, so an API write cannot leave a point no map can show.
+    """
+    if value is None:
+        return None
+    out = dict(value)
+    if "lng" not in out and "lon" in out:
+        out["lng"] = out.pop("lon")
+    lat, lng = out.get("lat"), out.get("lng")
+    if lat in (None, "") and lng in (None, ""):
+        if "lat" in out or "lng" in out:
+            out["lat"] = out["lng"] = None
+        return out
+    try:
+        lat_f, lng_f = float(lat), float(lng)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        raise ValueError("address lat and lng must both be numbers") from None
+    if not (-90 <= lat_f <= 90 and -180 <= lng_f <= 180) or lat_f != lat_f or lng_f != lng_f:
+        raise ValueError("address lat must be within -90..90 and lng within -180..180")
+    out["lat"], out["lng"] = lat_f, lng_f
+    return out
 
 
 def _checked_subdivision(value: str | None) -> str | None:
@@ -374,6 +435,27 @@ class ProjectCreate(BaseModel):
         "retention law follows the client (France), new contracts start from that law's terms. "
         "Omitted means not recorded, and the country's neutral figures apply.",
     )
+    color: str | None = Field(default=None, pattern=_COLOR_PATTERN, description=_COLOR_DESCRIPTION)
+
+    external_folder_url: str | None = Field(
+        default=None,
+        description="Link to the project folder outside the platform: http(s), file, smb or UNC path. Blank clears it.",
+    )
+
+    @field_validator("external_folder_url", mode="after")
+    @classmethod
+    def _check_external_folder_url(cls, v: str | None) -> str | None:
+        return validate_external_folder_url(v)
+
+    @field_validator("address", mode="after")
+    @classmethod
+    def _check_address(cls, v: dict[str, Any] | None) -> dict[str, Any] | None:
+        return _normalise_address(v)
+
+    @field_validator("color", mode="after")
+    @classmethod
+    def _lower_color(cls, v: str | None) -> str | None:
+        return _normalise_color(v)
 
     @field_validator("country_code", mode="after")
     @classmethod
@@ -541,6 +623,27 @@ class ProjectUpdate(BaseModel):
     )
     # 'public' or 'private'; an explicit null clears it back to not recorded.
     works: str | None = Field(default=None, pattern=_WORKS_PATTERN)
+    color: str | None = Field(default=None, pattern=_COLOR_PATTERN, description=_COLOR_DESCRIPTION)
+
+    external_folder_url: str | None = Field(
+        default=None,
+        description="Link to the project folder outside the platform: http(s), file, smb or UNC path. Blank clears it.",
+    )
+
+    @field_validator("external_folder_url", mode="after")
+    @classmethod
+    def _check_external_folder_url(cls, v: str | None) -> str | None:
+        return validate_external_folder_url(v)
+
+    @field_validator("address", mode="after")
+    @classmethod
+    def _check_address(cls, v: dict[str, Any] | None) -> dict[str, Any] | None:
+        return _normalise_address(v)
+
+    @field_validator("color", mode="after")
+    @classmethod
+    def _lower_color(cls, v: str | None) -> str | None:
+        return _normalise_color(v)
 
     @field_validator("country_code", mode="after")
     @classmethod
@@ -582,6 +685,9 @@ class ProjectUpdate(BaseModel):
     fx_rates: list[dict[str, Any]] | None = None
     default_vat_rate: str | None = Field(default=None, max_length=10)
     custom_units: list[str] | None = None
+    # Component-level input tax on assemblies (issue #559).
+    component_tax_enabled: bool | None = None
+    component_tax_treatment: Literal["recoverable", "cost_incorporated"] | None = None
 
     # mode="before" so we get the raw input before Pydantic coerces it to
     # ``list[dict[str, Any]]`` - this lets us also accept the convenience
@@ -709,9 +815,14 @@ class ProjectResponse(BaseModel):
     address: dict[str, Any] | None = None
     country_code: str | None = None
     subdivision_code: str | None = None
+    component_tax_enabled: bool = False
+    component_tax_treatment: str = "recoverable"
     # Set through the legal entities module, read-only here.
     legal_entity_id: UUID | None = None
+    legal_entity_branch_id: UUID | None = None
     works: str | None = None
+    color: str | None = None
+    external_folder_url: str | None = None
     contract_value: str | None = None
     planned_start_date: str | None = None
     planned_end_date: str | None = None
@@ -743,15 +854,23 @@ class ProjectResponse(BaseModel):
     @computed_field  # type: ignore[prop-decorator]
     @property
     def is_aia_eligible(self) -> bool:
-        """True when this project may use AIA G702/G703 (US/CA/AU only).
+        """True when a pack supplies the ``aia-application`` form and this project may use it.
 
-        Derived from the project country so the front end can render the AIA
-        payment-application UI only where it is the local norm. The backend
-        enforces the same gate independently on the AIA endpoints.
+        Kept under its historical name for existing clients; the gate itself
+        lives with the pack that supplies the form.
         """
-        from app.modules.contracts.aia import is_aia_eligible
+        from app.modules.contracts.pay_application_forms import get_form
 
-        return is_aia_eligible(self.country_code, self.address)
+        form = get_form("aia-application")
+        return form is not None and form.is_eligible(self.country_code, self.address)
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def payment_forms(self) -> list[str]:
+        """Slugs of the payment-application forms regional packs supply for this project."""
+        from app.modules.contracts.pay_application_forms import eligible_forms
+
+        return [f.slug for f in eligible_forms(self.country_code, self.address)]
 
     @computed_field  # type: ignore[prop-decorator]
     @property

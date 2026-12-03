@@ -15,8 +15,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
+import { useAuthStore } from '@/stores/useAuthStore';
 
-import { AsBuiltSection } from './AsBuiltSection';
+import { AsBuiltSection, recordZone } from './AsBuiltSection';
 import * as api from '../api';
 import type { AsBuiltRecord, AcceptanceCriterion } from '../api';
 
@@ -107,6 +108,7 @@ function renderSection() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  useAuthStore.setState({ userRole: 'admin' } as never);
   mockedApi.listAsBuilt.mockResolvedValue([]);
   mockedApi.listCriteria.mockResolvedValue([]);
 });
@@ -195,5 +197,14 @@ describe('AsBuiltSection', () => {
     );
     // The list query is invalidated -> a refetch happens.
     await waitFor(() => expect(mockedApi.listAsBuilt.mock.calls.length).toBeGreaterThan(1));
+  });
+});
+
+describe('recordZone', () => {
+  it('reads metadata zone, then level, then the location text', () => {
+    expect(recordZone({ metadata: { zone: 'Z1', level: 'L2' }, location_description: 'Grid A' })).toBe('Z1');
+    expect(recordZone({ metadata: { level: 'L2' }, location_description: 'Grid A' })).toBe('L2');
+    expect(recordZone({ metadata: {}, location_description: 'Grid A' })).toBe('Grid A');
+    expect(recordZone({ metadata: {}, location_description: null })).toBe('');
   });
 });

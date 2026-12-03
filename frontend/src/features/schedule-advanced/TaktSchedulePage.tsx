@@ -19,11 +19,11 @@ import {
   Trash2,
   PlayCircle,
   AlertTriangle,
-  Download,
   LayoutList,
   GitBranch,
   Users,
   Layers,
+  Upload,
 } from 'lucide-react';
 import {
   Button,
@@ -65,8 +65,8 @@ import {
 } from './api';
 
 const inputCls =
-  'h-9 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue';
-const labelCls = 'block text-xs font-medium text-content-secondary mb-1';
+  'oe-input';
+const labelCls = 'oe-label';
 
 type LobView = 'lob' | 'crew';
 
@@ -281,7 +281,7 @@ export function TaktSchedulePage() {
                   setMasterId(e.target.value);
                   setTaktId('');
                 }}
-                className={clsx(inputCls, 'min-w-[14rem]')}
+                className={clsx('oe-select', 'min-w-[14rem]')}
               >
                 {(masterQ.data ?? []).map((m: MasterSchedule) => (
                   <option key={m.id} value={m.id}>
@@ -297,7 +297,7 @@ export function TaktSchedulePage() {
               <select
                 value={taktId}
                 onChange={(e) => setTaktId(e.target.value)}
-                className={clsx(inputCls, 'min-w-[14rem]')}
+                className={clsx('oe-select', 'min-w-[14rem]')}
                 disabled={(taktQ.data ?? []).length === 0}
               >
                 {(taktQ.data ?? []).length === 0 ? (
@@ -435,7 +435,7 @@ export function TaktSchedulePage() {
                       <Button
                         variant="ghost"
                         size="sm"
-                        icon={<Download size={14} />}
+                        icon={<Upload size={14} />}
                         onClick={exportPDF}
                         disabled={!lob}
                       >
@@ -483,7 +483,7 @@ export function TaktSchedulePage() {
                       {t('takt.compute_to_see', { defaultValue: 'Compute to check the takt rhythm.' })}
                     </p>
                   ) : lob.violations.length === 0 ? (
-                    <p className="text-xs text-emerald-600">
+                    <p className="text-xs text-semantic-success">
                       {t('takt.no_violations', { defaultValue: 'Takt rhythm is steady - no violations.' })}
                     </p>
                   ) : (
@@ -492,14 +492,14 @@ export function TaktSchedulePage() {
                         <li
                           key={`${v.activity_id}-${v.location_id ?? ''}`}
                           className={clsx(
-                            'rounded-md border p-2 text-xs',
+                            'rounded-lg border p-2 text-xs',
                             v.severity === 'error'
-                              ? 'border-rose-300 bg-rose-500/10 text-rose-700 dark:text-rose-300'
-                              : 'border-amber-300 bg-amber-500/10 text-amber-700 dark:text-amber-300',
+                              ? 'border-semantic-error/30 bg-semantic-error/10 text-semantic-error'
+                              : 'border-semantic-warning/30 bg-semantic-warning/10 text-semantic-warning',
                           )}
                         >
                           <div className="flex items-center gap-1 font-medium">
-                            <AlertTriangle size={11} />
+                            <AlertTriangle size={12} />
                             {v.activity_name} · {v.location_name}
                           </div>
                           <p className="mt-0.5 opacity-90">{v.message}</p>
@@ -707,41 +707,41 @@ function ActivitiesCard({
         </p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-surface-secondary text-content-tertiary text-xs uppercase tracking-wide">
+          <table className="oe-table">
+            <thead>
               <tr>
-                <th className="px-4 py-2.5 text-left">#</th>
-                <th className="px-4 py-2.5 text-left">{t('takt.activity', { defaultValue: 'Activity' })}</th>
-                <th className="px-4 py-2.5 text-right">
+                <th>#</th>
+                <th>{t('takt.activity', { defaultValue: 'Activity' })}</th>
+                <th className="text-right">
                   {t('takt.planned', { defaultValue: 'Planned (d)' })}
                 </th>
-                <th className="px-4 py-2.5 text-right">{t('takt.crew', { defaultValue: 'Crew' })}</th>
-                <th className="px-4 py-2.5 text-right">
+                <th className="text-right">{t('takt.crew', { defaultValue: 'Crew' })}</th>
+                <th className="text-right">
                   {t('takt.actualCycleDays', { defaultValue: 'Actual (d)' })}
                 </th>
-                <th className="px-4 py-2.5 text-right">{t('common.actions', { defaultValue: 'Actions' })}</th>
+                <th className="text-right">{t('common.actions', { defaultValue: 'Actions' })}</th>
               </tr>
             </thead>
             <tbody>
               {activities.map((a) => (
-                <tr key={a.id} className="border-t border-border-light">
-                  <td className="px-4 py-2 text-content-tertiary tabular-nums">{a.sequence_order}</td>
-                  <td className="px-4 py-2 font-medium">
+                <tr key={a.id}>
+                  <td className="text-content-tertiary tabular-nums">{a.sequence_order}</td>
+                  <td>
                     {a.name}
                     {a.activity_code && (
                       <span className="ml-2 text-2xs text-content-tertiary">{a.activity_code}</span>
                     )}
                   </td>
-                  <td className="px-4 py-2 text-right tabular-nums">{a.planned_cycle_duration_days}</td>
-                  <td className="px-4 py-2 text-right tabular-nums">{a.crew_size}</td>
-                  <td className="px-4 py-2 text-right">
+                  <td className="text-right tabular-nums">{a.planned_cycle_duration_days}</td>
+                  <td className="text-right tabular-nums">{a.crew_size}</td>
+                  <td className="text-right">
                     <input
                       type="number"
                       min={0}
                       step="0.5"
                       defaultValue={a.actual_cycle_duration_days ?? ''}
                       placeholder="—"
-                      className="h-7 w-20 rounded border border-border bg-surface-primary px-2 text-right text-xs tabular-nums"
+                      className="oe-input oe-input-sm w-20 text-right tabular-nums"
                       onBlur={(e) => {
                         const raw = e.target.value.trim();
                         const value = raw === '' ? null : Number(raw);
@@ -753,7 +753,7 @@ function ActivitiesCard({
                       aria-label={t('takt.actualCycleDays', { defaultValue: 'Actual (d)' })}
                     />
                   </td>
-                  <td className="px-4 py-2 text-right">
+                  <td className="text-right">
                     <Button
                       size="sm"
                       variant="ghost"
@@ -894,7 +894,7 @@ function CreateTaktModal({
             {t('takt.locations_one_per_line', { defaultValue: 'Locations (one per line, top to bottom)' })}
           </label>
           <textarea
-            className={clsx(inputCls, 'h-32 py-2 resize-y')}
+            className={clsx('oe-textarea', 'h-32 resize-y')}
             value={locationsText}
             onChange={(e) => setLocationsText(e.target.value)}
           />
@@ -990,12 +990,12 @@ function ImportActivitiesModal({
           })}
         </p>
         <textarea
-          className={clsx(inputCls, 'h-40 py-2 font-mono text-xs resize-y')}
+          className={clsx('oe-textarea', 'h-40 font-mono resize-y')}
           value={text}
           onChange={(e) => setText(e.target.value)}
           autoFocus
         />
-        <div className="rounded-md border border-border-light bg-surface-secondary/40 p-2 text-xs">
+        <div className="rounded-lg border border-border-light bg-surface-secondary/40 p-2 text-xs">
           {parsed.length === 0 ? (
             <span className="text-content-tertiary">
               {t('takt.nothing_to_import', { defaultValue: 'Nothing to import.' })}

@@ -117,3 +117,44 @@ export interface AcademyCatalog {
   videos: AcademyVideo[];
   cases: Record<string, AcademyCaseRef>;
 }
+
+export type AcademyItemKind = 'course' | 'lesson' | 'checklist' | 'article';
+
+/** A course, checklist or guide on the Academy site. Generated into
+ *  academyItems.generated.ts; the title is data and stays as on the site. */
+export interface AcademyItem {
+  id: string;
+  kind: AcademyItemKind;
+  title: string;
+  /** English canonical URL; `academyUrlFor` adds the reader's language. */
+  url: string;
+  /** Interface languages the site has this item in. */
+  languages: string[];
+  /** ISO code of the language the content itself is written in. */
+  contentLanguage: string;
+  access: 'free' | 'paid';
+  durationMin?: number;
+  topics: string[];
+  track?: string;
+  /** ISO 3166-1 alpha-2 market whose rules the item teaches. */
+  market?: string;
+  /** Country a course is set in. Unlike `market` it labels and filters, never hides. */
+  country?: string;
+  routes: string[];
+  parentCourse?: string;
+  relatedVideoIds?: string[];
+  /** The path a course walks: each run of tasks in one ERP module is a step, numbered by its tasks. */
+  steps?: CourseStep[];
+  /** The learner's role group in a course. */
+  role?: CourseRoleGroup;
+  /** Portraits in `public/academy-courses/people`: the learner, up to three others, and how many others there are. */
+  people?: { you: string; others: string[]; crew: number };
+}
+
+export type CourseRoleGroup = 'est' | 'qs' | 'site' | 'bim' | 'client';
+
+export interface CourseStep {
+  module: string;
+  from: number;
+  to: number;
+}

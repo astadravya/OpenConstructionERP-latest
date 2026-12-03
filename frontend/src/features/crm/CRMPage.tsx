@@ -41,7 +41,6 @@ import {
   Activity as ActivityIcon,
   Plus,
   Search,
-  X,
   Loader2,
   Trophy,
   Frown,
@@ -76,8 +75,16 @@ import {
 } from '@/shared/ui';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { ConfirmDialog } from '@/shared/ui/ConfirmDialog';
+import { SideDrawer } from '@/shared/ui/SideDrawer';
 import { useAuthStore } from '@/stores/useAuthStore';
+import { fetchUsers } from '@/features/users/api';
 import { crmGuide } from './crmGuide';
+import { AccountsView } from './AccountsView';
+import { OwnerActivityCard, RevenueByMonthCard } from './CrmReports';
+import { PipelineLeadsStrip } from './PipelineLeadsStrip';
+import { sourceLabel } from './crmLabels';
+import { CurrencyPicker } from '@/shared/ui/CurrencyPicker';
+import { usePreferencesStore } from '@/stores/usePreferencesStore';
 import {
   WideModal,
   WideModalSection,
@@ -89,6 +96,7 @@ import { DateDisplay } from '@/shared/ui/DateDisplay';
 import { TruncationNotice } from '@/shared/ui/TruncationNotice';
 import { useToastStore } from '@/stores/useToastStore';
 import { getErrorMessage } from '@/shared/lib/api';
+import { roleAtLeast, useRoleReason } from '@/shared/lib/permissionReason';
 import { fetchContact, fetchContacts, type Contact } from '@/features/contacts/api';
 import { projectsApi, type Project } from '@/features/projects/api';
 import {
@@ -105,6 +113,8 @@ import {
   qualifyLead,
   disqualifyLead,
   deleteLead,
+  deleteOpportunity,
+  updateActivity,
   parseRemovalRefusal,
   convertLead,
   moveOpportunityStage,
@@ -128,7 +138,7 @@ import {
   type RemovalRefusal,
 } from './api';
 
-type View = 'pipeline' | 'list' | 'leads' | 'activities' | 'insights';
+type View = 'pipeline' | 'list' | 'leads' | 'activities' | 'accounts' | 'insights';
 
 const LEAD_STATUS_VARIANT: Record<
   LeadStatus,
@@ -181,40 +191,15 @@ const LEAD_SOURCES: LeadSource[] = [
   'web',
   'referral',
   'event',
+  'trade_show',
   'cold_outreach',
   'inbound',
 ];
 
-const ACTIVITY_KINDS: ActivityKind[] = ['call', 'meeting', 'email', 'task', 'note'];
-
-// ISO-4217 codes offered in the deal currency picker. Keeps multi-currency
-// rollups (MultiCurrencyTotal / MoneyDisplay) consistent by preventing
-// free-text codes that would key the per-currency split incorrectly.
-const CURRENCY_CODES = [
-  'EUR',
-  'USD',
-  'GBP',
-  'CHF',
-  'CAD',
-  'AUD',
-  'NZD',
-  'SEK',
-  'NOK',
-  'DKK',
-  'PLN',
-  'CZK',
-  'JPY',
-  'CNY',
-  'INR',
-  'BRL',
-  'AED',
-  'SAR',
-  'ZAR',
-  'TRY',
-];
+const ACTIVITY_KINDS: ActivityKind[] = ['call', 'meeting', 'email', 'site_visit', 'task', 'note'];
 
 const inputCls =
-  'h-9 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue';
+  'w-full';
 
 function toNum(v: number | string | null | undefined): number {
   if (v === null || v === undefined) return 0;
@@ -297,7 +282,7 @@ function HowCrmWorks() {
   return (
     <CollapsibleSection
       storageKey="crm.how"
-      icon={<Network size={15} className="text-oe-blue" />}
+      icon={<Network size={16} className="text-oe-blue" />}
       title={t('crm.flow_title', { defaultValue: 'How the CRM fits together' })}
     >
       <p className="text-xs text-content-tertiary">
@@ -307,12 +292,12 @@ function HowCrmWorks() {
         })}
       </p>
 
-      <ol className="mt-3 flex flex-col gap-2 lg:flex-row lg:items-stretch">
+      <ol className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 2xl:flex 2xl:flex-row 2xl:items-stretch">
         {steps.map((s, i) => (
           <Fragment key={s.title}>
             <li className="flex-1 rounded-lg border border-border-light bg-surface-secondary/40 p-3">
               <div className="flex items-center gap-2">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-oe-blue-subtle text-2xs font-bold text-oe-blue-text">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-oe-blue-subtle text-2xs font-semibold text-oe-blue-text">
                   {i + 1}
                 </span>
                 <span className="flex items-center gap-1 text-xs font-semibold text-content-primary">
@@ -325,7 +310,7 @@ function HowCrmWorks() {
             {i < steps.length - 1 && (
               <li
                 aria-hidden="true"
-                className="hidden shrink-0 items-center self-center text-content-quaternary lg:flex"
+                className="hidden shrink-0 items-center self-center text-content-quaternary 2xl:flex"
               >
                 <ArrowRight size={16} />
               </li>
@@ -355,7 +340,7 @@ function HowCrmWorks() {
             {t('crm.mod_contracts', { defaultValue: 'Contracts' })}
           </ModLink>{' '}
           ·{' '}
-          <ModLink to="/tendering">
+          <ModLink to="/tenders">
             {t('crm.mod_tendering', { defaultValue: 'Tendering' })}
           </ModLink>
         </span>
@@ -396,7 +381,7 @@ export function CRMPage() {
   const leadsQ = useQuery({
     queryKey: ['crm', 'leads'],
     queryFn: () => listLeads({ limit: 200 }),
-    enabled: view === 'leads',
+    enabled: view === 'leads' || view === 'pipeline',
   });
   const activitiesQ = useQuery({
     queryKey: ['crm', 'activities'],
@@ -491,6 +476,11 @@ export function CRMPage() {
       id: 'activities',
       label: t('crm.tab_activities', { defaultValue: 'Activities' }),
       icon: ActivityIcon,
+    },
+    {
+      id: 'accounts',
+      label: t('crm.tab_accounts', { defaultValue: 'Accounts' }),
+      icon: Network,
     },
     {
       id: 'insights',
@@ -606,7 +596,7 @@ export function CRMPage() {
               placeholder={t('common.search', { defaultValue: 'Search…' })}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className={clsx(inputCls, 'pl-8')}
+              className={clsx('oe-input', inputCls, 'pl-8')}
             />
           </div>
         )}
@@ -628,6 +618,11 @@ export function CRMPage() {
           />
         </Card>
       ) : view === 'pipeline' ? (
+        <>
+        <PipelineLeadsStrip
+          leads={leadsQ.data ?? []}
+          onOpenLead={setSelectedLeadId}
+        />
         <PipelineBoard
           stages={stagesSorted}
           opportunities={filteredOpps}
@@ -635,6 +630,7 @@ export function CRMPage() {
           onSelect={setSelectedOpportunityId}
           onCreate={() => setCreateOpen(true)}
         />
+        </>
       ) : view === 'list' ? (
         <Card padding="none">
           <DealsTable
@@ -660,6 +656,10 @@ export function CRMPage() {
             rows={filteredActivities}
             onCreate={() => setCreateOpen(true)}
           />
+        </Card>
+      ) : view === 'accounts' ? (
+        <Card padding="none">
+          <AccountsView accounts={accountsQ.data ?? []} />
         </Card>
       ) : (
         <InsightsPanel stagesById={stagesById} />
@@ -919,11 +919,11 @@ function StageColumn({
           <p className="truncate text-sm font-semibold text-content-primary">
             {stage.name}
           </p>
-          <p className="text-[11px] text-content-tertiary">
+          <p className="text-2xs text-content-tertiary">
             {count} · <MultiCurrencyTotal variant="inline" items={totalItems} compact />
           </p>
         </div>
-        <span className="ml-2 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-surface-primary px-1.5 text-[11px] font-medium text-content-secondary">
+        <span className="ml-2 inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-surface-primary px-1.5 text-2xs font-medium text-content-secondary">
           {count}
         </span>
       </div>
@@ -959,7 +959,7 @@ function DealCard({
     <div
       ref={setNodeRef}
       className={clsx(
-        'group rounded-lg border border-border-light bg-surface-primary p-2.5 shadow-sm',
+        'group rounded-lg border border-border-light bg-surface-primary p-3 shadow-sm',
         (isDragging || dragging) && 'opacity-60',
         dragging && 'ring-2 ring-oe-blue/40 cursor-grabbing',
       )}
@@ -972,7 +972,7 @@ function DealCard({
           {...attributes}
           {...listeners}
         >
-          <GripVertical size={13} />
+          <GripVertical size={14} />
         </button>
         <button
           type="button"
@@ -994,7 +994,7 @@ function DealCard({
                 currency={opp.currency || undefined}
               />
             </span>
-            <span className="text-[11px] text-content-tertiary">
+            <span className="text-2xs text-content-tertiary">
               {opp.probability_percent}%
             </span>
           </div>
@@ -1038,25 +1038,25 @@ function DealsTable({
   }
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-sm">
-        <thead className="bg-surface-secondary text-content-tertiary text-xs uppercase tracking-wide">
+      <table className="oe-table w-full">
+        <thead>
           <tr>
-            <th className="px-4 py-2.5 text-left">
+            <th>
               {t('crm.title_col', { defaultValue: 'Deal' })}
             </th>
-            <th className="px-4 py-2.5 text-left">
+            <th>
               {t('crm.account', { defaultValue: 'Account' })}
             </th>
-            <th className="px-4 py-2.5 text-left">
+            <th>
               {t('crm.stage', { defaultValue: 'Stage' })}
             </th>
-            <th className="px-4 py-2.5 text-left">
+            <th>
               {t('crm.status', { defaultValue: 'Status' })}
             </th>
-            <th className="px-4 py-2.5 text-right">
+            <th className="text-right">
               {t('crm.value', { defaultValue: 'Value' })}
             </th>
-            <th className="px-4 py-2.5 text-right">
+            <th className="text-right">
               {t('crm.weighted', { defaultValue: 'Weighted' })}
             </th>
           </tr>
@@ -1068,15 +1068,15 @@ function DealsTable({
               <tr
                 key={r.id}
                 onClick={() => onSelect(r.id)}
-                className="border-t border-border-light hover:bg-surface-secondary cursor-pointer"
+                className="cursor-pointer"
               >
-                <td className="px-4 py-2 font-medium text-content-primary truncate max-w-[260px]">
+                <td className="font-medium truncate max-w-[260px]">
                   {r.title}
                 </td>
-                <td className="px-4 py-2 text-content-secondary">
+                <td className="text-content-secondary">
                   {accountsById[r.account_id]?.name || '—'}
                 </td>
-                <td className="px-4 py-2">
+                <td>
                   {stage ? (
                     <span
                       className="inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-medium ring-1 ring-inset ring-border-light"
@@ -1093,18 +1093,18 @@ function DealsTable({
                     </span>
                   )}
                 </td>
-                <td className="px-4 py-2">
+                <td>
                   <Badge variant={OPP_STATUS_VARIANT[r.status]} dot>
                     {oppStatusLabel(r.status, t)}
                   </Badge>
                 </td>
-                <td className="px-4 py-2 text-right">
+                <td className="text-right">
                   <MoneyDisplay
                     amount={toNum(r.estimated_value)}
                     currency={r.currency || undefined}
                   />
                 </td>
-                <td className="px-4 py-2 text-right text-content-secondary">
+                <td className="text-right text-content-secondary">
                   <MoneyDisplay
                     amount={toNum(r.weighted_value)}
                     currency={r.currency || undefined}
@@ -1151,22 +1151,22 @@ function LeadsTable({
   }
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-sm">
-        <thead className="bg-surface-secondary text-content-tertiary text-xs uppercase tracking-wide">
+      <table className="oe-table w-full">
+        <thead>
           <tr>
-            <th className="px-4 py-2.5 text-left">
+            <th>
               {t('crm.contact', { defaultValue: 'Contact' })}
             </th>
-            <th className="px-4 py-2.5 text-left">
+            <th>
               {t('crm.account', { defaultValue: 'Account' })}
             </th>
-            <th className="px-4 py-2.5 text-left">
+            <th>
               {t('crm.source', { defaultValue: 'Source' })}
             </th>
-            <th className="px-4 py-2.5 text-left">
+            <th>
               {t('crm.status', { defaultValue: 'Status' })}
             </th>
-            <th className="px-4 py-2.5 text-left">
+            <th>
               {t('crm.created', { defaultValue: 'Created' })}
             </th>
           </tr>
@@ -1176,26 +1176,26 @@ function LeadsTable({
             <tr
               key={r.id}
               onClick={() => onSelect(r.id)}
-              className="border-t border-border-light hover:bg-surface-secondary cursor-pointer"
+              className="cursor-pointer"
             >
-              <td className="px-4 py-2">
+              <td>
                 <div className="font-medium">{r.contact_name}</div>
                 <div className="text-xs text-content-tertiary">
                   {r.contact_email || r.contact_phone || ''}
                 </div>
               </td>
-              <td className="px-4 py-2 text-content-secondary">
+              <td className="text-content-secondary">
                 {r.account_id ? accountsById[r.account_id]?.name || '—' : '—'}
               </td>
-              <td className="px-4 py-2 text-xs text-content-secondary capitalize">
-                {r.source.replace(/_/g, ' ')}
+              <td className="text-content-secondary capitalize">
+                {sourceLabel(t, r.source)}
               </td>
-              <td className="px-4 py-2">
+              <td>
                 <Badge variant={LEAD_STATUS_VARIANT[r.status]} dot>
                   {leadStatusLabel(r.status, t)}
                 </Badge>
               </td>
-              <td className="px-4 py-2 text-xs text-content-secondary">
+              <td className="text-content-secondary">
                 <DateDisplay value={r.created_at} />
               </td>
             </tr>
@@ -1234,19 +1234,19 @@ function ActivitiesTable({
   }
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-sm">
-        <thead className="bg-surface-secondary text-content-tertiary text-xs uppercase tracking-wide">
+      <table className="oe-table-compact w-full">
+        <thead>
           <tr>
-            <th className="px-4 py-2.5 text-left">
+            <th>
               {t('crm.kind', { defaultValue: 'Kind' })}
             </th>
-            <th className="px-4 py-2.5 text-left">
+            <th>
               {t('crm.subject', { defaultValue: 'Subject' })}
             </th>
-            <th className="px-4 py-2.5 text-left">
+            <th>
               {t('crm.due', { defaultValue: 'Due' })}
             </th>
-            <th className="px-4 py-2.5 text-left">
+            <th>
               {t('crm.outcome', { defaultValue: 'Outcome' })}
             </th>
           </tr>
@@ -1255,18 +1255,17 @@ function ActivitiesTable({
           {rows.map((r) => (
             <tr
               key={r.id}
-              className="border-t border-border-light hover:bg-surface-secondary"
             >
-              <td className="px-4 py-2 text-xs text-content-secondary capitalize">
+              <td className="text-content-secondary capitalize">
                 {r.kind}
               </td>
-              <td className="px-4 py-2 font-medium truncate max-w-[360px]">
+              <td className="font-medium truncate max-w-[360px]">
                 {r.subject || '—'}
               </td>
-              <td className="px-4 py-2 text-xs text-content-secondary">
+              <td className="text-content-secondary">
                 {r.due_at ? <DateDisplay value={r.due_at} /> : '—'}
               </td>
-              <td className="px-4 py-2 text-xs text-content-secondary">
+              <td className="text-content-secondary">
                 {r.outcome || '—'}
               </td>
             </tr>
@@ -1301,6 +1300,25 @@ function DealDrawer({
   const [winReason, setWinReason] = useState('');
   const [noteText, setNoteText] = useState('');
   const [linkOpen, setLinkOpen] = useState(false);
+  const [actKind, setActKind] = useState<ActivityKind>('call');
+  const [actSubject, setActSubject] = useState('');
+  const [actDue, setActDue] = useState('');
+  const [actAssignee, setActAssignee] = useState('');
+  const [confirmDeleteDeal, setConfirmDeleteDeal] = useState(false);
+  // Deleting a deal is gated on MANAGER server-side (`crm.delete`).
+  const userRole = useAuthStore((s) => s.userRole);
+  const canDeleteDeal = roleAtLeast(userRole, 'manager');
+  const deleteDealReason = useRoleReason(canDeleteDeal, 'manager');
+
+  const usersQ = useQuery({
+    queryKey: ['crm', 'assignable-users'],
+    queryFn: () => fetchUsers({ is_active: true, limit: 200 }),
+    staleTime: 5 * 60 * 1000,
+  });
+  const usersById = useMemo(
+    () => Object.fromEntries((usersQ.data ?? []).map((u) => [u.id, u.full_name || u.email])),
+    [usersQ.data],
+  );
 
   const activitiesQ = useQuery({
     queryKey: ['crm', 'activities', 'opp', opportunityId],
@@ -1427,45 +1445,71 @@ function DealDrawer({
     onError: (err) => addToast({ type: 'error', title: getErrorMessage(err) }),
   });
 
+  const taskMut = useMutation({
+    mutationFn: () =>
+      createActivity({
+        opportunity_id: opportunityId,
+        account_id: opp?.account_id ?? null,
+        kind: actKind,
+        subject: actSubject.trim(),
+        due_at: actDue || null,
+        assigned_user_id: actAssignee || null,
+      }),
+    onSuccess: () => {
+      setActSubject('');
+      setActDue('');
+      qc.invalidateQueries({ queryKey: ['crm', 'activities'] });
+    },
+    onError: (err) => addToast({ type: 'error', title: getErrorMessage(err) }),
+  });
+
+  const doneMut = useMutation({
+    mutationFn: (a: Activity) =>
+      updateActivity(a.id, { completed_at: a.completed_at ? null : new Date().toISOString() }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['crm', 'activities'] }),
+    onError: (err) => addToast({ type: 'error', title: getErrorMessage(err) }),
+  });
+
+  const deleteDealMut = useMutation({
+    mutationFn: () => deleteOpportunity(opportunityId),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['crm', 'opportunities'] });
+      qc.invalidateQueries({ queryKey: ['crm', 'activities'] });
+      addToast({ type: 'success', title: t('crm.deal_deleted', { defaultValue: 'Deal deleted' }) });
+      setConfirmDeleteDeal(false);
+      onClose();
+    },
+    onError: (err) => {
+      setConfirmDeleteDeal(false);
+      addToast({ type: 'error', title: getErrorMessage(err) });
+    },
+  });
+
   if (!opp) return null;
+
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const isOverdue = (a: Activity) =>
+    !a.completed_at && !!a.due_at && a.due_at.slice(0, 10) < todayStr;
 
   const currentIdx = stages.findIndex((s) => s.id === opp.stage_id);
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end" onClick={onClose}>
-      <div className="absolute inset-0 bg-black/30" />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={t('crm.opportunity_detail', {
-          defaultValue: 'Deal: {{title}}',
-          title: opp.title,
-        })}
-        className="relative h-full w-full max-w-2xl overflow-y-auto bg-surface-elevated shadow-xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-border-light bg-surface-elevated px-5 py-3">
-          <div className="min-w-0">
-            <h2 className="truncate text-base font-semibold">{opp.title}</h2>
-            <div className="mt-1 flex items-center gap-2">
-              <Badge variant={OPP_STATUS_VARIANT[opp.status]} dot>
-                {oppStatusLabel(opp.status, t)}
-              </Badge>
-              <span className="truncate text-xs text-content-tertiary">
-                {accountsById[opp.account_id]?.name || ''}
-              </span>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t('common.close', { defaultValue: 'Close' })}
-            className="rounded p-1 hover:bg-surface-secondary"
-          >
-            <X size={16} />
-          </button>
-        </div>
-
+    <SideDrawer
+      open
+      onClose={onClose}
+      widthClass="max-w-2xl"
+      title={opp.title}
+      subtitle={
+        <span className="flex items-center gap-2">
+          <Badge variant={OPP_STATUS_VARIANT[opp.status]} dot>
+            {oppStatusLabel(opp.status, t)}
+          </Badge>
+          <span className="truncate text-xs text-content-tertiary">
+            {accountsById[opp.account_id]?.name || ''}
+          </span>
+        </span>
+      }
+    >
         <div className="space-y-4 p-5">
           {/* KPIs */}
           <div className="grid grid-cols-3 gap-3">
@@ -1496,11 +1540,11 @@ function DealDrawer({
           {/* Pipeline stepper — one click moves stage */}
           <Card padding="sm">
             <div className="mb-2 flex items-center justify-between gap-2">
-              <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary">
+              <p className="oe-overline">
                 {t('crm.pipeline', { defaultValue: 'Pipeline' })}
               </p>
               <span
-                className="inline-flex items-center gap-1 text-[11px] text-content-tertiary"
+                className="inline-flex items-center gap-1 text-2xs text-content-tertiary"
                 title={t('crm.stepper_hint', {
                   defaultValue:
                     'Click a stage to move the deal. Won / lost stages are closed via the Win / Lose buttons below.',
@@ -1520,9 +1564,9 @@ function DealDrawer({
                   s.is_final && (s.is_won || s.is_lost);
                 const bg = isCurrent
                   ? s.is_won
-                    ? 'bg-emerald-500 text-white ring-emerald-500'
+                    ? 'bg-semantic-success text-white ring-semantic-success/60'
                     : s.is_lost
-                      ? 'bg-rose-500 text-white ring-rose-500'
+                      ? 'bg-semantic-error text-white ring-semantic-error/60'
                       : 'bg-oe-blue text-white ring-oe-blue'
                   : isPast
                     ? 'bg-surface-secondary text-content-secondary ring-border-light'
@@ -1562,15 +1606,15 @@ function DealDrawer({
 
           {/* Linked Contact (from Contacts module) + Project */}
           <Card padding="sm">
-            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-content-secondary">
+            <p className="oe-overline mb-2">
               {t('crm.linked', { defaultValue: 'Linked records' })}
             </p>
             <div className="space-y-2">
               {/* Contact */}
-              <div className="flex items-start gap-2.5 rounded-lg border border-border-light bg-surface-secondary/50 px-3 py-2">
-                <User size={15} className="mt-0.5 text-content-tertiary" />
+              <div className="flex items-start gap-2 rounded-lg border border-border-light bg-surface-secondary/50 px-3 py-2">
+                <User size={16} className="mt-0.5 text-content-tertiary" />
                 <div className="min-w-0 flex-1">
-                  <p className="text-[11px] uppercase tracking-wide text-content-tertiary">
+                  <p className="text-2xs uppercase tracking-wide text-content-tertiary">
                     {t('crm.contact', { defaultValue: 'Contact' })}
                   </p>
                   {opp.primary_contact_id ? (
@@ -1584,13 +1628,13 @@ function DealDrawer({
                         <div className="mt-0.5 flex flex-wrap gap-3 text-xs text-content-secondary">
                           {contactQ.data.primary_email && (
                             <span className="inline-flex items-center gap-1">
-                              <Mail size={11} />
+                              <Mail size={12} />
                               {contactQ.data.primary_email}
                             </span>
                           )}
                           {contactQ.data.primary_phone && (
                             <span className="inline-flex items-center gap-1">
-                              <Phone size={11} />
+                              <Phone size={12} />
                               {contactQ.data.primary_phone}
                             </span>
                           )}
@@ -1602,7 +1646,7 @@ function DealDrawer({
                           {t('crm.open_in_contacts', {
                             defaultValue: 'Open in Contacts',
                           })}
-                          <ArrowRight size={11} />
+                          <ArrowRight size={12} />
                         </Link>
                       </>
                     ) : (
@@ -1627,13 +1671,13 @@ function DealDrawer({
               </div>
 
               {/* Project */}
-              <div className="flex items-start gap-2.5 rounded-lg border border-border-light bg-surface-secondary/50 px-3 py-2">
+              <div className="flex items-start gap-2 rounded-lg border border-border-light bg-surface-secondary/50 px-3 py-2">
                 <FolderKanban
-                  size={15}
+                  size={16}
                   className="mt-0.5 text-content-tertiary"
                 />
                 <div className="min-w-0 flex-1">
-                  <p className="text-[11px] uppercase tracking-wide text-content-tertiary">
+                  <p className="text-2xs uppercase tracking-wide text-content-tertiary">
                     {t('crm.project', { defaultValue: 'Project' })}
                   </p>
                   {opp.project_id ? (
@@ -1645,7 +1689,7 @@ function DealDrawer({
                         className="inline-flex items-center gap-1 text-sm font-medium text-oe-blue hover:underline"
                       >
                         {projectQ.data.name}
-                        <ArrowRight size={11} />
+                        <ArrowRight size={12} />
                       </Link>
                     ) : (
                       <p className="text-sm text-content-tertiary">
@@ -1687,12 +1731,12 @@ function DealDrawer({
           {/* Close the deal */}
           {opp.status === 'open' && (
             <Card padding="sm">
-              <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-content-secondary">
+              <p className="oe-overline mb-2">
                 {t('crm.close_deal', { defaultValue: 'Close the deal' })}
               </p>
               <div className="flex flex-wrap items-end gap-2">
                 <div className="flex flex-1 flex-col gap-1 max-w-[12rem]">
-                  <label className="text-[11px] uppercase tracking-wide text-content-tertiary">
+                  <label className="text-2xs uppercase tracking-wide text-content-tertiary">
                     {t('crm.win_reason_optional', {
                       defaultValue: 'Win reason (optional)',
                     })}
@@ -1700,7 +1744,7 @@ function DealDrawer({
                   <select
                     value={winReason}
                     onChange={(e) => setWinReason(e.target.value)}
-                    className={inputCls}
+                    className={`oe-select ${inputCls}`}
                   >
                     <option value="">
                       {t('crm.no_reason', { defaultValue: '- none -' })}
@@ -1727,7 +1771,7 @@ function DealDrawer({
                     aria-label={t('crm.lose_reason', {
                       defaultValue: 'Loss reason code',
                     })}
-                    className={inputCls}
+                    className={`oe-select ${inputCls}`}
                   >
                     <option value="">
                       {t('crm.lose_reason', { defaultValue: 'Loss reason code' })}
@@ -1754,7 +1798,7 @@ function DealDrawer({
 
           {opp.status === 'won' && (
             <Card padding="sm">
-              <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-content-secondary">
+              <p className="oe-overline mb-1">
                 {t('crm.next_step', { defaultValue: 'Next step' })}
               </p>
               <p className="mb-2 text-sm text-content-secondary">
@@ -1780,7 +1824,7 @@ function DealDrawer({
 
           {(opp.description || opp.notes) && (
             <Card padding="sm">
-              <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-content-secondary">
+              <p className="oe-overline mb-1">
                 {t('crm.description', { defaultValue: 'Description' })}
               </p>
               <p className="whitespace-pre-wrap text-sm">
@@ -1791,7 +1835,7 @@ function DealDrawer({
 
           {/* Quick activity / notes */}
           <Card padding="sm">
-            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-content-secondary">
+            <p className="oe-overline mb-2">
               {t('crm.activities', { defaultValue: 'Activity' })}
               <span className="ml-2 normal-case text-content-tertiary">
                 ({(activitiesQ.data ?? []).length})
@@ -1813,7 +1857,7 @@ function DealDrawer({
                 placeholder={t('crm.add_note_ph', {
                   defaultValue: 'Log a quick note, then press Enter…',
                 })}
-                className={inputCls}
+                className={`oe-input ${inputCls}`}
               />
               <Button
                 variant="primary"
@@ -1823,6 +1867,55 @@ function DealDrawer({
                 disabled={!noteText.trim()}
               >
                 {t('crm.log', { defaultValue: 'Log' })}
+              </Button>
+            </div>
+            <div className="mb-3 grid grid-cols-2 gap-1.5 sm:grid-cols-[110px_1fr_130px_150px_auto]">
+              <select
+                value={actKind}
+                onChange={(e) => setActKind(e.target.value as ActivityKind)}
+                className={`oe-select ${inputCls}`}
+                aria-label={t('crm.kind', { defaultValue: 'Kind' })}
+              >
+                {ACTIVITY_KINDS.filter((k) => k !== 'note').map((k) => (
+                  <option key={k} value={k}>
+                    {t(`crm.kind_${k}`, { defaultValue: k })}
+                  </option>
+                ))}
+              </select>
+              <input
+                value={actSubject}
+                onChange={(e) => setActSubject(e.target.value)}
+                placeholder={t('crm.activity_subject_ph', { defaultValue: 'What needs to happen?' })}
+                className={`oe-input ${inputCls}`}
+              />
+              <input
+                type="date"
+                value={actDue}
+                onChange={(e) => setActDue(e.target.value)}
+                className={`oe-input ${inputCls}`}
+                aria-label={t('crm.due', { defaultValue: 'Due' })}
+              />
+              <select
+                value={actAssignee}
+                onChange={(e) => setActAssignee(e.target.value)}
+                className={`oe-select ${inputCls}`}
+                aria-label={t('crm.assignee', { defaultValue: 'Assigned to' })}
+              >
+                <option value="">{t('crm.unassigned', { defaultValue: 'Unassigned' })}</option>
+                {(usersQ.data ?? []).map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.full_name || u.email}
+                  </option>
+                ))}
+              </select>
+              <Button
+                variant="secondary"
+                icon={<Plus size={14} />}
+                onClick={() => taskMut.mutate()}
+                loading={taskMut.isPending}
+                disabled={!actSubject.trim()}
+              >
+                {t('crm.schedule_activity', { defaultValue: 'Add activity' })}
               </Button>
             </div>
             {activitiesQ.isLoading ? (
@@ -1840,19 +1933,44 @@ function DealDrawer({
                     key={a.id}
                     className="flex gap-3 border-b border-border-light pb-2 last:border-0"
                   >
-                    <span className="mt-0.5 w-16 shrink-0 text-[10px] font-semibold uppercase text-content-tertiary">
-                      {a.kind}
+                    <input
+                      type="checkbox"
+                      className="mt-1 shrink-0"
+                      checked={!!a.completed_at}
+                      disabled={doneMut.isPending}
+                      onChange={() => doneMut.mutate(a)}
+                      aria-label={
+                        a.completed_at
+                          ? t('crm.mark_open', { defaultValue: 'Reopen' })
+                          : t('crm.mark_done', { defaultValue: 'Mark done' })
+                      }
+                    />
+                    <span className="mt-0.5 w-20 shrink-0 text-2xs font-semibold uppercase text-content-tertiary">
+                      {t(`crm.kind_${a.kind}`, { defaultValue: a.kind })}
                     </span>
                     <div className="flex-1">
-                      <p className="text-sm font-medium">
+                      <p
+                        className={`text-sm font-medium ${a.completed_at ? 'text-content-tertiary line-through' : ''}`}
+                      >
                         {a.subject || '—'}
                       </p>
+                      {(a.due_at || a.assigned_user_id) && (
+                        <p
+                          className={`mt-0.5 text-2xs ${isOverdue(a) ? 'font-semibold text-semantic-error' : 'text-content-tertiary'}`}
+                        >
+                          {a.due_at && <DateDisplay value={a.due_at} />}
+                          {isOverdue(a) &&
+                            ` · ${t('crm.activity_overdue', { defaultValue: 'Overdue' })}`}
+                          {a.assigned_user_id &&
+                            ` · ${usersById[a.assigned_user_id] ?? ''}`}
+                        </p>
+                      )}
                       {a.body && a.body !== a.subject && (
                         <p className="mt-0.5 whitespace-pre-wrap text-xs text-content-secondary">
                           {a.body}
                         </p>
                       )}
-                      <p className="mt-0.5 text-[10px] text-content-tertiary">
+                      <p className="mt-0.5 text-2xs text-content-tertiary">
                         <DateDisplay value={a.created_at} />
                         {a.outcome && ` · ${a.outcome}`}
                       </p>
@@ -1867,7 +1985,7 @@ function DealDrawer({
           <Card padding="sm">
             <div className="mb-2 flex items-center gap-2">
               <History size={14} className="text-content-tertiary" />
-              <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary">
+              <p className="oe-overline">
                 {t('crm.stage_history', { defaultValue: 'Stage history' })}
               </p>
             </div>
@@ -1894,7 +2012,7 @@ function DealDrawer({
                       className="flex items-start gap-2 border-b border-border-light pb-2 text-sm last:border-0"
                     >
                       <ArrowRight
-                        size={13}
+                        size={14}
                         className="mt-0.5 shrink-0 text-content-tertiary"
                       />
                       <div className="flex-1">
@@ -1903,7 +2021,7 @@ function DealDrawer({
                             <span className="text-content-secondary">
                               {from}{' '}
                               <ArrowRight
-                                size={11}
+                                size={12}
                                 className="inline align-middle text-content-tertiary"
                               />{' '}
                             </span>
@@ -1916,7 +2034,7 @@ function DealDrawer({
                             {to}
                           </span>
                         </p>
-                        <p className="mt-0.5 flex items-center gap-2 text-[10px] text-content-tertiary">
+                        <p className="mt-0.5 flex items-center gap-2 text-2xs text-content-tertiary">
                           {h.changed_at && <DateDisplay value={h.changed_at} />}
                           {h.duration_in_previous_seconds != null &&
                             h.duration_in_previous_seconds > 0 && (
@@ -1933,9 +2051,50 @@ function DealDrawer({
               </ul>
             )}
           </Card>
+
+            <Card padding="sm">
+              {opp.status === 'won' ? (
+                <p className="text-xs text-content-tertiary">
+                  {t('crm.delete_deal_won_hint', {
+                    defaultValue: 'A won deal stays on record and cannot be deleted.',
+                  })}
+                </p>
+              ) : (
+                <>
+                  <p className="mb-2 text-xs text-content-tertiary">
+                    {t('crm.delete_deal_hint', {
+                      defaultValue:
+                        'For a duplicate or a mistyped deal. Its logged activities and stage history are removed with it. To close a deal you worked, mark it lost instead.',
+                    })}
+                  </p>
+                  <Button
+                    variant="ghost"
+                    icon={<Trash2 size={14} />}
+                    onClick={() => setConfirmDeleteDeal(true)}
+                    disabled={deleteDealMut.isPending}
+                    disabledReason={deleteDealReason}
+                    className="text-semantic-error hover:bg-semantic-error/10"
+                  >
+                    {t('crm.delete_deal', { defaultValue: 'Delete deal' })}
+                  </Button>
+                </>
+              )}
+            </Card>
         </div>
-      </div>
-    </div>
+      <ConfirmDialog
+        open={confirmDeleteDeal}
+        onCancel={() => setConfirmDeleteDeal(false)}
+        onConfirm={() => deleteDealMut.mutate()}
+        loading={deleteDealMut.isPending}
+        title={t('crm.delete_deal_title', { defaultValue: 'Delete this deal?' })}
+        message={t('crm.delete_deal_message', {
+          defaultValue:
+            'The deal {{name}}, its activities and stage history are removed for good. This cannot be undone.',
+          name: opp.title,
+        })}
+        confirmLabel={t('crm.delete_deal', { defaultValue: 'Delete deal' })}
+      />
+    </SideDrawer>
   );
 }
 
@@ -1997,13 +2156,13 @@ function LinkRecordsForm({
   return (
     <div className="space-y-2 rounded-lg border border-border-light bg-surface-secondary/40 p-3">
       <div>
-        <p className="mb-1 text-[11px] uppercase tracking-wide text-content-tertiary">
+        <p className="mb-1 text-2xs uppercase tracking-wide text-content-tertiary">
           {t('crm.contact', { defaultValue: 'Contact' })}
         </p>
         <select
           value={contactId}
           onChange={(e) => setContactId(e.target.value)}
-          className={inputCls}
+          className={`oe-select ${inputCls}`}
         >
           <option value="">
             {t('crm.no_contact', { defaultValue: '- No contact -' })}
@@ -2017,13 +2176,13 @@ function LinkRecordsForm({
         {contactsQ.data && <TruncationNotice page={contactsQ.data} className="mt-1" />}
       </div>
       <div>
-        <p className="mb-1 text-[11px] uppercase tracking-wide text-content-tertiary">
+        <p className="mb-1 text-2xs uppercase tracking-wide text-content-tertiary">
           {t('crm.project', { defaultValue: 'Project' })}
         </p>
         <select
           value={projectId}
           onChange={(e) => setProjectId(e.target.value)}
-          className={inputCls}
+          className={`oe-select ${inputCls}`}
         >
           <option value="">
             {t('crm.no_project', { defaultValue: '- No project -' })}
@@ -2075,17 +2234,19 @@ function LeadDrawer({
   // Deleting a lead is gated on MANAGER server-side (`crm.delete`), so the
   // control is hidden below that rather than offered and refused with a 403.
   const userRole = useAuthStore((s) => s.userRole);
-  const canDelete = userRole === 'admin' || userRole === 'manager';
+  const canDelete = roleAtLeast(userRole, 'manager');
+  const deleteLeadReason = useRoleReason(canDelete, 'manager');
   const [confirmDelete, setConfirmDelete] = useState(false);
   // The server's structured 409, kept so the drawer can name what is holding
   // the lead instead of showing a bare error toast that disappears.
   const [deleteRefusal, setDeleteRefusal] = useState<RemovalRefusal | null>(null);
+  const prefCurrency = usePreferencesStore((st) => st.currency);
   const [convForm, setConvForm] = useState({
     title: '',
     account_id: '',
     stage_id: '',
     estimated_value: '0',
-    currency: 'EUR',
+    currency: prefCurrency,
     probability_percent: '20',
   });
 
@@ -2179,7 +2340,7 @@ function LeadDrawer({
         title: convForm.title.trim(),
         stage_id: convForm.stage_id,
         estimated_value: Number(convForm.estimated_value) || 0,
-        currency: convForm.currency || 'EUR',
+        currency: convForm.currency,
         probability_percent: Number(convForm.probability_percent) || 0,
       }),
     onSuccess: (opp) => {
@@ -2202,35 +2363,18 @@ function LeadDrawer({
     !convForm.title.trim() || !convForm.account_id || !convForm.stage_id;
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end" onClick={onClose}>
-      <div className="absolute inset-0 bg-black/30" />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={t('crm.lead_detail', {
-          defaultValue: 'Lead: {{name}}',
-          name: lead.contact_name,
-        })}
-        className="relative h-full w-full max-w-lg overflow-y-auto bg-surface-elevated shadow-xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-border-light bg-surface-elevated px-5 py-3">
-          <div>
-            <h2 className="text-base font-semibold">{lead.contact_name}</h2>
-            <Badge variant={LEAD_STATUS_VARIANT[lead.status]} dot>
-              {leadStatusLabel(lead.status, t)}
-            </Badge>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t('common.close', { defaultValue: 'Close' })}
-            className="rounded p-1 hover:bg-surface-secondary"
-          >
-            <X size={16} />
-          </button>
-        </div>
-
+    <>
+    <SideDrawer
+      open
+      onClose={onClose}
+      widthClass="max-w-lg"
+      title={lead.contact_name}
+      subtitle={
+        <Badge variant={LEAD_STATUS_VARIANT[lead.status]} dot>
+          {leadStatusLabel(lead.status, t)}
+        </Badge>
+      }
+    >
         <div className="space-y-4 p-5">
           <div className="grid grid-cols-2 gap-3 text-sm">
             <Field
@@ -2245,7 +2389,7 @@ function LeadDrawer({
               label={t('crm.source', { defaultValue: 'Source' })}
               value={
                 <span className="capitalize">
-                  {lead.source.replace(/_/g, ' ')}
+                  {sourceLabel(t, lead.source)}
                 </span>
               }
             />
@@ -2261,7 +2405,7 @@ function LeadDrawer({
 
           {(lead.status === 'new' || lead.status === 'qualifying') && (
             <Card padding="sm">
-              <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-content-secondary">
+              <p className="oe-overline mb-2">
                 {t('crm.qualify_lead', { defaultValue: 'Qualify lead' })}
               </p>
               <textarea
@@ -2272,7 +2416,7 @@ function LeadDrawer({
                   defaultValue:
                     'Notes - budget, authority, need, timeline, fit, …',
                 })}
-                className={clsx(inputCls, 'h-auto py-2')}
+                className={clsx('oe-textarea', inputCls, 'h-auto')}
               />
               <div className="mt-2 flex gap-2">
                 <Button
@@ -2299,7 +2443,7 @@ function LeadDrawer({
             <Card padding="sm">
               <div className="mb-1 flex items-center gap-2">
                 <ArrowRight size={14} className="text-oe-blue" />
-                <p className="text-xs font-semibold uppercase tracking-wide text-content-secondary">
+                <p className="oe-overline">
                   {t('crm.convert_to_deal', { defaultValue: 'Convert to deal' })}
                 </p>
               </div>
@@ -2320,7 +2464,7 @@ function LeadDrawer({
               ) : (
                 <div className="space-y-2">
                   <div>
-                    <p className="mb-1 text-[11px] uppercase tracking-wide text-content-tertiary">
+                    <p className="mb-1 text-2xs uppercase tracking-wide text-content-tertiary">
                       {t('crm.title_col', { defaultValue: 'Title' })}
                     </p>
                     <input
@@ -2328,11 +2472,11 @@ function LeadDrawer({
                       onChange={(e) =>
                         setConvForm({ ...convForm, title: e.target.value })
                       }
-                      className={inputCls}
+                      className={`oe-input ${inputCls}`}
                     />
                   </div>
                   <div>
-                    <p className="mb-1 text-[11px] uppercase tracking-wide text-content-tertiary">
+                    <p className="mb-1 text-2xs uppercase tracking-wide text-content-tertiary">
                       {t('crm.account', { defaultValue: 'Account' })}
                     </p>
                     <select
@@ -2340,7 +2484,7 @@ function LeadDrawer({
                       onChange={(e) =>
                         setConvForm({ ...convForm, account_id: e.target.value })
                       }
-                      className={inputCls}
+                      className={`oe-select ${inputCls}`}
                     >
                       <option value="">
                         {t('crm.select_account', {
@@ -2356,7 +2500,7 @@ function LeadDrawer({
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <p className="mb-1 text-[11px] uppercase tracking-wide text-content-tertiary">
+                      <p className="mb-1 text-2xs uppercase tracking-wide text-content-tertiary">
                         {t('crm.value', { defaultValue: 'Value' })}
                       </p>
                       <input
@@ -2368,31 +2512,23 @@ function LeadDrawer({
                             estimated_value: e.target.value,
                           })
                         }
-                        className={inputCls}
+                        className={`oe-input ${inputCls}`}
                       />
                     </div>
                     <div>
-                      <p className="mb-1 text-[11px] uppercase tracking-wide text-content-tertiary">
+                      <p className="mb-1 text-2xs uppercase tracking-wide text-content-tertiary">
                         {t('crm.currency', { defaultValue: 'Currency' })}
                       </p>
-                      <select
+                      <CurrencyPicker
                         value={convForm.currency}
-                        onChange={(e) =>
-                          setConvForm({ ...convForm, currency: e.target.value })
-                        }
-                        className={inputCls}
-                      >
-                        {CURRENCY_CODES.map((c) => (
-                          <option key={c} value={c}>
-                            {c}
-                          </option>
-                        ))}
-                      </select>
+                        onChange={(code) => setConvForm({ ...convForm, currency: code })}
+                        selectClassName={`oe-select ${inputCls}`}
+                      />
                     </div>
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <p className="mb-1 text-[11px] uppercase tracking-wide text-content-tertiary">
+                      <p className="mb-1 text-2xs uppercase tracking-wide text-content-tertiary">
                         {t('crm.stage', { defaultValue: 'Stage' })}
                       </p>
                       <select
@@ -2400,7 +2536,7 @@ function LeadDrawer({
                         onChange={(e) =>
                           setConvForm({ ...convForm, stage_id: e.target.value })
                         }
-                        className={inputCls}
+                        className={`oe-select ${inputCls}`}
                       >
                         <option value="">—</option>
                         {stages
@@ -2413,7 +2549,7 @@ function LeadDrawer({
                       </select>
                     </div>
                     <div>
-                      <p className="mb-1 text-[11px] uppercase tracking-wide text-content-tertiary">
+                      <p className="mb-1 text-2xs uppercase tracking-wide text-content-tertiary">
                         {t('crm.probability', { defaultValue: 'Probability %' })}
                       </p>
                       <input
@@ -2427,7 +2563,7 @@ function LeadDrawer({
                             probability_percent: e.target.value,
                           })
                         }
-                        className={inputCls}
+                        className={`oe-input ${inputCls}`}
                       />
                     </div>
                   </div>
@@ -2456,7 +2592,7 @@ function LeadDrawer({
 
           {lead.qualification_notes && (
             <Card padding="sm">
-              <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-content-secondary">
+              <p className="oe-overline mb-1">
                 {t('crm.notes', { defaultValue: 'Notes' })}
               </p>
               <p className="whitespace-pre-wrap text-sm">
@@ -2471,9 +2607,8 @@ function LeadDrawer({
               A lead already converted is not offered the control at all - the
               drawer can see that from `converted_opportunity_id` and there is
               no point offering a button whose only outcome is a refusal. */}
-          {canDelete && (
             <Card padding="sm">
-              <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-content-secondary">
+              <p className="oe-overline mb-1">
                 {t('crm.remove_lead_heading', { defaultValue: 'Remove lead' })}
               </p>
               {lead.converted_opportunity_id ? (
@@ -2499,6 +2634,7 @@ function LeadDrawer({
                       setConfirmDelete(true);
                     }}
                     disabled={deleteMut.isPending}
+                    disabledReason={deleteLeadReason}
                     className="text-semantic-error hover:bg-semantic-error/10"
                   >
                     {t('crm.remove_lead_action', { defaultValue: 'Delete lead' })}
@@ -2571,9 +2707,8 @@ function LeadDrawer({
                 </div>
               )}
             </Card>
-          )}
         </div>
-      </div>
+    </SideDrawer>
 
       {/* Confirm step - says what is about to go before it goes. */}
       <ConfirmDialog
@@ -2589,7 +2724,7 @@ function LeadDrawer({
         })}
         confirmLabel={t('crm.remove_lead_action', { defaultValue: 'Delete lead' })}
       />
-    </div>
+    </>
   );
 }
 
@@ -2602,7 +2737,7 @@ function KPI({
 }) {
   return (
     <div className="rounded-lg border border-border-light bg-surface-secondary px-3 py-2">
-      <p className="text-[10px] uppercase tracking-wide text-content-tertiary">
+      <p className="text-2xs uppercase tracking-wide text-content-tertiary">
         {label}
       </p>
       <p className="mt-0.5 text-sm font-semibold text-content-primary">
@@ -2644,7 +2779,7 @@ function InsightsCard({
 }) {
   return (
     <div className="rounded-xl border border-border-light bg-surface-primary p-4">
-      <div className="flex items-center gap-1.5 text-[11px] uppercase tracking-wide text-content-tertiary">
+      <div className="flex items-center gap-1.5 text-2xs uppercase tracking-wide text-content-tertiary">
         {icon}
         {label}
       </div>
@@ -2783,8 +2918,13 @@ function InsightsPanel({
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
+        <RevenueByMonthCard />
+        <OwnerActivityCard />
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
         <Card padding="md">
-          <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-content-secondary">
+          <p className="oe-overline mb-3">
             {t('crm.by_stage', { defaultValue: 'Open value by stage' })}
           </p>
           {stageRows.length === 0 ? (
@@ -2821,7 +2961,7 @@ function InsightsPanel({
         </Card>
 
         <Card padding="md">
-          <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-content-secondary">
+          <p className="oe-overline mb-3">
             {t('crm.lost_reasons', { defaultValue: 'Why deals are lost' })}
           </p>
           {lostReasons.length === 0 ? (
@@ -2846,7 +2986,7 @@ function InsightsPanel({
                     </div>
                     <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-secondary">
                       <div
-                        className="h-full rounded-full bg-rose-400"
+                        className="h-full rounded-full bg-semantic-error"
                         style={{ width: `${pct}%` }}
                       />
                     </div>
@@ -2902,12 +3042,13 @@ function CreateModal({
     source: 'inbound' as LeadSource,
   });
 
+  const prefCurrency = usePreferencesStore((st) => st.currency);
   const [dealForm, setDealForm] = useState({
     account_id: accounts[0]?.id || '',
     new_account_name: '',
     title: '',
     estimated_value: '0',
-    currency: 'EUR',
+    currency: prefCurrency,
     probability_percent: '20',
     stage_id: stages[0]?.id || '',
     expected_close_date: '',
@@ -2944,7 +3085,7 @@ function CreateModal({
           account_id: accountId,
           title: dealForm.title.trim(),
           estimated_value: Number(dealForm.estimated_value) || 0,
-          currency: dealForm.currency || 'EUR',
+          currency: dealForm.currency,
           probability_percent: Number(dealForm.probability_percent) || 0,
           stage_id: dealForm.stage_id,
           expected_close_date: dealForm.expected_close_date || null,
@@ -3041,7 +3182,7 @@ function CreateModal({
                 onChange={(e) =>
                   setDealForm({ ...dealForm, title: e.target.value })
                 }
-                className={inputCls}
+                className={`oe-input ${inputCls}`}
               />
             </WideModalField>
             <WideModalField
@@ -3052,7 +3193,7 @@ function CreateModal({
                 onChange={(e) =>
                   setDealForm({ ...dealForm, account_id: e.target.value })
                 }
-                className={inputCls}
+                className={`oe-select ${inputCls}`}
               >
                 <option value="">
                   {t('crm.account_new', {
@@ -3080,7 +3221,7 @@ function CreateModal({
                   })
                 }
                 disabled={Boolean(dealForm.account_id)}
-                className={inputCls}
+                className={`oe-input ${inputCls}`}
               />
             </WideModalField>
           </WideModalSection>
@@ -3101,25 +3242,17 @@ function CreateModal({
                     estimated_value: e.target.value,
                   })
                 }
-                className={inputCls}
+                className={`oe-input ${inputCls}`}
               />
             </WideModalField>
             <WideModalField
               label={t('crm.currency', { defaultValue: 'Currency' })}
             >
-              <select
+              <CurrencyPicker
                 value={dealForm.currency}
-                onChange={(e) =>
-                  setDealForm({ ...dealForm, currency: e.target.value })
-                }
-                className={inputCls}
-              >
-                {CURRENCY_CODES.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
+                onChange={(code) => setDealForm({ ...dealForm, currency: code })}
+                selectClassName={`oe-select ${inputCls}`}
+              />
             </WideModalField>
             <WideModalField label={t('crm.stage', { defaultValue: 'Stage' })}>
               <select
@@ -3127,7 +3260,7 @@ function CreateModal({
                 onChange={(e) =>
                   setDealForm({ ...dealForm, stage_id: e.target.value })
                 }
-                className={inputCls}
+                className={`oe-select ${inputCls}`}
               >
                 <option value="">—</option>
                 {stages.map((s) => (
@@ -3151,7 +3284,7 @@ function CreateModal({
                     probability_percent: e.target.value,
                   })
                 }
-                className={inputCls}
+                className={`oe-input ${inputCls}`}
               />
             </WideModalField>
             <WideModalField
@@ -3169,7 +3302,7 @@ function CreateModal({
                     expected_close_date: e.target.value,
                   })
                 }
-                className={inputCls}
+                className={`oe-input ${inputCls}`}
               />
             </WideModalField>
           </WideModalSection>
@@ -3191,7 +3324,7 @@ function CreateModal({
                     primary_contact_id: e.target.value,
                   })
                 }
-                className={inputCls}
+                className={`oe-select ${inputCls}`}
               >
                 <option value="">
                   {t('crm.no_contact', { defaultValue: '- No contact -' })}
@@ -3212,7 +3345,7 @@ function CreateModal({
                 onChange={(e) =>
                   setDealForm({ ...dealForm, project_id: e.target.value })
                 }
-                className={inputCls}
+                className={`oe-select ${inputCls}`}
               >
                 <option value="">
                   {t('crm.no_project', { defaultValue: '- No project -' })}
@@ -3240,7 +3373,7 @@ function CreateModal({
               onChange={(e) =>
                 setLeadForm({ ...leadForm, contact_name: e.target.value })
               }
-              className={inputCls}
+              className={`oe-input ${inputCls}`}
             />
           </WideModalField>
           <WideModalField label={t('crm.email', { defaultValue: 'Email' })}>
@@ -3250,7 +3383,7 @@ function CreateModal({
               onChange={(e) =>
                 setLeadForm({ ...leadForm, contact_email: e.target.value })
               }
-              className={inputCls}
+              className={`oe-input ${inputCls}`}
             />
           </WideModalField>
           <WideModalField label={t('crm.phone', { defaultValue: 'Phone' })}>
@@ -3259,7 +3392,7 @@ function CreateModal({
               onChange={(e) =>
                 setLeadForm({ ...leadForm, contact_phone: e.target.value })
               }
-              className={inputCls}
+              className={`oe-input ${inputCls}`}
             />
           </WideModalField>
           <WideModalField
@@ -3270,7 +3403,7 @@ function CreateModal({
               onChange={(e) =>
                 setLeadForm({ ...leadForm, account_id: e.target.value })
               }
-              className={inputCls}
+              className={`oe-select ${inputCls}`}
             >
               <option value="">—</option>
               {accounts.map((a) => (
@@ -3291,11 +3424,11 @@ function CreateModal({
                   source: e.target.value as LeadSource,
                 })
               }
-              className={inputCls}
+              className={`oe-select ${inputCls}`}
             >
               {LEAD_SOURCES.map((s) => (
                 <option key={s} value={s}>
-                  {s.replace(/_/g, ' ')}
+                  {sourceLabel(t, s)}
                 </option>
               ))}
             </select>
@@ -3307,7 +3440,7 @@ function CreateModal({
         <WideModalSection columns={2}>
           <WideModalField span={2}>
             <p className="flex items-start gap-1.5 text-xs text-content-tertiary">
-              <Info size={13} className="mt-0.5 shrink-0" />
+              <Info size={14} className="mt-0.5 shrink-0" />
               {t('crm.activity_link_hint', {
                 defaultValue:
                   'Link this activity to an account so it shows up on that account. To attach an activity to a specific deal, open the deal and log it from there.',
@@ -3323,7 +3456,7 @@ function CreateModal({
                   kind: e.target.value as ActivityKind,
                 })
               }
-              className={inputCls}
+              className={`oe-select ${inputCls}`}
             >
               {ACTIVITY_KINDS.map((k) => (
                 <option key={k} value={k}>
@@ -3339,7 +3472,7 @@ function CreateModal({
               onChange={(e) =>
                 setActForm({ ...actForm, due_at: e.target.value })
               }
-              className={inputCls}
+              className={`oe-input ${inputCls}`}
             />
           </WideModalField>
           <WideModalField
@@ -3353,7 +3486,7 @@ function CreateModal({
               onChange={(e) =>
                 setActForm({ ...actForm, account_id: e.target.value })
               }
-              className={inputCls}
+              className={`oe-select ${inputCls}`}
             >
               <option value="">
                 {t('crm.no_account_link', {
@@ -3376,7 +3509,7 @@ function CreateModal({
               onChange={(e) =>
                 setActForm({ ...actForm, subject: e.target.value })
               }
-              className={inputCls}
+              className={`oe-input ${inputCls}`}
             />
           </WideModalField>
           <WideModalField
@@ -3389,7 +3522,7 @@ function CreateModal({
                 setActForm({ ...actForm, body: e.target.value })
               }
               rows={4}
-              className={clsx(inputCls, 'h-auto py-2')}
+              className={clsx('oe-textarea', inputCls, 'h-auto')}
             />
           </WideModalField>
         </WideModalSection>

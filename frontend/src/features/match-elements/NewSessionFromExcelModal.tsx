@@ -13,6 +13,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Loader2, X, FileSpreadsheet, Upload } from 'lucide-react';
 import { matchElementsApi, type MatchSession } from './api';
 import { fmtFixed } from '@/shared/lib/formatters';
+import { useDismiss } from '@/shared/hooks/useDismiss';
 
 interface Props {
   projectId: string;
@@ -58,11 +59,12 @@ export function NewSessionFromExcelModal({
 
   const canSubmit = !!file && !mut.isPending;
 
+  const dismiss = useDismiss({ onClose });
   return (
-    <div
+    <div {...dismiss}
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      className="fixed inset-0 z-modal flex items-center justify-center bg-black/50 p-4"
       onClick={onClose}
     >
       <div
@@ -71,8 +73,8 @@ export function NewSessionFromExcelModal({
       >
         <div className="flex items-center justify-between px-5 py-3 border-b border-border-light">
           <div className="flex items-center gap-2">
-            <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
-            <h2 className="text-sm font-semibold text-content-primary">
+            <FileSpreadsheet className="w-4 h-4 text-semantic-success" />
+            <h2 className="oe-card-title">
               {t(
                 'match_elements.new_excel.title',
                 'New session from Excel BoQ',
@@ -100,7 +102,7 @@ export function NewSessionFromExcelModal({
           <div>
             <label
               htmlFor="me-excel-name"
-              className="block text-xs font-medium text-content-secondary mb-1"
+              className="oe-label"
             >
               {t('match_elements.new_excel.name_label', 'Session name (optional)')}
             </label>
@@ -113,7 +115,7 @@ export function NewSessionFromExcelModal({
                 'match_elements.new_excel.name_placeholder',
                 'e.g. Tender BoQ rev 3',
               )}
-              className="w-full rounded-lg border border-border bg-surface-secondary px-3 py-1.5 text-sm text-content-primary placeholder:text-content-quaternary focus:outline-none focus:ring-2 focus:ring-oe-blue/30"
+              className="w-full oe-input"
             />
           </div>
 
@@ -172,7 +174,7 @@ export function NewSessionFromExcelModal({
           </div>
 
           {mut.isError && (
-            <div className="rounded border border-rose-300 bg-rose-50 px-3 py-2 text-xs text-rose-800 dark:border-rose-700 dark:bg-rose-900/30 dark:text-rose-200">
+            <div className="rounded border border-semantic-error/30 bg-semantic-error-bg px-3 py-2 text-xs text-semantic-error">
               {String((mut.error as Error)?.message ?? mut.error)}
             </div>
           )}

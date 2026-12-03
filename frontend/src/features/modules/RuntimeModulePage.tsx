@@ -46,7 +46,7 @@ export function RuntimeModulePage() {
     return (
       <Card className="m-6 p-6">
         <div className="flex items-start gap-3">
-          <AlertTriangle size={18} className="mt-0.5 shrink-0 text-semantic-warning" />
+          <AlertTriangle size={20} className="mt-0.5 shrink-0 text-semantic-warning" />
           <div>
             <p className="font-medium text-content-primary">
               {t('module_packages.host_missing_title', { defaultValue: 'This module page is not available' })}
@@ -127,7 +127,7 @@ function HostedFrame({ entry, locale }: { entry: RuntimeUiEntry; locale: string 
   const needsProject = Boolean(entry.project_param) && !projectId;
 
   return (
-    <div className="flex h-full min-h-[70vh] flex-col gap-3 p-4">
+    <div className="flex h-full min-h-[70vh] flex-col space-y-5 animate-fade-in">
       <Breadcrumb items={[{ label: t('nav.modules', { defaultValue: 'Modules' }), to: '/modules' }, { label: title ?? entry.label }]} />
       <div className="flex items-center gap-2">
         <h1 className="text-lg font-semibold text-content-primary">{title ?? entry.label}</h1>
@@ -143,7 +143,7 @@ function HostedFrame({ entry, locale }: { entry: RuntimeUiEntry; locale: string 
       {needsProject ? (
         <Card className="p-6">
           <div className="flex items-center gap-3 text-content-secondary">
-            <FolderOpen size={18} />
+            <FolderOpen size={20} />
             {t('module_packages.host_pick_project', { defaultValue: 'Select a project in the top bar to open this module.' })}
           </div>
         </Card>

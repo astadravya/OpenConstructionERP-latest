@@ -1,6 +1,9 @@
+import { recoverFromStaleChunk } from '@/shared/lib/chunkRecovery';
 import React from 'react';
+import { appBasePath } from '@/shared/lib/publicAsset';
 import ReactDOM from 'react-dom/client';
 import { QueryClient, QueryClientProvider, MutationCache, QueryCache } from '@tanstack/react-query';
+import { ServerStartingGate } from '@/features/boot/ServerStartingGate';
 import { BrowserRouter } from 'react-router-dom';
 import App from './app/App';
 import { notifyQueryError } from '@/shared/lib/queryErrorToast';
@@ -10,6 +13,9 @@ import { startAccountLanguageSync } from './app/accountLanguage';
 import { applyStoredUiScale } from '@/shared/lib/uiScale';
 import { retireStaleCaches } from './pwa/retireStaleCaches';
 import { captureDemoPick } from '@/shared/ui/DemoSwitcherBar';
+import { hydrateUnitsSystem } from '@/features/market/api';
+import { useAuthStore } from '@/stores/useAuthStore';
+import { clearQueryCacheOnSignOut } from '@/shared/lib/queryCacheSession';
 import './index.css';
 
 captureDemoPick();
@@ -76,6 +82,9 @@ const queryClient = new QueryClient({
   }),
 });
 
+hydrateUnitsSystem(queryClient);
+clearQueryCacheOnSignOut(queryClient, useAuthStore);
+
 // Stamp the root element with an origin token. Survives in the live DOM
 // and any saved-page snapshot — looks like a deterministic build id.
 // Decodes to "DDC-CWICR-OE-2026" by reversing the hex.
@@ -92,12 +101,7 @@ __rootEl.setAttribute(
 // index.html and the current chunk graph. The timestamp guard caps auto-reloads
 // so a genuine outage cannot turn into a reload loop.
 window.addEventListener('vite:preloadError', () => {
-  const KEY = 'oe_chunk_reload_at';
-  const last = Number(sessionStorage.getItem(KEY) || 0);
-  if (Date.now() - last > 10_000) {
-    sessionStorage.setItem(KEY, String(Date.now()));
-    window.location.reload();
-  }
+  recoverFromStaleChunk();
 });
 
 // Earlier builds let the service worker cache cross-origin images, failures
@@ -112,16 +116,16 @@ startAccountLanguageSync();
 // matching basename there. Desktop and localhost serve at the root, where the
 // path never starts with /demo, so the basename stays undefined ("/").
 const routerBasename =
-  window.location.pathname === '/demo' || window.location.pathname.startsWith('/demo/')
-    ? '/demo'
-    : undefined;
+  appBasePath() || undefined;
 
 const renderApp = () => {
   ReactDOM.createRoot(__rootEl).render(
     <React.StrictMode>
       <QueryClientProvider client={queryClient}>
         <BrowserRouter basename={routerBasename}>
-          <App />
+          <ServerStartingGate>
+            <App />
+          </ServerStartingGate>
         </BrowserRouter>
       </QueryClientProvider>
     </React.StrictMode>,

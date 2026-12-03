@@ -1,4 +1,11 @@
 {
+  "document_tables.rules.empty_ok": "Tabelis {table} on ridu.",
+  "document_tables.rules.empty_fail": "Tabel {table} on tühi.",
+  "document_tables.rules.no_tables": "Tabeleid ei leitud.",
+  "document_tables.rules.numeric_ok": "Tabeli {table} iga arvuveerg sisaldab arve.",
+  "document_tables.rules.numeric_fail": "Tabel {table}, veerg {column}: „{value}“ ei ole arv.",
+  "document_tables.rules.header_ok": "Tabelil {table} on päiserida.",
+  "document_tables.rules.header_fail": "Tabelil {table} pole päiserida; selle veerud on nummerdatud.",
   "costs.catalog_name_unavailable": "Seda nime ei saa uue kataloogi jaoks kasutada. Valige teine nimi.",
   "app": {
     "name": "OpenConstructionERP",
@@ -1388,6 +1395,49 @@
     },
     "boq_pdf": {
       "strings": {
+        "offer_item": "Rida",
+        "offer_description": "Kirjeldus",
+        "offer_qty": "Kogus",
+        "offer_unit": "Ühik",
+        "offer_unit_price": "Ühikuhind",
+        "offer_total": "Kokku",
+        "offer_optional": "Valikuline",
+        "offer_alternative": "{ref} alternatiiv",
+        "offer_provisional": "Reservsumma",
+        "offer_lump_sum": "Kindlasumma",
+        "offer_daywork": "Päevamäär",
+        "offer_by_others": "teiste poolt",
+        "offer_not_included": "Kokkuvõttesse mittekuuluv",
+        "offer_schedule": "Maksegraafik",
+        "offer_instalment": "Osamakse",
+        "offer_percent": "%",
+        "offer_amount": "Neto",
+        "offer_gross": "Bruto",
+        "offer_due": "Tähtaeg",
+        "offer_acceptance": "Vastuvõtmine",
+        "offer_accepted_on": "Kuupäev",
+        "offer_signature": "Allkiri ja nimi",
+        "offer_number": "Pakkumise nr",
+        "offer_date": "Kuupäev",
+        "offer_valid_until": "Kehtib kuni",
+        "offer_reference": "Teie viide",
+        "offer_project": "Projekt",
+        "offer_site": "Ehitusplats",
+        "offer_contact": "Kontakt",
+        "offer_licence": "Loa nr",
+        "offer_subtotal": "Vahesumma {name}",
+        "offer_net_total": "Neto kokku",
+        "offer_tax_on": "{label} {rate}% summalt {base}",
+        "offer_exclusions": "Välistused",
+        "offer_assumptions": "Eeldused",
+        "offer_preliminaries": "Ettevalmistustööd",
+        "offer_draft": "MUSTAND",
+        "offer_attn": "Tähelepanuks",
+        "offer_reverse_charge": "Pööratud maksustamine: maksu tasub saaja",
+        "offer_tax_exempt": "Maksuvaba",
+        "offer_signing": "Allkirjastamisel",
+        "offer_completion": "Valmimisel",
+        "offer_days_after": "{days} päeva pärast: {event}",
         "ai_generated": "AI genereeritud",
         "drawing": "Joonis",
         "cost_estimate": "MAKSUMUSE HINDAMINE",
@@ -1426,7 +1476,12 @@
         "status_final": "Lõplik",
         "status_archived": "Arhiveeritud",
         "subject": "Koguste nimekiri",
-        "tax_vat": "KM"
+        "tax_vat": "KM",
+        "tax_included_in_prices": "{tax} sisaldub hindades",
+        "client": "Klient",
+        "client_address": "Kliendi aadress",
+        "project_number": "Projekti number",
+        "payment_terms": "Maksetingimused"
       }
     },
     "einvoice_pdf": {
@@ -1597,7 +1652,8 @@
         "no_rejections": "Midagi ei lükatud tagasi.",
         "sig_delivered_by": "Tarnija esindaja",
         "counterparty_tax_id": "KMKR",
-        "counterparty_address": "Aadress"
+        "counterparty_address": "Aadress",
+        "delivery_address": "Tarneaadress"
       },
       "labels": {
         "po_status": {
@@ -1670,7 +1726,8 @@
         "gross_settled": "Tasutud brutosumma",
         "no_withholding": "Sellest maksest ei ole midagi kinni peetud.",
         "counterparty_tax_id": "KMKR",
-        "counterparty_address": "Aadress"
+        "counterparty_address": "Aadress",
+        "supply_date": "Tarnekuupäev"
       },
       "labels": {
         "invoice_status": {
@@ -1689,6 +1746,221 @@
         "payment_status": {
           "completed": "Lõpetatud",
           "refunded": "Tagastatud"
+        }
+      }
+    },
+    "site_sensors_pour_record": {
+      "strings": {
+        "title": "Betoneerimisprotokoll",
+        "element": "Element",
+        "sensor": "Andur",
+        "pour": "Betoneerimisosa",
+        "mix": "Retsept",
+        "cast_at": "Betoneeritud",
+        "struck_at": "Raketis eemaldatud",
+        "target": "Sihttugevus (MPa)",
+        "strength": "Tugevus raketise eemaldamisel (MPa)",
+        "maturity": "Küpsus raketise eemaldamisel",
+        "struck_by": "Eemaldaja",
+        "reason": "Alla sihttugevuse eemaldamise põhjus",
+        "no_reason": "Eemaldati sihttugevusel või üle selle.",
+        "curve": "Temperatuur ja küpsus",
+        "time": "Aeg",
+        "temp": "Temperatuur (°C)",
+        "index_c_h": "Küpsus (°C·h)",
+        "index_h": "Ekvivalentne vanus (h)",
+        "status": "EEMALDATUD",
+        "page": "Lk {page}/{total}",
+        "generated": "Loodud {timestamp}"
+      }
+    },
+    "site_sensors_evidence": {
+      "strings": {
+        "register_title": "Anduri tõend",
+        "register_filename": "sensor-evidence",
+        "empty_register": "Perioodil näite pole.",
+        "device": "Seade",
+        "sensor_kind": "Liik",
+        "limit": "Piir",
+        "period_from": "Alates (UTC)",
+        "period_to": "Kuni (UTC)",
+        "reading_count": "Näidud",
+        "peak": "Suurim väärtus",
+        "lowest": "Väikseim väärtus",
+        "mean": "Keskmine",
+        "over_limit": "Teatatud ületused",
+        "csv_digest": "CSV-faili kontrollkood (SHA-256)",
+        "summarised": "Tunnikokkuvõtted {total} näidust. CSV-fail sisaldab kõiki näite.",
+        "col_time": "Aeg (UTC)",
+        "col_value": "Väärtus",
+        "col_min": "Väikseim",
+        "col_max": "Suurim",
+        "col_count": "Näidud"
+      }
+    },
+    "gantt_pdf": {
+      "strings": {
+        "title": "Ajakava (Gantti diagramm)",
+        "project": "Projekt",
+        "schedule": "Ajakava",
+        "baseline": "Baasplaan",
+        "no_baseline": "puudub",
+        "exported": "Eksporditud",
+        "data_date": "Seisuga",
+        "col_wbs": "WBS",
+        "col_activity": "Tegevus",
+        "col_start": "Algus",
+        "col_finish": "Lõpp",
+        "col_duration": "Päevi",
+        "legend_current": "Kehtiv plaan",
+        "legend_progress": "Edenemine",
+        "legend_critical": "Kriitiline tee",
+        "legend_baseline": "Baasplaan",
+        "legend_actual": "Tegelik",
+        "legend_milestone": "Verstapost",
+        "legend_summary": "Kokkuvõte",
+        "week_short": "N{n}",
+        "quarter_short": "K{n}",
+        "sheet_of": "Leht {page}/{total}",
+        "no_activities": "Selles ajakavas pole veel tegevusi."
+      }
+    },
+    "contracts": {
+      "strings": {
+        "doc_title": "Leping",
+        "col_code": "Kood",
+        "col_title": "Nimetus",
+        "col_type": "Lepingu liik",
+        "col_role": "Lepingu pool",
+        "col_counterparty": "Vastaspool",
+        "col_original_value": "Algne maksumus",
+        "col_total_value": "Lepingu maksumus",
+        "col_retention": "Garantiipidatis",
+        "col_start": "Alguskuupäev",
+        "col_end": "Lõppkuupäev",
+        "col_signed": "Allkirjastamise kuupäev",
+        "line_code": "Kood",
+        "line_description": "Kirjeldus",
+        "line_unit": "Ühik",
+        "line_quantity": "Kogus",
+        "line_unit_rate": "Ühikuhind",
+        "lines": "Tööde maksumuse jaotus",
+        "signer_company": "Ettevõtte nimel"
+      },
+      "labels": {
+        "status": {
+          "draft": "Mustand",
+          "active": "Kehtiv",
+          "suspended": "Peatatud",
+          "completed": "Täidetud",
+          "terminated": "Üles öeldud"
+        },
+        "type": {
+          "lump_sum": "Kindlasummaline",
+          "gmp": "GMP",
+          "cost_plus": "Kulu pluss",
+          "tm": "Aja- ja materjalikulupõhine",
+          "unit_price": "Ühikuhinnaline",
+          "design_build": "Projekteeri ja ehita",
+          "combination": "Kombineeritud",
+          "remeasurement": "Järelmõõdistamine",
+          "framework": "Raamleping",
+          "call_off": "Hange raamlepingu alusel"
+        },
+        "party": {
+          "client": "Tellijaleping",
+          "subcontractor": "Alltöövõtuleping"
+        }
+      }
+    },
+    "opening_register": {
+      "strings": {
+        "register_title": "Avade register",
+        "col_number": "Nr",
+        "col_level": "Korrus",
+        "col_host": "Kandev element",
+        "col_title": "Kirjeldus",
+        "col_system": "Süsteem",
+        "col_size": "Mõõt (mm)",
+        "col_fire": "Tulepüsivus",
+        "col_seal": "Tihendussüsteem",
+        "col_decided": "Otsustatud",
+        "col_requesting": "Taotlev eriala",
+        "col_host_stable_id": "Elemendi ID",
+        "col_coordinates": "Koordinaadid (m)",
+        "register_filename": "avade-register"
+      },
+      "labels": {
+        "status": {
+          "draft": "Mustand",
+          "submitted": "Saadetud",
+          "under_review": "Läbivaatamisel",
+          "approved": "Kinnitatud",
+          "approved_with_changes": "Kinnitatud muudatustega",
+          "rejected": "Tagasi lükatud",
+          "built": "Tehtud",
+          "verified": "Kontrollitud",
+          "withdrawn": "Tagasi võetud",
+          "resolved": "Lahendatud"
+        },
+        "system": {
+          "duct": "Õhukanal",
+          "pipe": "Toru",
+          "cable_tray": "Kaablirenn",
+          "conduit": "Kaitsetoru",
+          "busbar": "Lattsüsteem",
+          "sprinkler": "Sprinkler",
+          "drainage": "Kanalisatsioon",
+          "gas": "Gaas",
+          "other": "Muu"
+        }
+      }
+    },
+    "issues_register": {
+      "strings": {
+        "register_title": "Probleemide register",
+        "col_reference": "Viide",
+        "col_source": "Allikas",
+        "col_title": "Probleem",
+        "col_status": "Olek",
+        "col_priority": "Prioriteet",
+        "col_assignee": "Vastutaja",
+        "col_company": "Ettevõte",
+        "col_due": "Tähtaeg",
+        "col_location": "Asukoht",
+        "col_revision": "Tõstatatud red.",
+        "empty_register": "Sellele registrile ei vasta ükski probleem.",
+        "register_filename": "probleemide-register"
+      },
+      "labels": {
+        "source": {
+          "punch": "Puuduse kõrvaldamine",
+          "ncr": "NCR",
+          "rfi": "RFI",
+          "clash": "Kokkupõrge",
+          "bcf": "BCF-teema",
+          "inspection": "Kontroll",
+          "supervision": "Järelevalve märkus",
+          "task": "Ülesanne",
+          "defect": "Defekt",
+          "commissioning": "Kasutuselevõtt",
+          "neighbour": "Naabri kaebus",
+          "markup": "Märgistus",
+          "opening": "Avataotsing",
+          "site_notice": "Ehitusplatsi teade"
+        },
+        "status": {
+          "open": "Avatud",
+          "in_progress": "Töös",
+          "resolved": "Lahendatud",
+          "closed": "Suletud"
+        },
+        "priority": {
+          "critical": "Kriitiline",
+          "high": "Kõrge",
+          "medium": "Keskmine",
+          "low": "Madal",
+          "none": "Puudub"
         }
       }
     }
@@ -1978,7 +2250,25 @@
       "notifications.portal.user_invited.title": "Portaali kasutaja kutsuti",
       "notifications.portal.user_invited.body": "{portal_user_email} kutsuti rolli: {portal_role}.",
       "notifications.portal.message_received.title": "Uus portaalisõnum",
-      "notifications.portal.message_received.body": "{buyer_name} saatis sõnumi."
+      "notifications.portal.message_received.body": "{buyer_name} saatis sõnumi.",
+      "dispatch.notify.plan_title": "Your daily plan is ready",
+      "dispatch.notify.plan_body": "Plan for {day}: {lines} lines.",
+      "notifications.monitoring.alert.title": "Jälgimise hoiatus",
+      "notifications.monitoring.action.title": "Jälgimise sekkumistase",
+      "notifications.monitoring.alarm.title": "Jälgimise alarm",
+      "notifications.monitoring.crossed.body": "Punkt {point}: {displacement} mm, {rate} mm/day.",
+      "notifications.bi.dashboard_snapshot.title": "Töölaua hetktõmmis salvestatud",
+      "notifications.bi.dashboard_snapshot.body": "{dashboard} PDF-hetktõmmis on projekti CDE-s.",
+      "notification.opening_submitted_title": "Avataotlus läbivaatamiseks",
+      "notification.opening_submitted_body": "{number} - {title}, tähtaeg {due_date}",
+      "notification.opening_approved_title": "Avataotlus kinnitatud",
+      "notification.opening_approved_with_changes_title": "Ava kinnitatud muudatustega",
+      "notification.opening_rejected_title": "Avataotlus tagasi lükatud",
+      "notification.opening_decided_body": "{number} - {title}",
+      "notifications.issues.assigned.title": "Teile on määratud probleem",
+      "notifications.issues.assigned.body": "{source}: {title}",
+      "notifications.issues.guest_response.title": "Väline vastus probleemile",
+      "notifications.issues.guest_response.body": "{guest} ({company}) vastas teemale „{title}“."
     },
     "schedule_headers": {
       "headers": {
@@ -2535,5 +2825,122 @@
         "cumulative": "Kumulatiivne seis"
       }
     }
+  },
+  "photos": {
+    "errors": {
+      "not_found": "Fotot ei leitud",
+      "no_files": "Valige üleslaadimiseks vähemalt üks foto",
+      "too_many_files": "Laadige korraga üles kuni {max} fotot",
+      "target_not_found": "Seotavat kirjet ei leitud sellest projektist",
+      "link_not_found": "See foto ei ole selle kirjega seotud",
+      "album_not_found": "Albumit ei leitud",
+      "album_name_required": "Andke albumile nimi",
+      "album_exists": "Selles projektis on juba album nimega '{name}'",
+      "plan_room_unavailable": "Joonisenööbid vajavad moodulit Plan Room",
+      "document_not_found": "Joonist ei leitud sellest projektist",
+      "compare_same_photo": "Valige võrdlemiseks kaks erinevat fotot",
+      "compare_not_found": "Võrdlust ei leitud",
+      "suggestion_not_found": "Ettepanekut ei leitud",
+      "suggestion_reviewed": "See ettepanek on juba üle vaadatud",
+      "suggestion_invalid": "Muudetud ettepanek ei kehti",
+      "bad_source": "Tundmatu foto allikas",
+      "bad_device": "Seadme jäädvustusandmeid ei õnnestunud lugeda",
+      "target_incomplete": "Sisestage nii kirje tüüp kui ka kirje ID",
+      "rate_limited": "Liiga palju päringuid, proovige minuti pärast uuesti",
+      "export_not_found": "Eksporti ei leitud",
+      "export_not_ready": "Eksport pole veel valmis",
+      "gps_pair": "Määrake laius- ja pikkuskraad koos",
+      "bad_ai_kinds": "Valige kirjeldus, sildid, edenemine või oht",
+      "file_missing": "Foto faili pole salvestusruumis",
+      "walk_not_found": "Objektiülevaatust ei leitud",
+      "walk_point_not_found": "Pildistuspunkti selles ülevaatuses ei leitud",
+      "walk_route_not_found": "Projektis pole selle marsruudiga ülevaatust",
+      "walk_too_many_points": "Ülevaatusel võib olla kuni {max} punkti",
+      "walk_station_taken": "Jaam {station} on selles ülevaatuses juba kasutusel",
+      "walk_reorder_mismatch": "Uus järjekord peab sisaldama iga ülevaatuse punkti täpselt üks kord",
+      "issue_module_unavailable": "Selle probleemitüübi moodul pole paigaldatud",
+      "walk_without_sheet": "See ülevaatus pole joonise lehel"
+    },
+    "validation": {
+      "taken_at_missing": "Fotol '{name}' puudub tegemise aeg",
+      "taken_at_missing_fix": "Sisestage foto tegemise kuupäev või tehke foto rakenduses uuesti",
+      "taken_at_future": "Foto '{name}' kuupäev on {taken_at}, see on tulevikus",
+      "taken_at_before_project": "Foto '{name}' kuupäev on {taken_at}, rohkem kui aasta enne projekti algust",
+      "taken_at_fix": "Parandage tegemise kuupäev või kontrollige kaamera kella",
+      "gps_inaccurate": "'{name}' asukoht on täpne vaid {accuracy} m piires",
+      "gps_off_site": "Foto '{name}' tehti ehitusplatsist {distance_km} km kaugusel",
+      "gps_fix": "Kontrollige asukohta või tehke foto platsil asukohateenus sees uuesti",
+      "link_missing": "Foto '{name}' on seotud kirjega ({kind}), mida selles projektis enam ei ole",
+      "link_missing_fix": "Eemaldage seos või siduge foto õige kirjega",
+      "duplicate": "Foto '{name}' on arhiveeritud veel {count} korda",
+      "duplicate_fix": "Jätke üks koopia ja siduge see seal, kus seda vaja on",
+      "evidence_weak": "Foto '{name}' tõendusaste on '{grade}'",
+      "evidence_weak_fix": "Tehke foto rakenduses asukohateenus sees",
+      "ai_unreviewed": "AI ettepanek ({kind}) ootab ülevaatust üle {days} päeva",
+      "ai_unreviewed_fix": "Võtke ettepanek vastu või lükake tagasi",
+      "hazard_open": "Aktsepteeritud ohul '{hazard}' puudub ohutusvaatlus",
+      "hazard_open_fix": "Salvestage ohutusvaatlus ja siduge foto sellega",
+      "file_missing": "Foto '{name}' faili pole salvestusruumis",
+      "file_missing_fix": "Laadige foto uuesti üles või taastage see varukoopiast"
+    },
+    "walk_validation": {
+      "point_off_sheet": "Punkt {station} asub lehelt väljaspool",
+      "point_off_sheet_fix": "Liigutage punkt joonisele",
+      "heading_missing": "Punktil {station} pole suunda",
+      "heading_missing_fix": "Määrake, kuhu panoraami keskpunkt suundub",
+      "point_not_captured": "Punktil {station} pole veel fotot",
+      "point_not_captured_fix": "Tehke selles punktis panoraam",
+      "not_panorama": "Punkti {station} foto pole 360° panoraam",
+      "not_panorama_fix": "Tehke 360° foto või märkige foto panoraamiks",
+      "panorama_small": "Punkti {station} panoraam on {width} px lai, alla {min} px",
+      "panorama_small_fix": "Kasutage suuremat pildistuse eraldusvõimet"
+    }
+  },
+  "capital_plan": {
+    "export": {
+      "sheet": "Kapitaliplaan",
+      "col": {
+        "title": "Projekt",
+        "priority": "Prioriteet",
+        "status": "Staatus",
+        "total": "Kogukulu"
+      },
+      "row": {
+        "envelope": "Eelarve",
+        "demand": "Vajadus",
+        "gap": "Puudujääk"
+      }
+    }
+  },
+  "monitoring.crossed.fail": "Punkt {id}: nihe {d} mm või kiirus {r} mm/päev ületas taseme {level}",
+  "monitoring.crossed.suggestion": "Kontrollige punkti ja ehitist ning kinnitage seejärel häire märkmega.",
+  "monitoring.level.ok": "OK",
+  "monitoring.level.alert": "Hoiatus",
+  "monitoring.level.action": "Meede",
+  "monitoring.level.alarm": "Häire",
+  "monitoring.risk.title": "Jälgimispunkt {id}, tase {level}",
+  "monitoring.risk.description": "Nihe {d} mm, kiirus {r} mm/päev võrreldes profiiliga {profile}. Mustandi avas jälgimine: vaadake see üle ja määrake vastutaja.",
+  "monitoring.report.title": "Jälgimise häiretaruanne",
+  "monitoring.report.project": "Projekt",
+  "monitoring.report.crs": "Koordinaatsüsteem",
+  "monitoring.report.profile": "Piirväärtuste profiil",
+  "monitoring.report.generated": "Genereeritud",
+  "monitoring.report.point": "Punkt",
+  "monitoring.report.baseline": "Lähteväärtus (m)",
+  "monitoring.report.latest": "Viimane väärtus (m)",
+  "monitoring.report.displacement": "Nihe (mm)",
+  "monitoring.report.rate": "Kiirus (mm/päev)",
+  "monitoring.report.level": "Tase",
+  "monitoring.report.acknowledged": "Kinnitatud",
+  "monitoring.report.counts": "Häire: {alarm} · Meede: {action} · Hoiatus: {alert} · OK: {ok}",
+  "monitoring.report.findings": "Järeldused",
+  "monitoring.report.no_profile": "Profiil puudub, määrake see",
+  "monitoring.report.ack_yes": "Jah",
+  "monitoring.report.ack_no": "Ei",
+  "issues_register": {
+    "overdue": "Probleem '{title}' on avatud ja selle tähtaeg oli {due}",
+    "unassigned": "Probleem '{title}' on avatud ja vastutajat pole määratud",
+    "stale": "Probleem '{title}' tõstatati {raised}; praegune redaktsioon on {current}",
+    "urgent_no_due": "Kiireloomulisel probleemil '{title}' puudub tähtaeg"
   }
 }

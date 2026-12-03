@@ -368,6 +368,11 @@ async def _on_bid_package_awarded(event: Event) -> None:
         package = await session.get(BidPackage, package_id)
         if package is None:
             return
+        from app.modules.bid_management.award_route import SUPPLY, bid_package_route  # noqa: PLC0415
+
+        if bid_package_route(package) == SUPPLY:
+            # One award, one commitment: a supply package is the purchase order's.
+            return
         bidder = await session.get(Bidder, awarded_bidder_id)
         if bidder is None:
             return
@@ -386,6 +391,19 @@ async def _on_bid_package_awarded(event: Event) -> None:
                 existing.code,
                 package.code,
             )
+            return
+        from app.core.event_effects import EFFECT_CONTRACT, bid_award_key, claim_effect  # noqa: PLC0415
+
+        claim = await claim_effect(
+            session,
+            str(
+                data.get("idempotency_key")
+                or bid_award_key(data.get("award_id") or f"{package_id}:{awarded_bidder_id}")
+            ),
+            EFFECT_CONTRACT,
+            event_name=event.name,
+        )
+        if claim is None:
             return
         code = await free_contract_code(session, f"CONTRACT-{package.code}")
 
@@ -440,6 +458,7 @@ async def _on_bid_package_awarded(event: Event) -> None:
             contract.metadata_["counterparty_contact_id"] = str(counterparty.contact_id)
         session.add(contract)
         await session.flush()
+        claim.record_id = str(contract.id)
         add_award_party(session, contract.id, counterparty)
 
         # Mirror the package's line items → contract lines, copying

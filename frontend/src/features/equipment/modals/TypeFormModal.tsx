@@ -15,8 +15,8 @@ import {
 } from '../api';
 
 const inputCls =
-  'h-9 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue';
-const labelCls = 'block text-xs font-medium text-content-secondary mb-1';
+  'oe-input w-full';
+const labelCls = 'oe-label';
 
 interface TypeFormModalProps {
   mode: 'create' | 'edit';
@@ -142,7 +142,7 @@ export function TypeFormModal({
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center p-3"
+      className="fixed inset-0 z-popover flex items-center justify-center p-3"
       onClick={() => !busy && onClose()}
       role="dialog"
       aria-modal="true"
@@ -150,13 +150,13 @@ export function TypeFormModal({
     >
       <div className="absolute inset-0 bg-black/40 backdrop-blur-[2px]" />
       <div
-        className="relative w-full max-w-md rounded-xl bg-surface-elevated p-5 shadow-2xl"
+        className="relative w-full max-w-md rounded-2xl border border-border-light bg-surface-elevated p-5 shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between mb-4">
           <h2
             id="type-form-title"
-            className="text-lg font-semibold text-content-primary"
+            className="oe-section-title"
           >
             {isEdit
               ? t('equipment.type.edit_title', {
@@ -181,7 +181,7 @@ export function TypeFormModal({
           <div>
             <label className={labelCls}>
               {t('equipment.type.code', { defaultValue: 'Code' })}{' '}
-              <span className="text-rose-500">*</span>
+              <span className="text-semantic-error">*</span>
             </label>
             <input
               value={code}
@@ -202,7 +202,7 @@ export function TypeFormModal({
           <div>
             <label className={labelCls}>
               {t('equipment.type.name', { defaultValue: 'Name' })}{' '}
-              <span className="text-rose-500">*</span>
+              <span className="text-semantic-error">*</span>
             </label>
             <input
               value={name}

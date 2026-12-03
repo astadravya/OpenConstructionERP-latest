@@ -16,6 +16,7 @@
 import { useState, useMemo, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams, Link, useNavigate } from 'react-router-dom';
+import { PinToSheetButton } from '@/features/issue-anchors/PinToSheetButton';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useHasPermission } from '@/shared/lib/permissionGates';
 import clsx from 'clsx';
@@ -47,13 +48,13 @@ import {
 } from '@/shared/ui';
 import { useConfirm } from '@/shared/hooks/useConfirm';
 import { TruncationNotice } from '@/shared/ui/TruncationNotice';
-import { RecordPdfButton } from '@/shared/ui/RegisterExport';
+import { RaiseNoticeButton } from '@/features/variations/RaiseNoticeButton';
+import { IssueDocumentButton } from '@/features/doc-templates/IssueDocumentButton';
 import { useToastStore } from '@/stores/useToastStore';
 import { apiGet, type Page } from '@/shared/lib/api';
 import { useAuthStore } from '@/stores/useAuthStore';
 import {
   closeRFI,
-  downloadRFIPdf,
   fetchRFIActivity,
   getRFI,
   respondToRFI,
@@ -145,7 +146,7 @@ function normaliseAttachment(raw: AttachmentApiRow): AttachmentDoc {
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-0.5">
-      <dt className="text-[10px] uppercase tracking-wider text-content-quaternary">
+      <dt className="text-2xs uppercase tracking-wider text-content-quaternary">
         {label}
       </dt>
       <dd className="text-sm text-content-primary break-words">{children}</dd>
@@ -204,7 +205,7 @@ function InlineRespondForm({
           defaultValue: 'Enter your response...',
         })}
         aria-label={t('rfi.field_response', { defaultValue: 'Response' })}
-        className="w-full rounded-lg border border-border bg-surface-primary px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue resize-none"
+        className="oe-textarea resize-none"
         autoFocus
       />
       <div className="flex items-center gap-2 justify-end">
@@ -260,7 +261,7 @@ function ActivityStatusToken({ status }: { status: string | null }) {
 /* ── Main Page ─────────────────────────────────────────────────────────── */
 
 export function RFIDetailPage() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const addToast = useToastStore((s) => s.addToast);
@@ -484,18 +485,6 @@ export function RFIDetailPage() {
       }),
   });
 
-  // The printable RFI form. The server names the file after the RFI number;
-  // any status can be printed. The form exists in every interface language,
-  // so the choice offered is the reader's own language and English, the one
-  // an RFI most often has to be sent in.
-  const rfiNumber = rfi?.rfi_number ?? '';
-  const downloadPdf = useCallback(
-    (locale: string) => downloadRFIPdf(rfiId as string, rfiNumber, locale),
-    [rfiId, rfiNumber],
-  );
-  const uiLanguage = (i18n.language || 'en').split('-')[0] || 'en';
-  const pdfLocales = useMemo(() => (uiLanguage === 'en' ? ['en'] : [uiLanguage, 'en']), [uiLanguage]);
-
   const { confirm, ...confirmProps } = useConfirm();
 
   const handleClose = useCallback(async () => {
@@ -633,7 +622,7 @@ export function RFIDetailPage() {
               {t(bicCfg.key, { defaultValue: bicCfg.fallback })}
             </span>
           </div>
-          <h1 className="text-2xl font-bold text-content-primary break-words">
+          <h1 className="text-2xl font-semibold text-content-primary break-words">
             {rfi.subject}
           </h1>
           <div className="mt-2 flex items-center gap-4 text-xs text-content-tertiary flex-wrap">
@@ -670,6 +659,7 @@ export function RFIDetailPage() {
           >
             {t('rfi.back_to_list', { defaultValue: 'Back to RFIs' })}
           </Button>
+          <PinToSheetButton kind="rfi" id={rfi.id} canWrite={rfi.status !== 'void'} />
           {/* Edit - the PATCH endpoint refuses edits once an RFI is closed
               / void (400), so the affordance is hidden for those states. */}
           {rfi.status !== 'closed' && rfi.status !== 'void' && (
@@ -682,11 +672,18 @@ export function RFIDetailPage() {
               {t('rfi.action_edit', { defaultValue: 'Edit' })}
             </Button>
           )}
-          <RecordPdfButton
-            label={t('rfi.export_pdf', { defaultValue: 'Export PDF' })}
-            download={downloadPdf}
-            locales={pdfLocales}
-            testId="rfi-export-pdf"
+          <RaiseNoticeButton
+            projectId={rfi.project_id}
+            sourceType="rfi"
+            sourceId={rfi.id}
+            sourceRef={`RFI-${rfi.rfi_number}`}
+            title={rfi.subject}
+          />
+          <IssueDocumentButton
+            kind="rfi.rfi"
+            recordId={rfi.id}
+            fallbackName={`rfi-${rfi.rfi_number}`}
+            testId="rfi-document"
           />
           {letterheadMissing && (
             <Link
@@ -766,7 +763,7 @@ export function RFIDetailPage() {
             className={clsx(
               'p-4',
               rfi.official_response &&
-                'border-green-200 bg-green-50/40 dark:bg-green-950/10 dark:border-green-900',
+                'border-semantic-success/30 bg-semantic-success/10',
             )}
           >
             <div className="flex items-center justify-between gap-2 mb-2">
@@ -775,7 +772,7 @@ export function RFIDetailPage() {
                   size={14}
                   className={
                     rfi.official_response
-                      ? 'text-green-600 dark:text-green-400'
+                      ? 'text-semantic-success'
                       : 'text-content-tertiary'
                   }
                 />
@@ -905,7 +902,7 @@ export function RFIDetailPage() {
                 })}
               </p>
             ) : (
-              <ol className="space-y-2.5">
+              <ol className="space-y-2">
                 {activityEntries.map((entry) => {
                   const actor = displayUser(entry.actor_id);
                   return (
@@ -916,7 +913,7 @@ export function RFIDetailPage() {
                       <div className="flex items-center gap-1.5">
                         <ActivityStatusToken status={entry.from_status} />
                         <ArrowRight
-                          size={13}
+                          size={14}
                           className="shrink-0 text-content-tertiary"
                           aria-label={t('rfi.history_changed_to', {
                             defaultValue: 'changed to',
@@ -1109,7 +1106,7 @@ export function RFIDetailPage() {
                       defaultValue: 'Cost exposure',
                     })}
                   >
-                    <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400 font-medium">
+                    <span className="inline-flex items-center gap-1 text-semantic-warning font-medium">
                       <AlertTriangle size={12} />
                       {rfi.cost_impact_value
                         ? `${rfi.cost_impact_value}${projectCurrency ? ` ${projectCurrency}` : ''}`

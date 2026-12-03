@@ -66,7 +66,7 @@ export function VersionDropdown({
     return (
       <div
         className={clsx(
-          'inline-flex items-center gap-1.5 px-2 h-7 rounded-md text-[11px] text-semantic-error border border-semantic-error/20 bg-semantic-error/5',
+          'inline-flex items-center gap-1.5 px-2 h-7 rounded-lg text-2xs text-semantic-error border border-semantic-error/20 bg-semantic-error/5',
           className,
         )}
       >
@@ -84,8 +84,8 @@ export function VersionDropdown({
         disabled={isLoading || total === 0}
         data-testid="version-dropdown-button"
         className={clsx(
-          'inline-flex items-center gap-1.5 h-7 px-2 rounded-md',
-          'text-[11px] font-medium border border-border-light',
+          'inline-flex items-center gap-1.5 h-7 px-2 rounded-lg',
+          'text-2xs font-medium border border-border-light',
           'text-content-secondary hover:bg-surface-secondary',
           'disabled:opacity-50 disabled:cursor-not-allowed',
         )}
@@ -111,7 +111,7 @@ export function VersionDropdown({
             ({total})
           </span>
         )}
-        <ChevronDown size={11} className={clsx('transition-transform', open && 'rotate-180')} />
+        <ChevronDown size={12} className={clsx('transition-transform', open && 'rotate-180')} />
       </button>
 
       {open && versions && versions.length > 0 && (
@@ -120,7 +120,7 @@ export function VersionDropdown({
           aria-label={t('files.versions.dropdown_aria', { defaultValue: 'File version history' })}
           className={clsx(
             'absolute right-0 mt-1 w-72 max-h-80 overflow-y-auto',
-            'rounded-lg border border-border-light bg-surface-elevated shadow-lg z-20',
+            'rounded-lg border border-border-light bg-surface-elevated shadow-md z-dropdown',
           )}
         >
           <ul className="divide-y divide-border-light">
@@ -139,11 +139,11 @@ export function VersionDropdown({
                     <DateDisplay
                       value={v.uploaded_at}
                       format="datetime"
-                      className="text-[10px] text-content-tertiary"
+                      className="text-2xs text-content-tertiary"
                     />
                   </div>
                   {v.notes && (
-                    <p className="mt-1 text-[11px] text-content-secondary line-clamp-2">
+                    <p className="mt-1 text-2xs text-content-secondary line-clamp-2">
                       {v.notes}
                     </p>
                   )}
@@ -155,7 +155,7 @@ export function VersionDropdown({
                     disabled={restore.isPending}
                     data-testid={`version-restore-${v.version_number}`}
                     className={clsx(
-                      'inline-flex items-center gap-1 h-6 px-1.5 rounded text-[10px] font-medium',
+                      'inline-flex items-center gap-1 h-6 px-1.5 rounded text-2xs font-medium',
                       'text-oe-blue hover:bg-oe-blue/10',
                       'disabled:opacity-50 disabled:cursor-not-allowed',
                     )}

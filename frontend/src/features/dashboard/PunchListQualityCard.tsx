@@ -89,7 +89,7 @@ export function PunchListQualityCard() {
             className="inline-flex items-center gap-1.5 text-xs text-oe-blue hover:underline"
           >
             {t('dashboard.punch_open', { defaultValue: 'Open punch list' })}
-            <ArrowRight size={11} />
+            <ArrowRight size={12} />
           </button>
         }
       />
@@ -103,7 +103,7 @@ export function PunchListQualityCard() {
             {
               label: t('dashboard.punch_overdue', { defaultValue: 'Overdue' }),
               value: formatCount(overdue),
-              tone: hasOverdue ? 'text-rose-600' : 'text-content-secondary',
+              tone: hasOverdue ? 'text-semantic-error' : 'text-content-secondary',
             },
             {
               label: t('dashboard.punch_avg_label', { defaultValue: 'Avg to close' }),

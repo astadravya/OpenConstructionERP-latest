@@ -13,10 +13,10 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import clsx from 'clsx';
-import { ArrowUpRight, BookOpen, Building2, Globe2, Layers3, Plus, Power } from 'lucide-react';
-import { Breadcrumb } from '@/shared/ui';
+import { ArrowUpRight, BookOpen, Building2, Globe2, Languages, Layers3, Plus, Power } from 'lucide-react';
+import { Breadcrumb, Button, KpiBand, PageHeader } from '@/shared/ui';
 import { PackEmblem } from '@/shared/ui/PackEmblem';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { PartnerPackDeactivateDialog } from '../PartnerPackDeactivateDialog';
@@ -68,7 +68,7 @@ function SlotShell({
       )}
     >
       <p className="mb-3 inline-flex items-center gap-1.5 text-2xs font-semibold uppercase tracking-wider text-content-tertiary">
-        <Icon size={13} aria-hidden />
+        <Icon size={14} aria-hidden />
         {label}
       </p>
       {children}
@@ -140,7 +140,7 @@ function CountrySlot({
   return (
     <SlotShell label={label} icon={Globe2} filled testId="packs-slot-country">
       <div className="flex items-center gap-3">
-        <PackEmblem pack={entry.pack} size={48} />
+        <PackEmblem pack={entry.pack} size={44} bare glyph />
         <div className="min-w-0 flex-1">
           <p className="truncate text-base font-semibold text-content-primary">{entry.name}</p>
           <p className="truncate text-xs text-content-tertiary">
@@ -153,14 +153,14 @@ function CountrySlot({
       <div className="mt-auto flex flex-wrap gap-2 pt-3">
         <Link to={`/packs/${encodeURIComponent(entry.slug)}`} className={slotLinkClass()}>
           {t('packs.see_changes', { defaultValue: 'See what it changed' })}
-          <ArrowUpRight size={13} aria-hidden className="rtl:-scale-x-100" />
+          <ArrowUpRight size={14} aria-hidden className="rtl:-scale-x-100" />
         </Link>
         <button type="button" className={slotLinkClass()} onClick={onChange}>
           {t('packs.change', { defaultValue: 'Change' })}
         </button>
         {canInstall && !envPinned && (
           <button type="button" className={slotLinkClass()} onClick={onDeactivate} data-testid="packs-slot-deactivate">
-            <Power size={13} aria-hidden />
+            <Power size={14} aria-hidden />
             {t('modules.pack_deactivate', { defaultValue: 'Deactivate' })}
           </button>
         )}
@@ -236,7 +236,7 @@ function CompanySlot({ profiles, onChange }: { profiles: CompanyProfilesState; o
             onClick={() => profiles.requestSwitch(full)}
             data-testid="packs-slot-company-reset"
           >
-            <Power size={13} aria-hidden />
+            <Power size={14} aria-hidden />
             {t('packs.use_all_modules', { defaultValue: 'Back to all modules' })}
           </button>
         )}
@@ -274,7 +274,7 @@ function HowPacksWork() {
   ];
   return (
     <section aria-labelledby="packs-how-title" className="rounded-2xl border border-border-light bg-surface-elevated p-4 sm:p-5">
-      <h2 id="packs-how-title" className="text-sm font-semibold text-content-primary">
+      <h2 id="packs-how-title" className="oe-card-title">
         {t('packs.how_title', { defaultValue: 'How packs work' })}
       </h2>
       <ol className="mt-3 grid gap-3 md:grid-cols-3">
@@ -284,7 +284,7 @@ function HowPacksWork() {
             <li key={i} className="flex gap-3">
               <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-oe-blue/10 text-oe-blue">
                 <Icon size={17} aria-hidden />
-                <span className="absolute -end-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-oe-blue text-[10px] font-bold text-content-inverse">
+                <span className="absolute -end-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-oe-blue text-2xs font-semibold text-content-inverse">
                   {i + 1}
                 </span>
               </span>
@@ -305,6 +305,7 @@ function HowPacksWork() {
 export function PacksPage() {
   const { t } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
   const canInstall = canInstallPacks(useAuthStore((s) => s.userRole));
   const { list, entries, activeSlug, activeSource } = usePackCatalogData();
   const profiles = useCompanyProfiles();
@@ -318,6 +319,11 @@ export function PacksPage() {
   // Links from before the single catalogue carried ``family=company``; read
   // it once as the company-type filter so they still land on the right list.
   const legacyFamily = searchParams.get('family');
+  // Solution packages are a separate list (/packs/focus), not a catalogue type.
+  const wantsSolutions = (searchParams.get('type') ?? '').split(',').some((s) => s.trim() === 'solution');
+  useEffect(() => {
+    if (wantsSolutions) navigate('/packs/focus', { replace: true });
+  }, [wantsSolutions, navigate]);
   useEffect(() => {
     if (legacyFamily === null) return;
     setSearchParams(
@@ -347,46 +353,39 @@ export function PacksPage() {
     [setSearchParams],
   );
 
-  const stat = (value: number | string, label: string) => (
-    <div className="min-w-[5.5rem]">
-      <dd className="text-2xl font-bold tabular-nums text-content-primary">{value}</dd>
-      <dt className="text-xs text-content-tertiary">{label}</dt>
-    </div>
-  );
-
   return (
-    <div className="space-y-6 animate-fade-in">
+    <div className="space-y-5 animate-fade-in">
       <Breadcrumb items={[{ label: t('nav.packs', { defaultValue: 'Packs' }) }]} />
 
-      {/* Header */}
-      <header className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-        <div className="max-w-2xl">
-          <h1 className="text-2xl font-bold tracking-tight text-content-primary sm:text-3xl">
-            {t('nav.packs', { defaultValue: 'Packs' })}
-          </h1>
-          <p className="mt-2 text-sm leading-relaxed text-content-secondary sm:text-base">
-            {t('packs.lead', {
-              defaultValue:
-                'A pack sets the platform up in one step. Combine one country pack with one company-type pack, for example Germany plus General contractor.',
-            })}
-          </p>
-          <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm">
-            <Link to="/modules/developer-guide#partner-packs" className="inline-flex items-center gap-1.5 font-medium text-oe-blue hover:underline">
-              <BookOpen size={14} aria-hidden />
-              {t('modules.packs_build_own', { defaultValue: 'Build your own pack and share it with others' })}
-            </Link>
-          </div>
-        </div>
-        <dl className="flex flex-wrap gap-x-6 gap-y-3" aria-label={t('packs.stats_label', { defaultValue: 'Packs at a glance' })}>
-          {stat(list.isLoading || profiles.presetsLoading ? '–' : packCount, t('nav.packs', { defaultValue: 'Packs' }))}
-          {stat(list.isLoading ? '–' : countries, t('packs.stat_countries', { defaultValue: 'Countries' }))}
-          {stat(list.isLoading ? '–' : languages, t('packs.stat_languages', { defaultValue: 'Languages' }))}
-        </dl>
-      </header>
+      <PageHeader
+        srTitle={t('nav.packs', { defaultValue: 'Packs' })}
+        subtitle={t('packs.lead', {
+          defaultValue:
+            'A pack sets the platform up in one step. Combine one country pack with one company-type pack, for example Germany plus General contractor.',
+        })}
+        actions={
+          <Button
+            variant="secondary"
+            icon={<BookOpen size={16} aria-hidden />}
+            onClick={() => navigate('/modules/developer-guide#partner-packs')}
+          >
+            {t('modules.packs_build_own', { defaultValue: 'Build your own pack and share it with others' })}
+          </Button>
+        }
+      />
+
+      <KpiBand
+        columns={3}
+        items={[
+          { label: t('nav.packs', { defaultValue: 'Packs' }), value: list.isLoading || profiles.presetsLoading ? '–' : packCount, icon: Layers3 },
+          { label: t('packs.stat_countries', { defaultValue: 'Countries' }), value: list.isLoading ? '–' : countries, icon: Globe2 },
+          { label: t('packs.stat_languages', { defaultValue: 'Languages' }), value: list.isLoading ? '–' : languages, icon: Languages },
+        ]}
+      />
 
       {/* Your setup: one country pack + one company type. */}
       <section aria-labelledby="packs-setup-title" className="space-y-3">
-        <h2 id="packs-setup-title" className="text-sm font-semibold text-content-primary">
+        <h2 id="packs-setup-title" className="oe-card-title">
           {t('packs.setup_title', { defaultValue: 'Your setup' })}
         </h2>
         <div className="flex flex-col items-stretch gap-3 md:flex-row">

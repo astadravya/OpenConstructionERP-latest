@@ -56,6 +56,7 @@ import {
 } from './geometry';
 import { MeshPreview } from './MeshPreview';
 import { getNumberLocale } from '@/stores/usePreferencesStore';
+import { useDismiss } from '@/shared/hooks/useDismiss';
 
 interface MeshImportDialogProps {
   projectId: string;
@@ -395,25 +396,26 @@ export default function MeshImportDialog({
     t,
   ]);
 
+  const dismiss = useDismiss({ onClose, busy: uploading });
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-lg p-4"
+    <div {...dismiss}
+      className="fixed inset-0 z-modal flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
       role="dialog"
       aria-modal="true"
       onClick={uploading ? undefined : onClose}
     >
       <div
-        className="bg-surface-primary rounded-xl shadow-2xl w-full max-w-2xl flex flex-col border border-border-light max-h-[90vh]"
+        className="bg-surface-primary rounded-2xl shadow-xl w-full max-w-2xl flex flex-col border border-border-light max-h-[90vh]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-border-light shrink-0">
           <div className="flex items-center gap-2 min-w-0">
             <Boxes size={16} className="text-oe-blue shrink-0" />
-            <h2 className="text-sm font-semibold text-content-primary truncate">
+            <h2 className="oe-card-title truncate">
               {t('bim.mesh_import.title', { defaultValue: 'Import 3D geometry' })}
             </h2>
-            <span className="text-[11px] text-content-tertiary uppercase font-mono shrink-0">
+            <span className="text-2xs text-content-tertiary uppercase font-mono shrink-0">
               {format ?? ''}
             </span>
           </div>
@@ -429,7 +431,7 @@ export default function MeshImportDialog({
 
         {/* Body */}
         <div className="p-5 space-y-4 overflow-y-auto">
-          <p className="text-[11px] text-content-tertiary truncate">{file.name}</p>
+          <p className="text-2xs text-content-tertiary truncate">{file.name}</p>
 
           {loading && (
             <div className="flex flex-col items-center gap-2 py-10 text-content-tertiary">
@@ -441,16 +443,16 @@ export default function MeshImportDialog({
           )}
 
           {!loading && loadError && (
-            <div className="rounded-lg border border-red-300/50 bg-red-50/60 dark:bg-red-950/20 px-3 py-2.5 text-[12px] text-red-700 dark:text-red-300">
+            <div className="rounded-lg border border-semantic-error/50 bg-semantic-error-bg px-3 py-2.5 text-xs text-semantic-error">
               <div className="flex items-start gap-2">
-                <AlertTriangle size={13} className="shrink-0 mt-0.5" />
+                <AlertTriangle size={14} className="shrink-0 mt-0.5" />
                 <span>{loadError}</span>
               </div>
             </div>
           )}
 
           {!loading && !loadError && experimental && (
-            <div className="rounded-lg border border-amber-300/50 bg-amber-50/60 dark:bg-amber-950/20 px-3 py-2 text-[11px] text-amber-700 dark:text-amber-300">
+            <div className="rounded-lg border border-semantic-warning/50 bg-semantic-warning-bg px-3 py-2 text-2xs text-semantic-warning">
               <div className="flex items-start gap-2">
                 <Info size={12} className="shrink-0 mt-0.5" />
                 <span>
@@ -464,9 +466,9 @@ export default function MeshImportDialog({
           )}
 
           {!loading && !loadError && display && !hasObjects && (
-            <div className="rounded-lg border border-amber-300/50 bg-amber-50/60 dark:bg-amber-950/20 px-3 py-2.5 text-[12px] text-amber-700 dark:text-amber-300">
+            <div className="rounded-lg border border-semantic-warning/50 bg-semantic-warning-bg px-3 py-2.5 text-xs text-semantic-warning">
               <div className="flex items-start gap-2">
-                <AlertTriangle size={13} className="shrink-0 mt-0.5" />
+                <AlertTriangle size={14} className="shrink-0 mt-0.5" />
                 <span>
                   {t('bim.mesh_import.no_meshes', {
                     defaultValue:
@@ -482,7 +484,7 @@ export default function MeshImportDialog({
               {/* Honest expectation-setting: a mesh is geometry only. The
                   quantities below are measured from the shape; there are no
                   BIM properties / classifications to extract (unlike IFC/RVT). */}
-              <div className="rounded-lg border border-blue-300/40 bg-blue-50/50 dark:bg-blue-950/20 px-3 py-2 text-[11px] text-blue-700 dark:text-blue-300">
+              <div className="rounded-lg border border-blue-300/40 bg-blue-50/50 dark:bg-blue-950/20 px-3 py-2 text-2xs text-blue-700 dark:text-blue-300">
                 <div className="flex items-start gap-2">
                   <Info size={12} className="shrink-0 mt-0.5" />
                   <span>
@@ -503,7 +505,7 @@ export default function MeshImportDialog({
               {/* The real wrong-unit check. Sits immediately above the unit
                   control so the report and the fix are the same glance. */}
               {scaleSuspect && (
-                <div className="rounded-lg border border-amber-300/50 bg-amber-50/60 dark:bg-amber-950/20 px-3 py-2 text-[11px] text-amber-700 dark:text-amber-300">
+                <div className="rounded-lg border border-semantic-warning/50 bg-semantic-warning-bg px-3 py-2 text-2xs text-semantic-warning">
                   <div className="flex items-start gap-2">
                     <AlertTriangle size={12} className="shrink-0 mt-0.5" />
                     <div className="space-y-1">
@@ -536,13 +538,13 @@ export default function MeshImportDialog({
               {/* Unit + up-axis controls */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[10px] font-semibold uppercase tracking-wider text-content-tertiary mb-1">
+                  <label className="block text-2xs font-semibold uppercase tracking-wider text-content-tertiary mb-1">
                     {t('bim.mesh_import.source_unit', { defaultValue: 'Source unit' })}
                   </label>
                   <select
                     value={unit}
                     onChange={(e) => setUnit(e.target.value as UnitCode)}
-                    className="w-full px-2 py-1.5 text-sm rounded border border-border-light bg-surface-primary text-content-primary focus:outline-none focus:ring-1 focus:ring-oe-blue"
+                    className="oe-select w-full"
                   >
                     {UNIT_CODES.map((u) => (
                       <option key={u} value={u}>
@@ -552,13 +554,13 @@ export default function MeshImportDialog({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[10px] font-semibold uppercase tracking-wider text-content-tertiary mb-1">
+                  <label className="block text-2xs font-semibold uppercase tracking-wider text-content-tertiary mb-1">
                     {t('bim.mesh_import.up_axis', { defaultValue: 'Up axis' })}
                   </label>
                   <select
                     value={upAxis}
                     onChange={(e) => setUpAxis(e.target.value as UpAxis)}
-                    className="w-full px-2 py-1.5 text-sm rounded border border-border-light bg-surface-primary text-content-primary focus:outline-none focus:ring-1 focus:ring-oe-blue"
+                    className="oe-select w-full"
                   >
                     <option value="y">
                       {t('bim.mesh_import.up_y', { defaultValue: 'Y up (glTF, OBJ, FBX)' })}
@@ -572,7 +574,7 @@ export default function MeshImportDialog({
 
               {/* Summary */}
               <div className="rounded-lg border border-border-light bg-surface-secondary/50 p-3 space-y-2">
-                <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-[12px]">
+                <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
                   <Metric
                     label={t('bim.mesh_import.objects', { defaultValue: 'Objects' })}
                     value={fmtNum(objectCount, 0)}
@@ -596,18 +598,18 @@ export default function MeshImportDialog({
                     value={`${fmtNum(totals?.area_m2 ?? 0, 2)} m2`}
                   />
                   <div className="flex flex-col">
-                    <span className="text-[10px] uppercase tracking-wider text-content-tertiary">
+                    <span className="text-2xs uppercase tracking-wider text-content-tertiary">
                       {t('bim.mesh_import.volume', { defaultValue: 'Volume' })}
                     </span>
                     <span className="text-content-primary font-medium flex items-center gap-1.5">
                       {`${fmtNum(totals?.volume_m3 ?? 0, 3)} m3`}
                       {allWatertight ? (
-                        <span className="inline-flex items-center gap-0.5 text-[9px] text-green-600 dark:text-green-400">
+                        <span className="inline-flex items-center gap-0.5 text-2xs text-semantic-success">
                           <CheckCircle2 size={10} />
                           {t('bim.mesh_import.exact', { defaultValue: 'exact' })}
                         </span>
                       ) : (
-                        <span className="text-[9px] px-1 py-0.5 rounded bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 border border-amber-300/40">
+                        <span className="text-2xs px-1 py-0.5 rounded bg-semantic-warning-bg text-semantic-warning border border-semantic-warning/40">
                           {t('bim.mesh_import.approximate', { defaultValue: 'approximate' })}
                         </span>
                       )}
@@ -615,7 +617,7 @@ export default function MeshImportDialog({
                   </div>
                 </div>
                 {!allWatertight && (
-                  <p className="text-[10px] text-content-tertiary leading-relaxed">
+                  <p className="text-2xs text-content-tertiary leading-relaxed">
                     {t('bim.mesh_import.volume_note', {
                       defaultValue:
                         'Volume is exact only for closed (watertight) meshes. {{closed}} of {{total}} objects are closed; open meshes contribute surface area but no volume.',
@@ -629,24 +631,24 @@ export default function MeshImportDialog({
               {/* Model name + discipline */}
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[10px] font-semibold uppercase tracking-wider text-content-tertiary mb-1">
+                  <label className="block text-2xs font-semibold uppercase tracking-wider text-content-tertiary mb-1">
                     {t('bim.upload_model_name_label', { defaultValue: 'Model name' })}
                   </label>
                   <input
                     type="text"
                     value={modelName}
                     onChange={(e) => setModelName(e.target.value)}
-                    className="w-full px-2 py-1.5 text-sm rounded border border-border-light bg-surface-primary text-content-primary focus:outline-none focus:ring-1 focus:ring-oe-blue"
+                    className="oe-input w-full"
                   />
                 </div>
                 <div>
-                  <label className="block text-[10px] font-semibold uppercase tracking-wider text-content-tertiary mb-1">
+                  <label className="block text-2xs font-semibold uppercase tracking-wider text-content-tertiary mb-1">
                     {t('bim.upload_discipline_label', { defaultValue: 'Discipline' })}
                   </label>
                   <select
                     value={discipline}
                     onChange={(e) => setDiscipline(e.target.value)}
-                    className="w-full px-2 py-1.5 text-sm rounded border border-border-light bg-surface-primary text-content-primary focus:outline-none focus:ring-1 focus:ring-oe-blue"
+                    className="oe-select w-full"
                   >
                     {DISCIPLINE_KEYS.map((d) => (
                       <option key={d.v} value={d.v}>
@@ -676,7 +678,7 @@ export default function MeshImportDialog({
             disabled={!hasObjects || uploading || loading}
             className="flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg bg-oe-blue text-white hover:bg-oe-blue-dark disabled:opacity-40 disabled:cursor-not-allowed"
           >
-            {uploading ? <Loader2 size={13} className="animate-spin" /> : <UploadCloud size={13} />}
+            {uploading ? <Loader2 size={14} className="animate-spin" /> : <UploadCloud size={14} />}
             {uploading
               ? t('bim.mesh_import.importing', { defaultValue: 'Importing...' })
               : t('bim.mesh_import.import_btn', { defaultValue: 'Import model' })}
@@ -698,7 +700,7 @@ const UNIT_LABELS: Record<UnitCode, string> = {
 function Metric({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex flex-col">
-      <span className="text-[10px] uppercase tracking-wider text-content-tertiary">{label}</span>
+      <span className="text-2xs uppercase tracking-wider text-content-tertiary">{label}</span>
       <span className="text-content-primary font-medium">{value}</span>
     </div>
   );

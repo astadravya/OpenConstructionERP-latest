@@ -19,7 +19,7 @@ import { CHANNELS, DIRECTIONS, channelLabel, directionLabel } from './labels';
 import type { PhoneChannel, PhoneDirection, PhoneLog } from './types';
 
 const CONTROL =
-  'rounded-md border border-border-light bg-surface-primary px-2 py-1.5 text-sm text-content-primary';
+  'oe-input';
 
 const DIRECTION_SET: PhoneDirection[] = ['inbound', 'outbound', 'internal', 'unknown'];
 const CHANNEL_SET: PhoneChannel[] = ['phone', 'voice_note', 'chat', 'other'];
@@ -130,7 +130,7 @@ export function PhoneLogEditDialog({
             type="button"
             onClick={onClose}
             disabled={saveMutation.isPending}
-            className="rounded-md border border-border-light px-3 py-1.5 text-sm font-medium text-content-secondary hover:bg-surface-secondary disabled:opacity-50"
+            className="rounded-lg border border-border-light px-3 py-1.5 text-sm font-medium text-content-secondary hover:bg-surface-secondary disabled:opacity-50"
           >
             {t('common.cancel', { defaultValue: 'Cancel' })}
           </button>
@@ -138,7 +138,7 @@ export function PhoneLogEditDialog({
             type="button"
             onClick={() => saveMutation.mutate()}
             disabled={!canSave || saveMutation.isPending}
-            className="inline-flex items-center gap-1.5 rounded-md bg-oe-blue px-3 py-1.5 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-oe-blue px-3 py-1.5 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50"
           >
             {saveMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
             {t('phonelog.save_changes', { defaultValue: 'Save changes' })}
@@ -180,7 +180,7 @@ export function PhoneLogEditDialog({
           <select
             value={form.direction}
             onChange={(e) => set('direction', e.target.value as PhoneDirection)}
-            className={CONTROL}
+            className={`${CONTROL} oe-select`}
           >
             {directionOptions.map((d) => (
               <option key={d} value={d}>
@@ -194,7 +194,7 @@ export function PhoneLogEditDialog({
           <select
             value={form.channel}
             onChange={(e) => set('channel', e.target.value as PhoneChannel)}
-            className={CONTROL}
+            className={`${CONTROL} oe-select`}
           >
             {channelOptions.map((c) => (
               <option key={c} value={c}>
@@ -218,13 +218,13 @@ export function PhoneLogEditDialog({
             value={form.transcript}
             onChange={(e) => set('transcript', e.target.value)}
             rows={5}
-            className={CONTROL}
+            className={`${CONTROL} oe-textarea`}
           />
         </WideModalField>
       </WideModalSection>
 
       {saveMutation.isError && (
-        <p className="text-sm text-red-600">{getErrorMessage(saveMutation.error)}</p>
+        <p className="text-sm text-semantic-error">{getErrorMessage(saveMutation.error)}</p>
       )}
     </WideModal>
   );

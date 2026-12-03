@@ -157,7 +157,7 @@ export function FileActionsBar({
               ? t('files.search.inside', { defaultValue: 'Search inside files' })
               : t('files.search_placeholder', { defaultValue: 'Search files…' })
           }
-          className="w-full h-9 ps-8 pe-8 text-sm rounded-lg border border-border-light bg-surface-primary text-content-primary placeholder:text-content-tertiary focus:outline-none focus:border-oe-blue focus:ring-2 focus:ring-oe-blue/20"
+          className="w-full oe-input ps-8 pe-8"
         />
         {draft && (
           <button
@@ -181,15 +181,15 @@ export function FileActionsBar({
           type="button"
           onClick={onReindex}
           disabled={reindexing}
-          className="inline-flex items-center gap-1.5 h-7 px-2 rounded-full text-[11px] font-medium text-content-tertiary hover:text-content-primary hover:bg-surface-secondary transition-colors disabled:opacity-60"
+          className="inline-flex items-center gap-1.5 h-7 px-2 rounded-full text-2xs font-medium text-content-tertiary hover:text-content-primary hover:bg-surface-secondary transition-colors disabled:opacity-60"
           title={t('files.search.reindex_hint', {
             defaultValue: 'Re-scan every file so recent uploads become searchable by their text',
           })}
         >
           {reindexing ? (
-            <Loader2 size={11} className="animate-spin" />
+            <Loader2 size={12} className="animate-spin" />
           ) : (
-            <RefreshCw size={11} />
+            <RefreshCw size={12} />
           )}
           <span className="hidden md:inline">
             {t('files.search.reindex', { defaultValue: 'Update search index' })}
@@ -211,7 +211,7 @@ export function FileActionsBar({
                 type="button"
                 onClick={() => onExtensionChange(p.ext)}
                 className={clsx(
-                  'inline-flex h-7 items-center rounded-full px-2.5 text-[11px] font-medium transition-colors',
+                  'inline-flex h-7 items-center rounded-full px-2.5 text-2xs font-medium transition-colors',
                   active
                     ? 'bg-oe-blue text-white'
                     : 'border border-border-light text-content-secondary hover:bg-surface-secondary',
@@ -229,7 +229,7 @@ export function FileActionsBar({
               aria-haspopup="listbox"
               aria-expanded={moreOpen}
               className={clsx(
-                'inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[11px] font-medium transition-colors',
+                'inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-2xs font-medium transition-colors',
                 extraActive
                   ? 'bg-oe-blue text-white'
                   : 'border border-border-light text-content-secondary hover:bg-surface-secondary',
@@ -238,12 +238,12 @@ export function FileActionsBar({
               {extraActive
                 ? EXTRA_PILLS.find((p) => p.ext === extension)?.label.split(' ')[0]
                 : t('files.type_pill.more', { defaultValue: 'More' })}
-              <MoreHorizontal size={11} />
+              <MoreHorizontal size={12} />
             </button>
             {moreOpen && (
               <div
                 role="listbox"
-                className="absolute left-0 top-full mt-1 w-48 rounded-lg border border-border-light bg-surface-elevated shadow-lg z-20 overflow-hidden"
+                className="absolute left-0 top-full mt-1 w-48 rounded-lg border border-border-light bg-surface-elevated shadow-lg z-dropdown overflow-hidden"
               >
                 {EXTRA_PILLS.map((p) => (
                   <button
@@ -255,7 +255,7 @@ export function FileActionsBar({
                       setMoreOpen(false);
                     }}
                     className={clsx(
-                      'w-full px-3 py-1.5 text-left text-[11px] transition-colors',
+                      'w-full px-3 py-1.5 text-left text-2xs transition-colors',
                       extension === p.ext
                         ? 'bg-oe-blue/10 text-oe-blue font-medium'
                         : 'text-content-secondary hover:bg-surface-secondary',
@@ -279,12 +279,12 @@ export function FileActionsBar({
             className={clsx(
               'inline-flex items-center gap-1.5 h-9 px-3 text-xs font-medium rounded-lg border transition-colors',
               favoritesOnly
-                ? 'border-amber-400 bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400 dark:border-amber-500/40'
+                ? 'border-semantic-warning/60 bg-semantic-warning-bg text-semantic-warning'
                 : 'border-border-light text-content-secondary hover:bg-surface-secondary',
             )}
             title={t('files.favorites.filter', { defaultValue: 'Show favourites only' })}
           >
-            <Star size={13} strokeWidth={2} fill={favoritesOnly ? 'currentColor' : 'none'} />
+            <Star size={14} strokeWidth={2} fill={favoritesOnly ? 'currentColor' : 'none'} />
             <span>{t('files.favorites.label', { defaultValue: 'Favourites' })}</span>
             {typeof favoritesCount === 'number' && favoritesCount > 0 && (
               <span className="tabular-nums opacity-70">{favoritesCount}</span>
@@ -333,7 +333,7 @@ export function FileActionsBar({
           {sortOpen && (
             <div
               role="listbox"
-              className="absolute right-0 top-full mt-1 w-40 rounded-lg border border-border-light bg-surface-elevated shadow-lg z-20 overflow-hidden"
+              className="absolute right-0 top-full mt-1 w-40 rounded-lg border border-border-light bg-surface-elevated shadow-lg z-dropdown overflow-hidden"
             >
               {(['modified', 'name', 'size', 'kind'] as SortKey[]).map((k) => (
                 <button
@@ -380,7 +380,7 @@ export function FileActionsBar({
           onClick={onImport}
           className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-medium rounded-lg border border-border-light text-content-secondary hover:bg-surface-secondary"
         >
-          <Upload size={13} />
+          <Download size={14} />
           {t('files.actions.import', { defaultValue: 'Import' })}
         </button>
         <button
@@ -388,7 +388,7 @@ export function FileActionsBar({
           onClick={onExport}
           className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-medium rounded-lg bg-oe-blue text-white hover:bg-oe-blue-hover"
         >
-          <Download size={13} />
+          <Upload size={14} />
           {t('files.actions.export', { defaultValue: 'Export' })}
         </button>
       </div>

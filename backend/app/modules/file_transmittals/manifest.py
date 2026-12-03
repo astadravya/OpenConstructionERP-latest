@@ -3,6 +3,7 @@
 """File Transmittals (W7) module manifest."""
 
 from app.core.module_loader import ModuleManifest
+from app.modules.file_transmittals.data_paths import DATA_PATHS
 
 manifest = ModuleManifest(
     name="oe_file_transmittals",
@@ -18,6 +19,8 @@ manifest = ModuleManifest(
     author="OpenConstructionERP Core Team",
     category="core",
     depends=["oe_projects", "oe_users"],
+    optional_depends=["oe_documents"],
     auto_install=True,
     enabled=True,
+    data_paths=DATA_PATHS,
 )

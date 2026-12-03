@@ -20,6 +20,7 @@ Endpoints:
     GET    /projects/{project_id}/5d/evm                 - full EVM calculation
     POST   /projects/{project_id}/5d/what-if             - create what-if scenario
     GET    /projects/{project_id}/spine/position-actuals/ - per bill position, money and site record
+    GET    /projects/{project_id}/spine/commitment-grid/ - per bill line: budget, committed, remaining, received
     GET    /projects/{project_id}/cost-control/          - forecast per cost line or contract
     GET    /projects/{project_id}/cost-control/snapshots/ - saved forecasts
     POST   /projects/{project_id}/cost-control/snapshots/ - save today's forecast
@@ -54,6 +55,7 @@ Endpoints:
 """
 
 import uuid
+from datetime import date
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile, status
@@ -105,6 +107,10 @@ from app.modules.costmodel.schemas import (
     BudgetSummary,
     CashFlowData,
     CashFlowResponse,
+    CommitmentGridResponse,
+    CommitmentGridRow,
+    CommitmentSourceRow,
+    CommitmentSourcesResponse,
     ContractExposureResponse,
     ControlAccountCreate,
     ControlAccountResponse,
@@ -615,6 +621,7 @@ async def get_evm(
     project_id: uuid.UUID,
     user_id: CurrentUserId,
     session: SessionDep,
+    as_of: date | None = Query(default=None, description="Report/data date; defaults to the schedule data date."),
     service: CostModelService = Depends(_get_service),
 ) -> EVMResponse:
     """Calculate full EVM metrics from schedule progress and budget data.
@@ -623,7 +630,7 @@ async def get_evm(
     computed by linking budget lines to schedule activities.
     """
     await verify_project_access(project_id, user_id, session)
-    return await service.calculate_evm(project_id)
+    return await service.calculate_evm(project_id, as_of=as_of)
 
 
 # ── What-If Scenarios ──────────────────────────────────────────────────────
@@ -1084,6 +1091,78 @@ async def get_spine_rollup(
 
 
 @router.get(
+    "/projects/{project_id}/spine/commitment-grid/",
+    response_model=CommitmentGridResponse,
+    dependencies=[Depends(RequirePermission("costmodel.read"))],
+)
+async def get_commitment_grid(
+    project_id: uuid.UUID,
+    user_id: CurrentUserId,
+    session: SessionDep,
+    boq_id: uuid.UUID | None = Query(default=None, description="Narrow to one bill of quantities"),
+) -> CommitmentGridResponse:
+    """Per bill line: budget, committed (orders + subcontracts), remaining and received.
+
+    Findings carry ``procurement.line_over_committed`` per line and
+    ``cvr.target_rate_basis`` once when some lines have no target rate.
+    """
+    from app.core.validation.rules.commercial_control import evaluate
+    from app.modules.costmodel.commitment_grid import build_commitment_grid
+
+    await verify_project_access(project_id, user_id, session)
+    grid = await build_commitment_grid(session, project_id, boq_id=boq_id)
+    rows = [CommitmentGridRow.model_validate(row) for row in grid.rows]
+    findings = await evaluate(
+        {
+            "grid_rows": [
+                {
+                    "id": str(r.boq_position_id),
+                    "ordinal": r.ordinal,
+                    "budget_qty": str(r.budget_qty),
+                    "committed_qty": str(r.committed_qty),
+                    "budget_value": str(r.budget_value),
+                    "committed_value": str(r.committed_value),
+                }
+                for r in grid.rows
+            ],
+            "budget_positions": [
+                {"id": str(r.boq_position_id), "ordinal": r.ordinal, "basis": r.budget_basis} for r in grid.rows
+            ],
+        },
+        target_type="commitment_grid",
+        target_id=str(project_id),
+    )
+    return CommitmentGridResponse(currency=grid.currency, rows=rows, totals=grid.totals, findings=findings)
+
+
+@router.get(
+    "/projects/{project_id}/spine/commitment-grid/{position_id}/sources/",
+    response_model=CommitmentSourcesResponse,
+    dependencies=[Depends(RequirePermission("costmodel.read"))],
+)
+async def get_commitment_sources(
+    project_id: uuid.UUID,
+    position_id: uuid.UUID,
+    user_id: CurrentUserId,
+    session: SessionDep,
+) -> CommitmentSourcesResponse:
+    """The order items and subcontract lines behind one commitment grid row; they sum to its figures."""
+    from app.modules.costmodel.commitment_grid import position_sources
+    from app.modules.costmodel.position_actuals import _project_currency
+
+    await verify_project_access(project_id, user_id, session)
+    pos, records = await position_sources(session, project_id, position_id)
+    if pos is None:
+        raise HTTPException(status_code=404, detail="Position not found on this project")
+    return CommitmentSourcesResponse(
+        currency=await _project_currency(session, project_id),
+        boq_position_id=position_id,
+        cost_line_id=getattr(pos, "cost_line_id", None),
+        sources=[CommitmentSourceRow.model_validate(r) for r in records],
+    )
+
+
+@router.get(
     "/projects/{project_id}/spine/position-actuals/",
     response_model=PositionActualsResponse,
     dependencies=[Depends(RequirePermission("costmodel.read"))],
@@ -1137,6 +1216,8 @@ async def get_position_actuals(
                 estimate_quantity=row.estimate_quantity,
                 estimate_unit_rate=row.estimate_unit_rate,
                 estimate_amount=row.estimate_amount,
+                cost_budget_amount=row.cost_budget_amount,
+                budget_basis=row.budget_basis,
                 budget_planned=row.budget_planned,
                 budget_actual=row.budget_actual,
                 committed_amount=row.committed_amount,
@@ -1150,6 +1231,8 @@ async def get_position_actuals(
                 labour_hours=row.labour_hours,
                 plant_hours=row.plant_hours,
                 labour_hours_per_installed_unit=row.labour_hours_per_installed_unit,
+                hauled_quantity=row.hauled_quantity,
+                haul_amount=row.haul_amount,
             )
             for row in report.rows
         ],
@@ -1881,3 +1964,15 @@ async def clear_position_allocation(
 from app.modules.costmodel.cashflow_forecast_router import router as _cashflow_forecast_router  # noqa: E402
 
 router.include_router(_cashflow_forecast_router)
+
+# ── Budget ledger: transfers and budget modifications ───────────────────────
+
+from app.modules.costmodel.budget_ledger_router import router as _budget_ledger_router  # noqa: E402
+
+router.include_router(_budget_ledger_router)
+
+# ── Cost-type grid: budget and forecast per cost code x cost type ───────────
+
+from app.modules.costmodel.cost_type_router import router as _cost_type_router  # noqa: E402
+
+router.include_router(_cost_type_router)

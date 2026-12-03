@@ -1,4 +1,11 @@
 {
+  "document_tables.rules.empty_ok": "May mga hilera ang talahanayang {table}.",
+  "document_tables.rules.empty_fail": "Walang laman ang talahanayang {table}.",
+  "document_tables.rules.no_tables": "Walang nahanap na talahanayan.",
+  "document_tables.rules.numeric_ok": "Lahat ng hanay ng numero sa talahanayang {table} ay may mga numero.",
+  "document_tables.rules.numeric_fail": "Talahanayang {table}, hanay {column}: ang \"{value}\" ay hindi numero.",
+  "document_tables.rules.header_ok": "May hilera ng header ang talahanayang {table}.",
+  "document_tables.rules.header_fail": "Walang hilera ng header ang talahanayang {table}; may numero ang mga hanay nito.",
   "costs.catalog_name_unavailable": "Hindi magagamit ang pangalang ito para sa bagong katalogo. Pumili ng ibang pangalan.",
   "app": {
     "name": "OpenConstructionERP",
@@ -1388,6 +1395,49 @@
     },
     "boq_pdf": {
       "strings": {
+        "offer_item": "Item",
+        "offer_description": "Paglalarawan",
+        "offer_qty": "Dami",
+        "offer_unit": "Yunit",
+        "offer_unit_price": "Presyo bawat yunit",
+        "offer_total": "Kabuuan",
+        "offer_optional": "Opsyonal",
+        "offer_alternative": "Alternatibo sa {ref}",
+        "offer_provisional": "Pansamantalang halaga",
+        "offer_lump_sum": "Lump sum",
+        "offer_daywork": "Arawang singil",
+        "offer_by_others": "ng iba",
+        "offer_not_included": "Hindi kasama sa kabuuan",
+        "offer_schedule": "Iskedyul ng bayad",
+        "offer_instalment": "Hulog",
+        "offer_percent": "%",
+        "offer_amount": "Net",
+        "offer_gross": "Gross",
+        "offer_due": "Takdang petsa",
+        "offer_acceptance": "Pagtanggap",
+        "offer_accepted_on": "Petsa",
+        "offer_signature": "Lagda at pangalan",
+        "offer_number": "Blg. ng alok",
+        "offer_date": "Petsa",
+        "offer_valid_until": "Balido hanggang",
+        "offer_reference": "Inyong reference",
+        "offer_project": "Proyekto",
+        "offer_site": "Site",
+        "offer_contact": "Contact",
+        "offer_licence": "Blg. ng lisensya",
+        "offer_subtotal": "Subtotal {name}",
+        "offer_net_total": "Net na kabuuan",
+        "offer_tax_on": "{label} {rate}% sa {base}",
+        "offer_exclusions": "Mga hindi kasama",
+        "offer_assumptions": "Mga palagay",
+        "offer_preliminaries": "Mga paunang gawain",
+        "offer_draft": "DRAFT",
+        "offer_attn": "Attn.",
+        "offer_reverse_charge": "Reverse charge: ang buwis ay babayaran ng tatanggap",
+        "offer_tax_exempt": "Exempt sa buwis",
+        "offer_signing": "Sa paglagda",
+        "offer_completion": "Sa pagkumpleto",
+        "offer_days_after": "{days} araw pagkatapos ng {event}",
         "ai_generated": "Nilikha ng AI",
         "drawing": "Guhit",
         "cost_estimate": "TANTYA NG GASTOS",
@@ -1426,7 +1476,12 @@
         "status_final": "Pinal",
         "status_archived": "Naka-arkibo",
         "subject": "Bill of Quantities",
-        "tax_vat": "VAT"
+        "tax_vat": "VAT",
+        "tax_included_in_prices": "Kasama ang {tax} sa mga presyo",
+        "client": "Kliyente",
+        "client_address": "Address ng kliyente",
+        "project_number": "Numero ng proyekto",
+        "payment_terms": "Mga tuntunin sa pagbabayad"
       }
     },
     "einvoice_pdf": {
@@ -1597,7 +1652,8 @@
         "no_rejections": "Walang tinanggihan.",
         "sig_delivered_by": "Inihatid ni",
         "counterparty_tax_id": "Tax ID",
-        "counterparty_address": "Address"
+        "counterparty_address": "Address",
+        "delivery_address": "Address ng paghahatid"
       },
       "labels": {
         "po_status": {
@@ -1670,7 +1726,8 @@
         "gross_settled": "Kabuuang halagang nabayaran",
         "no_withholding": "Walang ibinawas sa pagbabayad na ito.",
         "counterparty_tax_id": "Tax ID",
-        "counterparty_address": "Address"
+        "counterparty_address": "Address",
+        "supply_date": "Petsa ng paghahatid"
       },
       "labels": {
         "invoice_status": {
@@ -1689,6 +1746,221 @@
         "payment_status": {
           "completed": "Natapos",
           "refunded": "Ibinalik ang bayad"
+        }
+      }
+    },
+    "site_sensors_pour_record": {
+      "strings": {
+        "title": "Talaan ng pagbuhos",
+        "element": "Elemento",
+        "sensor": "Sensor",
+        "pour": "Bahagi ng buhos",
+        "mix": "Halo",
+        "cast_at": "Ibinuhos noong",
+        "struck_at": "Inalis ang porma noong",
+        "target": "Target na tibay (MPa)",
+        "strength": "Tibay sa pag-alis ng porma (MPa)",
+        "maturity": "Pagkahinog sa pag-alis",
+        "struck_by": "Inalis ni",
+        "reason": "Dahilan ng pag-alis sa ilalim ng target",
+        "no_reason": "Inalis sa target na tibay o higit pa.",
+        "curve": "Temperatura at pagkahinog",
+        "time": "Oras",
+        "temp": "Temperatura (°C)",
+        "index_c_h": "Pagkahinog (°C·oras)",
+        "index_h": "Katumbas na edad (oras)",
+        "status": "INALIS ANG PORMA",
+        "page": "Pahina {page} ng {total}",
+        "generated": "Ginawa {timestamp}"
+      }
+    },
+    "site_sensors_evidence": {
+      "strings": {
+        "register_title": "Ebidensya ng sensor",
+        "register_filename": "sensor-evidence",
+        "empty_register": "Walang reading sa panahong ito.",
+        "device": "Device",
+        "sensor_kind": "Uri",
+        "limit": "Hangganan",
+        "period_from": "Mula (UTC)",
+        "period_to": "Hanggang (UTC)",
+        "reading_count": "Mga reading",
+        "peak": "Pinakamataas na halaga",
+        "lowest": "Pinakamababang halaga",
+        "mean": "Karaniwang halaga",
+        "over_limit": "Naitalang paglampas",
+        "csv_digest": "Integrity code ng CSV file (SHA-256)",
+        "summarised": "Oras-oras na buod ng {total} reading. Nasa CSV file ang bawat reading.",
+        "col_time": "Oras (UTC)",
+        "col_value": "Halaga",
+        "col_min": "Pinakamababa",
+        "col_max": "Pinakamataas",
+        "col_count": "Mga reading"
+      }
+    },
+    "gantt_pdf": {
+      "strings": {
+        "title": "Iskedyul (Gantt chart)",
+        "project": "Proyekto",
+        "schedule": "Iskedyul",
+        "baseline": "Baseline",
+        "no_baseline": "wala",
+        "exported": "Na-export",
+        "data_date": "Petsa ng datos",
+        "col_wbs": "WBS",
+        "col_activity": "Gawain",
+        "col_start": "Simula",
+        "col_finish": "Tapos",
+        "col_duration": "Araw",
+        "legend_current": "Kasalukuyang plano",
+        "legend_progress": "Progreso",
+        "legend_critical": "Critical path",
+        "legend_baseline": "Baseline na plano",
+        "legend_actual": "Aktwal",
+        "legend_milestone": "Milestone",
+        "legend_summary": "Buod",
+        "week_short": "L{n}",
+        "quarter_short": "Q{n}",
+        "sheet_of": "Pahina {page} ng {total}",
+        "no_activities": "Wala pang gawain ang iskedyul na ito."
+      }
+    },
+    "contracts": {
+      "strings": {
+        "doc_title": "Kontrata",
+        "col_code": "Code",
+        "col_title": "Pamagat",
+        "col_type": "Uri ng kontrata",
+        "col_role": "Panig ng kontrata",
+        "col_counterparty": "Katapat na partido",
+        "col_original_value": "Orihinal na halaga",
+        "col_total_value": "Halaga ng kontrata",
+        "col_retention": "Retention",
+        "col_start": "Petsa ng simula",
+        "col_end": "Petsa ng pagtatapos",
+        "col_signed": "Petsa ng lagda",
+        "line_code": "Code",
+        "line_description": "Paglalarawan",
+        "line_unit": "Yunit",
+        "line_quantity": "Dami",
+        "line_unit_rate": "Halaga kada yunit",
+        "lines": "Schedule of values",
+        "signer_company": "Para sa kompanya"
+      },
+      "labels": {
+        "status": {
+          "draft": "Draft",
+          "active": "Aktibo",
+          "suspended": "Nakasuspinde",
+          "completed": "Tapos na",
+          "terminated": "Winakasan"
+        },
+        "type": {
+          "lump_sum": "Lump sum",
+          "gmp": "GMP",
+          "cost_plus": "Cost plus",
+          "tm": "Time and materials",
+          "unit_price": "Unit price",
+          "design_build": "Design and build",
+          "combination": "Kombinasyon",
+          "remeasurement": "Remeasurement",
+          "framework": "Framework",
+          "call_off": "Call-off"
+        },
+        "party": {
+          "client": "Kontrata sa kliyente",
+          "subcontractor": "Subkontrata"
+        }
+      }
+    },
+    "opening_register": {
+      "strings": {
+        "register_title": "Talaan ng mga Butas",
+        "col_number": "Blg.",
+        "col_level": "Palapag",
+        "col_host": "Host na elemento",
+        "col_title": "Paglalarawan",
+        "col_system": "Sistema",
+        "col_size": "Sukat (mm)",
+        "col_fire": "Fire rating",
+        "col_seal": "Sistema ng seal",
+        "col_decided": "Napagpasyahan",
+        "col_requesting": "Humihiling na disiplina",
+        "col_host_stable_id": "ID ng elemento",
+        "col_coordinates": "Koordinado (m)",
+        "register_filename": "talaan-ng-butas"
+      },
+      "labels": {
+        "status": {
+          "draft": "Draft",
+          "submitted": "Naisumite",
+          "under_review": "Sinusuri",
+          "approved": "Inaprubahan",
+          "approved_with_changes": "Inaprubahan na may pagbabago",
+          "rejected": "Tinanggihan",
+          "built": "Naitayo",
+          "verified": "Napatunayan",
+          "withdrawn": "Binawi",
+          "resolved": "Nalutas"
+        },
+        "system": {
+          "duct": "Daluyan ng hangin",
+          "pipe": "Tubo",
+          "cable_tray": "Cable tray",
+          "conduit": "Conduit",
+          "busbar": "Busbar",
+          "sprinkler": "Sprinkler",
+          "drainage": "Drenahe",
+          "gas": "Gas",
+          "other": "Iba pa"
+        }
+      }
+    },
+    "issues_register": {
+      "strings": {
+        "register_title": "Rehistro ng mga Isyu",
+        "col_reference": "Sanggunian",
+        "col_source": "Pinagmulan",
+        "col_title": "Isyu",
+        "col_status": "Katayuan",
+        "col_priority": "Prayoridad",
+        "col_assignee": "Nakatalaga",
+        "col_company": "Kumpanya",
+        "col_due": "Takdang Petsa",
+        "col_location": "Lokasyon",
+        "col_revision": "Iniulat sa rev.",
+        "empty_register": "Walang isyung tumutugma sa rehistrong ito.",
+        "register_filename": "rehistro-ng-isyu"
+      },
+      "labels": {
+        "source": {
+          "punch": "Aytem sa punch list",
+          "ncr": "NCR",
+          "rfi": "RFI",
+          "clash": "Banggaan",
+          "bcf": "Paksa ng BCF",
+          "inspection": "Inspeksyon",
+          "supervision": "Puna ng superbisyon",
+          "task": "Gawain",
+          "defect": "Depekto",
+          "commissioning": "Komisyoning",
+          "neighbour": "Reklamo ng kapitbahay",
+          "markup": "Marka",
+          "opening": "Kahilingan sa butas",
+          "site_notice": "Abiso sa site"
+        },
+        "status": {
+          "open": "Bukas",
+          "in_progress": "Isinasagawa",
+          "resolved": "Nalutas",
+          "closed": "Sarado"
+        },
+        "priority": {
+          "critical": "Kritikal",
+          "high": "Mataas",
+          "medium": "Katamtaman",
+          "low": "Mababa",
+          "none": "Wala"
         }
       }
     }
@@ -1978,7 +2250,25 @@
       "notifications.portal.user_invited.title": "Inimbitahan ang portal user",
       "notifications.portal.user_invited.body": "Inimbitahan ang {portal_user_email} bilang {portal_role}.",
       "notifications.portal.message_received.title": "Bagong mensahe sa portal",
-      "notifications.portal.message_received.body": "Nagpadala ng mensahe si {buyer_name}."
+      "notifications.portal.message_received.body": "Nagpadala ng mensahe si {buyer_name}.",
+      "dispatch.notify.plan_title": "Your daily plan is ready",
+      "dispatch.notify.plan_body": "Plan for {day}: {lines} lines.",
+      "notifications.monitoring.alert.title": "Babala ng monitoring",
+      "notifications.monitoring.action.title": "Antas ng aksyon sa monitoring",
+      "notifications.monitoring.alarm.title": "Alarma ng monitoring",
+      "notifications.monitoring.crossed.body": "Punto {point}: {displacement} mm, {rate} mm/day.",
+      "notifications.bi.dashboard_snapshot.title": "Na-file ang snapshot ng dashboard",
+      "notifications.bi.dashboard_snapshot.body": "Nasa CDE ng proyekto ang PDF snapshot ng {dashboard}.",
+      "notification.opening_submitted_title": "Kahilingan sa butas na susuriin",
+      "notification.opening_submitted_body": "{number} - {title}, takdang petsa {due_date}",
+      "notification.opening_approved_title": "Inaprubahan ang kahilingan sa butas",
+      "notification.opening_approved_with_changes_title": "Inaprubahan ang butas na may pagbabago",
+      "notification.opening_rejected_title": "Tinanggihan ang kahilingan sa butas",
+      "notification.opening_decided_body": "{number} - {title}",
+      "notifications.issues.assigned.title": "May isyung itinalaga sa iyo",
+      "notifications.issues.assigned.body": "{source}: {title}",
+      "notifications.issues.guest_response.title": "Panlabas na tugon sa isyu",
+      "notifications.issues.guest_response.body": "Tumugon si {guest} ({company}) sa “{title}”."
     },
     "schedule_headers": {
       "headers": {
@@ -2545,5 +2835,122 @@
         "cumulative": "Pinagsamang posisyon"
       }
     }
+  },
+  "photos": {
+    "errors": {
+      "not_found": "Hindi nahanap ang larawan",
+      "no_files": "Pumili ng kahit isang larawang i-a-upload",
+      "too_many_files": "Hanggang {max} larawan lang ang i-upload nang sabay",
+      "target_not_found": "Hindi nahanap sa proyektong ito ang record na ili-link",
+      "link_not_found": "Hindi naka-link ang larawang ito sa record na iyon",
+      "album_not_found": "Hindi nahanap ang album",
+      "album_name_required": "Bigyan ng pangalan ang album",
+      "album_exists": "May album na nakapangalang '{name}' na sa proyektong ito",
+      "plan_room_unavailable": "Kailangan ng Plan Room module ang mga pin sa drowing",
+      "document_not_found": "Hindi nahanap sa proyektong ito ang drowing",
+      "compare_same_photo": "Pumili ng dalawang magkaibang larawan para ihambing",
+      "compare_not_found": "Hindi nahanap ang paghahambing",
+      "suggestion_not_found": "Hindi nahanap ang mungkahi",
+      "suggestion_reviewed": "Nasuri na ang mungkahing ito",
+      "suggestion_invalid": "Hindi balido ang na-edit na mungkahi",
+      "bad_source": "Hindi kilalang pinagmulan ng larawan",
+      "bad_device": "Hindi mabasa ang datos ng pagkuha ng device",
+      "target_incomplete": "Ibigay ang uri at id ng record",
+      "rate_limited": "Masyadong maraming request, subukan ulit pagkalipas ng isang minuto",
+      "export_not_found": "Hindi nahanap ang export",
+      "export_not_ready": "Hindi pa handa ang export",
+      "gps_pair": "Itakda nang magkasama ang latitude at longitude",
+      "bad_ai_kinds": "Pumili ng caption, tags, progreso o panganib",
+      "file_missing": "Wala sa storage ang file ng larawan",
+      "walk_not_found": "Hindi nahanap ang site walk",
+      "walk_point_not_found": "Hindi nahanap ang capture point sa walk na ito",
+      "walk_route_not_found": "Walang walk na may ganitong ruta sa proyekto",
+      "walk_too_many_points": "Hanggang {max} point lamang ang maaaring nasa isang walk",
+      "walk_station_taken": "Ginagamit na ang istasyong {station} sa walk na ito",
+      "walk_reorder_mismatch": "Dapat isama ng bagong ayos ang bawat point ng walk nang eksaktong isang beses",
+      "issue_module_unavailable": "Hindi naka-install ang module para sa ganitong uri ng isyu",
+      "walk_without_sheet": "Hindi nakalagay ang walk na ito sa isang drawing sheet"
+    },
+    "validation": {
+      "taken_at_missing": "Walang oras ng pagkuha ang larawang '{name}'",
+      "taken_at_missing_fix": "Ilagay ang petsa ng pagkuha ng larawan, o kunin ulit sa app",
+      "taken_at_future": "Ang larawang '{name}' ay may petsang {taken_at}, na nasa hinaharap",
+      "taken_at_before_project": "Ang larawang '{name}' ay may petsang {taken_at}, mahigit isang taon bago ang simula ng proyekto",
+      "taken_at_fix": "Itama ang petsa ng pagkuha o tingnan ang orasan ng camera",
+      "gps_inaccurate": "Ang lokasyon ng '{name}' ay tumpak lang hanggang {accuracy} m",
+      "gps_off_site": "Ang larawang '{name}' ay kinuha {distance_km} km mula sa site",
+      "gps_fix": "Suriin ang lokasyon o kunin ulit ang larawan sa site nang naka-on ang lokasyon",
+      "link_missing": "Ang larawang '{name}' ay naka-link sa {kind} na wala na sa proyektong ito",
+      "link_missing_fix": "Alisin ang link o i-link ang larawan sa tamang record",
+      "duplicate": "Ang larawang '{name}' ay naka-archive pa nang {count} beses",
+      "duplicate_fix": "Magtira ng isang kopya at i-link kung saan kailangan",
+      "evidence_weak": "Ang larawang '{name}' ay may antas ng ebidensiyang '{grade}'",
+      "evidence_weak_fix": "Kunin ang larawan sa app nang naka-on ang lokasyon",
+      "ai_unreviewed": "Ang mungkahing {kind} ng AI ay naghihintay ng pagsusuri nang mahigit {days} araw",
+      "ai_unreviewed_fix": "Tanggapin o tanggihan ang mungkahi",
+      "hazard_open": "Ang tinanggap na panganib na '{hazard}' ay walang obserbasyon sa kaligtasan",
+      "hazard_open_fix": "Magtala ng obserbasyon sa kaligtasan at i-link ang larawan dito",
+      "file_missing": "Nawawala sa storage ang file ng larawang '{name}'",
+      "file_missing_fix": "I-upload ulit ang larawan o ibalik mula sa backup"
+    },
+    "walk_validation": {
+      "point_off_sheet": "Nasa labas ng sheet ang point {station}",
+      "point_off_sheet_fix": "Ilipat ang point sa drawing",
+      "heading_missing": "Walang direksyon ang point {station}",
+      "heading_missing_fix": "Itakda kung saan nakaharap ang gitna ng panorama",
+      "point_not_captured": "Wala pang larawan ang point {station}",
+      "point_not_captured_fix": "Kumuha ng panorama sa point na ito",
+      "not_panorama": "Hindi 360° panorama ang larawan sa point {station}",
+      "not_panorama_fix": "Kumuha ng 360° na larawan o markahan ang larawan bilang panorama",
+      "panorama_small": "{width} px ang lapad ng panorama sa point {station}, mas mababa sa {min} px",
+      "panorama_small_fix": "Gumamit ng mas mataas na resolusyon sa pagkuha"
+    }
+  },
+  "capital_plan": {
+    "export": {
+      "sheet": "Capital plan",
+      "col": {
+        "title": "Proyekto",
+        "priority": "Prayoridad",
+        "status": "Status",
+        "total": "Kabuuang gastos"
+      },
+      "row": {
+        "envelope": "Badyet",
+        "demand": "Demand",
+        "gap": "Gap"
+      }
+    }
+  },
+  "monitoring.crossed.fail": "Punto {id}: displacement {d} mm o rate {r} mm/araw ang lumampas sa {level}",
+  "monitoring.crossed.suggestion": "Suriin ang punto at ang istruktura, at kumpirmahin ang alerto gamit ang tala.",
+  "monitoring.level.ok": "OK",
+  "monitoring.level.alert": "Babala",
+  "monitoring.level.action": "Aksyon",
+  "monitoring.level.alarm": "Alarma",
+  "monitoring.risk.title": "Punto ng pagmamanman {id} sa {level}",
+  "monitoring.risk.description": "Displacement {d} mm, rate {r} mm/araw laban sa {profile}. Binuksan ng monitoring ang draft: suriin ito at magtalaga ng may-ari.",
+  "monitoring.report.title": "Alarm report ng monitoring",
+  "monitoring.report.project": "Proyekto",
+  "monitoring.report.crs": "Coordinate system",
+  "monitoring.report.profile": "Threshold profile",
+  "monitoring.report.generated": "Nabuo",
+  "monitoring.report.point": "Punto",
+  "monitoring.report.baseline": "Baseline (m)",
+  "monitoring.report.latest": "Pinakahuli (m)",
+  "monitoring.report.displacement": "Displacement (mm)",
+  "monitoring.report.rate": "Rate (mm/araw)",
+  "monitoring.report.level": "Antas",
+  "monitoring.report.acknowledged": "Kinumpirma",
+  "monitoring.report.counts": "Alarma: {alarm} · Aksyon: {action} · Babala: {alert} · OK: {ok}",
+  "monitoring.report.findings": "Mga natuklasan",
+  "monitoring.report.no_profile": "Walang profile, magtakda ng isa",
+  "monitoring.report.ack_yes": "Oo",
+  "monitoring.report.ack_no": "Hindi",
+  "issues_register": {
+    "overdue": "Bukas ang isyung '{title}' at ang takdang petsa ay {due}",
+    "unassigned": "Bukas ang isyung '{title}' at walang nakatalaga",
+    "stale": "Naiulat ang isyung '{title}' noong {raised}; ang kasalukuyang rebisyon ay {current}",
+    "urgent_no_due": "Ang agarang isyung '{title}' ay walang takdang petsa"
   }
 }

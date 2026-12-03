@@ -34,6 +34,7 @@ import {
 } from '@/features/boq/suggestQuantityFromBIM';
 import { fmtFixed, fmtList } from '@/shared/lib/formatters';
 import { getNumberLocale } from '@/stores/usePreferencesStore';
+import { useDismiss } from '@/shared/hooks/useDismiss';
 
 /** Backend response shape for POST /api/v1/costs/suggest-for-element/. */
 interface CostSuggestion {
@@ -466,25 +467,26 @@ export default function AddToBOQModal({
 
   const busy = linkExistingMut.isPending || createNewMut.isPending || createBoqMut.isPending;
 
+  const dismiss = useDismiss({ onClose });
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-lg p-4"
+    <div {...dismiss}
+      className="fixed inset-0 z-modal flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
       role="dialog"
       aria-modal="true"
       onClick={onClose}
     >
       <div
-        className="bg-surface-primary rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col border border-border-light"
+        className="bg-surface-primary rounded-2xl shadow-xl w-full max-w-2xl max-h-[90vh] flex flex-col border border-border-light"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-border-light shrink-0">
           <div className="flex items-center gap-2">
             <Link2 size={16} className="text-oe-blue" />
-            <h2 className="text-sm font-semibold text-content-primary">
+            <h2 className="oe-card-title">
               {t('bim.add_to_boq_title', { defaultValue: 'Add to BOQ' })}
             </h2>
-            <span className="text-[11px] text-content-tertiary">
+            <span className="text-2xs text-content-tertiary">
               {elements.length === 1
                 ? elements[0]!.name || elements[0]!.element_type
                 : t('bim.add_to_boq_bulk', {
@@ -507,8 +509,8 @@ export default function AddToBOQModal({
             Highlighted with an oe-blue ring so it reads as the primary
             active field on modal open. */}
         <div className="px-5 py-3 border-b border-border-light shrink-0 bg-oe-blue/[0.04]">
-          <label className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-oe-blue mb-1">
-            <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-oe-blue text-[9px] font-bold text-white">
+          <label className="flex items-center gap-1.5 text-2xs font-semibold uppercase tracking-wider text-oe-blue mb-1">
+            <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-oe-blue text-2xs font-semibold text-white">
               1
             </span>
             {t('bim.target_boq', { defaultValue: 'Target BOQ' })}
@@ -518,7 +520,7 @@ export default function AddToBOQModal({
             value={selectedBOQId ?? ''}
             onChange={(e) => setUserSelectedBOQId(e.target.value || null)}
             disabled={boqs.length === 0}
-            className="w-full px-2 py-1.5 text-sm rounded border border-oe-blue/50 bg-surface-primary ring-2 ring-oe-blue/20 focus:outline-none focus:ring-2 focus:ring-oe-blue"
+            className="oe-select w-full"
           >
             {boqs.length === 0 ? (
               <option value="">
@@ -534,7 +536,7 @@ export default function AddToBOQModal({
           </select>
           {boqs.length === 0 && !boqsQuery.isLoading && (
             <div className="mt-2 flex flex-wrap items-center gap-2">
-              <p className="text-[11px] text-content-secondary">
+              <p className="text-2xs text-content-secondary">
                 {t('bim.no_boqs_create_hint', {
                   defaultValue: 'This project has no bid schedule yet. Create one to link these elements.',
                 })}
@@ -544,9 +546,9 @@ export default function AddToBOQModal({
                 data-testid="add-to-boq-create-boq"
                 onClick={() => createBoqMut.mutate()}
                 disabled={createBoqMut.isPending}
-                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold rounded-md bg-oe-blue text-white hover:bg-oe-blue-dark disabled:opacity-50"
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-2xs font-semibold rounded-md bg-oe-blue text-white hover:bg-oe-blue-dark disabled:opacity-50"
               >
-                {createBoqMut.isPending ? <Loader2 size={11} className="animate-spin" /> : <Plus size={11} />}
+                {createBoqMut.isPending ? <Loader2 size={12} className="animate-spin" /> : <Plus size={12} />}
                 {t('bim.create_boq_here', { defaultValue: 'Create bid schedule' })}
               </button>
             </div>
@@ -582,7 +584,7 @@ export default function AddToBOQModal({
                   className="mb-3 w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-start bg-oe-blue/5 border border-oe-blue/40 hover:bg-oe-blue/10 disabled:opacity-50 transition-colors"
                 >
                   <div className="min-w-0 flex-1">
-                    <div className="text-[10px] font-semibold uppercase tracking-wide text-oe-blue">
+                    <div className="text-2xs font-semibold uppercase tracking-wide text-oe-blue">
                       {t('bim.link_target_position', { defaultValue: 'Link to the position you came from' })}
                     </div>
                     <div className="text-xs text-content-primary truncate">
@@ -596,7 +598,7 @@ export default function AddToBOQModal({
               {/* Search */}
               <div className="relative mb-3">
                 <Search
-                  size={13}
+                  size={14}
                   className="absolute start-2.5 top-1/2 -translate-y-1/2 text-content-quaternary pointer-events-none"
                 />
                 <input
@@ -606,7 +608,7 @@ export default function AddToBOQModal({
                   placeholder={t('bim.search_positions', {
                     defaultValue: 'Search positions by ordinal or description…',
                   })}
-                  className="w-full ps-8 pe-3 py-1.5 text-sm rounded border border-border-light bg-surface-primary focus:outline-none focus:ring-1 focus:ring-oe-blue"
+                  className="oe-input w-full ps-8 pe-3"
                 />
               </div>
 
@@ -616,7 +618,7 @@ export default function AddToBOQModal({
                   {t('common.loading', { defaultValue: 'Loading…' })}
                 </div>
               ) : pickablePositions.length === 0 ? (
-                <div className="text-center py-8 text-[11px] text-content-tertiary italic">
+                <div className="text-center py-8 text-2xs text-content-tertiary italic">
                   {positions.length === 0
                     ? t('bim.boq_empty', { defaultValue: 'This BOQ has no positions yet' })
                     : t('bim.no_match', { defaultValue: 'No positions match your search' })}
@@ -633,10 +635,10 @@ export default function AddToBOQModal({
                       >
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2">
-                            <span className="text-[11px] font-mono font-semibold text-content-primary tabular-nums">
+                            <span className="text-2xs font-mono font-semibold text-content-primary tabular-nums">
                               {p.ordinal}
                             </span>
-                            <span className="text-[10px] text-content-tertiary">
+                            <span className="text-2xs text-content-tertiary">
                               {(() => {
                                 // Display-only conversion; unmapped units pass through.
                                 const dq = displayQty.convert(p.quantity, p.unit ?? '');
@@ -663,7 +665,7 @@ export default function AddToBOQModal({
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   rows={2}
-                  className="w-full px-2 py-1.5 text-sm rounded border border-border-light bg-surface-primary focus:outline-none focus:ring-1 focus:ring-oe-blue resize-none"
+                  className="oe-textarea w-full resize-none"
                 />
               </div>
 
@@ -675,7 +677,7 @@ export default function AddToBOQModal({
                     value={ordinal}
                     onChange={(e) => setOrdinal(e.target.value)}
                     placeholder={buildAutoOrdinal(positions)}
-                    className="w-full px-2 py-1.5 text-sm rounded border border-border-light bg-surface-primary focus:outline-none focus:ring-1 focus:ring-oe-blue"
+                    className="oe-input w-full"
                   />
                 </div>
                 <div>
@@ -687,7 +689,7 @@ export default function AddToBOQModal({
                       setQuantity(e.target.value);
                       setUserEditedQty(true);
                     }}
-                    className="w-full px-2 py-1.5 text-sm rounded border border-border-light bg-surface-primary focus:outline-none focus:ring-1 focus:ring-oe-blue tabular-nums"
+                    className="oe-input w-full tabular-nums"
                   />
                 </div>
                 <div>
@@ -699,7 +701,7 @@ export default function AddToBOQModal({
                       setUnit(e.target.value);
                       setUserPickedUnit(true);
                     }}
-                    className="w-full px-2 py-1.5 text-sm rounded border border-border-light bg-surface-primary focus:outline-none focus:ring-1 focus:ring-oe-blue"
+                    className="oe-input w-full"
                   />
                 </div>
               </div>
@@ -720,7 +722,7 @@ export default function AddToBOQModal({
                           setUserPickedUnit(true);
                           setUserEditedQty(false);
                         }}
-                        className={`px-2 py-0.5 text-[11px] rounded-md border transition-colors ${
+                        className={`px-2 py-0.5 text-2xs rounded-md border transition-colors ${
                           active
                             ? 'border-oe-blue bg-oe-blue/10 text-oe-blue font-semibold'
                             : 'border-border-light text-content-secondary hover:bg-surface-secondary'
@@ -755,7 +757,7 @@ export default function AddToBOQModal({
                 <div className="flex items-center justify-between mb-0.5">
                   <Label>{t('bim.form_unit_rate', { defaultValue: 'Unit rate' })}</Label>
                   {suggestionsQuery.isLoading && (
-                    <span className="inline-flex items-center gap-1 text-[10px] text-content-tertiary">
+                    <span className="inline-flex items-center gap-1 text-2xs text-content-tertiary">
                       <Loader2 size={9} className="animate-spin" />
                       {t('bim.suggesting_costs', {
                         defaultValue: 'Suggesting…',
@@ -767,7 +769,7 @@ export default function AddToBOQModal({
                   type="text"
                   value={unitRate}
                   onChange={(e) => setUnitRate(e.target.value)}
-                  className="w-full px-2 py-1.5 text-sm rounded border border-border-light bg-surface-primary focus:outline-none focus:ring-1 focus:ring-oe-blue tabular-nums"
+                  className="oe-input w-full tabular-nums"
                 />
 
                 {/* Cost suggestion chips - top-N CWICR matches for this
@@ -776,8 +778,8 @@ export default function AddToBOQModal({
                 {suggestions.length > 0 && (
                   <div className="mt-2">
                     <div className="flex items-center gap-1 mb-1">
-                      <Sparkles size={10} className="text-amber-500" />
-                      <span className="text-[10px] font-semibold uppercase tracking-wider text-content-tertiary">
+                      <Sparkles size={10} className="text-semantic-warning" />
+                      <span className="oe-overline">
                         {t('bim.cost_suggestions', {
                           defaultValue: 'Suggested rates',
                         })}
@@ -798,10 +800,10 @@ export default function AddToBOQModal({
                         const confidencePct = Math.round(s.score * 100);
                         const confColor =
                           s.score >= 0.6
-                            ? 'bg-emerald-500'
+                            ? 'bg-semantic-success'
                             : s.score >= 0.35
-                              ? 'bg-amber-500'
-                              : 'bg-slate-400';
+                              ? 'bg-semantic-warning'
+                              : 'bg-content-quaternary';
                         return (
                           <li key={s.cost_item_id}>
                             <button
@@ -820,14 +822,14 @@ export default function AddToBOQModal({
                                     className={`inline-block h-1.5 w-1.5 rounded-full ${confColor}`}
                                     aria-hidden
                                   />
-                                  <span className="text-[10px] font-mono font-semibold text-content-primary">
+                                  <span className="text-2xs font-mono font-semibold text-content-primary">
                                     {s.code}
                                   </span>
-                                  <span className="text-[9px] text-content-quaternary tabular-nums">
+                                  <span className="text-2xs text-content-quaternary tabular-nums">
                                     {confidencePct}%
                                   </span>
                                 </div>
-                                <div className="text-[11px] text-content-secondary truncate">
+                                <div className="text-2xs text-content-secondary truncate">
                                   {s.description}
                                 </div>
                               </div>
@@ -835,7 +837,7 @@ export default function AddToBOQModal({
                                 <div className="text-xs font-semibold text-content-primary tabular-nums">
                                   {rateLabel}
                                 </div>
-                                <div className="text-[9px] text-content-tertiary">
+                                <div className="text-2xs text-content-tertiary">
                                   / {s.unit}
                                 </div>
                               </div>
@@ -848,9 +850,9 @@ export default function AddToBOQModal({
                 )}
               </div>
 
-              <div className="rounded-md border border-oe-blue/20 bg-oe-blue/5 p-2 text-[11px] text-content-secondary">
+              <div className="rounded-md border border-oe-blue/20 bg-oe-blue/5 p-2 text-2xs text-content-secondary">
                 <div className="flex items-start gap-1.5">
-                  <CheckCircle2 size={11} className="text-oe-blue shrink-0 mt-0.5" />
+                  <CheckCircle2 size={12} className="text-oe-blue shrink-0 mt-0.5" />
                   <span>
                     {t('bim.form_note', {
                       defaultValue:
@@ -920,7 +922,7 @@ function buildAutoOrdinal(positions: Position[]): string {
 
 function Label({ children }: { children: React.ReactNode }) {
   return (
-    <label className="block text-[10px] font-semibold uppercase tracking-wider text-content-tertiary mb-0.5">
+    <label className="block text-2xs font-semibold uppercase tracking-wider text-content-tertiary mb-0.5">
       {children}
     </label>
   );
@@ -982,15 +984,15 @@ function BIMQuantitySuggestionBadge({
   const isLow = suggestion.confidence === 'low';
   const isMedium = suggestion.confidence === 'medium';
   const tone = isLow
-    ? 'bg-amber-50 dark:bg-amber-950/20 border-amber-300/60 dark:border-amber-700/40 text-amber-800 dark:text-amber-300'
+    ? 'bg-semantic-warning-bg border-semantic-warning/60 text-semantic-warning'
     : isMedium
       ? 'bg-oe-blue/5 border-oe-blue/30 text-oe-blue'
-      : 'bg-emerald-50 dark:bg-emerald-950/20 border-emerald-300/60 dark:border-emerald-700/40 text-emerald-800 dark:text-emerald-300';
+      : 'bg-semantic-success-bg border-semantic-success/60 text-semantic-success';
 
   const icon = isLow ? (
-    <AlertTriangle size={11} className="shrink-0" />
+    <AlertTriangle size={12} className="shrink-0" />
   ) : (
-    <Sigma size={11} className="shrink-0" />
+    <Sigma size={12} className="shrink-0" />
   );
 
   const label = formatSuggestionBadge(suggestion, system);
@@ -1019,7 +1021,7 @@ function BIMQuantitySuggestionBadge({
 
   return (
     <div
-      className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md border text-[11px] ${tone} ${userEdited ? 'opacity-60' : ''}`}
+      className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-md border text-2xs ${tone} ${userEdited ? 'opacity-60' : ''}`}
       role="status"
       aria-live="polite"
     >
@@ -1031,7 +1033,7 @@ function BIMQuantitySuggestionBadge({
           {label}
         </span>
         {userEdited && (
-          <span className="text-[10px] italic text-content-tertiary shrink-0">
+          <span className="text-2xs italic text-content-tertiary shrink-0">
             {t('bim.qty_edited_marker', { defaultValue: '(edited)' })}
           </span>
         )}
@@ -1040,7 +1042,7 @@ function BIMQuantitySuggestionBadge({
         <button
           type="button"
           onClick={onResetToSuggestion}
-          className="text-[10px] font-medium underline hover:no-underline shrink-0"
+          className="text-2xs font-medium underline hover:no-underline shrink-0"
         >
           {t('bim.qty_use_suggestion', { defaultValue: 'Use suggestion' })}
         </button>

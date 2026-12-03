@@ -293,13 +293,96 @@ export function saveCustomUnit(unit: string): void {
  * for. Behind the hundred-odd base tokens a Croatian "kom" or "kpl" sat at the
  * bottom of the dropdown, far enough down to read as missing.
  */
-export function getUnitsForLocale(lang?: string): string[] {
+export function getUnitsForLocale(
+  lang?: string,
+  system: UnitsSystem = activeUnitsSystem,
+  keep: readonly string[] = [],
+): string[] {
   const code = (lang || 'en').split('-')[0] ?? 'en';
   const locale = LOCALE_UNITS[code] ?? [];
   const custom = loadCustomUnits();
-  const all = [...locale, ...BASE_UNITS, ...custom];
-  // Deduplicate preserving order
-  return [...new Set(all)];
+  const catalogue = filterUnitsBySystem([...locale, ...BASE_UNITS], system, keep);
+  // Deduplicate preserving order; custom and already-used units always stay.
+  return [...new Set([...catalogue, ...custom, ...keep.filter(Boolean)])];
+}
+
+/* ── Units system (from the market profile) ───────────────────────────── */
+
+export type UnitsSystem = 'metric' | 'imperial' | 'both';
+
+/** Tokens that belong to the imperial / US customary system. */
+export const IMPERIAL_UNITS: ReadonlySet<string> = new Set([
+  'in', 'ft', 'yd', 'mi', 'sqft', 'sqyd', 'acre', 'sq', 'cuft', 'cuyd', 'gal', 'oz', 'lb', 'cwt',
+  'ton', 'cy', 'lf', 'msf', 'mbf', 'bdft', 'BTU',
+]);
+
+/** Metric length, area, volume and mass tokens. Neutral tokens (pcs, h, ls...) are in neither set. */
+export const METRIC_UNITS: ReadonlySet<string> = new Set([
+  'mm', 'cm', 'dm', 'm', 'km', 'lm', 'mm2', 'cm2', 'dm2', 'm2', 'km2', 'ha', 'a',
+  'mm3', 'cm3', 'dm3', 'm3', 'l', 'ml', 'cl', 'hl', 'mg', 'g', 'kg', 't', 'kg/m', 'kg/m2', 'kg/m3',
+]);
+
+// Tenant default, kept in step with the market scope query by hydrateUnitsSystem (main.tsx).
+let activeUnitsSystem: UnitsSystem = 'both';
+
+/** Set from the tenant market scope query; project pickers pass their own system instead. */
+export function setActiveUnitsSystem(system: UnitsSystem | null | undefined): void {
+  activeUnitsSystem = system === 'metric' || system === 'imperial' ? system : 'both';
+}
+
+export function getActiveUnitsSystem(): UnitsSystem {
+  return activeUnitsSystem;
+}
+
+const PROJECT_UNITS_PREFIX = 'oe.boq.project-units.';
+
+/** Units this project's estimators picked through "More units...", outside the market's system. */
+export function loadProjectExtraUnits(projectId: string | null | undefined): string[] {
+  if (!projectId) return [];
+  try {
+    const raw = JSON.parse(localStorage.getItem(PROJECT_UNITS_PREFIX + projectId) ?? '[]');
+    return Array.isArray(raw) ? raw.filter((u): u is string => typeof u === 'string' && !!u) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Remember a "More units..." pick so the project's picker keeps offering it. */
+export function rememberProjectExtraUnit(projectId: string | null | undefined, unit: string): void {
+  const u = unit.trim();
+  if (!projectId || !u) return;
+  const list = loadProjectExtraUnits(projectId);
+  if (list.includes(u)) return;
+  try {
+    localStorage.setItem(PROJECT_UNITS_PREFIX + projectId, JSON.stringify([...list, u].slice(-50)));
+  } catch {
+    /* storage full or blocked: the pick still commits */
+  }
+}
+
+/** Units used by the bill's positions, so a filtered picker never drops them. */
+export function unitsInUse(positions: readonly { unit?: string | null }[] | undefined): string[] {
+  const out = new Set<string>();
+  for (const p of positions ?? []) {
+    const u = (p.unit ?? '').trim();
+    if (u) out.add(u);
+  }
+  return [...out];
+}
+
+/**
+ * Drop the other system's tokens. Neutral tokens always stay, and so does any
+ * unit in `keep` (units already used in the BOQ), so nothing turns invalid.
+ */
+export function filterUnitsBySystem(
+  units: readonly string[],
+  system: UnitsSystem,
+  keep: readonly string[] = [],
+): string[] {
+  if (system === 'both') return [...units];
+  const foreign = system === 'metric' ? IMPERIAL_UNITS : METRIC_UNITS;
+  const kept = new Set(keep.map(unitIdentityKey));
+  return units.filter((u) => !foreign.has(u) || kept.has(unitIdentityKey(u)));
 }
 
 /** Default export for backward compatibility. */
@@ -474,6 +557,26 @@ export function createFormatter(locale?: string): Intl.NumberFormat {
  */
 export function fmtCompact(n: number, fmt: Intl.NumberFormat): string {
   return fmt.format(n);
+}
+
+/** GAEB ``Provis`` flag of a position: ``WithoutTotal``, ``WithTotal`` or ''. */
+export function provisKind(
+  position: { metadata?: Record<string, unknown> | null; metadata_?: Record<string, unknown> | null },
+): string {
+  const meta = position.metadata ?? position.metadata_ ?? {};
+  const raw = (meta as Record<string, unknown>).gaeb_provis;
+  return typeof raw === 'string' ? raw.trim() : '';
+}
+
+/**
+ * A Bedarfsposition ohne Gesamtbetrag (GAEB ``Provis=WithoutTotal``) is priced
+ * but never counted in a section total or the bill total. Mirrors the server's
+ * ``is_excluded_from_total``.
+ */
+export function isExcludedFromTotal(
+  position: { metadata?: Record<string, unknown> | null; metadata_?: Record<string, unknown> | null },
+): boolean {
+  return provisKind(position).toLowerCase() === 'withouttotal';
 }
 
 /**
@@ -708,6 +811,54 @@ export function isResourceDrivenRate(
   return hasContributingResources((meta as { resources?: unknown }).resources);
 }
 
+/* ── Resource quantity basis (issue #555) ────────────────────────────────
+ * Stored resource rows are always per-unit norms, so every reader can sum
+ * ``quantity × unit_rate`` into the unit rate. A position may declare that its
+ * resources were entered for the WHOLE position instead; then each row keeps
+ * the entered figure in ``quantity_for_position`` and the backend derives the
+ * norm (entered ÷ position quantity) and the unit rate (resources total ÷
+ * position quantity). Mirrors ``backend/app/modules/boq/resource_basis.py``.
+ */
+export const RESOURCE_BASIS_KEY = 'resource_quantity_basis';
+export const RESOURCE_QTY_FOR_POSITION_KEY = 'quantity_for_position';
+export type ResourceQuantityBasis = 'per_unit' | 'per_position';
+
+function finiteOrNull(value: unknown): number | null {
+  if (value === null || value === undefined || value === '' || typeof value === 'boolean') return null;
+  const n = typeof value === 'number' ? value : parseFloat(String(value));
+  return Number.isFinite(n) ? n : null;
+}
+
+/** The basis a position declares; anything unknown reads as per-unit. */
+export function resourceQuantityBasis(metadata: unknown): ResourceQuantityBasis {
+  if (!metadata || typeof metadata !== 'object') return 'per_unit';
+  return (metadata as Record<string, unknown>)[RESOURCE_BASIS_KEY] === 'per_position' ? 'per_position' : 'per_unit';
+}
+
+/** One resource's quantity for the whole position: the entered figure, else norm × position quantity. */
+export function resourceQuantityForPosition(row: unknown, positionQuantity: number): number {
+  const r = row && typeof row === 'object' ? (row as Record<string, unknown>) : {};
+  const entered = finiteOrNull(r[RESOURCE_QTY_FOR_POSITION_KEY]);
+  if (entered !== null) return entered;
+  return (finiteOrNull(r.quantity) ?? 0) * (Number.isFinite(positionQuantity) ? positionQuantity : 0);
+}
+
+/**
+ * Fields to write when a resource quantity is typed under ``basis``. Under the
+ * whole-position basis the typed figure is kept as entered and the norm sent
+ * alongside is only the optimistic value; the server re-derives it exactly.
+ */
+export function resourceQuantityEdit(
+  basis: ResourceQuantityBasis,
+  typed: number,
+  positionQuantity: number,
+): Record<string, number> {
+  if (basis === 'per_position' && positionQuantity > 0) {
+    return { [RESOURCE_QTY_FOR_POSITION_KEY]: typed, quantity: typed / positionQuantity };
+  }
+  return { quantity: typed };
+}
+
 /* ── Quality Score ───────────────────────────────────────────────────── */
 
 export interface QualityBreakdown {
@@ -789,9 +940,9 @@ export interface UndoEntry {
 /* ── Validation Status Styles ────────────────────────────────────────── */
 
 export const VALIDATION_DOT_STYLES: Record<string, string> = {
-  passed: 'bg-green-500',
+  passed: 'bg-semantic-success',
   warnings: 'bg-yellow-400',
-  errors: 'bg-red-500',
+  errors: 'bg-semantic-error',
   pending: 'bg-gray-300 dark:bg-gray-600',
 };
 
@@ -806,12 +957,12 @@ export const VALIDATION_DOT_LABELS: Record<string, string> = {
 
 export const RESOURCE_TYPE_BADGE: Record<string, { bg: string; label: string }> = {
   material:      { bg: 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300',    label: 'M' },
-  labor:         { bg: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300', label: 'L' },
+  labor:         { bg: 'bg-semantic-warning-bg text-semantic-warning', label: 'L' },
   equipment:     { bg: 'bg-violet-100 text-violet-700 dark:bg-violet-900/40 dark:text-violet-300', label: 'E' },
-  operator:      { bg: 'bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300', label: 'O' },
+  operator:      { bg: 'bg-semantic-success-bg text-semantic-success', label: 'O' },
   subcontractor: { bg: 'bg-pink-100 text-pink-700 dark:bg-pink-900/40 dark:text-pink-300',    label: 'S' },
-  electricity:   { bg: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/40 dark:text-yellow-300', label: 'W' },
-  other:         { bg: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400',       label: '?' },
+  electricity:   { bg: 'bg-semantic-warning-bg text-semantic-warning', label: 'W' },
+  other:         { bg: 'bg-surface-secondary text-content-secondary',       label: '?' },
 };
 
 /* ── International currency catalogue ────────────────────────────────────
