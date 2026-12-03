@@ -3,6 +3,11 @@
 
 const resource = {
   "translation": {
+    "brand.contact_title": "Контакти",
+    "brand.legal_title": "Правова інформація",
+    "brand.license_text": "Повний текст ліцензії",
+    "brand.source_code": "Вихідний код",
+    "brand.source_code_of_version": "Вихідний код цієї версії",
     "bid_management.scope_cost_line": "Стаття витрат {{line}}, з відомості обсягів",
     "changeorders.cost_line": "Стаття витрат",
     "changeorders.cost_line_inherit": "Взяти з позиції відомості обсягів або з договору",

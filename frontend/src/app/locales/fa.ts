@@ -3,6 +3,11 @@
 
 const resource = {
   "translation": {
+    "brand.contact_title": "تماس",
+    "brand.legal_title": "اطلاعیه‌های حقوقی",
+    "brand.license_text": "متن کامل مجوز",
+    "brand.source_code": "کد منبع",
+    "brand.source_code_of_version": "کد منبع این نسخه",
     "bid_management.scope_cost_line": "ردیف هزینه {{line}}، از صورت مقادیر",
     "changeorders.cost_line": "ردیف هزینه",
     "changeorders.cost_line_inherit": "از ردیف صورت مقادیر یا قرارداد برداشته شود",

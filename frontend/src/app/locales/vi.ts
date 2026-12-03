@@ -3,6 +3,11 @@
 
 const resource = {
   "translation": {
+    "brand.contact_title": "Liên hệ",
+    "brand.legal_title": "Thông báo pháp lý",
+    "brand.license_text": "Toàn văn giấy phép",
+    "brand.source_code": "Mã nguồn",
+    "brand.source_code_of_version": "Mã nguồn của phiên bản này",
     "bid_management.scope_cost_line": "Hạng mục chi phí {{line}}, từ bảng khối lượng",
     "changeorders.cost_line": "Hạng mục chi phí",
     "changeorders.cost_line_inherit": "Lấy theo dòng của bảng khối lượng hoặc theo hợp đồng",

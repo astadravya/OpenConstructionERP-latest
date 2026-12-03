@@ -3,6 +3,11 @@
 
 const resource = {
   "translation": {
+    "brand.contact_title": "お問い合わせ",
+    "brand.legal_title": "法的情報",
+    "brand.license_text": "ライセンス全文",
+    "brand.source_code": "ソースコード",
+    "brand.source_code_of_version": "このバージョンのソースコード",
     "bid_management.scope_cost_line": "原価行 {{line}}（内訳書より）",
     "changeorders.cost_line": "原価行",
     "changeorders.cost_line_inherit": "内訳書の項目または契約から引き継ぐ",

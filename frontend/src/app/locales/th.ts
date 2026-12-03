@@ -3,6 +3,11 @@
 
 const resource = {
   "translation": {
+    "brand.contact_title": "ติดต่อ",
+    "brand.legal_title": "ประกาศทางกฎหมาย",
+    "brand.license_text": "ข้อความสัญญาอนุญาตฉบับเต็ม",
+    "brand.source_code": "ซอร์สโค้ด",
+    "brand.source_code_of_version": "ซอร์สโค้ดของเวอร์ชันนี้",
     "bid_management.scope_cost_line": "รายการต้นทุน {{line}} จากบัญชีปริมาณงาน",
     "changeorders.cost_line": "รายการต้นทุน",
     "changeorders.cost_line_inherit": "ใช้ตามรายการในบัญชีปริมาณงานหรือตามสัญญา",

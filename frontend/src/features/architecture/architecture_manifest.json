@@ -359703,10 +359703,10 @@
   "frontend_features": [
     {
       "name": "about",
-      "ts_files": 4,
+      "ts_files": 5,
       "css_files": 0,
       "test_files": 0,
-      "total_files": 4
+      "total_files": 5
     },
     {
       "name": "accommodation",
@@ -359794,10 +359794,10 @@
     },
     {
       "name": "auth",
-      "ts_files": 25,
+      "ts_files": 26,
       "css_files": 0,
       "test_files": 8,
-      "total_files": 25
+      "total_files": 26
     },
     {
       "name": "authority-submission",
@@ -363808,7 +363808,7 @@
     "total_schemas": 5481,
     "total_python_files": 4242,
     "frontend_features": 261,
-    "frontend_ts_files": 4706,
+    "frontend_ts_files": 4708,
     "frontend_backend_mapped": 232
   },
   "frontend_backend_mapping": {

@@ -3,6 +3,11 @@
 
 const resource = {
   "translation": {
+    "brand.contact_title": "Kontakt",
+    "brand.legal_title": "Juridiske oplysninger",
+    "brand.license_text": "Fuld licenstekst",
+    "brand.source_code": "Kildekode",
+    "brand.source_code_of_version": "Kildekode til denne version",
     "bid_management.scope_cost_line": "Omkostningspost {{line}}, fra tilbudslisten",
     "changeorders.cost_line": "Omkostningspost",
     "changeorders.cost_line_inherit": "Tag den fra tilbudslistens position eller kontrakten",

@@ -3,6 +3,11 @@
 
 const resource = {
   "translation": {
+    "brand.contact_title": "Επικοινωνία",
+    "brand.legal_title": "Νομικές σημειώσεις",
+    "brand.license_text": "Πλήρες κείμενο άδειας",
+    "brand.source_code": "Πηγαίος κώδικας",
+    "brand.source_code_of_version": "Πηγαίος κώδικας αυτής της έκδοσης",
     "bid_management.scope_cost_line": "Γραμμή κόστους {{line}}, από τον πίνακα ποσοτήτων",
     "changeorders.cost_line": "Γραμμή κόστους",
     "changeorders.cost_line_inherit": "Λήψη από τη θέση του πίνακα ποσοτήτων ή από τη σύμβαση",

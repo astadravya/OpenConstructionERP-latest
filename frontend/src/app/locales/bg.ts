@@ -3,6 +3,11 @@
 
 const resource = {
   "translation": {
+    "brand.contact_title": "Контакт",
+    "brand.legal_title": "Правни бележки",
+    "brand.license_text": "Пълен текст на лиценза",
+    "brand.source_code": "Изходен код",
+    "brand.source_code_of_version": "Изходен код на тази версия",
     "bid_management.scope_cost_line": "Разходен ред {{line}}, от количествената сметка",
     "changeorders.cost_line": "Разходен ред",
     "changeorders.cost_line_inherit": "Вземи го от позицията в количествената сметка или от договора",

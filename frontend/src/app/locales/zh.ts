@@ -3,6 +3,11 @@
 
 const resource = {
   "translation": {
+    "brand.contact_title": "联系方式",
+    "brand.legal_title": "法律声明",
+    "brand.license_text": "许可证全文",
+    "brand.source_code": "源代码",
+    "brand.source_code_of_version": "此版本的源代码",
     "bid_management.scope_cost_line": "成本项 {{line}}，来自工程量清单",
     "changeorders.cost_line": "成本项",
     "changeorders.cost_line_inherit": "取自工程量清单条目或合同",

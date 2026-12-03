@@ -3,6 +3,11 @@
 
 const resource = {
   "translation": {
+    "brand.contact_title": "যোগাযোগ",
+    "brand.legal_title": "আইনি বিজ্ঞপ্তি",
+    "brand.license_text": "লাইসেন্সের পূর্ণ পাঠ",
+    "brand.source_code": "সোর্স কোড",
+    "brand.source_code_of_version": "এই সংস্করণের সোর্স কোড",
     "bid_management.scope_cost_line": "খরচের আইটেম {{line}}, বিল অফ কোয়ান্টিটিজ থেকে",
     "changeorders.cost_line": "খরচের আইটেম",
     "changeorders.cost_line_inherit": "বিল অফ কোয়ান্টিটিজের আইটেম বা চুক্তি থেকে নিন",

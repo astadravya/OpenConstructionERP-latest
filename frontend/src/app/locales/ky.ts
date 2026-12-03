@@ -3,6 +3,11 @@
 
 const resource = {
   "translation": {
+    "brand.contact_title": "Байланыш",
+    "brand.legal_title": "Укуктук эскертүүлөр",
+    "brand.license_text": "Лицензиянын толук тексти",
+    "brand.source_code": "Баштапкы код",
+    "brand.source_code_of_version": "Бул версиянын баштапкы коду",
     "bid_management.scope_cost_line": "{{line}} нарк сабы, смета ведомосунан",
     "changeorders.cost_line": "Нарк сабы",
     "changeorders.cost_line_inherit": "Смета ведомосунун позициясынан же келишимден алуу",

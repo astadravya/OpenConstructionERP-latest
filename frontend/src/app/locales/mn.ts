@@ -3,6 +3,11 @@
 
 const resource = {
   "translation": {
+    "brand.contact_title": "Холбоо барих",
+    "brand.legal_title": "Хууль зүйн мэдэгдэл",
+    "brand.license_text": "Лицензийн бүрэн эх",
+    "brand.source_code": "Эх код",
+    "brand.source_code_of_version": "Энэ хувилбарын эх код",
     "bid_management.scope_cost_line": "Зардлын мөр {{line}}, ажил материалын жагсаалтаас",
     "changeorders.cost_line": "Зардлын мөр",
     "changeorders.cost_line_inherit": "Жагсаалтын байрлалаас эсвэл гэрээнээс авах",

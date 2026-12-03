@@ -3,6 +3,11 @@
 
 const resource = {
   "translation": {
+    "brand.contact_title": "Contact",
+    "brand.legal_title": "Juridische kennisgevingen",
+    "brand.license_text": "Volledige licentietekst",
+    "brand.source_code": "Broncode",
+    "brand.source_code_of_version": "Broncode van deze versie",
     "bid_management.scope_cost_line": "Kostenregel {{line}}, uit de raming",
     "changeorders.cost_line": "Kostenregel",
     "changeorders.cost_line_inherit": "Overnemen van de ramingspost of het contract",

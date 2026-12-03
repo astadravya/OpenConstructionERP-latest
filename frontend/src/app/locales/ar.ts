@@ -3,6 +3,11 @@
 
 const resource = {
   "translation": {
+    "brand.contact_title": "التواصل",
+    "brand.legal_title": "إشعارات قانونية",
+    "brand.license_text": "النص الكامل للترخيص",
+    "brand.source_code": "الشيفرة المصدرية",
+    "brand.source_code_of_version": "الشيفرة المصدرية لهذا الإصدار",
     "bid_management.scope_cost_line": "بند التكلفة {{line}}، من جدول الكميات",
     "changeorders.cost_line": "بند التكلفة",
     "changeorders.cost_line_inherit": "خذه من بند جدول الكميات أو من العقد",

@@ -3,6 +3,11 @@
 
 const resource = {
   "translation": {
+    "brand.contact_title": "رابطہ",
+    "brand.legal_title": "قانونی اطلاعات",
+    "brand.license_text": "لائسنس کا مکمل متن",
+    "brand.source_code": "سورس کوڈ",
+    "brand.source_code_of_version": "اس ورژن کا سورس کوڈ",
     "bid_management.scope_cost_line": "لاگت مد {{line}}، مقدار کے بل سے",
     "changeorders.cost_line": "لاگت مد",
     "changeorders.cost_line_inherit": "مقدار کے بل کی آئٹم سے یا کنٹریکٹ سے لیں",

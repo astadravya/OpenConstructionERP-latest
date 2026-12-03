@@ -3,6 +3,11 @@
 
 const resource = {
   "translation": {
+    "brand.contact_title": "Yhteystiedot",
+    "brand.legal_title": "Oikeudelliset huomautukset",
+    "brand.license_text": "Lisenssin koko teksti",
+    "brand.source_code": "Lähdekoodi",
+    "brand.source_code_of_version": "Tämän version lähdekoodi",
     "bid_management.scope_cost_line": "Kustannusrivi {{line}}, määräluettelosta",
     "changeorders.cost_line": "Kustannusrivi",
     "changeorders.cost_line_inherit": "Ota määräluettelon nimikkeeltä tai sopimukselta",

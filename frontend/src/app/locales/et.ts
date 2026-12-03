@@ -3,6 +3,11 @@
 
 const resource = {
   "translation": {
+    "brand.contact_title": "Kontakt",
+    "brand.legal_title": "Õiguslikud teated",
+    "brand.license_text": "Litsentsi täistekst",
+    "brand.source_code": "Lähtekood",
+    "brand.source_code_of_version": "Selle versiooni lähtekood",
     "bid_management.scope_cost_line": "Kulurida {{line}}, mahutabelist",
     "changeorders.cost_line": "Kulurida",
     "changeorders.cost_line_inherit": "Võta mahutabeli kirjelt või lepingult",
