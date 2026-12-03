@@ -345,7 +345,7 @@ export function FilePreviewPane({ row, onClose, onEmail, onShare, onManageAccess
               title={t('files.module.play_video', { defaultValue: 'Play' })}
             >
               <PlayCircle size={44} strokeWidth={1.5} />
-              <span className="text-[11px] font-medium">
+              <span className="text-2xs font-medium">
                 {t('files.module.play_video', { defaultValue: 'Play' })}
               </span>
             </button>
@@ -366,7 +366,7 @@ export function FilePreviewPane({ row, onClose, onEmail, onShare, onManageAccess
         </div>
 
         <div>
-          <h3 className="text-sm font-semibold text-content-primary break-words" title={row.name}>
+          <h3 className="oe-card-title break-words" title={row.name}>
             {row.name}
           </h3>
           <p className="mt-0.5 text-2xs text-content-tertiary">
@@ -399,7 +399,7 @@ export function FilePreviewPane({ row, onClose, onEmail, onShare, onManageAccess
             className="inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold bg-oe-blue text-white hover:bg-oe-blue-hover transition-colors"
             title={t(primary.descriptionI18nKey, { defaultValue: primary.description })}
           >
-            <PrimaryIcon size={13} strokeWidth={2.25} />
+            <PrimaryIcon size={14} strokeWidth={2.25} />
             {primary.inlinePreview
               ? t('files.actions.view_file', { defaultValue: 'View' })
               : primary.mediaPreview
@@ -410,7 +410,7 @@ export function FilePreviewPane({ row, onClose, onEmail, onShare, onManageAccess
                     module: t(primary.i18nKey, { defaultValue: primary.label }),
                   })}
             {!primary.inlinePreview && !primary.mediaPreview && (
-              <ExternalLink size={11} className="opacity-80" />
+              <ExternalLink size={12} className="opacity-80" />
             )}
           </button>
 
@@ -429,7 +429,7 @@ export function FilePreviewPane({ row, onClose, onEmail, onShare, onManageAccess
                       type="button"
                       onClick={() => navigateToModule(m)}
                       className={clsx(
-                        'inline-flex items-center gap-1 h-6 px-2 rounded-md text-[10.5px] font-medium transition-colors',
+                        'inline-flex items-center gap-1 h-6 px-2 rounded-md text-2xs font-medium transition-colors',
                         'border border-border-light text-content-secondary',
                         'hover:border-oe-blue/40 hover:text-oe-blue hover:bg-oe-blue/5',
                       )}
@@ -450,14 +450,14 @@ export function FilePreviewPane({ row, onClose, onEmail, onShare, onManageAccess
               disabled={downloading}
               className="inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-medium border border-border-light text-content-primary hover:bg-surface-secondary transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {downloading ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
+              {downloading ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
               {t('files.actions.download', { defaultValue: 'Download' })}
             </button>
           )}
           {/* W1 — version history. Renders <V## · Current> chip + dropdown
               with a "Make current" action for every superseded row. */}
           <div className="flex items-center justify-between gap-2 px-1 py-1 border-y border-border-light/60">
-            <span className="text-[10px] uppercase tracking-wider text-content-tertiary font-medium">
+            <span className="text-2xs uppercase tracking-wider text-content-tertiary font-medium">
               {t('files.versions.section_label', { defaultValue: 'Versions' })}
             </span>
             <VersionDropdown fileId={row.id} kind={row.kind} />
@@ -467,7 +467,7 @@ export function FilePreviewPane({ row, onClose, onEmail, onShare, onManageAccess
               backed by that table, so the control is gated to that kind. */}
           {row.kind === 'document' && (
             <div className="flex items-center justify-between gap-2 px-1 py-1 border-b border-border-light/60">
-              <span className="text-[10px] uppercase tracking-wider text-content-tertiary font-medium">
+              <span className="text-2xs uppercase tracking-wider text-content-tertiary font-medium">
                 {t('files.status.label', { defaultValue: 'Status' })}
               </span>
               <CdeStatusControl
@@ -486,7 +486,7 @@ export function FilePreviewPane({ row, onClose, onEmail, onShare, onManageAccess
             onClick={() => onEmail(row)}
             className="inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-medium border border-border-light text-content-primary hover:bg-surface-secondary transition-colors"
           >
-            <Mail size={13} />
+            <Mail size={14} />
             {t('files.actions.email', { defaultValue: 'Email link' })}
           </button>
           {/* W7 — Send transmittal (formal AEC issue record). */}
@@ -495,7 +495,7 @@ export function FilePreviewPane({ row, onClose, onEmail, onShare, onManageAccess
             onClick={() => setTransmittalOpen(true)}
             className="inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-medium border border-border-light text-content-primary hover:bg-surface-secondary transition-colors"
           >
-            <Send size={13} />
+            <Send size={14} />
             {t('files.transmittals.send_action', { defaultValue: 'Send transmittal' })}
           </button>
           {/* W8 — Submit for approval / View approval status. */}
@@ -504,7 +504,7 @@ export function FilePreviewPane({ row, onClose, onEmail, onShare, onManageAccess
             onClick={() => setSubmitApprovalOpen(true)}
             className="inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-medium border border-border-light text-content-primary hover:bg-surface-secondary transition-colors"
           >
-            <ClipboardCheck size={13} />
+            <ClipboardCheck size={14} />
             {t('files.approvals.submit_action', { defaultValue: 'Submit for approval' })}
           </button>
           {activeWorkflow && (
@@ -513,7 +513,7 @@ export function FilePreviewPane({ row, onClose, onEmail, onShare, onManageAccess
               onClick={() => setApprovalDrawerOpen(true)}
               className="inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-medium border border-oe-blue/30 bg-oe-blue/5 text-oe-blue hover:bg-oe-blue/10 transition-colors"
             >
-              <CheckCircle2 size={13} />
+              <CheckCircle2 size={14} />
               {t('files.approvals.view_status', { defaultValue: 'Approval status' })}
             </button>
           )}
@@ -523,7 +523,7 @@ export function FilePreviewPane({ row, onClose, onEmail, onShare, onManageAccess
             onClick={() => setLinkOpen(true)}
             className="inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-medium border border-border-light text-content-primary hover:bg-surface-secondary transition-colors"
           >
-            <LinkIcon size={13} />
+            <LinkIcon size={14} />
             {t('files.references.link_action', { defaultValue: 'Link to entity' })}
           </button>
           {onShare && row.kind === 'document' && (
@@ -533,7 +533,7 @@ export function FilePreviewPane({ row, onClose, onEmail, onShare, onManageAccess
               data-testid="file-share-button"
               className="inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-medium border border-border-light text-content-primary hover:bg-surface-secondary transition-colors"
             >
-              <Share2 size={13} />
+              <Share2 size={14} />
               {t('files.actions.share', { defaultValue: 'Share' })}
             </button>
           )}
@@ -547,7 +547,7 @@ export function FilePreviewPane({ row, onClose, onEmail, onShare, onManageAccess
             className="inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-medium border border-border-light text-content-primary hover:bg-surface-secondary transition-colors"
             title={t('files.activity.open', { defaultValue: 'View activity history' })}
           >
-            <Activity size={13} />
+            <Activity size={14} />
             {t('files.activity.open', { defaultValue: 'View activity history' })}
           </button>
           {onManageAccess && (
@@ -557,7 +557,7 @@ export function FilePreviewPane({ row, onClose, onEmail, onShare, onManageAccess
               data-testid="file-manage-access-button"
               className="inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-medium border border-border-light text-content-primary hover:bg-surface-secondary transition-colors"
             >
-              <Lock size={13} />
+              <Lock size={14} />
               {t('files.permissions.manage', { defaultValue: 'Manage access' })}
             </button>
           )}
@@ -567,7 +567,7 @@ export function FilePreviewPane({ row, onClose, onEmail, onShare, onManageAccess
               onClick={() => openInOSFinder(row.physical_path)}
               className="inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-medium border border-border-light text-content-primary hover:bg-surface-secondary transition-colors"
             >
-              <FolderOpen size={13} />
+              <FolderOpen size={14} />
               {t('files.actions.open_in_os', { defaultValue: 'Open in OS' })}
             </button>
           )}
@@ -599,7 +599,7 @@ export function FilePreviewPane({ row, onClose, onEmail, onShare, onManageAccess
             <button
               type="button"
               onClick={handleCopyPath}
-              className="inline-flex items-center gap-1 font-mono text-[10px] text-content-secondary hover:text-oe-blue text-left break-all"
+              className="inline-flex items-center gap-1 font-mono text-2xs text-content-secondary hover:text-oe-blue text-left break-all"
               title={t('files.actions.copy_path', { defaultValue: 'Copy path' })}
             >
               <Copy size={10} className="shrink-0" />
@@ -612,13 +612,13 @@ export function FilePreviewPane({ row, onClose, onEmail, onShare, onManageAccess
 
         {extras.length > 0 && (
           <div className="border-t border-border-light pt-3">
-            <h4 className="text-2xs font-medium uppercase tracking-wider text-content-tertiary mb-2">
+            <h4 className="oe-overline mb-2">
               {t('files.detail.extra', { defaultValue: 'Metadata' })}
             </h4>
             <dl className="space-y-1.5 text-xs">
               {extras.map(([k, v]) => (
                 <Row key={k} label={k.replace(/_/g, ' ')}>
-                  <span className="font-mono text-[11px] break-words">
+                  <span className="font-mono text-2xs break-words">
                     {typeof v === 'object' ? JSON.stringify(v) : String(v)}
                   </span>
                 </Row>
@@ -654,7 +654,14 @@ export function FilePreviewPane({ row, onClose, onEmail, onShare, onManageAccess
               meeting: '/meetings',
               inspection: '/inspections',
               ncr: '/ncr',
+              site_notice: '/site-notices',
             };
+            const surveyParam: Record<string, string> = { survey_traverse: 'traverse', survey_point_set: 'set' };
+            const param = surveyParam[ref.target_type];
+            if (param) {
+              navigate(`/survey/points?${param}=${ref.target_id}`);
+              return;
+            }
             const base = targetRoute[ref.target_type] ?? `/${ref.target_type}`;
             navigate(`${base}/${ref.target_id}`);
           }}
@@ -777,11 +784,11 @@ interface ActivityEvent {
 }
 
 const ACTIVITY_ACTION_STYLE: Record<string, string> = {
-  uploaded: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300',
+  uploaded: 'bg-semantic-success-bg text-semantic-success',
   renamed: 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300',
   downloaded: 'bg-surface-secondary text-content-secondary',
-  deleted: 'bg-rose-100 text-rose-800 dark:bg-rose-900/30 dark:text-rose-300',
-  cde_state_changed: 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300',
+  deleted: 'bg-semantic-error-bg text-semantic-error',
+  cde_state_changed: 'bg-semantic-warning-bg text-semantic-warning',
 };
 
 function formatActivityMeta(action: string, meta: Record<string, unknown>): string {
@@ -846,8 +853,8 @@ function ActivityLogSection({ documentId, kind }: { documentId: string; kind: Fi
   if (!isLoading && events.length === 0) return null;
   return (
     <div className="border-t border-border-light pt-3">
-      <h4 className="flex items-center gap-1.5 text-2xs font-medium uppercase tracking-wider text-content-tertiary mb-2">
-        <Activity size={11} strokeWidth={2} />
+      <h4 className="oe-overline flex items-center gap-1.5 mb-2">
+        <Activity size={12} strokeWidth={2} />
         {t('files.detail.activity', { defaultValue: 'Activity' })}
         {/* The file's event count, from the server. The list below holds the
             newest twenty of them, and the notice under it says so. */}
@@ -874,7 +881,7 @@ function ActivityLogSection({ documentId, kind }: { documentId: string; kind: Fi
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span
                     className={clsx(
-                      'inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide',
+                      'inline-flex items-center rounded-md px-1.5 py-0.5 text-2xs font-medium uppercase tracking-wide',
                       chipStyle,
                     )}
                   >
@@ -887,13 +894,13 @@ function ActivityLogSection({ documentId, kind }: { documentId: string; kind: Fi
                   />
                 </div>
                 {summary && (
-                  <p className="mt-0.5 text-[11px] text-content-secondary break-words">
+                  <p className="mt-0.5 text-2xs text-content-secondary break-words">
                     {summary}
                   </p>
                 )}
                 {ev.user_id && (
                   <p
-                    className="mt-0.5 text-[10px] font-mono text-content-quaternary truncate"
+                    className="mt-0.5 text-2xs font-mono text-content-quaternary truncate"
                     title={ev.user_id}
                   >
                     {ev.user_id}
@@ -968,8 +975,8 @@ function VersionHistorySection({
 
   return (
     <div className="border-t border-border-light pt-3 mt-3">
-      <h4 className="flex items-center gap-1.5 text-2xs font-medium uppercase tracking-wider text-content-tertiary mb-2">
-        <History size={11} strokeWidth={2} />
+      <h4 className="oe-overline flex items-center gap-1.5 mb-2">
+        <History size={12} strokeWidth={2} />
         {t('files.versions.section_label', { defaultValue: 'Versions' })}
         {rows.length > 0 && (
           <span className="ms-1 text-content-quaternary tabular-nums">({rows.length})</span>
@@ -999,18 +1006,18 @@ function VersionHistorySection({
                   <DateDisplay
                     value={v.uploaded_at}
                     format="datetime"
-                    className="text-[10px] text-content-tertiary"
+                    className="text-2xs text-content-tertiary"
                   />
                 </div>
                 {v.notes && (
-                  <p className="mt-0.5 text-[11px] text-content-secondary line-clamp-2">
+                  <p className="mt-0.5 text-2xs text-content-secondary line-clamp-2">
                     {v.notes}
                   </p>
                 )}
               </div>
               <div className="flex flex-col items-end gap-1 shrink-0">
                 {v.is_current ? (
-                  <span className="text-[10px] font-medium text-oe-blue uppercase tracking-wide">
+                  <span className="text-2xs font-medium text-oe-blue uppercase tracking-wide">
                     {t('files.versions.current', { defaultValue: 'Current' })}
                   </span>
                 ) : (
@@ -1020,7 +1027,7 @@ function VersionHistorySection({
                     disabled={restore.isPending}
                     data-testid={`version-history-restore-${v.version_number}`}
                     className={clsx(
-                      'inline-flex items-center gap-1 h-6 px-1.5 rounded text-[10px] font-medium',
+                      'inline-flex items-center gap-1 h-6 px-1.5 rounded text-2xs font-medium',
                       'text-oe-blue hover:bg-oe-blue/10',
                       'disabled:opacity-50 disabled:cursor-not-allowed',
                     )}
@@ -1178,7 +1185,7 @@ function CdeStatusControl({
         aria-haspopup="listbox"
         aria-expanded={open}
         className={clsx(
-          'inline-flex items-center gap-1.5 h-6 px-1.5 rounded-md text-[10px] font-medium transition-colors',
+          'inline-flex items-center gap-1.5 h-6 px-1.5 rounded-md text-2xs font-medium transition-colors',
           'border border-border-light hover:border-oe-blue/40 hover:bg-surface-secondary',
           'focus:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue/40',
           'disabled:opacity-60 disabled:cursor-wait',
@@ -1188,11 +1195,11 @@ function CdeStatusControl({
         })}
       >
         {setState.isPending ? (
-          <Loader2 size={11} className="animate-spin" />
+          <Loader2 size={12} className="animate-spin" />
         ) : activeCfg ? (
           <span
             className={clsx(
-              'inline-flex items-center rounded px-1 py-px text-[9px] font-medium uppercase tracking-wider',
+              'inline-flex items-center rounded px-1 py-px text-2xs font-medium uppercase tracking-wider',
               activeCfg.cls,
             )}
           >
@@ -1203,12 +1210,12 @@ function CdeStatusControl({
             {t('files.status.unset', { defaultValue: 'Set status' })}
           </span>
         )}
-        <ChevronDown size={11} className={clsx('transition-transform', open && 'rotate-180')} />
+        <ChevronDown size={12} className={clsx('transition-transform', open && 'rotate-180')} />
       </button>
       {open && (
         <div
           role="listbox"
-          className="absolute right-0 top-full mt-1 w-40 rounded-lg border border-border-light bg-surface-elevated shadow-lg z-20 overflow-hidden"
+          className="absolute right-0 top-full mt-1 w-40 rounded-lg border border-border-light bg-surface-elevated shadow-lg z-dropdown overflow-hidden"
         >
           {CDE_ORDER.map((key) => {
             const cfg = CDE_BADGE[key]!;
@@ -1238,7 +1245,7 @@ function CdeStatusControl({
                 }
                 onClick={() => selectable && handlePick(key)}
                 className={clsx(
-                  'flex w-full items-center justify-between gap-2 px-2.5 py-1.5 text-left text-[11px] transition-colors',
+                  'flex w-full items-center justify-between gap-2 px-2.5 py-1.5 text-left text-2xs transition-colors',
                   isActive
                     ? 'bg-oe-blue/10 text-oe-blue font-medium'
                     : selectable
@@ -1249,7 +1256,7 @@ function CdeStatusControl({
                 <span className="inline-flex items-center gap-1.5">
                   <span
                     className={clsx(
-                      'inline-flex items-center rounded px-1 py-px text-[9px] font-medium uppercase tracking-wider',
+                      'inline-flex items-center rounded px-1 py-px text-2xs font-medium uppercase tracking-wider',
                       cfg.cls,
                     )}
                   >
@@ -1270,7 +1277,7 @@ function CdeStatusControl({
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-0.5">
-      <dt className="text-[10px] uppercase tracking-wider text-content-quaternary">{label}</dt>
+      <dt className="text-2xs uppercase tracking-wider text-content-quaternary">{label}</dt>
       <dd className="text-content-primary">{children}</dd>
     </div>
   );

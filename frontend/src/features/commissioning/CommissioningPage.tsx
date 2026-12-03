@@ -23,7 +23,7 @@ import {
   ShieldCheck,
   Trash2,
   FileText,
-  Download,
+  Upload,
 } from 'lucide-react';
 import {
   Button,
@@ -83,6 +83,7 @@ import {
 } from './certificate';
 import { getIntlLocale } from '@/shared/lib/formatters';
 import { useSingleFlight } from '@/shared/hooks/useSingleFlight';
+import { IssueHubLink } from '@/features/issues/IssueHubLink';
 
 // English fallbacks for the computed `commissioning.severity_*` keys. The default used to be
 // the raw value, so until the key lands in a locale the screen shows the bare
@@ -221,7 +222,7 @@ function ReadinessStat({
 }) {
   return (
     <div className="flex flex-col items-center rounded-md border border-border-light bg-surface-primary py-1.5">
-      <span className={clsx('text-base font-bold tabular-nums', READINESS_TONE[tone])}>{value}</span>
+      <span className={clsx('text-base font-semibold tabular-nums', READINESS_TONE[tone])}>{value}</span>
       <span className="text-2xs leading-tight text-content-tertiary text-center">{label}</span>
     </div>
   );
@@ -479,7 +480,7 @@ function ChecklistsPanel({ systemId, onAfterChange }: { systemId: string; onAfte
 
   return (
     <div className="space-y-2">
-      <p className="text-2xs font-semibold uppercase tracking-wide text-content-tertiary">
+      <p className="oe-overline">
         {t('commissioning.checklists', { defaultValue: 'Checklists' })}
       </p>
       {isLoading ? (
@@ -584,7 +585,7 @@ function IssuesPanel({ systemId, onAfterChange }: { systemId: string; onAfterCha
 
   return (
     <div className="space-y-2">
-      <p className="text-2xs font-semibold uppercase tracking-wide text-content-tertiary">
+      <p className="oe-overline">
         {t('commissioning.issues', { defaultValue: 'Issues' })}
       </p>
       {isLoading ? (
@@ -618,7 +619,7 @@ function IssuesPanel({ systemId, onAfterChange }: { systemId: string; onAfterCha
                   onClick={() => closeMut.mutate(issue.id)}
                   disabled={closeMut.isPending}
                 >
-                  <Check size={13} className="mr-1" />
+                  <Check size={14} className="mr-1" />
                   {t('commissioning.close', { defaultValue: 'Close' })}
                 </Button>
               ) : (
@@ -792,7 +793,7 @@ const SystemCard = React.memo(function SystemCard({
             className="hidden md:inline-flex"
           >
             <Badge variant="error" size="sm">
-              <AlertTriangle size={11} className="mr-0.5" />
+              <AlertTriangle size={12} className="mr-0.5" />
               {readiness.open_critical_issues}
             </Badge>
           </span>
@@ -821,7 +822,7 @@ const SystemCard = React.memo(function SystemCard({
                   className="inline-flex items-center gap-1.5 text-2xs text-content-tertiary"
                   title={readiness?.blocking_reasons.join(' ') ?? ''}
                 >
-                  <Circle size={11} className="text-semantic-warning" />
+                  <Circle size={12} className="text-semantic-warning" />
                   {t('commissioning.not_ready', { defaultValue: 'Not ready to commission' })}
                 </span>
               )
@@ -848,18 +849,18 @@ const SystemCard = React.memo(function SystemCard({
                 defaultValue: 'Download this system as a spreadsheet',
               })}
             >
-              <Download size={14} className="mr-1" />
+              <Upload size={14} className="mr-1" />
               {t('commissioning.export_csv', { defaultValue: 'Export CSV' })}
             </Button>
             <Button variant="ghost" size="sm" onClick={() => onDelete(system)}>
-              <Trash2 size={13} className="mr-1" />
+              <Trash2 size={14} className="mr-1" />
               {t('commissioning.delete', { defaultValue: 'Delete' })}
             </Button>
           </div>
 
           {readiness && readiness.blocking_reasons.length > 0 && system.status !== 'commissioned' && (
             <div className="rounded-lg border border-semantic-warning/30 bg-semantic-warning-bg/40 px-3 py-2">
-              <p className="text-2xs font-semibold uppercase tracking-wide text-[#b45309] mb-1">
+              <p className="oe-overline text-[#b45309] mb-1">
                 {t('commissioning.blockers', { defaultValue: 'Before commissioning' })}
               </p>
               <ul className="list-disc pl-4 space-y-0.5">
@@ -875,7 +876,7 @@ const SystemCard = React.memo(function SystemCard({
           {readiness && readiness.defined && (
             <div className="rounded-lg border border-border-light bg-surface-secondary/40 px-3 py-2.5">
               <div className="mb-2 flex items-center justify-between">
-                <p className="text-2xs font-semibold uppercase tracking-wide text-content-tertiary">
+                <p className="oe-overline">
                   {t('commissioning.readiness', { defaultValue: 'Readiness' })}
                 </p>
                 <span className="text-2xs tabular-nums text-content-secondary">
@@ -948,14 +949,14 @@ function CreateSystemModal({
   const [location, setLocation] = useState('');
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-lg animate-fade-in">
+    <div className="fixed inset-0 z-modal flex items-center justify-center bg-black/60 backdrop-blur-sm animate-fade-in">
       <div
-        className="w-full max-w-lg bg-surface-elevated rounded-xl shadow-xl border border-border animate-card-in mx-4"
+        className="w-full max-w-lg bg-surface-elevated rounded-2xl shadow-xl border border-border animate-card-in mx-4"
         role="dialog"
         aria-label={t('commissioning.new_system', { defaultValue: 'New system' })}
       >
         <div className="flex items-center justify-between px-6 py-4 border-b border-border-light">
-          <h2 className="text-lg font-semibold text-content-primary">
+          <h2 className="oe-section-title">
             {t('commissioning.new_system', { defaultValue: 'New system' })}
           </h2>
           <button
@@ -963,13 +964,13 @@ function CreateSystemModal({
             aria-label={t('common.close', { defaultValue: 'Close' })}
             className="flex h-8 w-8 items-center justify-center rounded-lg text-content-tertiary hover:bg-surface-secondary"
           >
-            <X size={18} />
+            <X size={20} />
           </button>
         </div>
 
         <div className="px-6 py-4 space-y-4">
           <div>
-            <label className="block text-sm font-medium text-content-primary mb-1.5">
+            <label className="oe-label">
               {t('commissioning.field_name', { defaultValue: 'System name' })}{' '}
               <span className="text-semantic-error">*</span>
             </label>
@@ -985,7 +986,7 @@ function CreateSystemModal({
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium text-content-primary mb-1.5">
+              <label className="oe-label">
                 {t('commissioning.field_type', { defaultValue: 'System type' })}
               </label>
               <select
@@ -1001,7 +1002,7 @@ function CreateSystemModal({
               </select>
             </div>
             <div>
-              <label className="block text-sm font-medium text-content-primary mb-1.5">
+              <label className="oe-label">
                 {t('commissioning.field_tag', { defaultValue: 'Tag' })}
               </label>
               <input
@@ -1013,7 +1014,7 @@ function CreateSystemModal({
             </div>
           </div>
           <div>
-            <label className="block text-sm font-medium text-content-primary mb-1.5">
+            <label className="oe-label">
               {t('commissioning.field_location', { defaultValue: 'Location' })}
             </label>
             <input
@@ -1110,7 +1111,7 @@ function HowCommissioningWorks() {
   return (
     <CollapsibleSection
       storageKey="commissioning.how"
-      icon={<Network size={15} className="text-oe-blue" />}
+      icon={<Network size={16} className="text-oe-blue" />}
       title={t('commissioning.flow_title', { defaultValue: 'How Commissioning fits together' })}
     >
       <p className="text-xs text-content-tertiary">
@@ -1120,12 +1121,12 @@ function HowCommissioningWorks() {
         })}
       </p>
 
-      <ol className="mt-3 flex flex-col gap-2 lg:flex-row lg:items-stretch">
+      <ol className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 2xl:flex 2xl:flex-row 2xl:items-stretch">
         {steps.map((s, i) => (
           <Fragment key={s.title}>
             <li className="flex-1 rounded-lg border border-border-light bg-surface-secondary/40 p-3">
               <div className="flex items-center gap-2">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-oe-blue-subtle text-2xs font-bold text-oe-blue-text">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-oe-blue-subtle text-2xs font-semibold text-oe-blue-text">
                   {i + 1}
                 </span>
                 <span className="flex items-center gap-1 text-xs font-semibold text-content-primary">
@@ -1138,7 +1139,7 @@ function HowCommissioningWorks() {
             {i < steps.length - 1 && (
               <li
                 aria-hidden="true"
-                className="hidden shrink-0 items-center self-center text-content-quaternary lg:flex"
+                className="hidden shrink-0 items-center self-center text-content-quaternary 2xl:flex"
               >
                 <ArrowRight size={16} />
               </li>
@@ -1168,8 +1169,8 @@ function HowCommissioningWorks() {
 function StatCard({ label, value }: { label: string; value: string | number }) {
   return (
     <div className="flex flex-col rounded-xl border border-border-light bg-surface-elevated/90 p-3 shadow-xs">
-      <span className="text-2xs font-medium uppercase tracking-wide text-content-tertiary">{label}</span>
-      <span className="mt-1 text-2xl font-bold tabular-nums text-content-primary">{value}</span>
+      <span className="oe-overline">{label}</span>
+      <span className="mt-1 text-2xl font-semibold tabular-nums text-content-primary">{value}</span>
     </div>
   );
 }
@@ -1213,7 +1214,7 @@ export function CommissioningPage() {
     enabled: !!projectId,
   });
 
-  const insights = useModuleInsights('commissioning', { defaultOpen: true });
+  const insights = useModuleInsights('commissioning');
   const { datasets: insightDatasets, builtins: insightBuiltins } = useMemo(
     () => buildCommissioningInsights(systems, t),
     [systems, t],
@@ -1365,6 +1366,7 @@ export function CommissioningPage() {
         })}
         actions={
           <div className="flex items-center gap-2">
+            <IssueHubLink />
             <InsightsToggleButton open={insights.open} onClick={insights.toggle} />
             {systems.length > 0 && (
               <Button
@@ -1375,7 +1377,7 @@ export function CommissioningPage() {
                   defaultValue: 'Download every system in this project as a spreadsheet',
                 })}
               >
-                <Download size={14} className="mr-1" />
+                <Upload size={14} className="mr-1" />
                 {t('commissioning.export_register', { defaultValue: 'Export register' })}
               </Button>
             )}

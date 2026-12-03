@@ -64,6 +64,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.i18n import get_locale
 from app.core.validation.engine import ValidationReport, validation_engine
+from app.modules.procurement.approval_bands import (
+    BandError,
+    banded_chain,
+    parse_bands,
+    requisition_value,
+    role_of,
+)
 from app.modules.procurement.cost_spine import resolve_cost_line_ids
 from app.modules.procurement.models import (
     MaterialRequisition,
@@ -97,6 +104,9 @@ from app.modules.procurement.requisition_progress import (
     refresh_requisitions,
 )
 from app.modules.procurement.schemas import (
+    ApprovalBandOut,
+    ApprovalBandsIn,
+    ApprovalBandsOut,
     ExternalOrderReport,
     POCreate,
     POItemCreate,
@@ -138,6 +148,10 @@ from app.modules.procurement.service import (
 )
 
 logger = logging.getLogger(__name__)
+
+#: Requisition metadata keys of value routing: the chain someone chose, and what the value added.
+APPROVAL_BASE_KEY = "approval_base_chain"
+APPROVAL_VALUE_KEY = "approval_value"
 
 #: Rule set the submission gate and the validate endpoint run.
 REQUISITION_RULE_SET = "procurement_requisition"
@@ -794,6 +808,8 @@ class RequisitionWorkflowService(MaterialRequisitionService):
                         "colleague to submit it."
                     ),
                 )
+            # Routed before anything is written, so a refused band leaves the draft untouched.
+            routed = await self._route_on_value(req, chain, submitter=user_id)
             # A fresh submission is a fresh decision: the previous approver's
             # verdict and comment belong to the history, not to this round.
             req.submitted_by = user_id
@@ -803,8 +819,53 @@ class RequisitionWorkflowService(MaterialRequisitionService):
             req.approval_step = 0
             meta = dict(req.metadata_ or {})
             meta["approval_round"] = []
+            meta.pop(APPROVAL_BASE_KEY, None)
+            meta.pop(APPROVAL_VALUE_KEY, None)
+            if routed is not None:
+                meta[APPROVAL_BASE_KEY] = chain
+                meta[APPROVAL_VALUE_KEY] = routed[1]
+                req.approval_chain = routed[0] or None
             req.metadata_ = meta
         return await self._transition(requisition_id, "submitted", user_id=user_id, action="submitted")
+
+    async def _route_on_value(
+        self, req: MaterialRequisition, base: list[str], *, submitter: str | None
+    ) -> tuple[list[str], dict[str, Any]] | None:
+        """The chain the project's value bands give this requisition, or None without bands.
+
+        The bands are read as they stand at submission; a band with nobody left
+        once the requester and the submitter are left out refuses the submission.
+        """
+        row = await load_settings(self.session, req.project_id)
+        stored = row.approval_bands if row is not None and isinstance(row.approval_bands, dict) else None
+        if not stored or not stored.get("bands"):
+            return None
+        try:
+            bands = parse_bands(stored.get("bands"))
+        except BandError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=f"The project's approval value bands cannot be routed on ({exc}). Save them again in settings.",
+            ) from None
+        value = requisition_value(item.extended_cost for item in req.items)
+        excluded = {str(p) for p in (submitter, req.requester_id) if p}
+        result = banded_chain(base, bands, value, excluded=excluded)
+        currency = str(stored.get("currency") or "").upper()
+        if result.unmet:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=(
+                    f"This requisition is worth {format(value, 'f')} {currency}, which needs an approver of the "
+                    f"band from {', '.join(result.unmet)} {currency}, and only its requester or submitter is in it. Ask a "
+                    "manager to add a second approver to that band in the requisition settings."
+                ),
+            )
+        return result.chain, {
+            "value": format(value, "f"),
+            "currency": currency,
+            "bands_applied": result.applied,
+            "added": result.added,
+        }
 
     async def withdraw(self, requisition_id: uuid.UUID, *, user_id: str | None) -> MaterialRequisition:
         """Take a submitted or rejected requisition back to draft so it can be edited."""
@@ -814,6 +875,13 @@ class RequisitionWorkflowService(MaterialRequisitionService):
                 status_code=status.HTTP_409_CONFLICT,
                 detail=f"Only a submitted or rejected requisition can be withdrawn; this one is '{req.status}'.",
             )
+        meta = dict(req.metadata_ or {})
+        if APPROVAL_BASE_KEY in meta:
+            # Back in draft the requisition shows only the approvers someone chose;
+            # the value bands are applied again on the next submission.
+            req.approval_chain = list(meta.pop(APPROVAL_BASE_KEY) or []) or None
+            meta.pop(APPROVAL_VALUE_KEY, None)
+            req.metadata_ = meta
         return await self._transition(requisition_id, "draft", user_id=user_id, action="withdrawn")
 
     async def cancel(
@@ -898,9 +966,55 @@ class RequisitionWorkflowService(MaterialRequisitionService):
         step = int(req.approval_step or 0)
         return chain[step] if step < len(chain) else None
 
-    def _assert_designated(self, req: MaterialRequisition, user_id: str | None, action: str) -> None:
-        """With designated approvers, only the next one in the chain may decide."""
+    @staticmethod
+    def decision_block(req: MaterialRequisition, user_id: str | None, user_role: str | None) -> str | None:
+        """Why this user may not decide the requisition's current step, or None when they may.
+
+        The same answer guards approve and reject and is shown on the step, so
+        the screen never ranks roles on its own. ``own_submission``: they
+        submitted it; ``not_designated``: the step names someone else;
+        ``requester``, ``decided`` and ``role`` apply to a role step.
+        """
+        submitter = req.submitted_by or req.requester_id
+        if submitter and user_id and str(submitter) == str(user_id):
+            return "own_submission"
+        expected = RequisitionWorkflowService._next_designated(req)
+        role = role_of(expected)
+        if role is None:
+            return "not_designated" if expected is not None and str(user_id) != expected else None
+        from app.modules.approval_routes.service import _caller_role_satisfies
+
+        meta = req.metadata_ if isinstance(req.metadata_, dict) else {}
+        decided = {str(a.get("user_id")) for a in meta.get("approval_round") or [] if isinstance(a, dict)}
+        if user_id is None or str(user_id) == str(req.requester_id or ""):
+            return "requester"
+        if str(user_id) in decided:
+            return "decided"
+        if not _caller_role_satisfies(user_role, role):
+            return "role"
+        return None
+
+    async def _assert_designated(self, req: MaterialRequisition, user_id: str | None, action: str) -> None:
+        """With designated approvers, only the next one in the chain may decide.
+
+        A role step (from a value band) is decided by any project member whose
+        role meets it, ranked as on a purchase order approval route, except the
+        requester, and never by someone who already decided a step this round.
+        """
         expected = self._next_designated(req)
+        role = role_of(expected)
+        if role is not None:
+            block = self.decision_block(req, user_id, await self._actor_role(user_id))
+            if block is not None:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail=(
+                        f"The next step of this requisition is for the role '{role}'. Only a project member "
+                        f"with that role who is not its requester and has not decided an earlier step may {action} "
+                        "it now."
+                    ),
+                )
+            return
         if expected is not None and str(user_id) != expected:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -908,6 +1022,18 @@ class RequisitionWorkflowService(MaterialRequisitionService):
                     f"This requisition has designated approvers. Only the next one in the chain may {action} it now."
                 ),
             )
+
+    async def _actor_role(self, user_id: str | None) -> str | None:
+        """The app role of the deciding user, or None when unknown."""
+        if not user_id:
+            return None
+        from app.modules.users.models import User
+
+        try:
+            uid = uuid.UUID(str(user_id))
+        except ValueError:
+            return None
+        return (await self.session.execute(select(User.role).where(User.id == uid))).scalar_one_or_none()
 
     async def approve(
         self,
@@ -938,9 +1064,12 @@ class RequisitionWorkflowService(MaterialRequisitionService):
         self._assert_not_own_submission(req, user_id, "approve")
         chain = [str(a) for a in (req.approval_chain or [])]
         step = int(req.approval_step or 0)
-        if chain and user_id and str(user_id) in chain[:step]:
+        round_ids = {
+            str(a.get("user_id")) for a in (req.metadata_ or {}).get("approval_round") or [] if isinstance(a, dict)
+        }
+        if chain and user_id and (str(user_id) in chain[:step] or str(user_id) in round_ids):
             return await self._reload(req.id)
-        self._assert_designated(req, user_id, "approve")
+        await self._assert_designated(req, user_id, "approve")
         report = await self.validate(req, operation="approve")
         if report.has_errors:
             raise HTTPException(
@@ -990,7 +1119,8 @@ class RequisitionWorkflowService(MaterialRequisitionService):
                     "step": step + 1,
                     "of": len(chain),
                     "final": False,
-                    "next_approver_id": chain[step + 1],
+                    "next_approver_id": None if role_of(chain[step + 1]) else chain[step + 1],
+                    "next_approver_role": role_of(chain[step + 1]),
                 },
             )
             return await self._reload(req.id)
@@ -1029,7 +1159,7 @@ class RequisitionWorkflowService(MaterialRequisitionService):
                 detail="A rejection needs a comment that tells the requester what to change.",
             )
         self._assert_not_own_submission(req, user_id, "reject")
-        self._assert_designated(req, user_id, "reject")
+        await self._assert_designated(req, user_id, "reject")
         req.approver_id = user_id
         req.decided_at = datetime.now(UTC).isoformat()
         req.decision_comment = reason
@@ -1595,11 +1725,31 @@ class RequisitionWorkflowService(MaterialRequisitionService):
         """The project's order owner and default approvers, with their names."""
         row = await load_settings(self.session, project_id)
         chain = [str(a) for a in ((row.default_approval_chain if row is not None else None) or [])]
-        names = await load_user_names(self.session, set(chain))
+        stored = row.approval_bands if row is not None and isinstance(row.approval_bands, dict) else None
+        band_rows = list((stored or {}).get("bands") or [])
+        band_people = {str(a) for b in band_rows for a in (b.get("approvers") or [])}
+        names = await load_user_names(self.session, set(chain) | band_people)
+        bands_out = None
+        if stored and band_rows:
+            bands_out = ApprovalBandsOut(
+                currency=str(stored.get("currency") or ""),
+                bands=[
+                    ApprovalBandOut(
+                        from_amount=str(b.get("from_amount")),
+                        approvers=[
+                            RequisitionApprovalStep(user_id=str(a), name=names.get(str(a)), state="waiting")
+                            for a in (b.get("approvers") or [])
+                        ],
+                        roles=[str(r) for r in (b.get("roles") or [])],
+                    )
+                    for b in band_rows
+                ],
+            )
         return ProcurementSettingsResponse(
             project_id=project_id,
             order_owner=effective_owner(row.order_owner if row is not None else None),
             default_approvers=[RequisitionApprovalStep(user_id=a, name=names.get(a), state="waiting") for a in chain],
+            approval_bands=bands_out,
         )
 
     async def update_settings(
@@ -1614,17 +1764,79 @@ class RequisitionWorkflowService(MaterialRequisitionService):
         if row is None:
             row = ProcurementProjectSettings(project_id=project_id, order_owner=OCERP, default_approval_chain=[])
             self.session.add(row)
-        before = {"order_owner": row.order_owner, "default_approval_chain": list(row.default_approval_chain or [])}
+        before = {
+            "order_owner": row.order_owner,
+            "default_approval_chain": list(row.default_approval_chain or []),
+            "approval_bands": row.approval_bands,
+        }
         if data.order_owner is not None:
             row.order_owner = data.order_owner
         if data.default_approval_chain is not None:
             row.default_approval_chain = await self._validated_chain(project_id, data.default_approval_chain)
+        if data.approval_bands is not None:
+            row.approval_bands = await self._validated_bands(project_id, data.approval_bands)
         row.updated_by = user_id
         await self.session.flush()
-        after = {"order_owner": row.order_owner, "default_approval_chain": list(row.default_approval_chain or [])}
+        after = {
+            "order_owner": row.order_owner,
+            "default_approval_chain": list(row.default_approval_chain or []),
+            "approval_bands": row.approval_bands,
+        }
         if before != after:
             await self._audit_settings(project_id, user_id, before, after)
         return await self.settings_response(project_id)
+
+    @staticmethod
+    def _validated_roles(raw: list[str]) -> list[str]:
+        """Band roles as stored: known app roles that may approve requisitions, each once."""
+        from app.core.permissions import permission_registry
+
+        roles = [str(r).strip().lower() for r in raw]
+        if len(set(roles)) != len(roles):
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Each role may appear only once in a band.",
+            )
+        refused = [
+            r
+            for r in roles
+            if not r or not permission_registry.role_has_permission(r, "procurement.approve_requisition")
+        ]
+        if refused:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=(
+                    "These roles are unknown or cannot approve requisitions, so a band step on them could "
+                    f"never be decided: {', '.join(refused) or '(empty)'}."
+                ),
+            )
+        return roles
+
+    async def _validated_bands(self, project_id: uuid.UUID, data: ApprovalBandsIn) -> dict[str, Any] | None:
+        """Value bands as stored, or None when the list is empty (bands off).
+
+        Every band approver passes the same check as a designated approver.
+        """
+        if not data.bands:
+            return None
+        if len(data.currency) != 3:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail="Value bands need their currency as a three-letter code, for example EUR.",
+            )
+        stored = [
+            {
+                "from_amount": format(band.from_amount, "f"),
+                "approvers": await self._validated_chain(project_id, band.approvers),
+                "roles": self._validated_roles(band.roles),
+            }
+            for band in sorted(data.bands, key=lambda b: b.from_amount)
+        ]
+        try:
+            parse_bands(stored)
+        except BandError as exc:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)) from None
+        return {"currency": data.currency.upper(), "bands": stored}
 
     async def _audit_settings(
         self, project_id: uuid.UUID, actor_id: str | None, before: dict[str, Any], after: dict[str, Any]
@@ -1822,6 +2034,7 @@ class RequisitionWorkflowService(MaterialRequisitionService):
         progress: dict[uuid.UUID, LineProgress] | None = None,
         covered: Coverage | None = None,
         demand: dict[tuple[str, str], tuple[Decimal, str]] | None = None,
+        value_bands: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """The payload the ``procurement_requisition`` rules read.
 
@@ -1835,6 +2048,7 @@ class RequisitionWorkflowService(MaterialRequisitionService):
         what the other requisitions hold per BOQ resource and ``demand`` what the
         BOQ needs; both are left out of a source whose figures are unknown or in
         another unit, so the over-allocation rule never compares unlike things.
+        ``value_bands`` is the project's band currency and starts, or None.
         """
         known = suggested_vendors or {}
         starts = activity_starts or {}
@@ -1885,6 +2099,7 @@ class RequisitionWorkflowService(MaterialRequisitionService):
             "vendor": vendor.as_payload() if vendor is not None else None,
             "requester_id": req.requester_id,
             "approval_chain": [str(a) for a in (req.approval_chain or [])],
+            "value_bands": value_bands,
             "items": [
                 {
                     "description": item.description,
@@ -1893,6 +2108,7 @@ class RequisitionWorkflowService(MaterialRequisitionService):
                     "quantity_ordered": _ordered(item),
                     "order_unit_mismatches": _mismatches(item),
                     "currency_code": item.currency_code,
+                    "extended_cost": format(Decimal(str(item.extended_cost or 0)), "f"),
                     "cost_line_id": str(item.cost_line_id) if item.cost_line_id else None,
                     "required_date": item.required_date,
                     "schedule_activity_id": str(item.schedule_activity_id) if item.schedule_activity_id else None,
@@ -1928,6 +2144,17 @@ class RequisitionWorkflowService(MaterialRequisitionService):
                 for unit, quantity in sorted(per_unit.items())
             ],
         )
+
+    async def _band_summary(self, project_id: uuid.UUID) -> dict[str, Any] | None:
+        """The band currency and starts the value rules read, or None without bands."""
+        row = await load_settings(self.session, project_id)
+        stored = row.approval_bands if row is not None and isinstance(row.approval_bands, dict) else None
+        if not stored or not stored.get("bands"):
+            return None
+        return {
+            "currency": str(stored.get("currency") or "").upper(),
+            "from_amounts": [str(b.get("from_amount")) for b in stored["bands"]],
+        }
 
     async def validate(
         self,
@@ -1970,6 +2197,7 @@ class RequisitionWorkflowService(MaterialRequisitionService):
                 progress=progress,
                 covered=covered,
                 demand=demand,
+                value_bands=await self._band_summary(req.project_id),
             ),
             rule_sets=[REQUISITION_RULE_SET],
             target_type="material_requisition",
@@ -2082,6 +2310,8 @@ class ResponseContext:
         user_names: dict[str, str] | None = None,
         activities: dict[uuid.UUID, ScheduleActivityOption] | None = None,
         progress: dict[uuid.UUID, LineProgress] | None = None,
+        viewer_id: str | None = None,
+        viewer_role: str | None = None,
     ) -> None:
         self.vendors = vendors or {}
         self.po_numbers = po_numbers or {}
@@ -2089,6 +2319,9 @@ class ResponseContext:
         self.user_names = user_names or {}
         self.activities = activities or {}
         self.progress = progress or {}
+        #: The signed-in user, so the deciding step can say whether they may decide it.
+        self.viewer_id = viewer_id
+        self.viewer_role = viewer_role
 
 
 async def load_user_names(session: AsyncSession, raw_ids: set[str]) -> dict[str, str]:
@@ -2107,7 +2340,9 @@ async def load_user_names(session: AsyncSession, raw_ids: set[str]) -> dict[str,
     return {parsed[row.id]: row.full_name for row in rows if row.full_name}
 
 
-async def build_response_context(session: AsyncSession, reqs: list[MaterialRequisition]) -> ResponseContext:
+async def build_response_context(
+    session: AsyncSession, reqs: list[MaterialRequisition], viewer_id: str | None = None
+) -> ResponseContext:
     """Vendor names, order numbers, live order progress, approver names and schedule activities."""
     vendor_ids = {r.vendor_id for r in reqs if r.vendor_id is not None}
     for r in reqs:
@@ -2131,6 +2366,8 @@ async def build_response_context(session: AsyncSession, reqs: list[MaterialRequi
     people: set[str] = {r.approver_id for r in reqs if r.approver_id}
     for r in reqs:
         people.update(str(a) for a in (r.approval_chain or []))
+        round_ = (r.metadata_ or {}).get("approval_round") if isinstance(r.metadata_, dict) else None
+        people.update(str(a.get("user_id")) for a in round_ or [] if isinstance(a, dict) and a.get("user_id"))
     user_names = await load_user_names(session, people)
     activities: dict[uuid.UUID, ScheduleActivityOption] = {}
     workflow = RequisitionWorkflowService(session)
@@ -2143,7 +2380,8 @@ async def build_response_context(session: AsyncSession, reqs: list[MaterialRequi
             if item.schedule_activity_id is not None
         }
         activities.update(await workflow.load_activities(project_id, wanted))
-    return ResponseContext(vendors, po_numbers, {}, user_names, activities, progress)
+    viewer_role = await RequisitionWorkflowService(session)._actor_role(viewer_id) if viewer_id else None
+    return ResponseContext(vendors, po_numbers, {}, user_names, activities, progress, viewer_id, viewer_role)
 
 
 def _vendor_ref(vendor_id: uuid.UUID, ctx: ResponseContext) -> RequisitionVendorRef:
@@ -2190,9 +2428,21 @@ def _approval_view(req: MaterialRequisition, ctx: ResponseContext) -> list[Requi
     step = int(req.approval_step or 0)
     meta = req.metadata_ if isinstance(req.metadata_, dict) else {}
     done = {str(a.get("user_id")): a for a in meta.get("approval_round") or [] if isinstance(a, dict)}
+    routed = meta.get(APPROVAL_VALUE_KEY) if isinstance(meta.get(APPROVAL_VALUE_KEY), dict) else {}
+    band_of = {str(k): str(v) for k, v in (routed.get("added") or {}).items()}
     steps: list[RequisitionApprovalStep] = []
+    by_step = {int(a.get("step") or 0): a for a in meta.get("approval_round") or [] if isinstance(a, dict)}
+    block = (
+        RequisitionWorkflowService.decision_block(req, ctx.viewer_id, ctx.viewer_role)
+        if ctx.viewer_id and req.status == "submitted"
+        else None
+    )
     for index, approver in enumerate(chain):
-        decided = done.get(approver) if index < step else None
+        role = role_of(approver)
+        if role is not None:
+            decided = by_step.get(index + 1) if index < step else None
+        else:
+            decided = done.get(approver) if index < step else None
         if index < step:
             state = "approved"
         elif index == step and req.status == "submitted":
@@ -2202,10 +2452,17 @@ def _approval_view(req: MaterialRequisition, ctx: ResponseContext) -> list[Requi
         steps.append(
             RequisitionApprovalStep(
                 user_id=approver,
-                name=ctx.user_names.get(approver),
+                name=ctx.user_names.get(str(decided.get("user_id")))
+                if role and decided
+                else ctx.user_names.get(approver),
                 state=state,
                 decided_at=decided.get("at") if decided else None,
                 comment=decided.get("comment") if decided else None,
+                band_from=band_of.get(approver),
+                band_currency=(str(routed.get("currency") or "") or None) if approver in band_of else None,
+                role=role,
+                can_decide=(block is None) if state == "next" and ctx.viewer_id else None,
+                decide_reason=block if state == "next" and ctx.viewer_id else None,
             )
         )
     return steps
@@ -2332,7 +2589,9 @@ def requisition_to_response(req: MaterialRequisition, context: ResponseContext |
     }
     history = (req.metadata_ or {}).get("history") if isinstance(req.metadata_, dict) else None
     vendor = ctx.vendors.get(req.vendor_id) if req.vendor_id else None
-    next_approver = RequisitionWorkflowService._next_designated(req) if req.status == "submitted" else None
+    next_step = RequisitionWorkflowService._next_designated(req) if req.status == "submitted" else None
+    next_role = role_of(next_step)
+    next_approver = None if next_role is not None else next_step
     return RequisitionResponse(
         id=req.id,
         project_id=req.project_id,
@@ -2362,6 +2621,7 @@ def requisition_to_response(req: MaterialRequisition, context: ResponseContext |
         approval_chain=_approval_view(req, ctx),
         approval_step=int(req.approval_step or 0),
         next_approver_id=next_approver,
+        next_approver_role=next_role,
         row_version=int(req.row_version or 0),
         client_request_id=req.client_request_id,
         items=items,

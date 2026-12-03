@@ -104,6 +104,9 @@ interface DraftStep {
   approver_user_id: string;
   mode: RouteStepMode;
   sla_hours: string;
+  /** Amount band, empty = no bound. */
+  amount_min: string;
+  amount_max: string;
 }
 
 function newLocalId(): string {
@@ -111,15 +114,26 @@ function newLocalId(): string {
   return `step-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
-function toDraft(step: { approver_role: string | null; approver_user_id: string | null; mode: RouteStepMode; sla_hours: number | null }): DraftStep {
+function toDraft(step: {
+  approver_role: string | null;
+  approver_user_id: string | null;
+  mode: RouteStepMode;
+  sla_hours: number | null;
+  amount_min?: string | null;
+  amount_max?: string | null;
+}): DraftStep {
   return {
     localId: newLocalId(),
     approver_role: step.approver_role ?? '',
     approver_user_id: step.approver_user_id ?? '',
     mode: step.mode,
     sla_hours: step.sla_hours != null ? String(step.sla_hours) : '',
+    amount_min: step.amount_min != null ? String(step.amount_min) : '',
+    amount_max: step.amount_max != null ? String(step.amount_max) : '',
   };
 }
+
+const AMOUNT_RE = /^\d+(\.\d{1,2})?$/;
 
 /** Draft rows as the API wants them. Lives at module scope so an edit can run
  *  it a second time over the route as it was loaded and get the baseline to
@@ -137,6 +151,8 @@ function toStepPayloads(steps: DraftStep[]): RouteStepPayload[] {
       approver_user_id: s.approver_user_id.trim() || null,
       mode,
       sla_hours: s.sla_hours ? parseInt(s.sla_hours, 10) : null,
+      amount_min: s.amount_min.trim() || null,
+      amount_max: s.amount_max.trim() || null,
     };
   });
 }
@@ -148,6 +164,8 @@ function emptyDraftStep(): DraftStep {
     approver_user_id: '',
     mode: 'all',
     sla_hours: '',
+    amount_min: '',
+    amount_max: '',
   };
 }
 
@@ -328,6 +346,20 @@ export function RouteEditor({
           n: i + 1,
         });
       }
+      const lo = s.amount_min.trim();
+      const hi = s.amount_max.trim();
+      if ((lo && !AMOUNT_RE.test(lo)) || (hi && !AMOUNT_RE.test(hi))) {
+        return t('approvalRoutes.error_amount_format', {
+          defaultValue: 'Step {{n}}: amounts are plain numbers with up to two decimals.',
+          n: i + 1,
+        });
+      }
+      if (lo && hi && Number(hi) <= Number(lo)) {
+        return t('approvalRoutes.error_amount_order', {
+          defaultValue: 'Step {{n}}: the upper amount must be above the lower one.',
+          n: i + 1,
+        });
+      }
     }
     return null;
   }, [name, targetKind, steps, t]);
@@ -407,7 +439,7 @@ export function RouteEditor({
         title={t('approvalRoutes.section_basics', { defaultValue: 'Basics' })}
       >
         <div className="sm:col-span-2">
-          <label className="block text-xs font-medium text-content-secondary mb-1">
+          <label className="oe-label">
             {t('approvalRoutes.name', { defaultValue: 'Name' })}
             <span className="text-semantic-error ml-0.5">*</span>
           </label>
@@ -417,13 +449,13 @@ export function RouteEditor({
             placeholder={t('approvalRoutes.name_placeholder', {
               defaultValue: 'e.g. Submittals - Standard 2-step review',
             })}
-            className="h-9 w-full rounded-md border border-border bg-surface-primary px-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue"
+            className="oe-input w-full"
             autoFocus
           />
         </div>
 
         <div>
-          <label className="block text-xs font-medium text-content-secondary mb-1">
+          <label className="oe-label">
             {t('approvalRoutes.target_kind', { defaultValue: 'Target kind' })}
             <span className="text-semantic-error ml-0.5">*</span>
           </label>
@@ -431,7 +463,7 @@ export function RouteEditor({
             value={targetKind}
             onChange={(e) => setTargetKind(e.target.value)}
             disabled={isEdit}
-            className="h-9 w-full rounded-md border border-border bg-surface-primary px-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+            className="oe-select w-full cursor-pointer"
           >
             {targetKinds.map((k) => (
               <option key={k} value={k}>
@@ -452,14 +484,14 @@ export function RouteEditor({
         </div>
 
         <div>
-          <label className="block text-xs font-medium text-content-secondary mb-1">
+          <label className="oe-label">
             {t('approvalRoutes.project', { defaultValue: 'Project (optional)' })}
           </label>
           <select
             value={projectId}
             onChange={(e) => setProjectId(e.target.value)}
             disabled={isEdit}
-            className="h-9 w-full rounded-md border border-border bg-surface-primary px-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+            className="oe-select w-full cursor-pointer"
           >
             <option value="">
               {t('approvalRoutes.global_route', {
@@ -568,7 +600,7 @@ function StepEditorRow({
   return (
     <div className="rounded-lg border border-border-light bg-surface-secondary/40 p-3">
       <div className="flex items-center gap-2 mb-2">
-        <span className="text-xs font-semibold text-content-tertiary uppercase tracking-wide tabular-nums">
+        <span className="oe-overline tabular-nums">
           {t('approvalRoutes.step_n', {
             defaultValue: 'Step {{n}}',
             n: index + 1,
@@ -586,7 +618,7 @@ function StepEditorRow({
             )}
             aria-label={t('approvalRoutes.move_up', { defaultValue: 'Move up' })}
           >
-            <ArrowUp size={13} />
+            <ArrowUp size={14} />
           </button>
           <button
             onClick={onMoveDown}
@@ -601,7 +633,7 @@ function StepEditorRow({
               defaultValue: 'Move down',
             })}
           >
-            <ArrowDown size={13} />
+            <ArrowDown size={14} />
           </button>
           <button
             onClick={onRemove}
@@ -614,7 +646,7 @@ function StepEditorRow({
             )}
             aria-label={t('common.delete', { defaultValue: 'Delete' })}
           >
-            <Trash2 size={13} />
+            <Trash2 size={14} />
           </button>
         </div>
       </div>
@@ -639,7 +671,7 @@ function StepEditorRow({
                   : 'border-border-light bg-surface-primary text-content-secondary hover:bg-surface-secondary',
               )}
             >
-              <ShieldCheck size={11} />
+              <ShieldCheck size={12} />
               {t('approvalRoutes.by_role', { defaultValue: 'Role' })}
             </button>
             <button
@@ -657,7 +689,7 @@ function StepEditorRow({
                   : 'border-border-light bg-surface-primary text-content-secondary hover:bg-surface-secondary',
               )}
             >
-              <UserCog size={11} />
+              <UserCog size={12} />
               {t('approvalRoutes.by_user', { defaultValue: 'User' })}
             </button>
           </div>
@@ -665,7 +697,7 @@ function StepEditorRow({
             <select
               value={step.approver_user_id}
               onChange={(e) => onChange('approver_user_id', e.target.value)}
-              className="h-8 w-full rounded-md border border-border bg-surface-primary px-2 text-xs focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue cursor-pointer"
+              className="oe-select w-full cursor-pointer"
             >
               <option value="">
                 {t('approvalRoutes.pick_user', { defaultValue: 'Pick user…' })}
@@ -680,7 +712,7 @@ function StepEditorRow({
             <select
               value={step.approver_role}
               onChange={(e) => onChange('approver_role', e.target.value)}
-              className="h-8 w-full rounded-md border border-border bg-surface-primary px-2 text-xs focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue cursor-pointer"
+              className="oe-select w-full cursor-pointer"
             >
               <option value="">
                 {t('approvalRoutes.pick_role', { defaultValue: 'Pick role…' })}
@@ -706,7 +738,7 @@ function StepEditorRow({
             value={availableModes.includes(step.mode) ? step.mode : availableModes[0]}
             onChange={(e) => onChange('mode', e.target.value as RouteStepMode)}
             disabled={availableModes.length <= 1}
-            className="h-8 w-full rounded-md border border-border bg-surface-primary px-2 text-xs focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+            className="oe-select w-full cursor-pointer"
           >
             {availableModes.map((m) => (
               <option key={m} value={m}>
@@ -722,8 +754,8 @@ function StepEditorRow({
             ))}
           </select>
           {!userMode && (
-            <p className="mt-1 flex items-start gap-1 rounded-md border border-amber-300/60 bg-amber-50/60 px-1.5 py-1 text-2xs text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-400">
-              <AlertTriangle size={11} className="mt-0.5 shrink-0" />
+            <p className="mt-1 flex items-start gap-1 rounded-md border border-semantic-warning/30 bg-semantic-warning/10 px-1.5 py-1 text-2xs text-semantic-warning">
+              <AlertTriangle size={12} className="mt-0.5 shrink-0" />
               <span>
                 {t('approvalRoutes.mode_role_warning', {
                   defaultValue:
@@ -745,8 +777,44 @@ function StepEditorRow({
             value={step.sla_hours}
             onChange={(e) => onChange('sla_hours', e.target.value)}
             placeholder="—"
-            className="h-8 w-full rounded-md border border-border bg-surface-primary px-2 text-xs focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue tabular-nums"
+            className="oe-input w-full tabular-nums"
           />
+        </div>
+
+        {/* Amount band: the step signs amounts from the lower bound up to (not including) the upper one. */}
+        <div className="sm:col-span-12">
+          <label className="block text-2xs font-medium text-content-tertiary uppercase tracking-wide mb-1">
+            {t('approvalRoutes.amount_band', { defaultValue: 'Applies to amounts' })}
+          </label>
+          <div className="flex flex-wrap items-center gap-2 text-xs text-content-secondary">
+            <span>{t('approvalRoutes.amount_from', { defaultValue: 'from' })}</span>
+            <input
+              type="text"
+              inputMode="decimal"
+              value={step.amount_min}
+              onChange={(e) => onChange('amount_min', e.target.value)}
+              placeholder="0"
+              className="oe-input w-32 tabular-nums"
+              aria-label={t('approvalRoutes.amount_min', { defaultValue: 'Lowest amount' })}
+              data-testid="route-step-amount-min"
+            />
+            <span>{t('approvalRoutes.amount_below', { defaultValue: 'up to, not including' })}</span>
+            <input
+              type="text"
+              inputMode="decimal"
+              value={step.amount_max}
+              onChange={(e) => onChange('amount_max', e.target.value)}
+              placeholder={t('approvalRoutes.amount_no_limit', { defaultValue: 'no limit' })}
+              className="oe-input w-32 tabular-nums"
+              aria-label={t('approvalRoutes.amount_max', { defaultValue: 'Upper amount' })}
+              data-testid="route-step-amount-max"
+            />
+            <span className="text-content-tertiary">
+              {t('approvalRoutes.amount_band_hint', {
+                defaultValue: 'Leave both empty for a step that signs every amount. Amounts are in the project currency.',
+              })}
+            </span>
+          </div>
         </div>
       </div>
     </div>

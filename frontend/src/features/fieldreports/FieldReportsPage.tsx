@@ -1,8 +1,11 @@
 // DDC-CWICR-OE: DataDrivenConstruction · OpenConstructionERP​‌‍⁠​‌‍⁠​‌‍⁠​‌‍⁠
 // Copyright (c) 2026 Artem Boiko / DataDrivenConstruction
-import { useState, useMemo, useCallback } from 'react';
+import { clampInput } from '@/shared/lib/clampInput';
+import { PhotoStrip } from '@/features/photos/components/PhotoStrip';
+import { useState, useMemo, useCallback, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { RaiseNoticeButton } from '@/features/variations/RaiseNoticeButton';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
 import {
@@ -60,6 +63,7 @@ import { usePreferencesStore } from '@/stores/usePreferencesStore';
 import { todayLocalISO } from '@/shared/lib/dates';
 import { useWeekStartsOn, type WeekStartsOn } from '@/shared/lib/weekStart';
 import {
+  fetchFieldReport,
   fetchFieldReports,
   fetchFieldReportSummary,
   fetchFieldReportCalendar,
@@ -277,7 +281,7 @@ export function FieldReportsPage() {
   // ── Module Insights ──────────────────────────────────────────────────
   // Built off the already-loaded list rows; until the list view has some the
   // panel draws nothing rather than inventing reports to fill it.
-  const insights = useModuleInsights('fieldreports', { defaultOpen: true });
+  const insights = useModuleInsights('fieldreports');
   const { datasets: insightDatasets, builtins: insightBuiltins } = useMemo(
     () => buildFieldReportsInsights(listReports, '', t),
     [listReports, t],
@@ -439,6 +443,28 @@ export function FieldReportsPage() {
     setShowModal(true);
   }, []);
 
+  // Deep link from the daily diary: /field-reports?report=<id> opens that report.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkedReportId = searchParams.get('report');
+  useEffect(() => {
+    if (!linkedReportId) return;
+    let alive = true;
+    fetchFieldReport(linkedReportId)
+      .then((report) => {
+        if (alive) handleOpenEdit(report);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (!alive) return;
+        const next = new URLSearchParams(searchParams);
+        next.delete('report');
+        setSearchParams(next, { replace: true });
+      });
+    return () => {
+      alive = false;
+    };
+  }, [linkedReportId, handleOpenEdit, searchParams, setSearchParams]);
+
   const handleDelete = useCallback(
     async (id: string) => {
       const ok = await confirm({
@@ -505,33 +531,35 @@ export function FieldReportsPage() {
           <InsightsToggleButton open={insights.open} onClick={insights.toggle} />
           <ModuleGuideButton content={fieldreportsGuide} />
           {/* View toggle */}
-          <div className="flex rounded-lg border border-border-light bg-surface-primary p-0.5">
+          <div className="inline-flex h-8 items-center rounded-lg border border-border bg-surface-primary p-0.5">
             <button
+              data-oe-segment
               onClick={() => setView('calendar')}
               aria-label={t('fieldreports.calendar_view', { defaultValue: 'Calendar' })}
               aria-pressed={view === 'calendar'}
               className={clsx(
-                'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
+                'flex h-full items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors',
                 view === 'calendar'
-                  ? 'bg-oe-blue-subtle text-oe-blue-text'
-                  : 'text-content-tertiary hover:text-content-primary',
+                  ? 'bg-surface-tertiary text-content-primary shadow-xs'
+                  : 'text-content-secondary hover:text-content-primary',
               )}
             >
-              <Calendar size={15} />
+              <Calendar size={16} />
               {t('fieldreports.calendar_view', { defaultValue: 'Calendar' })}
             </button>
             <button
+              data-oe-segment
               onClick={() => setView('list')}
               aria-label={t('fieldreports.list_view', { defaultValue: 'List' })}
               aria-pressed={view === 'list'}
               className={clsx(
-                'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
+                'flex h-full items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors',
                 view === 'list'
-                  ? 'bg-oe-blue-subtle text-oe-blue-text'
-                  : 'text-content-tertiary hover:text-content-primary',
+                  ? 'bg-surface-tertiary text-content-primary shadow-xs'
+                  : 'text-content-secondary hover:text-content-primary',
               )}
             >
-              <LayoutList size={15} />
+              <LayoutList size={16} />
               {t('fieldreports.list_view', { defaultValue: 'List' })}
             </button>
           </div>
@@ -546,7 +574,7 @@ export function FieldReportsPage() {
             {exportMut.isPending ? (
               <Loader2 size={14} className="mr-1.5 animate-spin shrink-0" />
             ) : (
-              <Download size={14} className="mr-1.5 shrink-0" />
+              <Upload size={14} className="mr-1.5 shrink-0" />
             )}
             <span className="whitespace-nowrap">{t('fieldreports.export', { defaultValue: 'Export' })}</span>
           </Button>
@@ -556,7 +584,7 @@ export function FieldReportsPage() {
             onClick={() => setShowImportModal(true)}
             className="shrink-0 whitespace-nowrap"
           >
-            <Upload size={14} className="mr-1.5 shrink-0" />
+            <Download size={14} className="mr-1.5 shrink-0" />
             <span className="whitespace-nowrap">{t('fieldreports.import', { defaultValue: 'Import' })}</span>
           </Button>
           <Button
@@ -619,7 +647,7 @@ export function FieldReportsPage() {
           select-a-project empty state as a rhythm child (instead of a
           full-page short-circuit that dropped the breadcrumb / header). */}
       {!projectId ? (
-        <Card className="py-12">
+        <Card padding="none">
           <RequiresProject
             emptyHint={t('fieldreports.no_project_desc', {
               defaultValue: 'Choose a project from the sidebar to view field reports.',
@@ -677,7 +705,7 @@ export function FieldReportsPage() {
               >
                 <ChevronLeft size={20} />
               </button>
-              <h2 className="text-lg font-semibold text-content-primary">{monthLabel}</h2>
+              <h2 className="oe-section-title">{monthLabel}</h2>
               <button
                 onClick={nextMonth}
                 className="rounded-lg p-2 text-content-secondary hover:bg-surface-secondary transition-colors"
@@ -793,7 +821,7 @@ export function FieldReportsPage() {
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as ReportStatus | '')}
               aria-label={t('fieldreports.filter_status', { defaultValue: 'Filter by status' })}
-              className="rounded-lg border border-border-light bg-surface-primary px-3 py-1.5 text-sm text-content-primary"
+              className="oe-select"
             >
               <option value="">{t('fieldreports.all_statuses', { defaultValue: 'All Statuses' })}</option>
               <option value="draft">{t('fieldreports.status_draft', { defaultValue: 'Draft' })}</option>
@@ -804,7 +832,7 @@ export function FieldReportsPage() {
               value={typeFilter}
               onChange={(e) => setTypeFilter(e.target.value as ReportType | '')}
               aria-label={t('fieldreports.filter_type', { defaultValue: 'Filter by type' })}
-              className="rounded-lg border border-border-light bg-surface-primary px-3 py-1.5 text-sm text-content-primary"
+              className="oe-select"
             >
               <option value="">{t('fieldreports.all_types', { defaultValue: 'All Types' })}</option>
               {REPORT_TYPES.map((rt) => (
@@ -853,25 +881,25 @@ export function FieldReportsPage() {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="oe-table">
                 <thead>
-                  <tr className="border-b border-border-light bg-surface-secondary/50">
-                    <th className="px-4 py-3 text-left font-medium text-content-tertiary">
+                  <tr>
+                    <th>
                       {t('fieldreports.col_date', { defaultValue: 'Date' })}
                     </th>
-                    <th className="px-4 py-3 text-left font-medium text-content-tertiary">
+                    <th>
                       {t('fieldreports.col_type', { defaultValue: 'Type' })}
                     </th>
-                    <th className="px-4 py-3 text-left font-medium text-content-tertiary">
+                    <th>
                       {t('fieldreports.col_weather', { defaultValue: 'Weather' })}
                     </th>
-                    <th className="px-4 py-3 text-left font-medium text-content-tertiary">
+                    <th>
                       {t('fieldreports.col_workforce', { defaultValue: 'Workforce' })}
                     </th>
-                    <th className="px-4 py-3 text-left font-medium text-content-tertiary">
+                    <th>
                       {t('fieldreports.col_status', { defaultValue: 'Status' })}
                     </th>
-                    <th className="px-4 py-3 text-right font-medium text-content-tertiary">
+                    <th className="text-right">
                       {t('common.actions', { defaultValue: 'Actions' })}
                     </th>
                   </tr>
@@ -883,18 +911,18 @@ export function FieldReportsPage() {
                     return (
                       <tr
                         key={report.id}
-                        className="border-b border-border-light last:border-b-0 hover:bg-surface-secondary/30 transition-colors cursor-pointer"
+                        className="last:border-b-0 cursor-pointer"
                         onClick={() => handleOpenEdit(report)}
                       >
-                        <td className="px-4 py-3 font-medium text-content-primary">
+                        <td className="font-medium">
                           {formatDate(report.report_date)}
                         </td>
-                        <td className="px-4 py-3 text-content-secondary capitalize">
+                        <td className="text-content-secondary capitalize">
                           {t(`fieldreports.type_${report.report_type}`, {
                             defaultValue: report.report_type.replace(/_/g, ' '),
                           })}
                         </td>
-                        <td className="px-4 py-3">
+                        <td>
                           <span className="flex items-center gap-1.5 text-content-secondary">
                             <WeatherIcon size={16} />
                             {t(`fieldreports.weather_${report.weather_condition}`, {
@@ -907,19 +935,19 @@ export function FieldReportsPage() {
                             )}
                           </span>
                         </td>
-                        <td className="px-4 py-3 text-content-secondary">
+                        <td className="text-content-secondary">
                           {wf.workers > 0
                             ? `${wf.workers} ${t('fieldreports.workers', { defaultValue: 'workers' })}`
                             : '-'}
                         </td>
-                        <td className="px-4 py-3">
+                        <td>
                           <Badge variant={STATUS_BADGE_VARIANT[report.status]}>
                             {t(`fieldreports.status_${report.status}`, {
                               defaultValue: report.status,
                             })}
                           </Badge>
                         </td>
-                        <td className="px-4 py-3 text-right">
+                        <td className="text-right">
                           <div
                             className="flex items-center justify-end gap-1"
                             onClick={(e) => e.stopPropagation()}
@@ -931,7 +959,7 @@ export function FieldReportsPage() {
                                 title={t('fieldreports.submit', { defaultValue: 'Submit' })}
                                 aria-label={t('fieldreports.submit', { defaultValue: 'Submit' })}
                               >
-                                <Send size={15} />
+                                <Send size={16} />
                               </button>
                             )}
                             {report.status === 'submitted' && (
@@ -941,7 +969,7 @@ export function FieldReportsPage() {
                                 title={t('fieldreports.approve_hint', { defaultValue: 'Approve (locks the report permanently)' })}
                                 aria-label={t('fieldreports.approve', { defaultValue: 'Approve' })}
                               >
-                                <CheckCircle2 size={15} />
+                                <CheckCircle2 size={16} />
                               </button>
                             )}
                             <button
@@ -951,7 +979,7 @@ export function FieldReportsPage() {
                               title={t('fieldreports.export_pdf', { defaultValue: 'Export PDF' })}
                               aria-label={t('fieldreports.export_pdf', { defaultValue: 'Export PDF' })}
                             >
-                              <Download size={15} />
+                              <Upload size={16} />
                             </button>
                             {report.status !== 'approved' && (
                               <button
@@ -960,7 +988,7 @@ export function FieldReportsPage() {
                                 title={t('common.delete', { defaultValue: 'Delete' })}
                                 aria-label={t('common.delete', { defaultValue: 'Delete' })}
                               >
-                                <Trash2 size={15} />
+                                <Trash2 size={16} />
                               </button>
                             )}
                           </div>
@@ -1087,11 +1115,11 @@ function ImportFieldReportsModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-lg animate-fade-in">
-      <div className="w-full max-w-lg bg-surface-elevated rounded-xl shadow-xl border border-border animate-card-in mx-4 max-h-[90vh] overflow-y-auto" role="dialog" aria-label={t('fieldreports.import_reports', { defaultValue: 'Import Field Reports' })}>
+    <div className="fixed inset-0 z-modal flex items-center justify-center bg-black/60 backdrop-blur-sm animate-fade-in">
+      <div className="w-full max-w-lg bg-surface-elevated rounded-2xl shadow-xl border border-border-light animate-card-in mx-4 max-h-[90vh] overflow-y-auto" role="dialog" aria-label={t('fieldreports.import_reports', { defaultValue: 'Import Field Reports' })}>
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-border-light">
-          <h2 className="text-lg font-semibold text-content-primary">
+          <h2 className="oe-section-title">
             {t('fieldreports.import_reports', { defaultValue: 'Import Field Reports' })}
           </h2>
           <button
@@ -1099,7 +1127,7 @@ function ImportFieldReportsModal({
             aria-label={t('common.close', { defaultValue: 'Close' })}
             className="flex h-8 w-8 items-center justify-center rounded-lg text-content-tertiary hover:bg-surface-secondary hover:text-content-primary transition-colors"
           >
-            <X size={18} />
+            <X size={20} />
           </button>
         </div>
 
@@ -1138,7 +1166,7 @@ function ImportFieldReportsModal({
                     defaultValue: 'Drop Excel or CSV file here, or click to browse',
                   })}
             </p>
-            <p className="text-xs text-content-quaternary mt-1">
+            <p className="mt-1 text-xs text-content-tertiary">
               {t('fieldreports.file_types', { defaultValue: '.xlsx, .csv' })}
             </p>
           </div>
@@ -1151,7 +1179,7 @@ function ImportFieldReportsModal({
             }}
             className="flex items-center gap-1.5 text-xs text-oe-blue hover:underline"
           >
-            <FileDown size={13} />
+            <FileDown size={14} />
             {t('fieldreports.download_template', { defaultValue: 'Download import template' })}
           </button>
           <p className="text-xs text-content-tertiary">
@@ -1163,14 +1191,14 @@ function ImportFieldReportsModal({
 
           {/* Error */}
           {error && (
-            <div className="rounded-lg bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-800 p-3 text-sm text-semantic-error">
+            <div className="rounded-lg bg-semantic-error-bg border border-semantic-error/30 p-3 text-sm text-semantic-error">
               {error}
             </div>
           )}
 
           {/* Result */}
           {result && (
-            <div className="rounded-lg bg-green-50 dark:bg-green-950/20 border border-green-200 dark:border-green-800 p-3 text-sm text-content-primary space-y-1">
+            <div className="rounded-lg bg-semantic-success-bg border border-semantic-success/30 p-3 text-sm text-content-primary space-y-1">
               <p>
                 {t('fieldreports.import_result', {
                   defaultValue: 'Imported: {{imported}}, Skipped: {{skipped}}, Errors: {{errors}}',
@@ -1217,7 +1245,7 @@ function ImportFieldReportsModal({
               {isPending ? (
                 <Loader2 size={16} className="animate-spin mr-1.5" />
               ) : (
-                <Upload size={16} className="mr-1.5" />
+                <Download size={16} className="mr-1.5" />
               )}
               <span>{t('fieldreports.import_btn', { defaultValue: 'Import' })}</span>
             </Button>
@@ -1243,10 +1271,10 @@ function StatCard({
 }) {
   const colorCls = {
     default: 'text-content-primary',
-    gray: 'text-gray-500',
+    gray: 'text-content-tertiary',
     blue: 'text-blue-600 dark:text-blue-400',
-    green: 'text-green-600 dark:text-green-400',
-    amber: 'text-amber-600 dark:text-amber-400',
+    green: 'text-semantic-success',
+    amber: 'text-semantic-warning',
   };
 
   return (
@@ -1254,7 +1282,7 @@ function StatCard({
       <div className="flex items-center gap-3 p-4">
         <Icon size={20} className={clsx('shrink-0', colorCls[color])} />
         <div>
-          <p className="text-2xl font-bold text-content-primary">{value}</p>
+          <p className="text-2xl font-semibold text-content-primary">{value}</p>
           <p className="text-xs text-content-tertiary">{label}</p>
         </div>
       </div>
@@ -1784,8 +1812,8 @@ function ReportModal({
     }
   }, [effectiveReport, reportDate, reportType, projectId, onCreateDraft, addToast, t]);
 
-  const inputCls = 'w-full rounded-lg border border-border-light bg-surface-primary px-3 py-2 text-sm text-content-primary';
-  const textareaCls = 'w-full rounded-lg border border-border-light bg-surface-primary px-3 py-2 text-sm text-content-primary resize-y';
+  const inputCls = 'oe-input w-full';
+  const textareaCls = 'oe-textarea w-full resize-y';
 
   return (
     <WideModal
@@ -1862,6 +1890,17 @@ function ReportModal({
         </>
       }
     >
+      {isEdit && effectiveReport && (
+        <div className="mb-3 flex justify-end">
+          <RaiseNoticeButton
+            projectId={projectId}
+            sourceType="field_report"
+            sourceId={effectiveReport.id}
+            sourceRef={effectiveReport.report_date}
+            title={t('fieldreports.title', { defaultValue: 'Field Reports' }) + ' ' + effectiveReport.report_date}
+          />
+        </div>
+      )}
       {isEdit && effectiveReport?.status === 'approved' && (
         <div className="mb-5 flex items-start gap-2 rounded-lg border border-border-light bg-surface-secondary/50 p-3 text-xs text-content-secondary">
           <Lock size={14} className="mt-0.5 shrink-0 text-content-tertiary" />
@@ -1895,7 +1934,7 @@ function ReportModal({
           <select
             value={reportType}
             onChange={(e) => setReportType(e.target.value as ReportType)}
-            className={inputCls}
+            className={`${inputCls} oe-select`}
             disabled={isEdit && effectiveReport?.status === 'approved'}
           >
             {REPORT_TYPES.map((rt) => (
@@ -1918,7 +1957,16 @@ function ReportModal({
       {effectiveReport ? (
         // A report (existing or just-created draft) exists, so its id can
         // anchor uploaded photos/documents.
-        <ReportAttachments reportId={effectiveReport.id} projectId={projectId} />
+        <>
+          <ReportAttachments reportId={effectiveReport.id} projectId={projectId} />
+          <PhotoStrip
+            projectId={projectId}
+            kind="field_report"
+            targetId={effectiveReport.id}
+            hideSource="fieldreports"
+            canUpload={false}
+          />
+        </>
       ) : (
         // No report yet: offer to start attaching now. The first click
         // persists a draft (date/type only) so the existing uploader can
@@ -1992,7 +2040,7 @@ function ReportModal({
           <select
             value={weatherCondition}
             onChange={(e) => setWeatherCondition(e.target.value as WeatherCondition)}
-            className={inputCls}
+            className={`${inputCls} oe-select`}
           >
             {WEATHER_CONDITIONS.map((wc) => (
               <option key={wc} value={wc}>
@@ -2072,7 +2120,7 @@ function ReportModal({
                     type="number"
                     value={entry.count || ''}
                     onChange={(e) =>
-                      handleWorkforceChange(idx, 'count', parseInt(e.target.value, 10) || 0)
+                      handleWorkforceChange(idx, 'count', clampInput(e.target.value, 0, Number.POSITIVE_INFINITY, true))
                     }
                     placeholder={t('fieldreports.count', { defaultValue: 'Count' })}
                     min={0}
@@ -2084,7 +2132,7 @@ function ReportModal({
                     type="number"
                     value={entry.hours || ''}
                     onChange={(e) =>
-                      handleWorkforceChange(idx, 'hours', parseFloat(e.target.value) || 0)
+                      handleWorkforceChange(idx, 'hours', clampInput(e.target.value, 0))
                     }
                     placeholder={t('fieldreports.hours', { defaultValue: 'Hours' })}
                     min={0}

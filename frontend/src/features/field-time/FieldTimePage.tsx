@@ -42,15 +42,18 @@ import { useToastStore } from '@/stores/useToastStore';
 import { getErrorMessage } from '@/shared/lib/api';
 import { todayLocalISO } from '@/shared/lib/dates';
 import { DateDisplay } from '@/shared/ui/DateDisplay';
+import { TabBar } from '@/shared/ui/TabBar';
 import { TruncationNotice } from '@/shared/ui/TruncationNotice';
 import { TimesheetEditor } from './TimesheetEditor';
 import { OfflineDayRecorder } from './OfflineDayRecorder';
 import { WorkingTimeRecordPanel } from './WorkingTimeRecord';
+import { PayrollExportCard } from './PayrollExportCard';
 import { ClockPanel } from './ClockPanel';
 import { ClockApprovals } from './ClockApprovals';
 import { ClockEventsLog } from './ClockEventsLog';
 import { ClockSettingsCard } from './ClockSettingsCard';
 import { GeofenceEditor } from './GeofenceEditor';
+import { ProductivityPanel } from './ProductivityPanel';
 import { useClockStatus } from './clockApi';
 import {
   listTimesheets,
@@ -128,7 +131,7 @@ function HowFieldTimeWorks() {
   return (
     <CollapsibleSection
       storageKey="field_time.how"
-      icon={<Clock size={15} className="text-oe-blue" />}
+      icon={<Clock size={16} className="text-oe-blue" />}
       title={t('field_time.flow_title', { defaultValue: 'How Field Time fits together' })}
     >
       <p className="text-xs text-content-tertiary">
@@ -138,12 +141,12 @@ function HowFieldTimeWorks() {
         })}
       </p>
 
-      <ol className="mt-3 flex flex-col gap-2 lg:flex-row lg:items-stretch">
+      <ol className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 2xl:flex 2xl:flex-row 2xl:items-stretch">
         {steps.map((s, i) => (
           <Fragment key={s.title}>
             <li className="flex-1 rounded-lg border border-border-light bg-surface-secondary/40 p-3">
               <div className="flex items-center gap-2">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-oe-blue-subtle text-2xs font-bold text-oe-blue-text">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-oe-blue-subtle text-2xs font-semibold text-oe-blue-text">
                   {i + 1}
                 </span>
                 <span className="flex items-center gap-1 text-xs font-semibold text-content-primary">
@@ -156,7 +159,7 @@ function HowFieldTimeWorks() {
             {i < steps.length - 1 && (
               <li
                 aria-hidden="true"
-                className="hidden shrink-0 items-center self-center text-content-quaternary lg:flex"
+                className="hidden shrink-0 items-center self-center text-content-quaternary 2xl:flex"
               >
                 <ArrowRight size={16} />
               </li>
@@ -200,8 +203,8 @@ export function FieldTimePage() {
   );
 }
 
-type FieldTab = 'timesheets' | 'clock' | 'approvals' | 'geofences' | 'settings';
-const FIELD_TABS: FieldTab[] = ['timesheets', 'clock', 'approvals', 'geofences', 'settings'];
+type FieldTab = 'timesheets' | 'productivity' | 'clock' | 'approvals' | 'geofences' | 'settings';
+const FIELD_TABS: FieldTab[] = ['timesheets', 'productivity', 'clock', 'approvals', 'geofences', 'settings'];
 
 function FieldTimeContent() {
   const { t } = useTranslation();
@@ -223,6 +226,7 @@ function FieldTimeContent() {
 
   const labels: Record<FieldTab, string> = {
     timesheets: t('field_clock.tab_timesheets', { defaultValue: 'Timesheets' }),
+    productivity: t('field_productivity.tab', { defaultValue: 'Productivity' }),
     clock: t('field_clock.tab_clock', { defaultValue: 'Clock' }),
     approvals: t('field_clock.tab_approvals', { defaultValue: 'Approvals' }),
     geofences: t('field_clock.tab_geofences', { defaultValue: 'Geofences' }),
@@ -231,38 +235,27 @@ function FieldTimeContent() {
 
   return (
     <div className="space-y-5">
-      <div
-        role="tablist"
-        aria-label={t('field_clock.tabs_label', { defaultValue: 'Field time sections' })}
-        className="-mx-1 flex gap-1 overflow-x-auto border-b border-border-light px-1"
-      >
-        {FIELD_TABS.map((k) => (
-          <button
-            key={k}
-            type="button"
-            role="tab"
-            aria-selected={tab === k}
-            onClick={() => goTab(k)}
-            className={
-              'min-h-[44px] shrink-0 whitespace-nowrap border-b-2 px-4 text-sm font-medium transition-colors ' +
-              (tab === k
-                ? 'border-oe-blue text-oe-blue-text'
-                : 'border-transparent text-content-secondary hover:text-content-primary')
-            }
-          >
-            {labels[k]}
-            {k === 'approvals' && pending > 0 && (
-              <span className="ml-1.5 rounded-full bg-semantic-warning-bg px-1.5 py-0.5 text-2xs font-semibold text-semantic-warning">
+      <TabBar
+        ariaLabel={t('field_clock.tabs_label', { defaultValue: 'Field time sections' })}
+        idPrefix="field-time"
+        activeId={tab}
+        onChange={goTab}
+        tabs={FIELD_TABS.map((k) => ({
+          id: k,
+          label: labels[k],
+          badge:
+            k === 'approvals' && pending > 0 ? (
+              <span className="rounded-full bg-semantic-warning-bg px-1.5 py-0.5 text-2xs font-semibold text-semantic-warning">
                 {pending}
               </span>
-            )}
-          </button>
-        ))}
-      </div>
+            ) : undefined,
+        }))}
+      />
 
       {tab === 'timesheets' && (
         <TimesheetsTab externalOpenId={openId} onExternalOpened={() => setOpenId(null)} />
       )}
+      {tab === 'productivity' && <ProductivityPanel projectId={projectId} />}
       {tab === 'clock' && <ClockPanel projectId={projectId} />}
       {tab === 'approvals' && (
         <div className="space-y-6">
@@ -390,7 +383,7 @@ function TimesheetsTab({
 
   // Line level, not sheet level: cost code and daywork live on the line, and
   // the KPI band above already answers "how many sheets and how many hours".
-  const insights = useModuleInsights('field-time', { defaultOpen: true });
+  const insights = useModuleInsights('field-time');
   const { datasets: insightDatasets, builtins: insightBuiltins } = useMemo(
     () => buildFieldTimeInsights(timesheets, t),
     [timesheets, t],
@@ -419,6 +412,8 @@ function TimesheetsTab({
         onRegimeChange={setRegimeChoice}
       />
 
+      <PayrollExportCard />
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           {/* The toggle lives here rather than in PageHeader actions because
@@ -428,7 +423,7 @@ function TimesheetsTab({
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as TimesheetStatus | '')}
             aria-label={t('field_time.filter_status', { defaultValue: 'Filter by status' })}
-            className="h-9 rounded-lg border border-border-light bg-surface-primary px-3 text-sm text-content-primary"
+            className="oe-select"
           >
             <option value="">{t('field_time.all_statuses', { defaultValue: 'All statuses' })}</option>
             {STATUS_ORDER.map((s) => (
@@ -442,14 +437,14 @@ function TimesheetsTab({
             value={dateFrom}
             onChange={(e) => setDateFrom(e.target.value)}
             aria-label={t('field_time.date_from', { defaultValue: 'From date' })}
-            className="h-9 rounded-lg border border-border-light bg-surface-primary px-3 text-sm text-content-primary"
+            className="oe-input"
           />
           <input
             type="date"
             value={dateTo}
             onChange={(e) => setDateTo(e.target.value)}
             aria-label={t('field_time.date_to', { defaultValue: 'To date' })}
-            className="h-9 rounded-lg border border-border-light bg-surface-primary px-3 text-sm text-content-primary"
+            className="oe-input"
           />
         </div>
         <Button
@@ -558,14 +553,14 @@ function TimesheetRow({
       </div>
       <div className="hidden shrink-0 items-center gap-4 text-xs text-content-secondary sm:flex">
         <span className="inline-flex items-center gap-1 tabular-nums">
-          <HardHat size={13} className="text-oe-blue" />
+          <HardHat size={14} className="text-oe-blue" />
           {t('field_time.hours_value', {
             defaultValue: '{{hours}} h',
             hours: formatHours(timesheet.labour_hours),
           })}
         </span>
         <span className="inline-flex items-center gap-1 tabular-nums">
-          <Wrench size={13} />
+          <Wrench size={14} />
           {t('field_time.hours_value', {
             defaultValue: '{{hours}} h',
             hours: formatHours(timesheet.plant_hours),

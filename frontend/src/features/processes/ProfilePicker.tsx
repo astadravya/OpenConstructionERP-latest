@@ -86,6 +86,7 @@ export function ProfilePicker({ processes, isAdmin, pending, onApply }: Props) {
   const [confirming, setConfirming] = useState<ProcessPreset | null>(null);
   const active = activePreset(processes);
   const locked = processes.filter((p) => p.env_locked).length;
+  const readonlyReason = t('processes.readonly', { defaultValue: 'Only an administrator can change these.' });
 
   const choose = (preset: ProcessPreset) => {
     if (preset === active) return;
@@ -103,7 +104,7 @@ export function ProfilePicker({ processes, isAdmin, pending, onApply }: Props) {
       className="mt-3"
       data-testid="processes-profiles"
     >
-      <h3 className="text-2xs font-semibold uppercase tracking-wide text-content-tertiary">
+      <h3 className="oe-overline">
         {t('processes.profile_title', { defaultValue: 'Choose a profile' })}
       </h3>
       <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -118,7 +119,7 @@ export function ProfilePicker({ processes, isAdmin, pending, onApply }: Props) {
               data-testid={`processes-profile-${preset}`}
               data-active={isActive ? 'true' : 'false'}
               className={clsx(
-                'flex min-w-0 flex-col rounded-xl border p-2.5 text-xs',
+                'flex min-w-0 flex-col rounded-xl border p-2 text-xs',
                 isActive ? 'border-oe-blue bg-oe-blue/5' : 'border-border-light bg-surface-elevated',
               )}
             >
@@ -144,7 +145,7 @@ export function ProfilePicker({ processes, isAdmin, pending, onApply }: Props) {
                 })}
               </p>
               {overBudget ? (
-                <div role="alert" className="mt-2 rounded-lg bg-amber-500/10 p-2 text-amber-800 dark:text-amber-200">
+                <div role="alert" className="mt-2 rounded-lg bg-semantic-warning/10 p-2 text-semantic-warning">
                   <p className="flex items-start gap-1">
                     <AlertTriangle size={12} className="mt-0.5 shrink-0" aria-hidden />
                     {t('processes.profile_confirm', {
@@ -161,7 +162,7 @@ export function ProfilePicker({ processes, isAdmin, pending, onApply }: Props) {
                         onApply('all');
                       }}
                       data-testid="processes-profile-confirm"
-                      className="rounded-md bg-amber-600 px-2 py-1 font-medium text-white disabled:opacity-50"
+                      className="rounded-md bg-semantic-warning px-2 py-1 font-medium text-white disabled:opacity-50"
                     >
                       {t('processes.profile_confirm_yes', { defaultValue: 'Turn all on' })}
                     </button>
@@ -180,21 +181,28 @@ export function ProfilePicker({ processes, isAdmin, pending, onApply }: Props) {
                   <Check size={12} aria-hidden />
                   {t('processes.profile_active', { defaultValue: 'Active' })}
                 </span>
-              ) : isAdmin ? (
+              ) : (
                 <button
                   type="button"
-                  disabled={pending}
+                  disabled={pending || !isAdmin}
+                  aria-describedby={isAdmin ? undefined : 'processes-profile-readonly'}
+                  title={isAdmin ? undefined : readonlyReason}
                   onClick={() => choose(preset)}
                   data-testid={`processes-profile-choose-${preset}`}
                   className="mt-2 rounded-lg border border-border-light px-2 py-1 font-medium text-content-primary hover:bg-surface-secondary disabled:opacity-50"
                 >
                   {t('processes.profile_choose', { defaultValue: 'Use this profile' })}
                 </button>
-              ) : null}
+              )}
             </div>
           );
         })}
       </div>
+      {!isAdmin && (
+        <p id="processes-profile-readonly" className="mt-2 text-xs text-content-tertiary" data-testid="processes-profile-readonly">
+          {readonlyReason}
+        </p>
+      )}
       {active === null && (
         <p className="mt-2 text-xs text-content-secondary" data-testid="processes-profile-custom">
           <span className="font-semibold">{t('processes.profile_custom', { defaultValue: 'Custom' })}</span>

@@ -141,11 +141,67 @@ class IdleBelowThreshold(_MachineRule):
         )
 
 
+class DeviceReportsRegularly(_MachineRule):
+    """A hired machine with a telematics device has sent a reading within the last 24 hours."""
+
+    key = "device_silent"
+    rule_id = "equipment_telematics.device_silent"
+    name = "Device Reports Regularly"
+    description = "A telematics device on a machine hired to a project has reported in the last 24 hours."
+    text = "{equipment} has not reported for {hours} h while hired to a project; check the device and its power"
+
+    def check(self, machine: dict[str, Any], context: ValidationContext) -> RuleResult | None:
+        if not machine.get("has_device") or not machine.get("allocated_project_id"):
+            return None
+        silent = machine.get("device_silent_hours")
+        return self._result(machine, silent is None, hours=silent if silent is not None else 0)
+
+
+class OwningCostKnown(_MachineRule):
+    """A machine on the cost board has an owning cost basis, otherwise its cost reads as zero."""
+
+    key = "owning_cost_known"
+    rule_id = "equipment_telematics.owning_cost_known"
+    name = "Owning Cost Known"
+    description = "The machine has a purchase value with a useful life, or a monthly holding cost or rent."
+    text = "{equipment} has no purchase value with useful life and no holding cost, so its owning cost shows as zero"
+
+    def check(self, machine: dict[str, Any], context: ValidationContext) -> RuleResult | None:
+        known = machine.get("ownership_cost_known")
+        if known is None:
+            return None
+        return self._result(machine, bool(known))
+
+
+class CostPerHourWithinMarket(_MachineRule):
+    """Total cost per used hour stays at or below the market hire rate per hour."""
+
+    key = "cost_within_market"
+    rule_id = "equipment_telematics.cost_within_market"
+    name = "Cost Per Used Hour Within Market"
+    description = "Owning plus operating cost per used hour does not exceed the market hire rate per hour."
+    text = "{equipment} costs {cost_per_hour} per used hour against a market hire rate of {market_per_hour}"
+
+    def check(self, machine: dict[str, Any], context: ValidationContext) -> RuleResult | None:
+        cost, market = machine.get("cost_per_used_hour"), machine.get("market_hour_rate")
+        if cost is None or market is None or machine.get("currency_mismatch"):
+            return None
+        return self._result(
+            machine,
+            Decimal(str(cost)) <= Decimal(str(market)),
+            cost_per_hour=cost,
+            market_per_hour=market,
+        )
+
+
 EQUIPMENT_RULES: tuple[type[_MachineRule], ...] = (
     MachineOnSiteHasAllocation,
     MaintenanceNotOverdue,
     MachineInsideGeofence,
     IdleBelowThreshold,
+    DeviceReportsRegularly,
+    OwningCostKnown,
+    CostPerHourWithinMarket,
 )
 
 
@@ -175,3 +231,5 @@ async def run_rules(payload: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 register_equipment_rules()
+
+from app.modules.equipment import rate_validators as _rate_validators  # noqa: E402,F401  (registers equip_rate.*)

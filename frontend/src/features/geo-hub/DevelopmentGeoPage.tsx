@@ -9,6 +9,7 @@
  */
 
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import { DataPathsButton } from '@/shared/ui/DataPaths/DataPathsButton';
 import { useTranslation } from 'react-i18next';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -189,7 +190,7 @@ export function DevelopmentGeoPage() {
           'px-5 py-3',
         ].join(' ')}
       >
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2">
           <span
             className={[
               'inline-flex h-8 w-8 items-center justify-center rounded-md',
@@ -205,13 +206,14 @@ export function DevelopmentGeoPage() {
               })}
             </h1>
             {development.data && (
-              <p className="text-2xs uppercase tracking-[0.14em] text-content-tertiary">
+              <p className="text-2xs uppercase tracking-wider text-content-tertiary">
                 {development.data.name}
               </p>
             )}
           </div>
         </div>
-        <div className="ml-auto">
+        <div className="ml-auto flex items-center gap-2">
+          <DataPathsButton />
           <GeoModePicker
             current="development"
             projectId={projectId}
@@ -222,11 +224,11 @@ export function DevelopmentGeoPage() {
       {/* Full-width canvas — the tileset rail is overlay-mounted on top
           (via CesiumViewer's ``overlay`` slot) so the map gets the full
           viewport width on every viewport size. */}
-      <main className="relative flex-1 overflow-hidden bg-slate-900">
+      <main className="relative flex-1 overflow-hidden bg-surface-tertiary">
         {error && (
           <div className="absolute inset-0 z-30 flex items-center justify-center p-6">
             {isStaleBackend ? (
-              <div className="inline-flex max-w-md items-start gap-3 rounded-lg border border-amber-300/40 bg-amber-950/60 px-4 py-3 text-sm text-amber-100 shadow-md backdrop-blur-md">
+              <div className="inline-flex max-w-md items-start gap-3 rounded-lg border border-semantic-warning/30 bg-amber-950/60 px-4 py-3 text-sm text-amber-100 shadow-md backdrop-blur-md">
                 <ServerCrash size={16} className="mt-0.5 shrink-0 text-amber-300" />
                 <span>
                   {t('geo_hub.project_stale_backend', {
@@ -236,7 +238,7 @@ export function DevelopmentGeoPage() {
                 </span>
               </div>
             ) : (
-              <div className="inline-flex max-w-md items-start gap-3 rounded-lg border border-red-300/40 bg-red-950/60 px-4 py-3 text-sm text-red-100 shadow-md backdrop-blur-md">
+              <div className="inline-flex max-w-md items-start gap-3 rounded-lg border border-semantic-error/30 bg-red-950/60 px-4 py-3 text-sm text-red-100 shadow-md backdrop-blur-md">
                 <AlertTriangle size={16} className="mt-0.5 shrink-0 text-red-300" />
                 <span>
                   {t('geo_hub.load_failed', {
@@ -249,7 +251,7 @@ export function DevelopmentGeoPage() {
         )}
         {!error && loading && (
           <div
-            className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 text-xs text-slate-300"
+            className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 text-xs text-content-secondary"
             role="status"
             aria-live="polite"
           >
@@ -257,14 +259,14 @@ export function DevelopmentGeoPage() {
                 they're about to interact with, not just a blank globe. */}
             <div
               aria-hidden
-              className="absolute top-3 left-3 hidden w-72 flex-col gap-2 rounded-xl border border-white/10 bg-slate-900/40 p-3 backdrop-blur-md md:flex"
+              className="absolute top-3 left-3 hidden w-72 flex-col gap-2 rounded-xl border border-border bg-surface-elevated/90 p-3 backdrop-blur-md md:flex"
             >
-              <div className="h-3 w-1/2 rounded bg-slate-700/60 animate-pulse" />
-              <div className="h-2 w-2/3 rounded bg-slate-700/50 animate-pulse" />
+              <div className="h-3 w-1/2 rounded bg-surface-tertiary animate-pulse" />
+              <div className="h-2 w-2/3 rounded bg-surface-tertiary animate-pulse" />
               <div className="mt-2 space-y-1.5">
-                <div className="h-8 rounded bg-slate-800/60 animate-pulse" />
-                <div className="h-8 rounded bg-slate-800/60 animate-pulse" />
-                <div className="h-8 rounded bg-slate-800/60 animate-pulse" />
+                <div className="h-8 rounded bg-surface-secondary animate-pulse" />
+                <div className="h-8 rounded bg-surface-secondary animate-pulse" />
+                <div className="h-8 rounded bg-surface-secondary animate-pulse" />
               </div>
             </div>
             <Loader2 size={20} className="animate-spin text-emerald-300" />
@@ -278,7 +280,7 @@ export function DevelopmentGeoPage() {
         {!error && mapConfig.data && (
           <Suspense
             fallback={
-              <div className="flex h-full items-center justify-center text-sm text-slate-300">
+              <div className="flex h-full items-center justify-center text-sm text-content-secondary">
                 {t('geo_hub.loading_viewer', {
                   defaultValue: 'Loading Cesium viewer (~3 MB)...',
                 })}

@@ -44,8 +44,8 @@
 # [server] brings Celery and boto3. [semantic-clients] brings qdrant-client and
 # lancedb, the two vector stores the CWICR matching path opens, and no encoder.
 # The encoder stays out of both images on purpose: [semantic] would add torch,
-# which belongs to the desktop build alone. [vector] is not usable here either,
-# because it carries fastembed, an ONNX encoder nothing in the tree imports.
+# which belongs to the desktop build alone. [vector] adds only lancedb, which
+# [semantic-clients] already brings.
 #
 # A stage that installs a different set defeats the point of this argument. Add
 # extras here, not in a RUN line.
@@ -139,6 +139,7 @@ COPY packs/eleven-areas-framework/src/ packs/eleven-areas-framework/src/
 COPY packs/france-fr/src/ packs/france-fr/src/
 COPY packs/germany-de/src/ packs/germany-de/src/
 COPY packs/greece-gr/src/ packs/greece-gr/src/
+COPY packs/hongkong-hk/src/ packs/hongkong-hk/src/
 COPY packs/hungary-hu/src/ packs/hungary-hu/src/
 COPY packs/india-cpwd/src/ packs/india-cpwd/src/
 COPY packs/indonesia-id/src/ packs/indonesia-id/src/
@@ -153,6 +154,7 @@ COPY packs/nigeria-ng/src/ packs/nigeria-ng/src/
 COPY packs/norway-no/src/ packs/norway-no/src/
 COPY packs/nzs/src/ packs/nzs/src/
 COPY packs/pakistan-pk/src/ packs/pakistan-pk/src/
+COPY packs/peru-pe/src/ packs/peru-pe/src/
 COPY packs/poland-pl/src/ packs/poland-pl/src/
 COPY packs/portugal-pt/src/ packs/portugal-pt/src/
 COPY packs/renewables-epc/src/ packs/renewables-epc/src/
@@ -184,7 +186,8 @@ RUN mkdir -p /data && chown oe:oe /data
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
-    OE_DATA_DIR=/data
+    OE_DATA_DIR=/data \
+    OE_BOOT_BACKGROUND=1
 
 # --- Stage: api (backend only, port 8000) ----------------------------------
 # Paired with the nginx image from Dockerfile.frontend, which expects to reach

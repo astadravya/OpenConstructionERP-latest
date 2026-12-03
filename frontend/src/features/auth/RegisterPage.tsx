@@ -13,6 +13,7 @@ import { sortLanguagesByName } from '@/shared/lib/languageOrder';
 import { readRememberChoice, useAuthStore } from '@/stores/useAuthStore';
 import { AuthBackground } from './AuthBackground';
 import { AuthBrandPanel } from './AuthBrandPanel';
+import { ClassicAuthFooter } from './ClassicAuth';
 import { meetsPasswordPolicy } from './passwordPolicy';
 
 export function RegisterPage() {
@@ -103,6 +104,19 @@ export function RegisterPage() {
       // clear pending-activation message instead.
       const regBody = await regRes.json().catch(() => null);
       if (regBody && regBody.is_active === false) {
+        const reg = await fetch('/api/v1/users/auth/registration/')
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null);
+        if (reg?.mode === 'email-verify') {
+          setError(
+            t(
+              'auth.registration_check_email',
+              'Account created. Open the confirmation link we sent to your email to activate it. ' +
+                'If it does not arrive, ask your administrator for the link.',
+            ),
+          );
+          return;
+        }
         setError(
           t(
             'auth.registration_pending_activation',
@@ -134,8 +148,9 @@ export function RegisterPage() {
   };
 
   return (
-    <div className="relative flex h-screen bg-surface-secondary overflow-hidden">
+    <div className="oe-auth relative flex h-screen bg-surface-secondary overflow-hidden">
       <AuthBackground />
+      <ClassicAuthFooter />
 
       {/* Language — top right */}
       <div className="absolute top-3 end-3 z-30" ref={langRef}>
@@ -195,7 +210,7 @@ export function RegisterPage() {
             {/* Visually hidden h1 for screen readers + a11y tools — visible text uses h2 below */}
             <h1 className="sr-only">{t('auth.create_account', 'Create account')}</h1>
             <div className="animate-stagger-in" style={{ animationDelay: '200ms' }}>
-              <h2 className="text-base font-semibold text-content-primary mb-0.5">
+              <h2 className="oe-section-title mb-0.5">
                 {t('auth.create_account', 'Create account')}
               </h2>
               <p className="text-xs text-content-secondary mb-4">
@@ -216,7 +231,7 @@ export function RegisterPage() {
                   required aria-required="true"
                   autoFocus
                   autoComplete="name"
-                  icon={<User size={15} />}
+                  icon={<User size={16} />}
                 />
               </div>
 
@@ -231,7 +246,7 @@ export function RegisterPage() {
                   placeholder="you@company.com"
                   autoComplete="email"
                   required aria-required="true"
-                  icon={<Mail size={15} />}
+                  icon={<Mail size={16} />}
                 />
               </div>
 
@@ -245,7 +260,7 @@ export function RegisterPage() {
                   onChange={(e) => setCompany(e.target.value)}
                   placeholder={t('auth.company_placeholder', 'Your company or organisation')}
                   autoComplete="organization"
-                  icon={<Building2 size={15} />}
+                  icon={<Building2 size={16} />}
                 />
               </div>
 
@@ -259,22 +274,22 @@ export function RegisterPage() {
                   onChange={(e) => setJobTitle(e.target.value)}
                   placeholder={t('auth.job_title_placeholder', 'e.g. Estimator')}
                   autoComplete="organization-title"
-                  icon={<Briefcase size={15} />}
+                  icon={<Briefcase size={16} />}
                 />
                 <div>
-                  <label htmlFor="register-how-found" className="text-sm font-medium text-content-primary block mb-1">
+                  <label htmlFor="register-how-found" className="oe-label">
                     {t('auth.how_found_us', 'How did you find us?')}
                   </label>
                   <div className="relative">
                     <div className="pointer-events-none absolute inset-y-0 start-0 flex items-center ps-3 text-content-tertiary">
-                      <Search size={15} />
+                      <Search size={16} />
                     </div>
                     <select
                       id="register-how-found"
                       name="how_found_us"
                       value={howFoundUs}
                       onChange={(e) => setHowFoundUs(e.target.value)}
-                      className="h-9 w-full rounded-lg border border-border bg-surface-primary ps-9 pe-3 text-sm text-content-primary transition-all duration-fast ease-oe focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent hover:border-content-tertiary appearance-none cursor-pointer"
+                      className="oe-select w-full ps-9 cursor-pointer"
                     >
                       <option value="">{t('auth.how_found_select', '- Select -')}</option>
                       <option value="google">{t('auth.how_found_google', 'Google Search')}</option>
@@ -291,12 +306,12 @@ export function RegisterPage() {
               </div>
 
               <div className="flex flex-col gap-1 animate-stagger-in" style={{ animationDelay: '340ms' }}>
-                <label htmlFor="register-password" className="text-sm font-medium text-content-primary">
+                <label htmlFor="register-password" className="oe-label">
                   {t('auth.password', 'Password')}
                 </label>
                 <div className="relative">
                   <div className="pointer-events-none absolute inset-y-0 start-0 flex items-center ps-3 text-content-tertiary">
-                    <Lock size={15} />
+                    <Lock size={16} />
                   </div>
                   <input
                     id="register-password"
@@ -308,7 +323,7 @@ export function RegisterPage() {
                     autoComplete="new-password"
                     required aria-required="true"
                     minLength={8}
-                    className="h-9 w-full rounded-lg border border-border bg-surface-primary pl-9 pr-9 text-sm text-content-primary placeholder:text-content-tertiary transition-all duration-fast ease-oe focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent hover:border-content-tertiary"
+                    className="oe-input w-full pl-9 pr-9"
                   />
                   <button
                     type="button"
@@ -317,7 +332,7 @@ export function RegisterPage() {
                     className="absolute inset-y-0 end-0 flex items-center pe-3 text-content-tertiary hover:text-content-secondary transition-colors"
                     tabIndex={-1}
                   >
-                    {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                   </button>
                 </div>
                 {password && (
@@ -344,7 +359,7 @@ export function RegisterPage() {
                   autoComplete="new-password"
                   required aria-required="true"
                   error={confirmPassword && !passwordsMatch ? t('auth.passwords_mismatch', 'Passwords do not match') : undefined}
-                  icon={<Lock size={15} />}
+                  icon={<Lock size={16} />}
                 />
               </div>
 
@@ -363,7 +378,7 @@ export function RegisterPage() {
                     onChange={(e) => setPrivacyAccepted(e.target.checked)}
                     className="mt-0.5 h-4 w-4 rounded border-border text-oe-blue focus:ring-oe-blue cursor-pointer shrink-0"
                   />
-                  <span className="text-[11px] text-content-secondary leading-snug">
+                  <span className="text-2xs text-content-secondary leading-snug">
                     {t('auth.privacy_consent', 'I agree to the')}{' '}
                     <a
                       href={BRAND.privacyUrl}

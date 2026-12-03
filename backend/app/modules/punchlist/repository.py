@@ -31,6 +31,13 @@ class PunchListRepository:
         """Get punch item by ID."""
         return await self.session.get(PunchItem, item_id)
 
+    async def get_many(self, item_ids: list[uuid.UUID]) -> dict[uuid.UUID, PunchItem]:
+        """Load punch items by id in one IN query; missing ids are absent."""
+        if not item_ids:
+            return {}
+        stmt = select(PunchItem).where(PunchItem.id.in_(item_ids))
+        return {i.id: i for i in (await self.session.execute(stmt)).scalars().all()}
+
     async def list_for_project(
         self,
         project_id: uuid.UUID,
@@ -44,6 +51,7 @@ class PunchListRepository:
         trade: str | None = None,
         area: str | None = None,
         asset_ref: str | None = None,
+        location_id: uuid.UUID | None = None,
     ) -> tuple[list[PunchItem], int]:
         """List punch items for a project with pagination and filters."""
         base = select(PunchItem).where(PunchItem.project_id == project_id)
@@ -61,6 +69,8 @@ class PunchListRepository:
             base = base.where(PunchItem.area == area)
         if asset_ref is not None:
             base = base.where(PunchItem.asset_ref == asset_ref)
+        if location_id is not None:
+            base = base.where(PunchItem.location_id == location_id)
 
         count_stmt = select(func.count()).select_from(base.subquery())
         total = (await self.session.execute(count_stmt)).scalar_one()

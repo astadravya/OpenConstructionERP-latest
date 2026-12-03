@@ -31,10 +31,10 @@ export const READINESS_GATE_HINT: Record<ReadinessGate, KeyText> = {
 };
 
 const ITEM_ICON = {
-  met: <CheckCircle2 size={15} className="mt-0.5 shrink-0 text-semantic-success" aria-hidden />,
-  at_risk: <CircleAlert size={15} className="mt-0.5 shrink-0 text-semantic-warning" aria-hidden />,
-  not_met: <CircleX size={15} className="mt-0.5 shrink-0 text-semantic-error" aria-hidden />,
-  warning: <CircleAlert size={15} className="mt-0.5 shrink-0 text-content-tertiary" aria-hidden />,
+  met: <CheckCircle2 size={16} className="mt-0.5 shrink-0 text-semantic-success" aria-hidden />,
+  at_risk: <CircleAlert size={16} className="mt-0.5 shrink-0 text-semantic-warning" aria-hidden />,
+  not_met: <CircleX size={16} className="mt-0.5 shrink-0 text-semantic-error" aria-hidden />,
+  warning: <CircleAlert size={16} className="mt-0.5 shrink-0 text-content-tertiary" aria-hidden />,
 };
 
 /** The items that need attention first, then the ones already met. */
@@ -47,9 +47,9 @@ export function ReadinessCard({ gate, readiness }: { gate: ReadinessGate; readin
   const { t } = useTranslation();
   const items = sortReadinessItems(readiness.items);
   return (
-    <section className="space-y-2 rounded-lg border border-border bg-surface-elevated shadow-sm p-4" data-testid={`readiness-${gate}`}>
+    <section className="space-y-2 rounded-xl border border-border-light bg-surface-elevated p-4" data-testid={`readiness-${gate}`}>
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="text-sm font-semibold text-content-primary">{vocab(t, READINESS_GATE, gate)}</h3>
+        <h3 className="oe-card-title">{vocab(t, READINESS_GATE, gate)}</h3>
         <ToneBadge tone={READINESS_TONE[readiness.status]} testId={`readiness-${gate}-status`}>
           {vocab(t, READINESS_STATUS, readiness.status)}
         </ToneBadge>
@@ -122,7 +122,7 @@ export function ChecksPanel({ readiness, validation }: ChecksPanelProps) {
       </div>
 
       <section className="space-y-2">
-        <h3 className="text-sm font-semibold text-content-primary">{t('permits.ui.validation.title', { defaultValue: 'Data checks' })}</h3>
+        <h3 className="oe-card-title">{t('permits.ui.validation.title', { defaultValue: 'Data checks' })}</h3>
         {validation.isLoading ? (
           <SkeletonTable rows={3} columns={2} />
         ) : validation.isError ? (
@@ -132,14 +132,14 @@ export function ChecksPanel({ readiness, validation }: ChecksPanelProps) {
             onRetry={() => validation.refetch()}
           />
         ) : failed.length === 0 ? (
-          <p className="flex items-center gap-2 rounded-lg border border-border bg-surface-elevated shadow-sm p-4 text-sm text-content-secondary" data-testid="validation-clean">
+          <p className="flex items-center gap-2 rounded-xl border border-border-light bg-surface-elevated p-4 text-sm text-content-secondary" data-testid="validation-clean">
             <CheckCircle2 size={16} className="text-semantic-success" aria-hidden />
             {t('permits.ui.validation.clean', { defaultValue: 'Every check on the permit data passes.' })}
           </p>
         ) : (
           <ul className="space-y-1.5" data-testid="validation-list">
             {failed.map((f, idx) => (
-              <li key={`${f.rule_id}-${f.element_ref ?? idx}`} className="rounded-lg border border-border bg-surface-elevated shadow-sm p-3 text-sm">
+              <li key={`${f.rule_id}-${f.element_ref ?? idx}`} className="rounded-xl border border-border-light bg-surface-elevated p-3 text-sm">
                 <span className="flex items-start gap-2 text-content-primary">
                   {f.severity === 'error' ? ITEM_ICON.not_met : ITEM_ICON.at_risk}
                   {f.message}

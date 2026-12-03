@@ -1,5 +1,6 @@
 // DDC-CWICR-OE: DataDrivenConstruction · OpenConstructionERP​‌‍⁠​‌‍⁠​‌‍⁠​‌‍⁠
 // Copyright (c) 2026 Artem Boiko / DataDrivenConstruction
+import { PhotoStrip } from '@/features/photos/components/PhotoStrip';
 import { Fragment, useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom';
@@ -11,10 +12,8 @@ import {
   ShieldAlert,
   Eye,
   Search,
-  Download,
   Loader2,
   Plus,
-  X,
   Heart,
   AlertTriangle,
   Home,
@@ -28,6 +27,7 @@ import {
   Microscope,
   Network,
   ArrowRight,
+  Upload,
 } from 'lucide-react';
 import {
   Button,
@@ -40,6 +40,7 @@ import {
   IntroRichText,
   ModuleGuideButton,
   CollapsibleSection,
+  WideModal,
 } from '@/shared/ui';
 import { RequiresProject } from '@/shared/auth/RequiresProject';
 import { DateDisplay } from '@/shared/ui/DateDisplay';
@@ -227,13 +228,13 @@ function getIncidentTypeCards(t: (key: string, opts?: Record<string, unknown>) =
     injury: {
       icon: Heart,
       color:
-        'text-red-600 bg-red-50 border-red-200 dark:text-red-400 dark:bg-red-950/30 dark:border-red-800',
+        'text-semantic-error bg-semantic-error-bg border-semantic-error/30',
       description: t('safety.incident_type_injury', { defaultValue: 'Worker injury' }),
     },
     near_miss: {
       icon: AlertTriangle,
       color:
-        'text-amber-600 bg-amber-50 border-amber-200 dark:text-amber-400 dark:bg-amber-950/30 dark:border-amber-800',
+        'text-semantic-warning bg-semantic-warning-bg border-semantic-warning/30',
       description: t('safety.incident_type_near_miss', { defaultValue: 'Close call' }),
     },
     property_damage: {
@@ -245,13 +246,13 @@ function getIncidentTypeCards(t: (key: string, opts?: Record<string, unknown>) =
     environmental: {
       icon: Leaf,
       color:
-        'text-green-600 bg-green-50 border-green-200 dark:text-green-400 dark:bg-green-950/30 dark:border-green-800',
+        'text-semantic-success bg-semantic-success-bg border-semantic-success/30',
       description: t('safety.incident_type_environmental', { defaultValue: 'Spill or emission' }),
     },
     fire: {
       icon: Flame,
       color:
-        'text-rose-600 bg-rose-50 border-rose-200 dark:text-rose-400 dark:bg-rose-950/30 dark:border-rose-800',
+        'text-semantic-error bg-semantic-error-bg border-semantic-error/30',
       description: t('safety.incident_type_fire', { defaultValue: 'Fire or explosion' }),
     },
   };
@@ -276,13 +277,13 @@ function getObsTypeCards(t: (key: string, opts?: Record<string, unknown>) => str
     positive: {
       icon: ThumbsUp,
       color:
-        'text-green-600 bg-green-50 border-green-200 dark:text-green-400 dark:bg-green-950/30 dark:border-green-800',
+        'text-semantic-success bg-semantic-success-bg border-semantic-success/30',
       description: t('safety.obs_type_positive', { defaultValue: 'Good safety practice observed' }),
     },
     unsafe_act: {
       icon: UserX,
       color:
-        'text-red-600 bg-red-50 border-red-200 dark:text-red-400 dark:bg-red-950/30 dark:border-red-800',
+        'text-semantic-error bg-semantic-error-bg border-semantic-error/30',
       description: t('safety.obs_type_unsafe_act', { defaultValue: 'Person doing something unsafe' }),
     },
     unsafe_condition: {
@@ -294,7 +295,7 @@ function getObsTypeCards(t: (key: string, opts?: Record<string, unknown>) => str
     near_miss: {
       icon: AlertTriangle,
       color:
-        'text-amber-600 bg-amber-50 border-amber-200 dark:text-amber-400 dark:bg-amber-950/30 dark:border-amber-800',
+        'text-semantic-warning bg-semantic-warning-bg border-semantic-warning/30',
       description: t('safety.obs_type_near_miss', { defaultValue: 'Almost happened' }),
     },
   };
@@ -305,10 +306,10 @@ const OBS_TYPES_LIST = ['positive', 'unsafe_act', 'unsafe_condition', 'near_miss
 /* ── Helpers ──────────────────────────────────────────────────────────── */
 
 function riskScoreColor(score: number): string {
-  if (score <= 5) return 'bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300';
-  if (score <= 10) return 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-300';
+  if (score <= 5) return 'bg-semantic-success-bg text-semantic-success';
+  if (score <= 10) return 'bg-semantic-warning-bg text-semantic-warning';
   if (score <= 15) return 'bg-orange-100 text-orange-800 dark:bg-orange-900/40 dark:text-orange-300';
-  return 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300';
+  return 'bg-semantic-error-bg text-semantic-error';
 }
 
 function riskScoreLabel(score: number, t: (key: string, opts?: Record<string, unknown>) => string): string {
@@ -327,12 +328,12 @@ function SeverityDots({ level, max = 5 }: { level: number; max?: number }) {
           className={`inline-block h-2 w-2 rounded-full ${
             i < level
               ? level >= 4
-                ? 'bg-red-500'
+                ? 'bg-semantic-error'
                 : level >= 3
                   ? 'bg-orange-400'
                   : level >= 2
-                    ? 'bg-yellow-400'
-                    : 'bg-green-400'
+                    ? 'bg-semantic-warning'
+                    : 'bg-semantic-success'
               : 'bg-surface-tertiary'
           }`}
         />
@@ -508,7 +509,7 @@ function QualityDashboardSummary({
                       'Some incidents have unreadable dates - "days without incident" cannot be confirmed.',
                   })}
                 >
-                  <AlertTriangle size={11} />
+                  <AlertTriangle size={12} />
                   {t('safety.data_unreliable', { defaultValue: 'Check date integrity' })}
                 </div>
               )}
@@ -566,9 +567,9 @@ function QualityDashboardSummary({
 /* ── Main Page ────────────────────────────────────────────────────────── */
 
 const inputCls =
-  'h-10 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue';
+  'oe-input oe-input-lg';
 const textareaCls =
-  'w-full rounded-lg border border-border bg-surface-primary px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue resize-none';
+  'oe-textarea resize-none';
 
 /* ── How it works + connects ─────────────────────────────────────────── */
 
@@ -626,7 +627,7 @@ function HowSafetyWork() {
   return (
     <CollapsibleSection
       storageKey="safety.how"
-      icon={<Network size={15} className="text-oe-blue" />}
+      icon={<Network size={16} className="text-oe-blue" />}
       title={t('safety.flow_title', { defaultValue: 'How Safety fits together' })}
     >
       <p className="text-xs text-content-tertiary">
@@ -636,12 +637,12 @@ function HowSafetyWork() {
         })}
       </p>
 
-      <ol className="mt-3 flex flex-col gap-2 lg:flex-row lg:items-stretch">
+      <ol className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 2xl:flex 2xl:flex-row 2xl:items-stretch">
         {steps.map((s, i) => (
           <Fragment key={s.title}>
             <li className="flex-1 rounded-lg border border-border-light bg-surface-secondary/40 p-3">
               <div className="flex items-center gap-2">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-oe-blue-subtle text-2xs font-bold text-oe-blue-text">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-oe-blue-subtle text-2xs font-semibold text-oe-blue-text">
                   {i + 1}
                 </span>
                 <span className="flex items-center gap-1 text-xs font-semibold text-content-primary">
@@ -654,7 +655,7 @@ function HowSafetyWork() {
             {i < steps.length - 1 && (
               <li
                 aria-hidden="true"
-                className="hidden shrink-0 items-center self-center text-content-quaternary lg:flex"
+                className="hidden shrink-0 items-center self-center text-content-quaternary 2xl:flex"
               >
                 <ArrowRight size={16} />
               </li>
@@ -681,6 +682,13 @@ function HowSafetyWork() {
       </div>
     </CollapsibleSection>
   );
+}
+
+// Matches the API bound; a larger value would be rejected with a 422.
+export const DAYS_LOST_MAX = 36500;
+export function clampDaysLost(raw: string): number {
+  const n = Math.trunc(Number(raw));
+  return Number.isFinite(n) && n > 0 ? Math.min(n, DAYS_LOST_MAX) : 0;
 }
 
 export function SafetyPage() {
@@ -766,7 +774,7 @@ export function SafetyPage() {
     select: (d): Incident[] => d.items.map(normaliseIncident),
     enabled: !!projectId,
   });
-  const insights = useModuleInsights('safety', { defaultOpen: true });
+  const insights = useModuleInsights('safety');
   const { datasets: insightDatasets, builtins: insightBuiltins } = useMemo(
     () => buildSafetyInsights(insightIncidents, '', t),
     [insightIncidents, t],
@@ -776,17 +784,17 @@ export function SafetyPage() {
     {
       key: 'incidents',
       label: t('safety.incidents', { defaultValue: 'Incidents' }),
-      icon: <ShieldAlert size={15} />,
+      icon: <ShieldAlert size={16} />,
     },
     {
       key: 'observations',
       label: t('safety.observations', { defaultValue: 'Observations' }),
-      icon: <Eye size={15} />,
+      icon: <Eye size={16} />,
     },
     {
       key: 'trends',
       label: t('safety.trends', { defaultValue: 'Trends' }),
-      icon: <LineChart size={15} />,
+      icon: <LineChart size={16} />,
     },
   ];
 
@@ -887,12 +895,7 @@ export function SafetyPage() {
         />
       )}
 
-      <RequiresProject
-        emptyHint={t('safety.select_project', {
-          defaultValue:
-            'Select a project from the header to report incidents, record safety observations, and track compliance.',
-        })}
-      >
+      <RequiresProject>
         {/* Tab Bar */}
         <div
           ref={tabsRef}
@@ -1161,7 +1164,7 @@ function IncidentsTab({
               defaultValue: 'Search incidents...',
             })}
             aria-label={t('safety.search_incidents', { defaultValue: 'Search incidents...' })}
-            className="h-10 w-full rounded-lg border border-border bg-surface-primary ps-10 pe-3 text-sm text-content-primary placeholder:text-content-tertiary focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent"
+            className="oe-input ps-10"
           />
         </div>
         <Button
@@ -1171,7 +1174,7 @@ function IncidentsTab({
             exportMut.isPending ? (
               <Loader2 size={14} className="animate-spin" />
             ) : (
-              <Download size={14} />
+              <Upload size={14} />
             )
           }
           onClick={() => exportMut.mutate()}
@@ -1191,31 +1194,31 @@ function IncidentsTab({
 
       {/* Desktop table */}
       <div className="hidden md:block overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="oe-table">
           <thead>
-            <tr className="border-b border-border-light bg-surface-secondary/50">
-              <th className="px-4 py-3 text-left font-medium text-content-tertiary">
+            <tr className="bg-surface-secondary/50">
+              <th>
                 {t('safety.incident_number', { defaultValue: 'Incident #' })}
               </th>
-              <th className="px-4 py-3 text-left font-medium text-content-tertiary">
+              <th>
                 {t('safety.date', { defaultValue: 'Date' })}
               </th>
-              <th className="px-4 py-3 text-center font-medium text-content-tertiary">
+              <th className="text-center">
                 {t('safety.type', { defaultValue: 'Type' })}
               </th>
-              <th className="px-4 py-3 text-center font-medium text-content-tertiary">
+              <th className="text-center">
                 {t('safety.severity', { defaultValue: 'Severity' })}
               </th>
-              <th className="px-4 py-3 text-left font-medium text-content-tertiary">
+              <th>
                 {t('safety.treatment', { defaultValue: 'Treatment' })}
               </th>
-              <th className="px-4 py-3 text-center font-medium text-content-tertiary">
+              <th className="text-center">
                 {t('safety.days_lost', { defaultValue: 'Days Lost' })}
               </th>
-              <th className="px-4 py-3 text-center font-medium text-content-tertiary">
+              <th className="text-center">
                 {t('common.status', { defaultValue: 'Status' })}
               </th>
-              <th className="px-4 py-3 text-right font-medium text-content-tertiary">
+              <th className="text-right">
                 {t('common.actions', { defaultValue: 'Actions' })}
               </th>
             </tr>
@@ -1223,7 +1226,7 @@ function IncidentsTab({
           <tbody>
             {filtered.length === 0 ? (
               <tr>
-                <td colSpan={8} className="px-4 py-8 text-center text-sm text-content-tertiary">
+                <td colSpan={8} className="text-center text-content-tertiary">
                   {t('safety.no_incidents_match', { defaultValue: 'No matching incidents' })}
                 </td>
               </tr>
@@ -1236,13 +1239,13 @@ function IncidentsTab({
                   flashId === inc.id && 'bg-oe-blue/10 ring-2 ring-inset ring-oe-blue/40',
                 )}
               >
-                <td className="px-4 py-3 font-mono text-xs text-content-primary">
+                <td className="font-mono">
                   {inc.incident_number}
                 </td>
-                <td className="px-4 py-3 text-content-secondary">
+                <td className="text-content-secondary">
                   <DateDisplay value={inc.date} />
                 </td>
-                <td className="px-4 py-3 text-center">
+                <td className="text-center">
                   <Badge
                     variant={INCIDENT_TYPE_COLORS[inc.type] ?? 'neutral'}
                     size="sm"
@@ -1252,7 +1255,7 @@ function IncidentsTab({
                     })}
                   </Badge>
                 </td>
-                <td className="px-4 py-3 text-center">
+                <td className="text-center">
                   <Badge
                     variant={INCIDENT_SEVERITY_COLORS[inc.severity] ?? 'neutral'}
                     size="sm"
@@ -1262,10 +1265,10 @@ function IncidentsTab({
                     })}
                   </Badge>
                 </td>
-                <td className="px-4 py-3 text-content-secondary text-xs">
+                <td className="text-content-secondary">
                   {inc.treatment || '\u2014'}
                 </td>
-                <td className="px-4 py-3 text-center tabular-nums">
+                <td className="text-center tabular-nums">
                   {inc.days_lost > 0 ? (
                     <span className="font-medium text-semantic-error">
                       {inc.days_lost}
@@ -1274,7 +1277,7 @@ function IncidentsTab({
                     <span className="text-content-tertiary">0</span>
                   )}
                 </td>
-                <td className="px-4 py-3 text-center">
+                <td className="text-center">
                   <Badge
                     variant={INCIDENT_STATUS_COLORS[inc.status] ?? 'neutral'}
                     size="sm"
@@ -1284,7 +1287,7 @@ function IncidentsTab({
                     })}
                   </Badge>
                 </td>
-                <td className="px-4 py-3 text-right whitespace-nowrap">
+                <td className="text-right whitespace-nowrap">
                   <Button
                     variant="ghost"
                     size="sm"
@@ -1371,24 +1374,38 @@ function IncidentsTab({
 
     {/* New Incident Modal */}
     {showCreate && (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-lg animate-fade-in">
-        <div className="w-full max-w-2xl bg-surface-elevated rounded-xl shadow-xl border border-border animate-card-in mx-4 max-h-[90vh] overflow-y-auto" role="dialog" aria-modal="true" aria-label={t('safety.new_incident', { defaultValue: 'New Incident' })}>
-          <div className="flex items-center justify-between px-6 py-4 border-b border-border-light">
-            <h2 className="text-lg font-semibold text-content-primary">
-              {t('safety.new_incident', { defaultValue: 'New Incident' })}
-            </h2>
-            <button
-              onClick={() => setShowCreate(false)}
-              aria-label={t('common.close', { defaultValue: 'Close' })}
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-content-tertiary hover:bg-surface-secondary hover:text-content-primary transition-colors"
+      <WideModal
+        open
+        onClose={() => setShowCreate(false)}
+        size="md"
+        title={t('safety.new_incident', { defaultValue: 'New Incident' })}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setShowCreate(false)} disabled={createMut.isPending}>
+              {t('common.cancel', { defaultValue: 'Cancel' })}
+            </Button>
+            <Button
+              variant="primary"
+              onClick={() => {
+                if (!validateIncident()) return;
+                createMut.mutate(incidentForm);
+              }}
+              disabled={createMut.isPending || !canSubmitIncident}
             >
-              <X size={18} />
-            </button>
-          </div>
-          <div className="px-6 py-4 space-y-5">
+              {createMut.isPending ? (
+                <Loader2 size={16} className="animate-spin mr-1.5" />
+              ) : (
+                <Plus size={16} className="mr-1.5" />
+              )}
+              <span>{t('safety.report_incident', { defaultValue: 'Report Incident' })}</span>
+            </Button>
+          </>
+        }
+      >
+          <div className="space-y-5">
             {/* ── Incident Type Cards ── */}
             <div>
-              <label className="block text-sm font-medium text-content-primary mb-2">
+              <label className="oe-label">
                 {t('safety.type', { defaultValue: 'Incident Type' })}
               </label>
               <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
@@ -1408,7 +1425,7 @@ function IncidentsTab({
                           : 'border-border bg-surface-primary text-content-tertiary hover:border-border-light hover:bg-surface-secondary',
                       )}
                     >
-                      <TypeIcon size={18} />
+                      <TypeIcon size={20} />
                       <span className="text-2xs font-medium leading-tight">
                         {t(`safety.type_${tp}`, {
                           defaultValue: SAFETY_TYPE_LABELS[tp] ?? tp.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
@@ -1436,7 +1453,7 @@ function IncidentsTab({
 
             {/* Date */}
             <div>
-              <label htmlFor="incident-date" className="block text-sm font-medium text-content-primary mb-1.5">
+              <label htmlFor="incident-date" className="oe-label">
                 {t('safety.date', { defaultValue: 'Date' })} <span className="text-semantic-error">*</span>
               </label>
               <input
@@ -1448,14 +1465,14 @@ function IncidentsTab({
                   setIncidentForm((f) => ({ ...f, incident_date: e.target.value }));
                   if (incidentErrors.incident_date) setIncidentErrors((prev) => { const next = { ...prev }; delete next.incident_date; return next; });
                 }}
-                className={clsx(inputCls, incidentErrors.incident_date && 'border-semantic-error focus:ring-red-300 focus:border-semantic-error')}
+                className={inputCls} aria-invalid={!!(incidentErrors.incident_date)}
               />
               {incidentErrors.incident_date && <p className="mt-1 text-xs text-semantic-error">{incidentErrors.incident_date}</p>}
             </div>
 
             {/* Description */}
             <div>
-              <label htmlFor="incident-description" className="block text-sm font-medium text-content-primary mb-1.5">
+              <label htmlFor="incident-description" className="oe-label">
                 {t('tasks.field_description', { defaultValue: 'Description' })} <span className="text-semantic-error">*</span>
               </label>
               <textarea
@@ -1466,7 +1483,7 @@ function IncidentsTab({
                   if (incidentErrors.description) setIncidentErrors((prev) => { const next = { ...prev }; delete next.description; return next; });
                 }}
                 rows={3}
-                className={clsx(textareaCls, incidentErrors.description && 'border-semantic-error focus:ring-red-300 focus:border-semantic-error')}
+                className={textareaCls} aria-invalid={!!(incidentErrors.description)}
                 placeholder={t('safety.incident_desc_placeholder', { defaultValue: 'Describe what happened...' })}
               />
               {incidentErrors.description && <p className="mt-1 text-xs text-semantic-error">{incidentErrors.description}</p>}
@@ -1474,7 +1491,7 @@ function IncidentsTab({
 
             {/* Location */}
             <div>
-              <label htmlFor="incident-location" className="block text-sm font-medium text-content-primary mb-1.5">
+              <label htmlFor="incident-location" className="oe-label">
                 {t('safety.location', { defaultValue: 'Location' })}
               </label>
               <input
@@ -1497,7 +1514,7 @@ function IncidentsTab({
 
             {/* Treatment Type - Visual Toggle */}
             <div>
-              <label className="block text-sm font-medium text-content-primary mb-2">
+              <label className="oe-label">
                 {t('safety.treatment', { defaultValue: 'Treatment Type' })}
               </label>
               <div className="grid grid-cols-4 gap-2">
@@ -1512,12 +1529,12 @@ function IncidentsTab({
                         'flex items-center justify-center gap-1.5 rounded-lg border-2 px-3 py-2.5 transition-all text-center',
                         selected
                           ? opt.value === 'hospital'
-                            ? 'text-red-600 bg-red-50 border-red-200 ring-2 ring-red-300 dark:text-red-400 dark:bg-red-950/30 dark:border-red-800'
+                            ? 'text-semantic-error bg-semantic-error-bg border-semantic-error/30 ring-2 ring-semantic-error/30'
                             : opt.value === 'medical'
                               ? 'text-orange-600 bg-orange-50 border-orange-200 ring-2 ring-orange-300 dark:text-orange-400 dark:bg-orange-950/30 dark:border-orange-800'
                               : opt.value === 'first_aid'
-                                ? 'text-amber-600 bg-amber-50 border-amber-200 ring-2 ring-amber-300 dark:text-amber-400 dark:bg-amber-950/30 dark:border-amber-800'
-                                : 'text-gray-600 bg-gray-50 border-gray-200 ring-2 ring-gray-300 dark:text-gray-400 dark:bg-gray-800/50 dark:border-gray-700'
+                                ? 'text-semantic-warning bg-semantic-warning-bg border-semantic-warning/30 ring-2 ring-semantic-warning/30'
+                                : 'text-content-secondary bg-surface-secondary border-border-light ring-2 ring-border'
                           : 'border-border bg-surface-primary text-content-tertiary hover:border-border-light hover:bg-surface-secondary',
                       )}
                     >
@@ -1533,16 +1550,17 @@ function IncidentsTab({
             {/* Days Lost - only show if treatment is Medical or Hospital */}
             {(incidentForm.treatment_type === 'medical' || incidentForm.treatment_type === 'hospital') && (
               <div className="animate-fade-in">
-                <label htmlFor="incident-days-lost" className="block text-sm font-medium text-content-primary mb-1.5">
+                <label htmlFor="incident-days-lost" className="oe-label">
                   {t('safety.days_lost', { defaultValue: 'Days Lost' })}
                 </label>
                 <input
                   id="incident-days-lost"
                   type="number"
                   min="0"
+                  max={DAYS_LOST_MAX}
                   value={incidentForm.days_lost || ''}
-                  onChange={(e) => setIncidentForm((f) => ({ ...f, days_lost: Number(e.target.value) || 0 }))}
-                  className={inputCls + ' max-w-[120px]'}
+                  onChange={(e) => setIncidentForm((f) => ({ ...f, days_lost: clampDaysLost(e.target.value) }))}
+                  className={`${inputCls} max-w-[120px]`}
                   placeholder="0"
                 />
                 <p className="mt-1 text-xs text-content-quaternary">
@@ -1551,28 +1569,7 @@ function IncidentsTab({
               </div>
             )}
           </div>
-          <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-border-light">
-            <Button variant="ghost" onClick={() => setShowCreate(false)} disabled={createMut.isPending}>
-              {t('common.cancel', { defaultValue: 'Cancel' })}
-            </Button>
-            <Button
-              variant="primary"
-              onClick={() => {
-                if (!validateIncident()) return;
-                createMut.mutate(incidentForm);
-              }}
-              disabled={createMut.isPending || !canSubmitIncident}
-            >
-              {createMut.isPending ? (
-                <Loader2 size={16} className="animate-spin mr-1.5" />
-              ) : (
-                <Plus size={16} className="mr-1.5" />
-              )}
-              <span>{t('safety.report_incident', { defaultValue: 'Report Incident' })}</span>
-            </Button>
-          </div>
-        </div>
-      </div>
+      </WideModal>
     )}
     </>
   );
@@ -1582,6 +1579,7 @@ function IncidentsTab({
 
 function ObservationsTab({ projectId }: { projectId: string }) {
   const { t } = useTranslation();
+  const [photosFor, setPhotosFor] = useState<string | null>(null);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
@@ -1722,7 +1720,7 @@ function ObservationsTab({ projectId }: { projectId: string }) {
               defaultValue: 'Search observations...',
             })}
             aria-label={t('safety.search_observations', { defaultValue: 'Search observations...' })}
-            className="h-10 w-full rounded-lg border border-border bg-surface-primary ps-10 pe-3 text-sm text-content-primary placeholder:text-content-tertiary focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent"
+            className="oe-input ps-10"
           />
         </div>
         <Button
@@ -1732,7 +1730,7 @@ function ObservationsTab({ projectId }: { projectId: string }) {
             exportMut.isPending ? (
               <Loader2 size={14} className="animate-spin" />
             ) : (
-              <Download size={14} />
+              <Upload size={14} />
             )
           }
           onClick={() => exportMut.mutate()}
@@ -1752,25 +1750,25 @@ function ObservationsTab({ projectId }: { projectId: string }) {
 
       {/* Desktop table */}
       <div className="hidden md:block overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="oe-table">
           <thead>
-            <tr className="border-b border-border-light bg-surface-secondary/50">
-              <th className="px-4 py-3 text-left font-medium text-content-tertiary">
+            <tr className="bg-surface-secondary/50">
+              <th>
                 {t('safety.observation_number', { defaultValue: 'Observation #' })}
               </th>
-              <th className="px-4 py-3 text-left font-medium text-content-tertiary">
+              <th>
                 {t('safety.date', { defaultValue: 'Date' })}
               </th>
-              <th className="px-4 py-3 text-center font-medium text-content-tertiary">
+              <th className="text-center">
                 {t('safety.type', { defaultValue: 'Type' })}
               </th>
-              <th className="px-4 py-3 text-center font-medium text-content-tertiary">
+              <th className="text-center">
                 {t('safety.severity', { defaultValue: 'Severity' })}
               </th>
-              <th className="px-4 py-3 text-center font-medium text-content-tertiary">
+              <th className="text-center">
                 {t('safety.risk_score', { defaultValue: 'Risk Score' })}
               </th>
-              <th className="px-4 py-3 text-center font-medium text-content-tertiary">
+              <th className="text-center">
                 {t('common.status', { defaultValue: 'Status' })}
               </th>
             </tr>
@@ -1778,22 +1776,29 @@ function ObservationsTab({ projectId }: { projectId: string }) {
           <tbody>
             {filtered.length === 0 ? (
               <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-sm text-content-tertiary">
+                <td colSpan={6} className="text-center text-content-tertiary">
                   {t('safety.no_observations_match', { defaultValue: 'No matching observations' })}
                 </td>
               </tr>
             ) : filtered.map((obs) => (
+              <Fragment key={obs.id}>
               <tr
-                key={obs.id}
-                className="border-b border-border-light hover:bg-surface-secondary/30 transition-colors"
               >
-                <td className="px-4 py-3 font-mono text-xs text-content-primary">
+                <td className="font-mono">
                   {obs.observation_number}
+                  <button
+                    type="button"
+                    onClick={() => setPhotosFor(photosFor === obs.id ? null : obs.id)}
+                    aria-expanded={photosFor === obs.id}
+                    className="ml-2 font-sans text-2xs text-oe-blue hover:underline"
+                  >
+                    {t('photoArchive.strip.title')}
+                  </button>
                 </td>
-                <td className="px-4 py-3 text-content-secondary">
+                <td className="text-content-secondary">
                   <DateDisplay value={obs.date} />
                 </td>
-                <td className="px-4 py-3 text-center">
+                <td className="text-center">
                   <Badge
                     variant={OBS_TYPE_COLORS[obs.type] ?? 'neutral'}
                     size="sm"
@@ -1803,12 +1808,12 @@ function ObservationsTab({ projectId }: { projectId: string }) {
                     })}
                   </Badge>
                 </td>
-                <td className="px-4 py-3">
+                <td>
                   <div className="flex justify-center">
                     <SeverityDots level={obs.severity} />
                   </div>
                 </td>
-                <td className="px-4 py-3 text-center">
+                <td className="text-center">
                   <span
                     className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-semibold ${riskScoreColor(obs.risk_score)}`}
                   >
@@ -1818,7 +1823,7 @@ function ObservationsTab({ projectId }: { projectId: string }) {
                     </span>
                   </span>
                 </td>
-                <td className="px-4 py-3 text-center">
+                <td className="text-center">
                   <Badge
                     variant={OBS_STATUS_COLORS[obs.status] ?? 'neutral'}
                     size="sm"
@@ -1828,7 +1833,7 @@ function ObservationsTab({ projectId }: { projectId: string }) {
                     })}
                   </Badge>
                   {obs.risk_score > 15 && (
-                    <div className="text-2xs text-red-600 mt-1">
+                    <div className="text-2xs text-semantic-error mt-1">
                       {t('safety.high_risk_hint', { defaultValue: 'High risk \u2014 consider scheduling an inspection' })}
                       <Button variant="ghost" size="sm" className="text-2xs ml-1" onClick={(e) => { e.stopPropagation(); navigate('/inspections'); }}>
                         {t('safety.create_inspection_link', { defaultValue: 'Create Inspection \u2192' })}
@@ -1837,6 +1842,14 @@ function ObservationsTab({ projectId }: { projectId: string }) {
                   )}
                 </td>
               </tr>
+              {photosFor === obs.id && (
+                <tr>
+                  <td colSpan={6}>
+                    <PhotoStrip projectId={projectId} kind="safety_obs" targetId={obs.id} />
+                  </td>
+                </tr>
+              )}
+              </Fragment>
             ))}
           </tbody>
         </table>
@@ -1870,12 +1883,23 @@ function ObservationsTab({ projectId }: { projectId: string }) {
               </span>
             </div>
             {obs.risk_score > 15 && (
-              <div className="text-2xs text-red-600 mt-2">
+              <div className="text-2xs text-semantic-error mt-2">
                 {t('safety.high_risk_hint', { defaultValue: 'High risk \u2014 consider scheduling an inspection' })}
                 <Button variant="ghost" size="sm" className="text-2xs ml-1" onClick={() => navigate('/inspections')}>
                   {t('safety.create_inspection_link', { defaultValue: 'Create Inspection \u2192' })}
                 </Button>
               </div>
+            )}
+            <button
+              type="button"
+              onClick={() => setPhotosFor(photosFor === obs.id ? null : obs.id)}
+              aria-expanded={photosFor === obs.id}
+              className="mt-2 text-xs text-oe-blue hover:underline"
+            >
+              {t('photoArchive.strip.title')}
+            </button>
+            {photosFor === obs.id && (
+              <PhotoStrip projectId={projectId} kind="safety_obs" targetId={obs.id} className="mt-2" />
             )}
           </Card>
         ))}
@@ -1885,24 +1909,38 @@ function ObservationsTab({ projectId }: { projectId: string }) {
 
     {/* New Observation Modal */}
     {showCreate && (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-lg animate-fade-in">
-        <div className="w-full max-w-2xl bg-surface-elevated rounded-xl shadow-xl border border-border animate-card-in mx-4 max-h-[90vh] overflow-y-auto" role="dialog" aria-modal="true" aria-label={t('safety.new_observation', { defaultValue: 'New Observation' })}>
-          <div className="flex items-center justify-between px-6 py-4 border-b border-border-light">
-            <h2 className="text-lg font-semibold text-content-primary">
-              {t('safety.new_observation', { defaultValue: 'New Observation' })}
-            </h2>
-            <button
-              onClick={() => setShowCreate(false)}
-              aria-label={t('common.close', { defaultValue: 'Close' })}
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-content-tertiary hover:bg-surface-secondary hover:text-content-primary transition-colors"
+      <WideModal
+        open
+        onClose={() => setShowCreate(false)}
+        size="md"
+        title={t('safety.new_observation', { defaultValue: 'New Observation' })}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setShowCreate(false)} disabled={createObsMut.isPending}>
+              {t('common.cancel', { defaultValue: 'Cancel' })}
+            </Button>
+            <Button
+              variant="primary"
+              onClick={() => {
+                if (!validateObs()) return;
+                createObsMut.mutate(obsForm);
+              }}
+              disabled={createObsMut.isPending || !canSubmitObs}
             >
-              <X size={18} />
-            </button>
-          </div>
-          <div className="px-6 py-4 space-y-5">
+              {createObsMut.isPending ? (
+                <Loader2 size={16} className="animate-spin mr-1.5" />
+              ) : (
+                <Plus size={16} className="mr-1.5" />
+              )}
+              <span>{t('safety.record_observation', { defaultValue: 'Record Observation' })}</span>
+            </Button>
+          </>
+        }
+      >
+          <div className="space-y-5">
             {/* ── Observation Type Cards ── */}
             <div>
-              <label className="block text-sm font-medium text-content-primary mb-2">
+              <label className="oe-label">
                 {t('safety.type', { defaultValue: 'Observation Type' })}
               </label>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -1922,7 +1960,7 @@ function ObservationsTab({ projectId }: { projectId: string }) {
                           : 'border-border bg-surface-primary text-content-tertiary hover:border-border-light hover:bg-surface-secondary',
                       )}
                     >
-                      <TypeIcon size={18} />
+                      <TypeIcon size={20} />
                       <span className="text-2xs font-medium leading-tight">
                         {t(`safety.obs_type_${tp}`, {
                           defaultValue: tp.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
@@ -1941,7 +1979,7 @@ function ObservationsTab({ projectId }: { projectId: string }) {
 
             {/* Description */}
             <div>
-              <label htmlFor="obs-description" className="block text-sm font-medium text-content-primary mb-1.5">
+              <label htmlFor="obs-description" className="oe-label">
                 {t('tasks.field_description', { defaultValue: 'Description' })} <span className="text-semantic-error">*</span>
               </label>
               <textarea
@@ -1952,7 +1990,7 @@ function ObservationsTab({ projectId }: { projectId: string }) {
                   if (obsErrors.description) setObsErrors((prev) => { const next = { ...prev }; delete next.description; return next; });
                 }}
                 rows={3}
-                className={clsx(textareaCls, obsErrors.description && 'border-semantic-error focus:ring-red-300 focus:border-semantic-error')}
+                className={textareaCls} aria-invalid={!!(obsErrors.description)}
                 placeholder={t('safety.obs_desc_placeholder', { defaultValue: 'Describe the observation...' })}
               />
               {obsErrors.description && <p className="mt-1 text-xs text-semantic-error">{obsErrors.description}</p>}
@@ -1960,7 +1998,7 @@ function ObservationsTab({ projectId }: { projectId: string }) {
 
             {/* Location */}
             <div>
-              <label htmlFor="obs-location" className="block text-sm font-medium text-content-primary mb-1.5">
+              <label htmlFor="obs-location" className="oe-label">
                 {t('safety.location', { defaultValue: 'Location' })}
               </label>
               <input
@@ -1974,7 +2012,7 @@ function ObservationsTab({ projectId }: { projectId: string }) {
 
             {/* ── Severity Visual 1-5 Scale ── */}
             <div>
-              <label className="block text-sm font-medium text-content-primary mb-2">
+              <label className="oe-label">
                 {t('safety.severity', { defaultValue: 'Severity' })}
               </label>
               <div className="flex items-center gap-2">
@@ -1992,12 +2030,12 @@ function ObservationsTab({ projectId }: { projectId: string }) {
                           'inline-block h-5 w-5 rounded-full transition-colors',
                           v <= obsForm.severity
                             ? obsForm.severity >= 4
-                              ? 'bg-red-500'
+                              ? 'bg-semantic-error'
                               : obsForm.severity >= 3
                                 ? 'bg-orange-400'
                                 : obsForm.severity >= 2
-                                  ? 'bg-yellow-400'
-                                  : 'bg-green-400'
+                                  ? 'bg-semantic-warning'
+                                  : 'bg-semantic-success'
                             : 'bg-surface-tertiary',
                         )}
                       />
@@ -2012,7 +2050,7 @@ function ObservationsTab({ projectId }: { projectId: string }) {
 
             {/* ── Likelihood Visual 1-5 Scale ── */}
             <div>
-              <label className="block text-sm font-medium text-content-primary mb-2">
+              <label className="oe-label">
                 {t('safety.likelihood', { defaultValue: 'Likelihood' })}
               </label>
               <div className="flex items-center gap-2">
@@ -2030,12 +2068,12 @@ function ObservationsTab({ projectId }: { projectId: string }) {
                           'inline-block h-5 w-5 rounded-full transition-colors',
                           v <= obsForm.likelihood
                             ? obsForm.likelihood >= 4
-                              ? 'bg-red-500'
+                              ? 'bg-semantic-error'
                               : obsForm.likelihood >= 3
                                 ? 'bg-orange-400'
                                 : obsForm.likelihood >= 2
-                                  ? 'bg-yellow-400'
-                                  : 'bg-green-400'
+                                  ? 'bg-semantic-warning'
+                                  : 'bg-semantic-success'
                             : 'bg-surface-tertiary',
                         )}
                       />
@@ -2066,28 +2104,7 @@ function ObservationsTab({ projectId }: { projectId: string }) {
               </p>
             </div>
           </div>
-          <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-border-light">
-            <Button variant="ghost" onClick={() => setShowCreate(false)} disabled={createObsMut.isPending}>
-              {t('common.cancel', { defaultValue: 'Cancel' })}
-            </Button>
-            <Button
-              variant="primary"
-              onClick={() => {
-                if (!validateObs()) return;
-                createObsMut.mutate(obsForm);
-              }}
-              disabled={createObsMut.isPending || !canSubmitObs}
-            >
-              {createObsMut.isPending ? (
-                <Loader2 size={16} className="animate-spin mr-1.5" />
-              ) : (
-                <Plus size={16} className="mr-1.5" />
-              )}
-              <span>{t('safety.record_observation', { defaultValue: 'Record Observation' })}</span>
-            </Button>
-          </div>
-        </div>
-      </div>
+      </WideModal>
     )}
     </>
   );

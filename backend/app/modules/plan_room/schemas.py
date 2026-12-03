@@ -63,9 +63,12 @@ class PlanPinResponse(BaseModel):
 class OverlayPin(BaseModel):
     """A positioned pin composited onto a page overlay.
 
-    ``kind`` is ``punch`` (a punch-list defect pin read from the punchlist
-    module) or ``plan`` (a Plan Room photo / note pin owned here). Fields not
-    relevant to a given kind are ``None``.
+    ``kind`` is ``plan`` (a Plan Room photo / note pin owned here) or the kind
+    of an anchored issue (``punch``, ``rfi``, ``ncr``, ``inspection``, ``task``)
+    read through the issue anchors module. Fields not relevant to a given kind
+    are ``None``. An issue pin raised on an earlier revision of the sheet is
+    ``carried_over``; ``mapping`` says whether a drawing compare placed it
+    (``aligned``) or it kept its old coordinates (``unaligned``).
     """
 
     kind: str
@@ -79,6 +82,14 @@ class OverlayPin(BaseModel):
     assigned_to: str | None = None
     photo_ref: str | None = None
     file_version_id: str | None = None
+    number: str | None = None
+    status_bucket: str | None = None
+    markup_id: str | None = None
+    source_document_id: str | None = None
+    raised_on_revision: str | None = None
+    carried_over: bool = False
+    mapping: str | None = None
+    record_link: str | None = None
 
 
 class OverlayMarkup(BaseModel):
@@ -134,6 +145,8 @@ class OverlayVersion(BaseModel):
     document_id: str
     revision_code: str | None = None
     is_current_revision: bool | None = None
+    # The revision to open instead when this one is superseded (None when this is current).
+    current_document_id: str | None = None
 
 
 class OverlaysResponse(BaseModel):
@@ -146,3 +159,23 @@ class OverlaysResponse(BaseModel):
     markups: list[OverlayMarkup] = Field(default_factory=list)
     measurements: list[OverlayMeasurement] = Field(default_factory=list)
     photos: list[OverlayPhoto] = Field(default_factory=list)
+
+
+class PlanRoomDrawing(BaseModel):
+    """One drawing the Plan Room can open, with its place in the revision chain."""
+
+    id: str
+    filename: str
+    revision_code: str | None = None
+    drawing_number: str | None = None
+    discipline: str | None = None
+    cde_state: str | None = None
+    is_current_revision: bool = True
+    current_document_id: str | None = None
+
+
+class PlanRoomDrawingsResponse(BaseModel):
+    """Drawings of a project; ``superseded_hidden`` counts earlier revisions left out."""
+
+    items: list[PlanRoomDrawing]
+    superseded_hidden: int = 0

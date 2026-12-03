@@ -41,6 +41,7 @@ import { OrderInvoicedSummary } from './OrderInvoicedSummary';
 import { DateDisplay } from '@/shared/ui/DateDisplay';
 import { ContactSearchInput } from '@/shared/ui/ContactSearchInput';
 import { apiGet, apiPost, apiPatch, type Page } from '@/shared/lib/api';
+import { useRoleReason } from '@/shared/lib/permissionReason';
 import { TruncationNotice } from '@/shared/ui/TruncationNotice';
 import { useToastStore } from '@/stores/useToastStore';
 import { useProjectContextStore } from '@/stores/useProjectContextStore';
@@ -55,6 +56,7 @@ import {
 } from './api';
 import { PURCHASING_DOCUMENT_LOCALES } from '@/shared/lib/documentExport';
 import { RecordPdfButton } from '@/shared/ui/RegisterExport';
+import { useLayoutCustomizer } from '@/features/doc-templates';
 import { PORemovalDialog, removalVerbFor } from './PORemovalDialog';
 import { procurementGuide } from './procurementGuide';
 import { SupplierScorecardModal } from './SupplierScorecardModal';
@@ -62,6 +64,7 @@ import { InsightsPanel, InsightsToggleButton, useModuleInsights } from '@/featur
 import { buildProcurementInsights } from './procurementInsights';
 import { VendorPrequalBadge } from './VendorPrequalBadge';
 import { BillPositionPicker } from './BillPositionPicker';
+import { BudgetLinePicker } from '@/features/costmodel/BudgetLinePicker';
 import { RetainagePanel, RetainageBadge } from './RetainagePanel';
 import { SupplierConfirmationModal } from './SupplierConfirmationModal';
 import { POStatusPipeline } from './POStatusPipeline';
@@ -72,6 +75,8 @@ import { RecordDeliveryModal } from './RecordDeliveryModal';
 import { LineRequirements, changedRequirements } from './LineRequirements';
 import { ConfirmReceiptDialog, type ConfirmableReceipt } from './ConfirmReceiptDialog';
 import { fmtFixed } from '@/shared/lib/formatters';
+import { canUpdatePurchaseOrders } from './poPermissions';
+import { CASH_TERMS, NET_DAY_OPTIONS, isStandardPaymentTerms, paymentTermsToWire, paymentTermsToForm } from './paymentTerms';
 import { orderSource, rfqDeepLink } from '@/shared/lib/awardChainLinks';
 import { RelatedRecordLink } from '@/shared/ui/RelatedRecordLink';
 
@@ -169,9 +174,14 @@ interface POItemResponse {
   // the money row holds no position column. Null for a line bought outside the
   // bill, and for one whose cost line came from no position.
   boq_position_id: string | null;
+  // The budget line (cost code x cost type) the line's commitment rolls into.
+  budget_line_id?: string | null;
   // The requisition line this order line was raised from by a conversion,
   // null for a line typed into the order by hand.
   requisition_item_id?: string | null;
+  // Where the cost lands in the books: a cost centre or cost code, and the WBS node.
+  cost_category?: string | null;
+  wbs_id?: string | null;
   sort_order: number;
   required_certificate_type?: string | null;
   requires_inspection?: boolean;
@@ -196,6 +206,7 @@ interface POResponse {
   amount_total: string | number;
   status: string;
   payment_terms: string | null;
+  delivery_address?: string | null;
   notes: string | null;
   invoice_tolerance_pct?: string | null;
   invoice_tolerance_abs?: string | null;
@@ -236,12 +247,18 @@ interface POLineItemForm {
    * this form. See `backend/app/modules/procurement/cost_spine.py`.
    */
   boq_position_id: string | null;
+  /** Budget line the commitment is booked to; carried through an edit so replacing lines keeps it. */
+  budget_line_id?: string | null;
   /**
    * The requisition line this order line came from, carried through an edit
    * untouched. A PATCH that replaces the lines rewrites every row, and a line
    * sent back without it loses its link to the requisition and the BOQ.
    */
   requisition_item_id?: string | null;
+  /** Cost centre / cost code the line is booked to; free text from the buyer's chart. */
+  cost_category?: string;
+  /** WBS node, carried through an edit untouched so replacing lines does not drop it. */
+  wbs_id?: string | null;
   /** The saved line, when editing; requirement changes on a locked order go to it. */
   id?: string;
   /** What a delivery of the line must arrive with: a certificate type code, or ''. */
@@ -251,7 +268,7 @@ interface POLineItemForm {
 
 /** The figures of a line, without its delivery requirements. */
 function lineFigures(items: POLineItemForm[]) {
-  return items.map((li) => [li.description, li.quantity, li.unit, li.unit_rate, li.amount, li.boq_position_id]);
+  return items.map((li) => [li.description, li.quantity, li.unit, li.unit_rate, li.amount, li.boq_position_id, li.cost_category ?? '', li.budget_line_id ?? null]);
 }
 
 
@@ -263,6 +280,7 @@ interface POFormState {
   delivery_date: string;
   currency: string;
   payment_terms: string;
+  delivery_address: string;
   notes: string;
   // How far a supplier invoice may run past the order before the match warns.
   // Empty means no allowance beyond rounding.
@@ -286,14 +304,14 @@ interface POFormState {
  * untouched field look edited.
  */
 function poFormFromResponse(po: POResponse, projectCurrency: string): POFormState {
-  const payTermMatch = (po.payment_terms ?? '').match(/(\d+)/);
   return {
     vendor_contact_id: po.vendor_contact_id ?? '',
     vendor_display: po.vendor_name ?? '',
     po_type: po.po_type === 'blanket' || po.po_type === 'service' ? po.po_type : 'standard',
     delivery_date: po.delivery_date ?? '',
     currency: po.currency_code || projectCurrency || '',
-    payment_terms: payTermMatch?.[1] ?? '30',
+    payment_terms: paymentTermsToForm(po.payment_terms),
+    delivery_address: po.delivery_address ?? '',
     notes: po.notes ?? '',
     invoice_tolerance_pct: po.invoice_tolerance_pct ?? '',
     invoice_tolerance_abs: po.invoice_tolerance_abs ?? '',
@@ -309,7 +327,10 @@ function poFormFromResponse(po: POResponse, projectCurrency: string): POFormStat
             // quietly send the line back unattributed. The picker resolves the
             // id to a readable position even when it sorts past the first page.
             boq_position_id: it.boq_position_id ?? null,
+            budget_line_id: it.budget_line_id ?? null,
             requisition_item_id: it.requisition_item_id ?? null,
+            cost_category: it.cost_category ?? '',
+            wbs_id: it.wbs_id ?? null,
             id: it.id,
             required_certificate_type: it.required_certificate_type ?? '',
             requires_inspection: Boolean(it.requires_inspection),
@@ -375,7 +396,7 @@ export function parseIncomingBuyList(raw: unknown): POLineItemForm[] {
 /* ── Constants ────────────────────────────────────────────────────────── */
 
 const inputCls =
-  'h-10 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue';
+  'oe-input oe-input-lg';
 
 /** Common currency shortlist - NOT a default. The PO's actual currency is
  *  inherited from the project (task #217); the project's resolved currency
@@ -506,7 +527,7 @@ export function ProcurementPage() {
       apiGet<{ currency: string }>(`/v1/finance/dashboard/?project_id=${projectId}`),
     enabled: !!projectId,
   });
-  const insights = useModuleInsights('procurement', { defaultOpen: true });
+  const insights = useModuleInsights('procurement');
   const { datasets: insightDatasets, builtins: insightBuiltins } = useMemo(
     () => buildProcurementInsights(insightOrders, insightDashboard?.currency || 'EUR', t),
     [insightOrders, insightDashboard, t],
@@ -516,27 +537,27 @@ export function ProcurementPage() {
     {
       key: 'requisitions',
       label: t('procurement.requisitions.tab', { defaultValue: 'Requisitions' }),
-      icon: <FileText size={15} />,
+      icon: <FileText size={16} />,
     },
     {
       key: 'purchase-orders',
       label: t('procurement.purchase_orders', { defaultValue: 'Purchase Orders' }),
-      icon: <Package size={15} />,
+      icon: <Package size={16} />,
     },
     {
       key: 'goods-receipts',
       label: t('procurement.goods_receipts', { defaultValue: 'Goods Receipts' }),
-      icon: <ClipboardCheck size={15} />,
+      icon: <ClipboardCheck size={16} />,
     },
     {
       key: 'vendors',
       label: t('supplier_catalogs.tab_vendors', { defaultValue: 'Vendors' }),
-      icon: <Truck size={15} />,
+      icon: <Truck size={16} />,
     },
     {
       key: 'catalog',
       label: t('supplier_catalogs.tab_catalog', { defaultValue: 'Catalog' }),
-      icon: <Boxes size={15} />,
+      icon: <Boxes size={16} />,
     },
   ];
 
@@ -616,14 +637,14 @@ export function ProcurementPage() {
 
       {/* No-project warning */}
       {!projectId && (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-300">
+        <div className="rounded-lg border border-semantic-warning/30 bg-semantic-warning-bg p-4 text-sm text-semantic-warning">
           {t('common.select_project_hint', { defaultValue: 'Select a project from the header to get started.' })}
         </div>
       )}
 
       {/* Tab Bar */}
       <div
-        className="flex items-center gap-1 border-b border-border-light"
+        className="flex items-center gap-1 overflow-x-auto border-b border-border-light"
         role="tablist"
         aria-label={t('procurement.title', { defaultValue: 'Procurement' })}
       >
@@ -635,7 +656,7 @@ export function ProcurementPage() {
             aria-selected={activeTab === tab.key}
             onClick={() => setActiveTab(tab.key)}
             className={`
-              flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-all
+              flex shrink-0 items-center gap-2 whitespace-nowrap px-4 py-2.5 text-sm font-medium border-b-2 transition-all
               ${
                 activeTab === tab.key
                   ? 'border-oe-blue text-oe-blue'
@@ -652,15 +673,11 @@ export function ProcurementPage() {
       {/* Tab Content. Vendors and the catalog belong to the company, not a
           project, so they open without one. */}
       {activeTab === 'vendors' || activeTab === 'catalog' ? (
-        <Suspense fallback={<Loader2 size={18} className="animate-spin text-content-tertiary" />}>
+        <Suspense fallback={<Loader2 size={20} className="animate-spin text-content-tertiary" />}>
           <SupplierCatalogsPage embeddedTab={activeTab} />
         </Suspense>
       ) : !projectId ? (
         <RequiresProject
-          emptyHint={t('procurement.select_project', {
-            defaultValue:
-              'Open a project first to view its procurement data',
-          })}
         >{null}</RequiresProject>
       ) : (
         <>
@@ -701,11 +718,19 @@ function PurchaseOrdersTab({
   focusPoId: string | null;
 }) {
   const { t } = useTranslation();
+  const poLayout = useLayoutCustomizer(
+    'procurement.purchase_order',
+    t('procurement.po_document', { defaultValue: 'Purchase order' }),
+  );
   const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
   const addToast = useToastStore((s) => s.addToast);
   const userRole = useAuthStore((s) => s.userRole);
   const isManager = userRole === 'admin' || userRole === 'manager';
+  // Same bar as the server's `procurement.update`, so Edit is not hidden from editors.
+  const canEditPO = canUpdatePurchaseOrders(userRole);
+  const editReason = useRoleReason(canEditPO, 'editor');
+  const managerReason = useRoleReason(isManager, 'manager');
 
   // 3-way match: rows hovered or focused fetch their match status on demand
   // (we never bulk-fetch on list load to avoid N×fetch on big projects).
@@ -775,6 +800,7 @@ function PurchaseOrdersTab({
     delivery_date: '',
     currency: '',
     payment_terms: '30',
+    delivery_address: '',
     notes: '',
     invoice_tolerance_pct: '',
     invoice_tolerance_abs: '',
@@ -796,7 +822,7 @@ function PurchaseOrdersTab({
   const emptyPoForm = {
     vendor_contact_id: '', vendor_display: '', po_type: 'standard' as 'standard' | 'blanket' | 'service',
     delivery_date: '', currency: '', payment_terms: '30',
-    notes: '', invoice_tolerance_pct: '', invoice_tolerance_abs: '',
+    delivery_address: '', notes: '', invoice_tolerance_pct: '', invoice_tolerance_abs: '',
     items: [{ ...emptyLine }] as POLineItemForm[],
   };
 
@@ -889,6 +915,13 @@ function PurchaseOrdersTab({
     }));
   };
 
+  const setLineBudgetLine = (idx: number, budgetLineId: string | null) => {
+    setPoForm((prev) => ({
+      ...prev,
+      items: prev.items.map((li, i) => (i === idx ? { ...li, budget_line_id: budgetLineId } : li)),
+    }));
+  };
+
   const addLineItem = () => {
     setPoForm((prev) => ({ ...prev, items: [...prev.items, { ...emptyLine }] }));
   };
@@ -963,7 +996,8 @@ function PurchaseOrdersTab({
         // is the tax, as before the rate existed.
         ...(poRate !== null ? { tax_rate_pct: poRateText } : { tax_amount: poTaxInput || '0' }),
         amount_total: String(poTotal.toFixed(2)),
-        payment_terms: `Net ${data.payment_terms}`,
+        payment_terms: paymentTermsToWire(data.payment_terms),
+        delivery_address: data.delivery_address.trim() || undefined,
         notes: data.notes || undefined,
         invoice_tolerance_pct: data.invoice_tolerance_pct.trim() || undefined,
         invoice_tolerance_abs: data.invoice_tolerance_abs.trim() || undefined,
@@ -979,7 +1013,9 @@ function PurchaseOrdersTab({
             // Omitted rather than sent as null when the line is unattributed:
             // the field is optional on POItemCreate and an absent one reads the
             // same as an unlinked line without asking the server to resolve it.
+            cost_category: li.cost_category?.trim() || undefined,
             boq_position_id: li.boq_position_id || undefined,
+            budget_line_id: li.budget_line_id || undefined,
             required_certificate_type: li.required_certificate_type || undefined,
             requires_inspection: Boolean(li.requires_inspection),
             sort_order: idx,
@@ -1030,8 +1066,9 @@ function PurchaseOrdersTab({
       }
       if (data.currency !== base.currency) body.currency_code = data.currency;
       if (data.payment_terms !== base.payment_terms) {
-        body.payment_terms = `Net ${data.payment_terms}`;
+        body.payment_terms = paymentTermsToWire(data.payment_terms);
       }
+      if (data.delivery_address !== base.delivery_address) body.delivery_address = data.delivery_address.trim();
       if (data.notes !== base.notes) body.notes = data.notes || undefined;
       // An emptied allowance is sent as '' so the server clears it.
       if (data.invoice_tolerance_pct !== base.invoice_tolerance_pct) {
@@ -1050,7 +1087,10 @@ function PurchaseOrdersTab({
             amount: li.amount || '0',
             unit_rate: li.unit_rate || '0',
             boq_position_id: li.boq_position_id || undefined,
+            budget_line_id: li.budget_line_id || undefined,
             requisition_item_id: li.requisition_item_id || undefined,
+            cost_category: li.cost_category?.trim() || undefined,
+            wbs_id: li.wbs_id || undefined,
             required_certificate_type: li.required_certificate_type || undefined,
             requires_inspection: Boolean(li.requires_inspection),
             sort_order: idx,
@@ -1255,7 +1295,7 @@ function PurchaseOrdersTab({
 
   if (isError) {
     return (
-      <Card className="py-12">
+      <Card>
         <RecoveryCard error={error} onRetry={() => refetch()} />
       </Card>
     );
@@ -1289,10 +1329,10 @@ function PurchaseOrdersTab({
       ? t('procurement.edit_po', { defaultValue: 'Edit purchase order' })
       : t('procurement.new_po', { defaultValue: 'New Purchase Order' });
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-lg animate-fade-in">
+      <div className="fixed inset-0 z-modal flex items-center justify-center bg-black/70 backdrop-blur-lg animate-fade-in">
         <div className="w-full max-w-5xl bg-surface-elevated rounded-xl shadow-xl border border-border animate-card-in mx-4 max-h-[88vh] flex flex-col" role="dialog" aria-modal="true" aria-label={modalTitle}>
           <div className="flex items-center justify-between px-6 py-4 border-b border-border-light sticky top-0 z-10 bg-surface-elevated rounded-t-xl">
-            <h2 className="text-lg font-semibold text-content-primary">
+            <h2 className="oe-section-title">
               {modalTitle}
             </h2>
             <button
@@ -1300,7 +1340,7 @@ function PurchaseOrdersTab({
               aria-label={t('common.close', { defaultValue: 'Close' })}
               className="flex h-8 w-8 items-center justify-center rounded-lg text-content-tertiary hover:bg-surface-secondary hover:text-content-primary transition-colors"
             >
-              <X size={18} />
+              <X size={20} />
             </button>
           </div>
           <div className="px-6 py-5 space-y-5 overflow-y-auto flex-1">
@@ -1333,13 +1373,13 @@ function PurchaseOrdersTab({
                 phones. The previous single-column stack made the form
                 feel "narrow" even on a 27" monitor. */}
             <div>
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-content-tertiary mb-3">
+              <h3 className="oe-overline mb-3">
                 {t('procurement.section_order_details', { defaultValue: 'Order Details' })}
               </h3>
               <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
                 {/* Vendor - takes 2 columns on lg to keep the search input usable */}
                 <div ref={firstFieldRef} className="lg:col-span-2">
-                  <label className="block text-sm font-medium text-content-primary mb-1.5">
+                  <label className="oe-label">
                     {t('procurement.vendor', { defaultValue: 'Vendor' })}
                   </label>
                   {figuresLocked ? (
@@ -1349,7 +1389,7 @@ function PurchaseOrdersTab({
                       disabled
                       value={poForm.vendor_display || '-'}
                       aria-label={t('procurement.vendor', { defaultValue: 'Vendor' })}
-                      className={clsx(inputCls, 'bg-surface-secondary/50 cursor-not-allowed')}
+                      className={clsx(inputCls, 'cursor-not-allowed')}
                     />
                   ) : (
                     <ContactSearchInput
@@ -1364,7 +1404,7 @@ function PurchaseOrdersTab({
                 </div>
                 {/* Delivery date */}
                 <div>
-                  <label className="block text-sm font-medium text-content-primary mb-1.5">
+                  <label className="oe-label">
                     {t('procurement.delivery_date', { defaultValue: 'Delivery Date' })}
                   </label>
                   <input
@@ -1376,7 +1416,7 @@ function PurchaseOrdersTab({
                 </div>
                 {/* PO Type - visual toggle, full-row */}
                 <div className="lg:col-span-3">
-                  <label className="block text-sm font-medium text-content-primary mb-2">
+                  <label className="oe-label">
                     {t('procurement.po_type', { defaultValue: 'PO Type' })}
                   </label>
                   <div className="flex flex-wrap items-center gap-2">
@@ -1402,7 +1442,7 @@ function PurchaseOrdersTab({
 
             {/* ── Section: Items ── */}
             <div>
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-content-tertiary mb-3">
+              <h3 className="oe-overline mb-3">
                 {t('procurement.section_items', { defaultValue: 'Items' })} <span className="text-semantic-error">*</span>
               </h3>
               <div className="space-y-2">
@@ -1439,7 +1479,7 @@ function PurchaseOrdersTab({
                           defaultValue: 'Description for line {{line}}',
                           line: idx + 1,
                         })}
-                        className={clsx(inputCls, 'h-9 text-xs')}
+                        className={clsx('oe-input', 'oe-input-sm')}
                       />
                       <BillPositionPicker
                         projectId={projectId}
@@ -1447,6 +1487,34 @@ function PurchaseOrdersTab({
                         onChange={(boqPositionId) => setLinePosition(idx, boqPositionId)}
                         line={idx + 1}
                         disabled={figuresLocked}
+                      />
+                      <BudgetLinePicker
+                        projectId={projectId}
+                        value={li.budget_line_id ?? null}
+                        onChange={(budgetLineId) => setLineBudgetLine(idx, budgetLineId)}
+                        line={idx + 1}
+                        disabled={figuresLocked || !canEditPO}
+                        disabledReason={
+                          !canEditPO
+                            ? t('costmodel.ctg_pick_readonly', {
+                                defaultValue: 'Your role can read budget lines but not change this link.',
+                              })
+                            : t('costmodel.ctg_pick_locked', {
+                                defaultValue: 'Locked once the order leaves draft.',
+                              })
+                        }
+                      />
+                      <input
+                        value={li.cost_category ?? ''}
+                        disabled={figuresLocked}
+                        maxLength={100}
+                        onChange={(e) => updateLineItem(idx, 'cost_category', e.target.value)}
+                        placeholder={t('procurement.cost_code_placeholder', { defaultValue: 'Cost centre / cost code' })}
+                        aria-label={t('procurement.cost_code_for', {
+                          defaultValue: 'Cost centre or cost code for line {{line}}',
+                          line: idx + 1,
+                        })}
+                        className={clsx('oe-input', 'oe-input-sm')}
                       />
                       <LineRequirements
                         line={idx + 1}
@@ -1467,7 +1535,7 @@ function PurchaseOrdersTab({
                         defaultValue: 'Quantity for line {{line}}',
                         line: idx + 1,
                       })}
-                      className={clsx(inputCls, 'h-9 text-xs')}
+                      className={clsx('oe-input', 'oe-input-sm')}
                     />
                     <input
                       value={li.unit}
@@ -1478,7 +1546,7 @@ function PurchaseOrdersTab({
                         defaultValue: 'Unit for line {{line}}',
                         line: idx + 1,
                       })}
-                      className={clsx(inputCls, 'h-9 text-xs')}
+                      className={clsx('oe-input', 'oe-input-sm')}
                     />
                     <input
                       type="number"
@@ -1491,7 +1559,7 @@ function PurchaseOrdersTab({
                         defaultValue: 'Unit rate for line {{line}}',
                         line: idx + 1,
                       })}
-                      className={clsx(inputCls, 'h-9 text-xs')}
+                      className={clsx('oe-input', 'oe-input-sm')}
                     />
                     <input
                       type="text"
@@ -1502,14 +1570,14 @@ function PurchaseOrdersTab({
                         defaultValue: 'Amount for line {{line}}',
                         line: idx + 1,
                       })}
-                      className={clsx(inputCls, 'h-9 text-xs bg-surface-secondary/50 cursor-default')}
+                      className={clsx('oe-input', 'oe-input-sm cursor-default')}
                       tabIndex={-1}
                     />
                     <button
                       type="button"
                       onClick={() => removeLineItem(idx)}
                       disabled={figuresLocked}
-                      className="flex h-9 w-8 items-center justify-center rounded-lg text-content-tertiary hover:text-semantic-error hover:bg-red-50 dark:hover:bg-red-950/20 transition-colors disabled:opacity-40 disabled:pointer-events-none"
+                      className="flex h-9 w-8 items-center justify-center rounded-lg text-content-tertiary hover:text-semantic-error hover:bg-semantic-error-bg transition-colors disabled:opacity-40 disabled:pointer-events-none"
                       title={t('common.remove', { defaultValue: 'Remove' })}
                       aria-label={t('procurement.remove_line', {
                         defaultValue: 'Remove line {{line}}',
@@ -1558,7 +1626,7 @@ function PurchaseOrdersTab({
                         setPoTaxRateTouched(true);
                         setPoTaxRateInput(e.target.value);
                       }}
-                      className={clsx(inputCls, 'h-8 text-xs pr-7 text-right', poRateInvalid && 'border-semantic-error')}
+                      className={clsx('oe-input', 'oe-input-sm pr-7 text-right')}
                       placeholder={t('procurement.vat_rate_none', { defaultValue: 'none' })}
                     />
                     <span className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2.5 text-2xs text-content-tertiary font-medium">
@@ -1580,28 +1648,28 @@ function PurchaseOrdersTab({
                       disabled={figuresLocked || poRateApplies}
                       aria-label={t('procurement.tax', { defaultValue: 'Tax' })}
                       onChange={(e) => setPoTaxInput(e.target.value)}
-                      className={clsx(inputCls, 'h-8 text-xs pl-10 text-right')}
+                      className={clsx('oe-input', 'oe-input-sm pl-10 text-right')}
                       placeholder="0.00"
                     />
                   </div>
                 </div>
                 <div className="flex items-center justify-between rounded-lg bg-surface-secondary/60 px-3 py-2.5">
                   <span className="text-sm font-semibold text-content-primary">{t('procurement.total', { defaultValue: 'Total' })}</span>
-                  <span className="text-base font-bold tabular-nums text-content-primary">{displayCurrency} {fmtFixed(poTotal, 2)}</span>
+                  <span className="text-base font-semibold tabular-nums text-content-primary">{displayCurrency} {fmtFixed(poTotal, 2)}</span>
                 </div>
               </div>
             </div>
 
             {/* ── Section: Terms ── */}
             <div>
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-content-tertiary mb-3">
+              <h3 className="oe-overline mb-3">
                 {t('procurement.section_terms', { defaultValue: 'Terms' })}
               </h3>
               <div className="space-y-3">
                 <div className="grid grid-cols-2 gap-3">
                   {/* Currency */}
                   <div>
-                    <label className="block text-sm font-medium text-content-primary mb-1.5">
+                    <label className="oe-label">
                       {t('procurement.currency', { defaultValue: 'Currency' })}
                     </label>
                     <select
@@ -1609,7 +1677,7 @@ function PurchaseOrdersTab({
                       disabled={figuresLocked}
                       aria-label={t('procurement.currency', { defaultValue: 'Currency' })}
                       onChange={(e) => setPoForm((f) => ({ ...f, currency: e.target.value }))}
-                      className={inputCls}
+                      className="oe-select oe-input-lg"
                     >
                       {!poForm.currency && (
                         <option value="">
@@ -1627,24 +1695,31 @@ function PurchaseOrdersTab({
                   </div>
                   {/* Payment terms */}
                   <div>
-                    <label className="block text-sm font-medium text-content-primary mb-1.5">
+                    <label className="oe-label">
                       {t('procurement.payment_terms', { defaultValue: 'Payment Terms' })}
                     </label>
                     <select
                       value={poForm.payment_terms}
                       onChange={(e) => setPoForm((f) => ({ ...f, payment_terms: e.target.value }))}
-                      className={inputCls}
+                      className="oe-select oe-input-lg"
                     >
-                      <option value="30">{t('procurement.net_days', { defaultValue: 'Net {{days}} days', days: 30 })}</option>
-                      <option value="45">{t('procurement.net_days', { defaultValue: 'Net {{days}} days', days: 45 })}</option>
-                      <option value="60">{t('procurement.net_days', { defaultValue: 'Net {{days}} days', days: 60 })}</option>
-                      <option value="90">{t('procurement.net_days', { defaultValue: 'Net {{days}} days', days: 90 })}</option>
+                      <option value={CASH_TERMS}>
+                        {t('procurement.payment_cash', { defaultValue: 'Cash on delivery (immediate payment)' })}
+                      </option>
+                      {NET_DAY_OPTIONS.map((d) => (
+                        <option key={d} value={d}>
+                          {t('procurement.net_days', { defaultValue: 'Net {{days}} days', days: Number(d) })}
+                        </option>
+                      ))}
+                      {!isStandardPaymentTerms(poForm.payment_terms) && (
+                        <option value={poForm.payment_terms}>{poForm.payment_terms}</option>
+                      )}
                     </select>
                   </div>
                   {/* Invoice allowance: how far a supplier invoice may run past
                       this order before the invoice match warns. */}
                   <div>
-                    <label htmlFor="po-tolerance-pct" className="block text-sm font-medium text-content-primary mb-1.5">
+                    <label htmlFor="po-tolerance-pct" className="oe-label">
                       {t('procurement.invoice_tolerance_pct', { defaultValue: 'Invoice allowance, %' })}
                     </label>
                     <input
@@ -1657,7 +1732,7 @@ function PurchaseOrdersTab({
                     />
                   </div>
                   <div>
-                    <label htmlFor="po-tolerance-abs" className="block text-sm font-medium text-content-primary mb-1.5">
+                    <label htmlFor="po-tolerance-abs" className="oe-label">
                       {t('procurement.invoice_tolerance_abs', {
                         defaultValue: 'Invoice allowance, {{currency}}',
                         currency: poForm.currency || '',
@@ -1677,16 +1752,32 @@ function PurchaseOrdersTab({
                     />
                   </div>
                 </div>
+                {/* Where the goods go: printed on the order the supplier receives. */}
+                <div>
+                  <label htmlFor="po-delivery-address" className="oe-label">
+                    {t('procurement.delivery_address', { defaultValue: 'Delivery address' })}
+                  </label>
+                  <textarea
+                    id="po-delivery-address"
+                    value={poForm.delivery_address}
+                    onChange={(e) => setPoForm((f) => ({ ...f, delivery_address: e.target.value }))}
+                    rows={2}
+                    maxLength={500}
+                    className={clsx('oe-textarea', 'resize-none')}
+                    placeholder={t('procurement.delivery_address_placeholder', { defaultValue: 'Site address, gate, contact on site' })}
+                    data-testid="po-delivery-address"
+                  />
+                </div>
                 {/* Notes */}
                 <div>
-                  <label className="block text-sm font-medium text-content-primary mb-1.5">
+                  <label className="oe-label">
                     {t('procurement.notes', { defaultValue: 'Notes' })}
                   </label>
                   <textarea
                     value={poForm.notes}
                     onChange={(e) => setPoForm((f) => ({ ...f, notes: e.target.value }))}
                     rows={2}
-                    className={clsx(inputCls, 'h-auto py-2.5 resize-none')}
+                    className={clsx('oe-textarea', 'resize-none')}
                     placeholder={t('procurement.notes_placeholder', { defaultValue: 'Optional notes or special instructions...' })}
                   />
                 </div>
@@ -1730,12 +1821,13 @@ function PurchaseOrdersTab({
 
   return (
     <>
+      {poLayout.drawer}
     <Card padding="none">
       {/* Search + New PO button */}
-      <div className="p-4 border-b border-border-light flex flex-col sm:flex-row sm:items-center gap-3">
+      <div className="px-4 py-3 border-b border-border-light flex flex-col sm:flex-row sm:items-center gap-2">
         <div className="relative flex-1 max-w-sm">
           <div className="pointer-events-none absolute inset-y-0 start-0 flex items-center pl-3 text-content-tertiary">
-            <Search size={16} />
+            <Search size={14} />
           </div>
           <input
             type="text"
@@ -1747,7 +1839,7 @@ function PurchaseOrdersTab({
             aria-label={t('procurement.search_po', {
               defaultValue: 'Search by PO # or vendor...',
             })}
-            className="h-10 w-full rounded-lg border border-border bg-surface-primary ps-10 pe-3 text-sm text-content-primary placeholder:text-content-tertiary focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent"
+            className="oe-input ps-9"
           />
         </div>
         <div className="shrink-0">
@@ -1779,16 +1871,15 @@ function PurchaseOrdersTab({
                   }),
                 })}
               </span>
-              {isManager && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => focusOffPage.data && openEditMut.mutate(focusOffPage.data.id)}
-                  disabled={openEditMut.isPending}
-                >
-                  {t('procurement.focus_po_open', { defaultValue: 'Open it' })}
-                </Button>
-              )}
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => focusOffPage.data && openEditMut.mutate(focusOffPage.data.id)}
+                disabled={openEditMut.isPending}
+                disabledReason={editReason}
+              >
+                {t('procurement.focus_po_open', { defaultValue: 'Open it' })}
+              </Button>
             </>
           ) : !focusRechecking && focusOffPage.isError ? (
             <span>
@@ -1807,28 +1898,28 @@ function PurchaseOrdersTab({
 
       {/* Table */}
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="oe-table">
           <thead>
-            <tr className="border-b border-border-light bg-surface-secondary/50">
-              <th className="px-4 py-3 text-left font-medium text-content-tertiary">
+            <tr className="bg-surface-secondary/50">
+              <th>
                 {t('procurement.po_number', { defaultValue: 'PO #' })}
               </th>
-              <th className="px-4 py-3 text-left font-medium text-content-tertiary">
+              <th>
                 {t('procurement.vendor', { defaultValue: 'Vendor' })}
               </th>
-              <th className="px-4 py-3 text-left font-medium text-content-tertiary">
+              <th>
                 {t('procurement.issue_date', { defaultValue: 'Date' })}
               </th>
-              <th className="px-4 py-3 text-left font-medium text-content-tertiary">
+              <th>
                 {t('procurement.delivery_date', { defaultValue: 'Delivery' })}
               </th>
-              <th className="px-4 py-3 text-right font-medium text-content-tertiary">
+              <th className="text-right">
                 {t('procurement.amount', { defaultValue: 'Amount' })}
               </th>
-              <th className="px-4 py-3 text-center font-medium text-content-tertiary">
+              <th className="text-center">
                 {t('common.status', { defaultValue: 'Status' })}
               </th>
-              <th className="px-4 py-3 text-right font-medium text-content-tertiary">
+              <th className="text-right">
                 {t('common.actions', { defaultValue: 'Actions' })}
               </th>
             </tr>
@@ -1836,7 +1927,7 @@ function PurchaseOrdersTab({
           <tbody>
             {filtered.length === 0 ? (
               <tr>
-                <td colSpan={7} className="px-4 py-8 text-center text-sm text-content-tertiary">
+                <td colSpan={7} className="text-center text-content-tertiary">
                   {t('procurement.no_po_match', { defaultValue: 'No matching purchase orders' })}
                 </td>
               </tr>
@@ -1856,7 +1947,7 @@ function PurchaseOrdersTab({
                 onMouseEnter={() => setMatchActive((m) => ({ ...m, [po.id]: true }))}
                 onFocus={() => setMatchActive((m) => ({ ...m, [po.id]: true }))}
               >
-                <td className="px-4 py-3 font-mono text-xs text-content-primary">
+                <td className="font-mono">
                   {po.po_number}
                   {/* The RFQ whose award drafted this order, so the reviewer
                       can check the draft against the quote it came from. */}
@@ -1877,7 +1968,7 @@ function PurchaseOrdersTab({
                     </div>
                   )}
                 </td>
-                <td className="px-4 py-3 text-content-secondary">
+                <td className="text-content-secondary">
                   <div className="flex flex-wrap items-center gap-1.5">
                     {po.vendor_contact_id ? (
                       <button
@@ -1888,7 +1979,7 @@ function PurchaseOrdersTab({
                             name: po.vendor_name,
                           })
                         }
-                        className="text-left text-oe-blue hover:underline focus:underline focus:outline-none"
+                        className="text-start text-oe-blue hover:underline focus:underline focus:outline-none"
                         title={t('procurement.open_scorecard', {
                           defaultValue: 'Open supplier scorecard',
                         })}
@@ -1904,10 +1995,10 @@ function PurchaseOrdersTab({
                     />
                   </div>
                 </td>
-                <td className="px-4 py-3 text-content-secondary">
+                <td className="text-content-secondary">
                   <DateDisplay value={po.issue_date} />
                 </td>
-                <td className="px-4 py-3 text-content-secondary">
+                <td className="text-content-secondary">
                   <div className="flex flex-col items-start gap-1">
                     <DateDisplay value={po.delivery_date} />
                     <DeliveryCountdownBadge
@@ -1916,7 +2007,7 @@ function PurchaseOrdersTab({
                     />
                   </div>
                 </td>
-                <td className="px-4 py-3 text-right">
+                <td className="text-right">
                   {/* Money bug fix: feed MoneyDisplay the REAL wire fields
                       `amount_total` (Decimal string) + `currency_code`. The
                       old `po.total_amount`/`po.currency` did not exist on the
@@ -1933,7 +2024,7 @@ function PurchaseOrdersTab({
                     />
                   )}
                 </td>
-                <td className="px-4 py-3 text-center">
+                <td className="text-center">
                   <div className="flex flex-col items-center gap-1">
                     <div className="flex items-center justify-center gap-1.5">
                       <Badge
@@ -1958,7 +2049,7 @@ function PurchaseOrdersTab({
                     <RetainageBadge percent={po.retention_percent} />
                   </div>
                 </td>
-                <td className="px-4 py-3 text-right">
+                <td className="text-right">
                   <div className="flex items-center justify-end gap-1 flex-wrap">
                     {/* The printed order, for every reader of the register; the
                         workflow actions beside it stay manager-only. */}
@@ -1966,23 +2057,36 @@ function PurchaseOrdersTab({
                       download={(locale) => downloadPurchaseOrderPdf(po.id, locale, po.po_number)}
                       locales={PURCHASING_DOCUMENT_LOCALES}
                       testId={`po-pdf-${po.id}`}
+                      onCustomize={poLayout.open({ recordId: po.id, projectId: projectId || null })}
                     />
-                  {isManager && (
+                    <>
+                      <Button
+                        disabledReason={editReason}
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => openEditMut.mutate(po.id)}
+                        disabled={openEditMut.isPending || editPOMut.isPending}
+                        data-testid={`po-edit-${po.id}`}
+                      >
+                        {t('common.edit', { defaultValue: 'Edit' })}
+                      </Button>
+                      <Button
+                        disabledReason={editReason}
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => openEditMut.mutate(po.id)}
+                        disabled={openEditMut.isPending || editPOMut.isPending}
+                        title={t('procurement.edit_po', { defaultValue: 'Edit purchase order' })}
+                        className="!p-1.5 text-content-tertiary hover:text-oe-blue"
+                      >
+                        {openEditMut.isPending && openEditMut.variables === po.id ? (
+                          <Loader2 size={14} className="animate-spin" />
+                        ) : (
+                          <Pencil size={14} />
+                        )}
+                      </Button>
+                    </>
                   <>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => openEditMut.mutate(po.id)}
-                      disabled={openEditMut.isPending || editPOMut.isPending}
-                      title={t('procurement.edit_po', { defaultValue: 'Edit purchase order' })}
-                      className="!p-1.5 text-content-tertiary hover:text-oe-blue"
-                    >
-                      {openEditMut.isPending && openEditMut.variables === po.id ? (
-                        <Loader2 size={14} className="animate-spin" />
-                      ) : (
-                        <Pencil size={14} />
-                      )}
-                    </Button>
                     {/* Commitment gate (TOP-30 #10): a draft PO must be
                         approved before it can be issued. Approval is what
                         commits budget in finance, so draft rows show Approve
@@ -1991,6 +2095,7 @@ function PurchaseOrdersTab({
                         tappable at 44x32 when the row stacks on phones. */}
                     {po.status === 'draft' && (
                       <Button
+                        disabledReason={managerReason}
                         variant="ghost"
                         size="sm"
                         onClick={() => approvePOMut.mutate(po.id)}
@@ -2012,6 +2117,7 @@ function PurchaseOrdersTab({
                     )}
                     {po.status === 'approved' && (
                       <Button
+                        disabledReason={managerReason}
                         variant="ghost"
                         size="sm"
                         onClick={() => issuePOMut.mutate(po.id)}
@@ -2029,6 +2135,7 @@ function PurchaseOrdersTab({
                     )}
                     {['issued', 'partially_received'].includes(po.status) && (
                       <Button
+                        disabledReason={managerReason}
                         variant="ghost"
                         size="sm"
                         onClick={() => setConfirmingPO(po)}
@@ -2062,6 +2169,7 @@ function PurchaseOrdersTab({
                       );
                       return (
                         <Button
+                          disabledReason={managerReason}
                           variant="ghost"
                           size="sm"
                           onClick={() => createInvoiceMut.mutate(po.id)}
@@ -2086,6 +2194,7 @@ function PurchaseOrdersTab({
                         inside is MANAGER-gated server-side and UI-side. */}
                     {Number(po.retention_percent ?? '0') > 0 && (
                       <Button
+                        disabledReason={managerReason}
                         variant="ghost"
                         size="sm"
                         onClick={() => setRetainagePO(po)}
@@ -2116,6 +2225,7 @@ function PurchaseOrdersTab({
                           });
                       return (
                         <Button
+                          disabledReason={managerReason}
                           variant="ghost"
                           size="sm"
                           onClick={() => setRemovingPO(po)}
@@ -2128,7 +2238,6 @@ function PurchaseOrdersTab({
                       );
                     })()}
                   </>
-                  )}
                   </div>
                 </td>
               </tr>
@@ -2241,6 +2350,10 @@ function GoodsReceiptsTab({
   onGoToPurchaseOrders: () => void;
 }) {
   const { t } = useTranslation();
+  const grLayout = useLayoutCustomizer(
+    'procurement.goods_receipt',
+    t('procurement.gr_document', { defaultValue: 'Goods receipt' }),
+  );
   const userRole = useAuthStore((s) => s.userRole);
   // Recording + confirming a goods receipt are EDITOR-level permissions
   // (procurement.create / procurement.confirm_receipt), so the controls are
@@ -2248,6 +2361,7 @@ function GoodsReceiptsTab({
   // authoritative and an error toast surfaces any server-side denial.
   const canReceive =
     userRole === 'admin' || userRole === 'manager' || userRole === 'editor';
+  const canReceiveReason = useRoleReason(canReceive, 'editor');
   const [search, setSearch] = useState('');
   const [showRecord, setShowRecord] = useState(false);
 
@@ -2286,7 +2400,7 @@ function GoodsReceiptsTab({
 
   if (isError) {
     return (
-      <Card className="py-12">
+      <Card>
         <RecoveryCard error={error} onRetry={() => refetch()} />
       </Card>
     );
@@ -2333,12 +2447,13 @@ function GoodsReceiptsTab({
 
   return (
     <>
+      {grLayout.drawer}
     <Card padding="none">
       {/* Search + Record Delivery */}
-      <div className="p-4 border-b border-border-light flex flex-col sm:flex-row sm:items-center gap-3">
+      <div className="px-4 py-3 border-b border-border-light flex flex-col sm:flex-row sm:items-center gap-2">
         <div className="relative flex-1 max-w-sm">
           <div className="pointer-events-none absolute inset-y-0 start-0 flex items-center pl-3 text-content-tertiary">
-            <Search size={16} />
+            <Search size={14} />
           </div>
           <input
             type="text"
@@ -2350,44 +2465,42 @@ function GoodsReceiptsTab({
             aria-label={t('procurement.search_gr', {
               defaultValue: 'Search by GR reference or PO #...',
             })}
-            className="h-10 w-full rounded-lg border border-border bg-surface-primary ps-10 pe-3 text-sm text-content-primary placeholder:text-content-tertiary focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent"
+            className="oe-input ps-9"
           />
         </div>
-        {canReceive && (
-          <div className="shrink-0">
-            <Button
-              variant="primary"
-              size="sm"
-              icon={<Plus size={14} />}
-              onClick={() => setShowRecord(true)}
-            >
-              {t('procurement.record_delivery', { defaultValue: 'Record Delivery' })}
-            </Button>
-          </div>
-        )}
+        <div className="shrink-0">
+          <Button disabledReason={canReceiveReason}
+            variant="primary"
+            size="sm"
+            icon={<Plus size={14} />}
+            onClick={() => setShowRecord(true)}
+          >
+            {t('procurement.record_delivery', { defaultValue: 'Record Delivery' })}
+          </Button>
+        </div>
       </div>
 
       {/* Table */}
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="oe-table">
           <thead>
-            <tr className="border-b border-border-light bg-surface-secondary/50">
-              <th className="px-4 py-3 text-left font-medium text-content-tertiary">
+            <tr className="bg-surface-secondary/50">
+              <th>
                 {t('procurement.gr_ref', { defaultValue: 'GR Reference' })}
               </th>
-              <th className="px-4 py-3 text-left font-medium text-content-tertiary">
+              <th>
                 {t('procurement.po_ref', { defaultValue: 'PO Reference' })}
               </th>
-              <th className="px-4 py-3 text-left font-medium text-content-tertiary">
+              <th>
                 {t('procurement.receipt_date', { defaultValue: 'Date' })}
               </th>
-              <th className="px-4 py-3 text-center font-medium text-content-tertiary">
+              <th className="text-center">
                 {t('procurement.quantities', { defaultValue: 'Qty (Recv / Ord)' })}
               </th>
-              <th className="px-4 py-3 text-center font-medium text-content-tertiary">
+              <th className="text-center">
                 {t('common.status', { defaultValue: 'Status' })}
               </th>
-              <th className="px-4 py-3 text-right font-medium text-content-tertiary">
+              <th className="text-right">
                 {t('common.actions', { defaultValue: 'Actions' })}
               </th>
             </tr>
@@ -2395,16 +2508,15 @@ function GoodsReceiptsTab({
           <tbody>
             {filtered.length === 0 ? (
               <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-sm text-content-tertiary">
+                <td colSpan={6} className="text-center text-content-tertiary">
                   {t('procurement.no_gr_match', { defaultValue: 'No matching goods receipts' })}
                 </td>
               </tr>
             ) : filtered.map((gr) => (
               <tr
                 key={gr.id}
-                className="border-b border-border-light hover:bg-surface-secondary/30 transition-colors"
               >
-                <td className="px-4 py-3 font-mono text-xs text-content-primary">
+                <td className="font-mono">
                   {gr.gr_reference || (
                     <span className="text-content-tertiary">-</span>
                   )}
@@ -2414,13 +2526,13 @@ function GoodsReceiptsTab({
                     </Badge>
                   )}
                 </td>
-                <td className="px-4 py-3 font-mono text-xs text-content-secondary">
+                <td className="font-mono text-content-secondary">
                   {gr.po_number}
                 </td>
-                <td className="px-4 py-3 text-content-secondary">
+                <td className="text-content-secondary">
                   <DateDisplay value={gr.receipt_date} />
                 </td>
-                <td className="px-4 py-3 text-center tabular-nums">
+                <td className="text-center tabular-nums">
                   <span
                     className={
                       isGoodsReceiptFullyReceived(gr.received_qty, gr.ordered_qty)
@@ -2433,7 +2545,7 @@ function GoodsReceiptsTab({
                   <span className="text-content-tertiary mx-1">/</span>
                   <span className="text-content-secondary">{gr.ordered_qty ?? '0'}</span>
                 </td>
-                <td className="px-4 py-3 text-center">
+                <td className="text-center">
                   <Badge
                     variant={GR_STATUS_COLORS[gr.status] ?? 'neutral'}
                     size="sm"
@@ -2443,7 +2555,7 @@ function GoodsReceiptsTab({
                     })}
                   </Badge>
                 </td>
-                <td className="px-4 py-3 text-right">
+                <td className="text-right">
                   <div className="flex items-center justify-end gap-1">
                     <RecordPdfButton
                       download={(locale) =>
@@ -2451,6 +2563,7 @@ function GoodsReceiptsTab({
                       }
                       locales={PURCHASING_DOCUMENT_LOCALES}
                       testId={`gr-pdf-${gr.id}`}
+                      onCustomize={grLayout.open({ recordId: gr.id, projectId: projectId || null })}
                     />
                     {/* A draft goods receipt is awaiting confirmation - the
                         load-bearing step that rolls the PO up and moves the

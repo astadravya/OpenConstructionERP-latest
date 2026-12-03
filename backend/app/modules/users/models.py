@@ -11,7 +11,7 @@ Tables:
 import uuid
 from datetime import datetime
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, String, Text
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import GUID, Base
@@ -43,6 +43,12 @@ class User(Base):
     # OIDC login and used to match returning OIDC users to local accounts.
     oidc_sub: Mapped[str | None] = mapped_column(String(255), nullable=True, unique=True, index=True)
     oidc_issuer: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    # Identity of this person at the company IdP (SCIM externalId) and which path created the
+    # account: "scim", "oidc" or "local". NULL means created before provisioning was tracked.
+    external_id: Mapped[str | None] = mapped_column(String(255), nullable=True, unique=True, index=True)
+    provisioned_by: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # Storage key of the 256 px profile photo; NULL means initials are shown.
+    avatar_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
     metadata_: Mapped[dict] = mapped_column(  # type: ignore[assignment]
         "metadata",
         JSON,
@@ -93,6 +99,9 @@ class User(Base):
     # table DDL and require an alembic migration for zero functional gain
     # (ORM inserts always supply the Python-side default).
     currency_code: Mapped[str] = mapped_column(String(10), nullable=False, default="", server_default="EUR")
+    # Second calendar printed beside the Gregorian date: NULL = never chose (the
+    # market decides), "none" = chose no second calendar, "hijri" = Umm al-Qura.
+    secondary_calendar: Mapped[str | None] = mapped_column(String(10), nullable=True)
 
     @property
     def digit_system(self) -> str:
@@ -121,6 +130,14 @@ class User(Base):
     def __repr__(self) -> str:
         return f"<User {self.email} ({self.role})>"
 
+    @property
+    def avatar_url(self) -> str | None:
+        """API path of the photo; the key stem changes per upload so caches refresh."""
+        if not self.avatar_key:
+            return None
+        stem = self.avatar_key.rsplit("/", 1)[-1].split(".", 1)[0]
+        return f"/api/v1/users/me/avatar/?v={stem}"
+
 
 class APIKey(Base):
     """API key for programmatic access."""
@@ -142,6 +159,19 @@ class APIKey(Base):
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     permissions: Mapped[list] = mapped_column(  # type: ignore[assignment]
         JSON, nullable=False, default=list, server_default="[]"
+    )
+    # NULL means the global API_RATE_LIMIT applies.
+    rate_limit_per_min: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Empty list means any client address may use the key.
+    allowed_cidrs: Mapped[list] = mapped_column(  # type: ignore[assignment]
+        JSON, nullable=False, default=list, server_default="[]"
+    )
+    request_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    # The key this one replaced; the old key keeps working until its expires_at (24 h overlap).
+    rotated_from_id: Mapped[uuid.UUID | None] = mapped_column(
+        GUID(),
+        ForeignKey("oe_users_api_key.id", ondelete="SET NULL"),
+        nullable=True,
     )
 
     # Relationships

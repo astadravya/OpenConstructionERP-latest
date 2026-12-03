@@ -373,6 +373,32 @@ describe('editing an order past draft', () => {
     expect(within(dialog).getByLabelText('Currency')).toBeEnabled();
     expect(within(dialog).getByRole('button', { name: 'Add Item' })).toBeInTheDocument();
   });
+
+  it('shows a labelled Edit to an editor, who holds procurement.update', async () => {
+    useAuthStore.setState({ userRole: 'editor' });
+    servePO('draft');
+    renderProcurementPage();
+    expect(await screen.findByRole('button', { name: 'Edit' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Edit purchase order' })).toBeInTheDocument();
+  });
+
+  it('shows Edit to a viewer disabled, saying an editor can', async () => {
+    useAuthStore.setState({ userRole: 'viewer' });
+    servePO('draft');
+    renderProcurementPage();
+    await screen.findByText('PO-0001');
+    const reason = 'Only an editor, manager or administrator can do this.';
+    for (const name of ['Edit', 'Edit purchase order']) {
+      const button = screen.getByRole('button', { name });
+      expect(button).toBeDisabled();
+      expect(button).toHaveAttribute('title', reason);
+    }
+    // Manager actions stay on the row too, disabled with their own reason.
+    expect(screen.getByRole('button', { name: 'Approve PO (commits budget)' })).toHaveAttribute(
+      'title',
+      'Only a manager or administrator can do this.',
+    );
+  });
 });
 
 describe('the VAT rate a new order starts with (issue #515)', () => {

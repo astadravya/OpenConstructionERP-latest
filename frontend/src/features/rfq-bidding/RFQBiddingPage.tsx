@@ -16,13 +16,15 @@ import {
   BarChart3,
   Clock,
   CheckCircle2,
+  Pencil,
 } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { PROCUREMENT_LINK, purchaseOrderDeepLink } from '@/shared/lib/awardChainLinks';
 import { RelatedRecordLink } from '@/shared/ui/RelatedRecordLink';
 import { fmtDate } from '@/shared/lib/formatters';
-import { Badge, CollapsibleSection, ConfirmDialog, EmptyState, StatCard, Button } from '@/shared/ui';
+import { Badge, Breadcrumb, CollapsibleSection, ConfirmDialog, DismissibleInfo, EmptyState, StatCard, Button, WideModal } from '@/shared/ui';
 import { useConfirm } from '@/shared/hooks/useConfirm';
+import { useHasPermission } from '@/shared/lib/permissionGates';
 import type { BadgeVariant } from '@/shared/ui';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { TabBar, tabIds } from '@/shared/ui/TabBar';
@@ -30,12 +32,15 @@ import type { TabBarTab } from '@/shared/ui/TabBar';
 import { MoneyDisplay } from '@/shared/ui/MoneyDisplay';
 import { useActiveProjectId } from '@/shared/hooks/useActiveProjectId';
 import { useToastStore } from '@/stores/useToastStore';
+import { getErrorMessage } from '@/shared/lib/api';
 import { fetchContacts, type Contact } from '@/features/contacts/api';
 import {
   fetchRFQs,
+  confirmBidScope,
   createRFQ,
   issueRFQ,
   deleteRFQ,
+  updateRFQ,
   fetchComparison,
   awardBid,
   type RFQ,
@@ -44,11 +49,15 @@ import {
   RFQ_AWARDED_STATUSES,
   RFQ_FILTER_STATUSES,
   type RFQCreatePayload,
+  type RFQUpdatePayload,
   type ComparisonResponse,
   type QuoteComparison,
 } from './api';
 import { useRfqAwardOrders, type RfqOrderLookup } from './useRfqAwardOrders';
+import { BoqResourcePicker } from './BoqResourcePicker';
+import { RfqInviteePicker, RfqLinesEditor } from './RfqEditorPanels';
 import type { AwardLookup, AwardOrderLite } from '@/shared/hooks/useAwardOutcome';
+import { designRecordName } from '@/shared/lib/designRecordName';
 
 /** A bidder is stored as a contact id; this is how the page names it. */
 type BidderName = (contactId: string) => string;
@@ -104,6 +113,15 @@ const TAB_IDS = tabIds('rfq-bidding');
 
 /* ── Explainer ────────────────────────────────────────────────────────── */
 
+/** Statuses whose header (title, description, due date) the RFQ screen offers to edit. */
+const RFQ_EDITABLE_STATUSES: ReadonlySet<RFQStatus> = new Set<RFQStatus>([
+  'draft',
+  'published',
+  'issued',
+  'bids_received',
+  'evaluating',
+]);
+
 function RFQBiddingExplainer() {
   const { t } = useTranslation();
 
@@ -145,7 +163,7 @@ function RFQBiddingExplainer() {
   return (
     <CollapsibleSection
       storageKey="rfq_bidding.how"
-      icon={<FileText size={15} className="text-oe-blue" />}
+      icon={<FileText size={16} className="text-oe-blue" />}
       title={t('rfq_bidding.flow_title', { defaultValue: 'How RFQ bidding works' })}
     >
       <p className="text-xs text-content-tertiary">
@@ -157,7 +175,7 @@ function RFQBiddingExplainer() {
       <ol className="mt-3 space-y-2">
         {steps.map((s) => (
           <li key={s.num} className="flex gap-3 text-xs">
-            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-oe-blue/10 text-[10px] font-bold text-oe-blue-text">
+            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-oe-blue/10 text-2xs font-semibold text-oe-blue-text">
               {s.num}
             </span>
             <div>
@@ -171,7 +189,7 @@ function RFQBiddingExplainer() {
         <span className="font-medium text-content-secondary">
           {t('rfq_bidding.flow_related', { defaultValue: 'Related:' })}
         </span>{' '}
-        <Link to="/tendering" className="font-medium text-oe-blue-text hover:underline">
+        <Link to="/tenders" className="font-medium text-oe-blue-text hover:underline">
           {t('rfq_bidding.mod_tendering', { defaultValue: 'Tendering' })}
         </Link>
         {' · '}
@@ -212,6 +230,8 @@ export function RFQBiddingPage() {
 
   // Dialog state
   const [showCreate, setShowCreate] = useState(false);
+  const [editingRfq, setEditingRfq] = useState<RFQ | null>(null);
+  const canEdit = useHasPermission('rfq.update');
 
   // Comparison selection
   const [comparisonRfqId, setComparisonRfqId] = useState<string | null>(null);
@@ -313,8 +333,12 @@ export function RFQBiddingPage() {
       setShowCreate(false);
       addToast({ type: 'success', title: t('rfq_bidding.created_success', { defaultValue: 'RFQ created successfully' }) });
     },
-    onError: () => {
-      addToast({ type: 'error', title: t('rfq_bidding.created_error', { defaultValue: 'Failed to create RFQ' }) });
+    onError: (err: unknown) => {
+      addToast({
+        type: 'error',
+        title: t('rfq_bidding.created_error', { defaultValue: 'Failed to create RFQ' }),
+        message: getErrorMessage(err),
+      });
     },
   });
 
@@ -326,6 +350,22 @@ export function RFQBiddingPage() {
     },
     onError: () => {
       addToast({ type: 'error', title: t('rfq_bidding.issued_error', { defaultValue: 'Failed to issue RFQ' }) });
+    },
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: RFQUpdatePayload }) => updateRFQ(id, payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['rfq-bidding'] });
+      setEditingRfq(null);
+      addToast({ type: 'success', title: t('rfq_bidding.updated_success', { defaultValue: 'RFQ updated' }) });
+    },
+    onError: (err: unknown) => {
+      addToast({
+        type: 'error',
+        title: t('rfq_bidding.updated_error', { defaultValue: 'Failed to update RFQ' }),
+        message: getErrorMessage(err),
+      });
     },
   });
 
@@ -350,6 +390,17 @@ export function RFQBiddingPage() {
     },
     onError: () => {
       addToast({ type: 'error', title: t('rfq_bidding.award_error', { defaultValue: 'Failed to award bid' }) });
+    },
+  });
+
+  const scopeMutation = useMutation({
+    mutationFn: (bidId: string) => confirmBidScope(bidId, true),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['rfq-bidding-comparison'] });
+      addToast({ type: 'success', title: t('rfq_bidding.scope_confirm_done', { defaultValue: 'Scope confirmed, quote added to the ranking' }) });
+    },
+    onError: () => {
+      addToast({ type: 'error', title: t('rfq_bidding.scope_confirm_error', { defaultValue: 'Could not confirm the scope' }) });
     },
   });
 
@@ -414,12 +465,21 @@ export function RFQBiddingPage() {
   if (!projectId) {
     return (
       <div className="space-y-5">
+        <Breadcrumb
+          items={[{ label: t('nav.rfq_bidding', { defaultValue: 'RFQ Bidding' }) }]}
+        />
         <PageHeader
           srTitle={t('rfq_bidding.title', { defaultValue: 'RFQ Bidding' })}
           subtitle={t('rfq_bidding.subtitle', {
             defaultValue: 'Manage requests for quotation, compare bids and track awards',
           })}
         />
+        <DismissibleInfo
+          storageKey="rfq-bidding"
+          title={t('rfq_bidding.intro_title', { defaultValue: 'Compare supplier bids side by side' })}
+        >
+          {t('rfq_bidding.intro_body', { defaultValue: 'Send a request for quotation to several suppliers, collect their prices in one place, compare the bids and award the winner. The award can be turned into a purchase order.' })}
+        </DismissibleInfo>
         <RFQBiddingExplainer />
         <EmptyState
           icon={<FileText className="h-12 w-12" />}
@@ -434,6 +494,9 @@ export function RFQBiddingPage() {
 
   return (
     <div className="space-y-5">
+      <Breadcrumb
+        items={[{ label: t('nav.rfq_bidding', { defaultValue: 'RFQ Bidding' }) }]}
+      />
       <PageHeader
         srTitle={t('rfq_bidding.title', { defaultValue: 'RFQ Bidding' })}
         subtitle={t('rfq_bidding.subtitle', {
@@ -446,6 +509,13 @@ export function RFQBiddingPage() {
           </Button>
         }
       />
+
+      <DismissibleInfo
+        storageKey="rfq-bidding"
+        title={t('rfq_bidding.intro_title', { defaultValue: 'Compare supplier bids side by side' })}
+      >
+        {t('rfq_bidding.intro_body', { defaultValue: 'Send a request for quotation to several suppliers, collect their prices in one place, compare the bids and award the winner. The award can be turned into a purchase order.' })}
+      </DismissibleInfo>
 
       {/* Statistics cards */}
       {!rfqLoading && rfqs.length > 0 && (
@@ -500,6 +570,7 @@ export function RFQBiddingPage() {
             onStatusFilterChange={setStatusFilter}
             onIssue={handleIssue}
             onDelete={(id) => deleteMutation.mutate(id)}
+            onEdit={canEdit ? setEditingRfq : undefined}
             onSelectForComparison={(id) => {
               setComparisonRfqId(id);
               setActiveTab('comparison');
@@ -524,6 +595,8 @@ export function RFQBiddingPage() {
             isLoading={comparisonLoading}
             onAward={(bidId) => awardMutation.mutate(bidId)}
             awarding={awardMutation.isPending}
+            onConfirmScope={(bidId) => scopeMutation.mutate(bidId)}
+            confirmingScope={scopeMutation.isPending}
             bidderName={bidderName}
             t={t}
           />
@@ -557,6 +630,18 @@ export function RFQBiddingPage() {
         />
       )}
 
+      {editingRfq && (
+        <CreateRFQDialog
+          projectId={projectId}
+          editing={rfqs.find((r) => r.id === editingRfq.id) ?? editingRfq}
+          onSubmit={() => undefined}
+          onUpdate={(payload) => updateMutation.mutate({ id: editingRfq.id, payload })}
+          onClose={() => setEditingRfq(null)}
+          loading={updateMutation.isPending}
+          t={t}
+        />
+      )}
+
       <ConfirmDialog {...confirmProps} />
     </div>
   );
@@ -574,6 +659,7 @@ function RFQListPanel({
   onStatusFilterChange,
   onIssue,
   onDelete,
+  onEdit,
   onSelectForComparison,
   focusRfqId,
   t,
@@ -587,6 +673,8 @@ function RFQListPanel({
   onStatusFilterChange: (v: RFQStatus | '') => void;
   onIssue: (rfq: RFQ) => void;
   onDelete: (id: string) => void;
+  /** Absent when the signed-in role may not edit an RFQ. */
+  onEdit?: (rfq: RFQ) => void;
   onSelectForComparison: (id: string) => void;
   focusRfqId: string | null;
   t: (k: string, o?: Record<string, unknown>) => string;
@@ -605,9 +693,7 @@ function RFQListPanel({
             placeholder={t('rfq_bidding.search', { defaultValue: 'Search RFQs...' })}
             value={search}
             onChange={(e) => onSearchChange(e.target.value)}
-            className="w-full rounded-lg border border-border-light bg-surface-primary py-2 ps-10 pe-4 text-sm
-              text-content-primary placeholder:text-content-tertiary
-              focus:border-oe-blue focus:outline-none focus:ring-1 focus:ring-oe-blue"
+            className="oe-input ps-10"
           />
           {search && (
             <button
@@ -622,8 +708,7 @@ function RFQListPanel({
         <select
           value={statusFilter}
           onChange={(e) => onStatusFilterChange(e.target.value as RFQStatus | '')}
-          className="rounded-lg border border-border-light bg-surface-primary px-3 py-2 text-sm
-            text-content-primary focus:border-oe-blue focus:outline-none focus:ring-1 focus:ring-oe-blue"
+          className="oe-select"
         >
           <option value="">{t('rfq_bidding.all_statuses', { defaultValue: 'All statuses' })}</option>
           {ALL_STATUSES.map((s) => (
@@ -673,7 +758,7 @@ function RFQListPanel({
             >
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm font-semibold text-content-primary">{rfq.title}</span>
+                  <span className="text-sm font-semibold text-content-primary">{designRecordName(t, rfq.title)}</span>
                   <Badge variant={STATUS_BADGE[rfq.status]} dot size="sm">
                     {statusLabel(rfq.status, t)}
                   </Badge>
@@ -733,6 +818,17 @@ function RFQListPanel({
                     {t('rfq_bidding.compare', { defaultValue: 'Compare' })}
                   </button>
                 )}
+                {onEdit && RFQ_EDITABLE_STATUSES.has(rfq.status) && (
+                  <button
+                    onClick={() => onEdit(rfq)}
+                    className="rounded-lg border border-border-light px-2 py-1.5 text-xs text-content-tertiary
+                      hover:bg-surface-secondary hover:text-content-primary transition-colors"
+                    title={t('rfq_bidding.edit_action', { defaultValue: 'Edit RFQ' })}
+                    aria-label={t('rfq_bidding.edit_action', { defaultValue: 'Edit RFQ' })}
+                  >
+                    <Pencil className="h-3.5 w-3.5" aria-hidden />
+                  </button>
+                )}
                 {rfq.status === 'draft' && (
                   <button
                     onClick={() => onDelete(rfq.id)}
@@ -762,6 +858,8 @@ function ComparisonPanel({
   isLoading,
   onAward,
   awarding,
+  onConfirmScope,
+  confirmingScope,
   bidderName,
   t,
 }: {
@@ -772,6 +870,8 @@ function ComparisonPanel({
   isLoading: boolean;
   onAward: (bidId: string) => void;
   awarding: boolean;
+  onConfirmScope: (bidId: string) => void;
+  confirmingScope: boolean;
   bidderName: BidderName;
   t: (k: string, o?: Record<string, unknown>) => string;
 }) {
@@ -785,18 +885,17 @@ function ComparisonPanel({
     <div className="space-y-4">
       {/* RFQ selector */}
       <div className="flex items-center gap-3">
-        <label className="text-sm font-medium text-content-secondary">
+        <label className="oe-label">
           {t('rfq_bidding.select_rfq', { defaultValue: 'Select RFQ' })}:
         </label>
         <select
           value={selectedRfqId ?? ''}
           onChange={(e) => onSelectRfq(e.target.value || null)}
-          className="rounded-lg border border-border-light bg-surface-primary px-3 py-2 text-sm
-            text-content-primary focus:border-oe-blue focus:outline-none focus:ring-1 focus:ring-oe-blue"
+          className="oe-select"
         >
           <option value="">{t('rfq_bidding.choose_rfq', { defaultValue: 'Choose an RFQ...' })}</option>
           {comparableRfqs.map((r) => (
-            <option key={r.id} value={r.id}>{r.title}</option>
+            <option key={r.id} value={r.id}>{designRecordName(t, r.title)}</option>
           ))}
         </select>
       </div>
@@ -826,6 +925,8 @@ function ComparisonPanel({
           comparison={comparison}
           onAward={onAward}
           awarding={awarding}
+          onConfirmScope={onConfirmScope}
+          confirmingScope={confirmingScope}
           bidderName={bidderName}
           t={t}
         />
@@ -856,12 +957,16 @@ function ComparisonTable({
   comparison,
   onAward,
   awarding,
+  onConfirmScope,
+  confirmingScope,
   bidderName,
   t,
 }: {
   comparison: ComparisonResponse;
   onAward: (bidId: string) => void;
   awarding: boolean;
+  onConfirmScope: (bidId: string) => void;
+  confirmingScope: boolean;
   bidderName: BidderName;
   t: (k: string, o?: Record<string, unknown>) => string;
 }) {
@@ -871,27 +976,27 @@ function ComparisonTable({
     <div className="space-y-4">
       {comparison.ranked.length > 0 && (
         <div className="overflow-x-auto rounded-xl border border-border-light">
-          <table className="w-full text-sm">
+          <table className="oe-table">
             <thead>
               <tr className="bg-surface-secondary text-content-secondary">
-                <th className="px-4 py-3 text-left font-medium">
+                <th>
                   {t('rfq_bidding.col_rank', { defaultValue: 'Rank' })}
                 </th>
-                <th className="px-4 py-3 text-left font-medium">
+                <th>
                   {t('rfq_bidding.col_bidder', { defaultValue: 'Bidder' })}
                 </th>
-                <th className="px-4 py-3 text-right font-medium">
+                <th className="text-right">
                   {t('rfq_bidding.col_coverage', { defaultValue: 'Scope covered' })}
                 </th>
                 {showScore && (
-                  <th className="px-4 py-3 text-right font-medium">
+                  <th className="text-right">
                     {t('rfq_bidding.col_score', { defaultValue: 'Score' })}
                   </th>
                 )}
-                <th className="px-4 py-3 text-right font-medium">
+                <th className="text-right">
                   {t('rfq_bidding.total', { defaultValue: 'Total' })} ({comparison.basis_currency})
                 </th>
-                <th className="px-4 py-3" />
+                <th />
               </tr>
             </thead>
             <tbody>
@@ -927,17 +1032,62 @@ function ComparisonTable({
           </div>
           <ul className="divide-y divide-border-light">
             {comparison.excluded.map((quote) => (
-              <li key={quote.bid_id} className="flex flex-wrap items-baseline justify-between gap-2 px-4 py-2.5 text-sm">
-                <span className="font-medium text-content-primary">{bidderName(quote.bidder_contact_id)}</span>
-                <span className="text-xs text-content-tertiary">
-                  {quote.reasons.map((r) => exclusionReason(r, t)).join('; ')}
-                </span>
-              </li>
+              <ExcludedQuoteRow
+                key={quote.bid_id}
+                quote={quote}
+                bidderName={bidderName}
+                onConfirmScope={onConfirmScope}
+                confirmingScope={confirmingScope}
+                t={t}
+              />
             ))}
           </ul>
         </div>
       )}
     </div>
+  );
+}
+
+/** One quote kept out of the ranking, with its reasons and, for an unconfirmed lump sum, the way back in. */
+export function ExcludedQuoteRow({
+  quote,
+  bidderName,
+  onConfirmScope,
+  confirmingScope,
+  t,
+}: {
+  quote: QuoteComparison;
+  bidderName: BidderName;
+  onConfirmScope: (bidId: string) => void;
+  confirmingScope: boolean;
+  t: (k: string, o?: Record<string, unknown>) => string;
+}) {
+  const needsScope = quote.reasons.includes('lump_sum_scope_unconfirmed');
+  return (
+    <li className="flex flex-wrap items-baseline justify-between gap-2 px-4 py-2.5 text-sm">
+      <span className="font-medium text-content-primary">{bidderName(quote.bidder_contact_id)}</span>
+      <span className="text-xs text-content-tertiary">
+        {quote.reasons.map((r) => exclusionReason(r, t)).join('; ')}
+      </span>
+      {needsScope && (
+        <div className="flex w-full flex-wrap items-center justify-between gap-2">
+          <p className="max-w-xl text-xs text-content-secondary">
+            {t('rfq_bidding.scope_confirm_hint', {
+              defaultValue:
+                'This quote gives one lump sum and no line prices, so the comparison cannot tell what it covers. Confirm only if the bidder has stated that the sum covers the whole scope. The quote then joins the ranking, and your confirmation is logged.',
+            })}
+          </p>
+          <button
+            type="button"
+            disabled={confirmingScope}
+            onClick={() => onConfirmScope(quote.bid_id)}
+            className="rounded-lg border border-border-light px-3 py-1.5 text-xs font-medium text-content-primary hover:bg-surface-secondary disabled:opacity-50"
+          >
+            {t('rfq_bidding.scope_confirm_btn', { defaultValue: 'Confirm full scope' })}
+          </button>
+        </div>
+      )}
+    </li>
   );
 }
 
@@ -963,6 +1113,9 @@ function exclusionReason(code: string, t: (k: string, o?: Record<string, unknown
     scope_not_covered: t('rfq_bidding.reason_scope_not_covered', { defaultValue: 'Part of the scope is not priced' }),
     normalised_total_not_positive: t('rfq_bidding.reason_normalised_total_not_positive', {
       defaultValue: 'Restated total is zero or negative',
+    }),
+    lump_sum_scope_unconfirmed: t('rfq_bidding.reason_lump_sum_scope_unconfirmed', {
+      defaultValue: 'Lump sum only: scope coverage not confirmed',
     }),
     technical_score_missing: t('rfq_bidding.reason_technical_score_missing', {
       defaultValue: 'No technical score recorded',
@@ -991,7 +1144,9 @@ function RankedQuoteRow({
   t: (k: string, o?: Record<string, unknown>) => string;
 }) {
   const name = bidderName(quote.bidder_contact_id);
+  const plugs = quote.plugs_applied ? (quote.plug_sources ?? []) : [];
   return (
+    <>
     <tr className={clsx('border-t border-border-light', recommended && 'bg-semantic-success/5')}>
       <td className="px-4 py-2.5 tabular-nums text-content-secondary">{quote.rank ?? '-'}</td>
       <td className="px-4 py-2.5 text-content-primary">
@@ -1000,6 +1155,11 @@ function RankedQuoteRow({
           {recommended && (
             <Badge variant="success" size="sm">
               {t('rfq_bidding.recommended', { defaultValue: 'Recommended' })}
+            </Badge>
+          )}
+          {plugs.length > 0 && (
+            <Badge variant="warning" size="sm">
+              {t('rfq_bidding.plugged_badge', { defaultValue: 'Plugged' })}
             </Badge>
           )}
         </div>
@@ -1021,6 +1181,14 @@ function RankedQuoteRow({
         ) : (
           <span className="text-content-tertiary">-</span>
         )}
+        {plugs.length > 0 && quote.raw_total != null && quote.plug_total != null && (
+          <div className="mt-0.5 text-xs font-normal text-content-tertiary">
+            {t('rfq_bidding.plug_quoted', { defaultValue: 'Quoted' })}{' '}
+            <MoneyDisplay amount={quote.raw_total} currency={basisCurrency} /> +{' '}
+            {t('rfq_bidding.plug_added', { defaultValue: 'Plugs' })}{' '}
+            <MoneyDisplay amount={quote.plug_total} currency={basisCurrency} />
+          </div>
+        )}
       </td>
       <td className="px-4 py-2.5 text-right">
         <button
@@ -1036,7 +1204,50 @@ function RankedQuoteRow({
         </button>
       </td>
     </tr>
+    {plugs.length > 0 && (
+      <tr className="bg-semantic-warning/5">
+        <td />
+        <td colSpan={showScore ? 5 : 4} className="px-4 pb-3 pt-1 text-xs text-content-secondary">
+          <p className="mb-1 font-medium">
+            {t('rfq_bidding.plug_heading', {
+              defaultValue: 'Lines this quote left out, priced so the ranking is fair',
+            })}
+          </p>
+          <ul className="space-y-0.5">
+            {plugs.map((p) => (
+              <li key={p.line_id} className="flex flex-wrap justify-between gap-x-3">
+                <span>
+                  {p.line} ({plugReason(p.reason, t)})
+                </span>
+                <span className={clsx('tabular-nums', p.source === 'none' && 'text-semantic-error')}>
+                  {plugSource(p.source, t)}: <MoneyDisplay amount={p.amount} currency={basisCurrency} />
+                </span>
+              </li>
+            ))}
+          </ul>
+        </td>
+      </tr>
+    )}
+    </>
   );
+}
+
+/** Where a plug came from (plug sources of bid_management/plugs.py), in words. */
+function plugSource(code: string, t: (k: string, o?: Record<string, unknown>) => string): string {
+  const labels: Record<string, string> = {
+    median: t('rfq_bidding.plug_src_median', { defaultValue: 'Median of other quotes' }),
+    median_of_2: t('rfq_bidding.plug_src_median_of_2', { defaultValue: 'Market of 2 (mean of two quotes)' }),
+    estimate: t('rfq_bidding.plug_src_estimate', { defaultValue: 'Estimate rate' }),
+    single_bid: t('rfq_bidding.plug_src_single_bid', { defaultValue: 'One other quote' }),
+    none: t('rfq_bidding.plug_src_none', { defaultValue: 'No basis, counted as 0' }),
+  };
+  return labels[code] ?? code;
+}
+
+function plugReason(code: string, t: (k: string, o?: Record<string, unknown>) => string): string {
+  return code === 'excluded'
+    ? t('rfq_bidding.plug_reason_excluded', { defaultValue: 'excluded' })
+    : t('rfq_bidding.plug_reason_missing', { defaultValue: 'not priced' });
 }
 
 /* ── Awards panel ─────────────────────────────────────────────────────── */
@@ -1086,7 +1297,7 @@ function AwardsPanel({
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <CheckCircle2 className="h-4 w-4 text-semantic-success" aria-hidden />
-                  <span className="text-sm font-semibold text-content-primary">{rfq.title}</span>
+                  <span className="text-sm font-semibold text-content-primary">{designRecordName(t, rfq.title)}</span>
                   <Badge variant="success" dot size="sm">
                     {statusLabel(rfq.status, t)}
                   </Badge>
@@ -1216,7 +1427,7 @@ function AwardOrderLink({
       <span className="text-content-tertiary">{t('rfq_bidding.award_next', { defaultValue: 'Next step:' })}</span>
       <Link
         to={PROCUREMENT_LINK}
-        className="inline-flex items-center gap-1 rounded-md border border-border-light px-2 py-1 text-content-secondary hover:text-oe-blue hover:border-oe-blue transition-colors"
+        className="inline-flex items-center gap-1 rounded-lg border border-border-light px-2 py-1 text-content-secondary hover:text-oe-blue hover:border-oe-blue transition-colors"
         title={t('rfq_bidding.award_raise_po_hint', {
           defaultValue: 'Open Procurement to raise the purchase order for the awarded vendor',
         })}
@@ -1231,86 +1442,84 @@ function AwardOrderLink({
 
 function CreateRFQDialog({
   projectId,
+  editing,
   onSubmit,
+  onUpdate,
   onClose,
   loading,
   t,
 }: {
   projectId: string;
+  /** Set to edit this RFQ instead of creating one; its lines are saved by their own calls. */
+  editing?: RFQ;
   onSubmit: (payload: RFQCreatePayload) => void;
+  onUpdate?: (payload: RFQUpdatePayload) => void;
   onClose: () => void;
   loading: boolean;
   t: (k: string, o?: Record<string, unknown>) => string;
 }) {
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [dueDate, setDueDate] = useState('');
-  const dialogRef = useRef<HTMLDivElement>(null);
-
-  // Close on Escape
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-      }
-    };
-    document.addEventListener('keydown', handler, { capture: true });
-    return () => document.removeEventListener('keydown', handler, { capture: true });
-  }, [onClose]);
-
-  // Close on backdrop click
-  const handleBackdropClick = useCallback(
-    (e: React.MouseEvent) => {
-      if (dialogRef.current && !dialogRef.current.contains(e.target as Node)) {
-        onClose();
-      }
-    },
-    [onClose],
-  );
+  const [title, setTitle] = useState(editing?.title ?? '');
+  const [description, setDescription] = useState(editing?.description ?? '');
+  const [dueDate, setDueDate] = useState((editing?.submission_deadline ?? '').slice(0, 10));
+  const [scopeSource, setScopeSource] = useState<'empty' | 'boq'>('empty');
+  const [boqId, setBoqId] = useState('');
+  const [selectedResources, setSelectedResources] = useState<Set<string>>(new Set());
+  const [invitees, setInvitees] = useState<string[]>(editing?.issued_to_contacts ?? []);
+  const fromBoq = scopeSource === 'boq';
+  const canSubmit = !!title.trim() && (!fromBoq || selectedResources.size > 0);
 
   const handleSubmit = useCallback(
     (e: React.FormEvent) => {
       e.preventDefault();
-      if (!title.trim()) return;
+      if (!canSubmit) return;
+      if (editing) {
+        onUpdate?.({
+          title: title.trim(),
+          description: description.trim() || null,
+          submission_deadline: dueDate || null,
+          issued_to_contacts: invitees,
+        });
+        return;
+      }
       onSubmit({
         project_id: projectId,
         title: title.trim(),
         description: description.trim() || undefined,
         submission_deadline: dueDate || undefined,
+        ...(invitees.length > 0 ? { issued_to_contacts: invitees } : {}),
+        ...(fromBoq ? { boq_id: boqId, boq_resource_keys: [...selectedResources] } : {}),
       });
     },
-    [projectId, title, description, dueDate, onSubmit],
+    [projectId, editing, title, description, dueDate, invitees, onSubmit, onUpdate, canSubmit, fromBoq, boqId, selectedResources],
   );
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40"
-      onClick={handleBackdropClick}
+    <WideModal
+      open
+      onClose={onClose}
+      size={fromBoq || editing ? 'lg' : 'sm'}
+      busy={loading}
+      title={
+        editing
+          ? t('rfq_bidding.edit_dialog_title', { defaultValue: 'Edit RFQ' })
+          : t('rfq_bidding.create_dialog_title', { defaultValue: 'Create RFQ' })
+      }
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} type="button">
+            {t('common.cancel', { defaultValue: 'Cancel' })}
+          </Button>
+          <Button variant="primary" type="submit" form="rfq-create-form" disabled={!canSubmit || loading} loading={loading}>
+            {editing
+              ? t('common.save', { defaultValue: 'Save' })
+              : t('rfq_bidding.create_submit', { defaultValue: 'Create RFQ' })}
+          </Button>
+        </>
+      }
     >
-      <div
-        ref={dialogRef}
-        className="w-full max-w-lg rounded-2xl border border-border-light bg-surface-primary p-6 shadow-xl"
-        role="dialog"
-        aria-modal="true"
-        aria-label={t('rfq_bidding.create_dialog_title', { defaultValue: 'Create RFQ' })}
-      >
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-content-primary">
-            {t('rfq_bidding.create_dialog_title', { defaultValue: 'Create RFQ' })}
-          </h2>
-          <button
-            onClick={onClose}
-            className="rounded-lg p-1 text-content-tertiary hover:bg-surface-secondary"
-            aria-label={t('common.close', { defaultValue: 'Close' })}
-          >
-            <X className="h-5 w-5" aria-hidden />
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form id="rfq-create-form" onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="mb-1 block text-sm font-medium text-content-secondary">
+            <label className="oe-label">
               {t('rfq_bidding.field_title', { defaultValue: 'Title' })}
               <span className="text-semantic-error"> *</span>
             </label>
@@ -1321,14 +1530,12 @@ function CreateRFQDialog({
               placeholder={t('rfq_bidding.field_title_placeholder', { defaultValue: 'e.g. Concrete supply for Block A' })}
               required
               autoFocus
-              className="w-full rounded-lg border border-border-light bg-surface-primary px-3 py-2 text-sm
-                text-content-primary placeholder:text-content-tertiary
-                focus:border-oe-blue focus:outline-none focus:ring-1 focus:ring-oe-blue"
+              className="oe-input"
             />
           </div>
 
           <div>
-            <label className="mb-1 block text-sm font-medium text-content-secondary">
+            <label className="oe-label">
               {t('rfq_bidding.field_description', { defaultValue: 'Description' })}
             </label>
             <textarea
@@ -1338,37 +1545,71 @@ function CreateRFQDialog({
               placeholder={t('rfq_bidding.field_description_placeholder', {
                 defaultValue: 'Describe the scope and requirements...',
               })}
-              className="w-full rounded-lg border border-border-light bg-surface-primary px-3 py-2 text-sm
-                text-content-primary placeholder:text-content-tertiary resize-none
-                focus:border-oe-blue focus:outline-none focus:ring-1 focus:ring-oe-blue"
+              className="oe-textarea resize-none"
             />
           </div>
 
           <div>
-            <label className="mb-1 block text-sm font-medium text-content-secondary">
+            <label className="oe-label">
               {t('rfq_bidding.field_due_date', { defaultValue: 'Due Date' })}
             </label>
             <input
               type="date"
               value={dueDate}
               onChange={(e) => setDueDate(e.target.value)}
-              className="w-full rounded-lg border border-border-light bg-surface-primary px-3 py-2 text-sm
-                text-content-primary
-                focus:border-oe-blue focus:outline-none focus:ring-1 focus:ring-oe-blue"
+              className="oe-input"
             />
           </div>
 
-          <div className="flex items-center justify-end gap-2 pt-2">
-            <Button variant="ghost" onClick={onClose} type="button">
-              {t('common.cancel', { defaultValue: 'Cancel' })}
-            </Button>
-            <Button variant="primary" type="submit" disabled={!title.trim() || loading}>
-              {loading && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" aria-hidden />}
-              {t('rfq_bidding.create_submit', { defaultValue: 'Create RFQ' })}
-            </Button>
-          </div>
+          {editing && <RfqLinesEditor rfq={editing} t={t} />}
+
+          <RfqInviteePicker selected={invitees} onChange={setInvitees} t={t} />
+
+          {!editing && (
+          <fieldset>
+            <legend className="oe-label">
+              {t('rfq_bidding.scope_source_label', { defaultValue: 'Scope' })}
+            </legend>
+            <div className="flex flex-wrap gap-4 text-sm text-content-primary">
+              <label className="flex items-center gap-1.5">
+                <input
+                  type="radio"
+                  name="rfq-scope-source"
+                  checked={!fromBoq}
+                  onChange={() => setScopeSource('empty')}
+                />
+                {t('rfq_bidding.scope_source_empty', { defaultValue: 'Empty, I will add lines later' })}
+              </label>
+              <label className="flex items-center gap-1.5">
+                <input
+                  type="radio"
+                  name="rfq-scope-source"
+                  checked={fromBoq}
+                  onChange={() => setScopeSource('boq')}
+                />
+                {t('rfq_bidding.scope_source_boq', { defaultValue: 'From BOQ resources' })}
+              </label>
+            </div>
+          </fieldset>
+          )}
+
+          {fromBoq && (
+            <BoqResourcePicker
+              projectId={projectId}
+              boqId={boqId}
+              onBoqChange={setBoqId}
+              selected={selectedResources}
+              onSelectedChange={setSelectedResources}
+              t={t}
+            />
+          )}
+
+          {fromBoq && selectedResources.size === 0 && (
+            <p className="text-xs text-content-tertiary">
+              {t('rfq_bidding.boq_pick_at_least_one', { defaultValue: 'Select at least one resource.' })}
+            </p>
+          )}
         </form>
-      </div>
-    </div>
+    </WideModal>
   );
 }

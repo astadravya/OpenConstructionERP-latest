@@ -19,6 +19,7 @@ import { useToastStore } from '@/stores/useToastStore';
 import { costControlApi, num, type CostControlRow, type LineHistory } from './api';
 import { methodHelp, sourceExplanation, sourceLabel, sourceTone, stageLabel } from './labels';
 import { LineMethodSection } from './LineMethodSection';
+import { useRoleReason } from '@/shared/lib/permissionReason';
 
 interface TimelineEntry {
   date: string;
@@ -84,6 +85,7 @@ export function LineDrawer({ projectId, row, currency, canEdit, onClose }: LineD
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const addToast = useToastStore((s) => s.addToast);
+  const editReason = useRoleReason(canEdit, 'editor');
   const [amount, setAmount] = useState('');
   const [reason, setReason] = useState('');
   const [documentRef, setDocumentRef] = useState('');
@@ -150,6 +152,9 @@ export function LineDrawer({ projectId, row, currency, canEdit, onClose }: LineD
   const figures: { label: string; value: string; strong?: boolean }[] = current
     ? [
         { label: t('cost_control.col_planned', { defaultValue: 'Planned' }), value: current.planned },
+        ...(current.target && Number(current.target) !== 0
+          ? [{ label: t('cost_control.col_target', { defaultValue: 'Target cost' }), value: current.target }]
+          : []),
         { label: t('cost_control.col_awarded', { defaultValue: 'Awarded' }), value: current.awarded },
         { label: t('cost_control.col_changes', { defaultValue: 'Changes' }), value: current.changes },
         { label: t('cost_control.col_measured', { defaultValue: 'Measured' }), value: current.measured },
@@ -172,10 +177,10 @@ export function LineDrawer({ projectId, row, currency, canEdit, onClose }: LineD
           <section className="rounded-xl border border-border-light p-4">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <div className="text-2xs font-semibold uppercase tracking-wide text-content-tertiary">
+                <div className="oe-overline">
                   {t('cost_control.col_forecast', { defaultValue: 'Forecast' })}
                 </div>
-                <div className="text-2xl font-bold tabular-nums text-content-primary">
+                <div className="text-2xl font-semibold tabular-nums text-content-primary">
                   {fmtCurrency(current.forecast, currency)}
                 </div>
               </div>
@@ -213,17 +218,16 @@ export function LineDrawer({ projectId, row, currency, canEdit, onClose }: LineD
             <LineMethodSection projectId={projectId} history={history} currency={currency} canEdit={canEdit} />
           )}
 
-          {canEdit && (
-            <section>
-              {!editing ? (
+          <section>
+              {!editing || !canEdit ? (
                 <div className="flex flex-wrap gap-2">
-                  <Button variant="secondary" size="sm" icon={<PenLine size={14} />} onClick={() => setEditing(true)}>
+                  <Button variant="secondary" size="sm" icon={<PenLine size={14} />} disabledReason={editReason} onClick={() => setEditing(true)}>
                     {current.override
                       ? t('cost_control.override_change', { defaultValue: 'Change your forecast' })
                       : t('cost_control.override_set', { defaultValue: 'Enter your own forecast' })}
                   </Button>
                   {current.override && (
-                    <Button variant="ghost" size="sm" onClick={() => clear.mutate()} disabled={clear.isPending}>
+                    <Button variant="ghost" size="sm" onClick={() => clear.mutate()} disabled={clear.isPending} disabledReason={editReason}>
                       {t('cost_control.override_clear', { defaultValue: 'Use the automatic forecast again' })}
                     </Button>
                   )}
@@ -247,7 +251,7 @@ export function LineDrawer({ projectId, row, currency, canEdit, onClose }: LineD
                       {t('cost_control.override_amount', { defaultValue: 'Expected final cost' })}
                     </span>
                     <input
-                      className="mt-1 h-9 w-full rounded-lg border border-border bg-surface-primary px-3 text-right tabular-nums"
+                      className="oe-input mt-1 w-full text-right tabular-nums"
                       inputMode="decimal"
                       value={amount}
                       onChange={(e) => setAmount(e.target.value)}
@@ -260,7 +264,7 @@ export function LineDrawer({ projectId, row, currency, canEdit, onClose }: LineD
                       {t('cost_control.override_reason', { defaultValue: 'Why (required)' })}
                     </span>
                     <textarea
-                      className="mt-1 w-full rounded-lg border border-border bg-surface-primary px-3 py-2"
+                      className="oe-textarea mt-1 w-full"
                       rows={2}
                       value={reason}
                       onChange={(e) => setReason(e.target.value)}
@@ -274,7 +278,7 @@ export function LineDrawer({ projectId, row, currency, canEdit, onClose }: LineD
                       {t('cost_control.override_document', { defaultValue: 'Document (optional)' })}
                     </span>
                     <input
-                      className="mt-1 h-9 w-full rounded-lg border border-border bg-surface-primary px-3"
+                      className="oe-input mt-1 w-full"
                       value={documentRef}
                       onChange={(e) => setDocumentRef(e.target.value)}
                       placeholder={t('cost_control.override_document_placeholder', {
@@ -298,11 +302,10 @@ export function LineDrawer({ projectId, row, currency, canEdit, onClose }: LineD
                   </div>
                 </form>
               )}
-            </section>
-          )}
+          </section>
 
           <section>
-            <h3 className="mb-3 text-sm font-semibold text-content-primary">
+            <h3 className="oe-card-title mb-3">
               {t('cost_control.history_title', { defaultValue: 'History' })}
             </h3>
             {isLoading ? (
@@ -321,7 +324,7 @@ export function LineDrawer({ projectId, row, currency, canEdit, onClose }: LineD
                       {e.kind === 'change' ? (
                         <GitCommitHorizontal size={12} className="text-indigo-500" />
                       ) : e.kind === 'snapshot' ? (
-                        <FileText size={12} className="text-sky-500" />
+                        <FileText size={12} className="text-semantic-info" />
                       ) : (
                         <PenLine size={12} className="text-violet-500" />
                       )}

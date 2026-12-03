@@ -162,11 +162,11 @@ function TemplatesTab({ onPick }: { onPick: (tpl: PipelineTemplate) => void }) {
           type="button"
           data-testid={`pipeline-template-${tpl.id}`}
           onClick={() => onPick(tpl)}
-          className="group flex flex-col rounded-xl border border-border bg-surface-secondary/50 p-3.5 text-start transition-colors hover:border-oe-blue/50 hover:bg-surface-secondary focus:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue/30"
+          className="group flex flex-col rounded-xl border border-border bg-surface-secondary/50 p-3 text-start transition-colors hover:border-oe-blue/50 hover:bg-surface-secondary focus:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue/30"
         >
           <div className="mb-1.5 flex items-center gap-2">
             <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-oe-blue/10 text-oe-blue">
-              <Workflow size={15} aria-hidden="true" />
+              <Workflow size={16} aria-hidden="true" />
             </span>
             <span className="min-w-0 flex-1 truncate text-sm font-semibold text-content-primary">
               {tpl.name}
@@ -227,7 +227,7 @@ function SavedTab({
   if (listQuery.isLoading) {
     return (
       <div className="flex items-center justify-center py-12 text-content-tertiary">
-        <Loader2 size={18} className="animate-spin" aria-hidden="true" />
+        <Loader2 size={20} className="animate-spin" aria-hidden="true" />
       </div>
     );
   }
@@ -252,7 +252,7 @@ function SavedTab({
       {rows.map((p: PipelineSummary) => (
         <li key={p.id} className="flex items-center gap-3 py-2.5">
           <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-surface-tertiary text-content-tertiary">
-            <Workflow size={15} aria-hidden="true" />
+            <Workflow size={16} aria-hidden="true" />
           </span>
           <button
             type="button"
@@ -281,14 +281,14 @@ function SavedTab({
                 type="button"
                 onClick={() => handleDelete(p.id)}
                 disabled={deleteMut.isPending}
-                className="rounded-md bg-semantic-error px-2 py-1 text-xs font-medium text-white hover:opacity-90 disabled:opacity-50"
+                className="rounded-lg bg-semantic-error px-2 py-1 text-xs font-medium text-white hover:opacity-90 disabled:opacity-50"
               >
                 {t('common.delete', { defaultValue: 'Delete' })}
               </button>
               <button
                 type="button"
                 onClick={() => setConfirmId(null)}
-                className="rounded-md border border-border px-2 py-1 text-xs text-content-secondary hover:bg-surface-secondary"
+                className="rounded-lg border border-border px-2 py-1 text-xs text-content-secondary hover:bg-surface-secondary"
               >
                 {t('common.cancel', { defaultValue: 'Cancel' })}
               </button>
@@ -302,9 +302,9 @@ function SavedTab({
                 defaultValue: 'Delete {{name}}',
                 name: p.name,
               })}
-              className="rounded-md p-1.5 text-content-quaternary hover:bg-red-50 hover:text-semantic-error dark:hover:bg-red-950/30"
+              className="rounded-lg p-1.5 text-content-quaternary hover:bg-semantic-error-bg hover:text-semantic-error"
             >
-              <Trash2 size={15} aria-hidden="true" />
+              <Trash2 size={16} aria-hidden="true" />
             </button>
           )}
         </li>

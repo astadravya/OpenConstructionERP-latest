@@ -3,12 +3,13 @@
 /**
  * API helpers for the Tendering module — integrated-5D-estimating-suite-style addenda + bid leveling.
  *
- * Backed by /api/v1/tendering/ — see backend/app/modules/tendering/router.py
+ * Backed by /api/v1/bid-management/tenders/main-contract/ — see backend/app/modules/tendering/router.py
  */
 
 import {
   API_BASE,
   apiGet,
+  apiPatch,
   apiPost,
   apiPut,
   apiDelete,
@@ -144,18 +145,18 @@ export interface LevelBidsResponse {
 /* ── Addenda ──────────────────────────────────────────────────────────── */
 
 export function listAddenda(packageId: string): Promise<Addendum[]> {
-  return apiGet<Addendum[]>(`/v1/tendering/packages/${packageId}/addenda/`);
+  return apiGet<Addendum[]>(`/v1/bid-management/tenders/main-contract/packages/${packageId}/addenda/`);
 }
 
 export function createAddendum(
   packageId: string,
   body: AddendumCreateBody,
 ): Promise<Addendum> {
-  return apiPost<Addendum>(`/v1/tendering/packages/${packageId}/addenda/`, body);
+  return apiPost<Addendum>(`/v1/bid-management/tenders/main-contract/packages/${packageId}/addenda/`, body);
 }
 
 export function publishAddendum(addendumId: string): Promise<Addendum> {
-  return apiPost<Addendum>(`/v1/tendering/addenda/${addendumId}/publish/`, {});
+  return apiPost<Addendum>(`/v1/bid-management/tenders/main-contract/addenda/${addendumId}/publish/`, {});
 }
 
 /** Minimal bidder shape needed to record an addendum acknowledgement. */
@@ -168,7 +169,7 @@ export function listPackageBidders(
   packageId: string,
 ): Promise<BidderSummary[]> {
   return apiGet<BidderSummary[]>(
-    `/v1/tendering/packages/${packageId}/bids/`,
+    `/v1/bid-management/tenders/main-contract/packages/${packageId}/bids/`,
   );
 }
 
@@ -176,7 +177,7 @@ export function acknowledgeAddendum(
   addendumId: string,
   bidderId: string,
 ): Promise<Addendum> {
-  return apiPost<Addendum>(`/v1/tendering/addenda/${addendumId}/acknowledge/`, {
+  return apiPost<Addendum>(`/v1/bid-management/tenders/main-contract/addenda/${addendumId}/acknowledge/`, {
     bidder_id: bidderId,
   });
 }
@@ -205,7 +206,7 @@ export interface Clarification {
 export async function listClarifications(packageId: string): Promise<Clarification[]> {
   const { items } = await fetchAllPages<Clarification>((offset, limit) =>
     apiGet<{ items: Clarification[] }>(
-      `/v1/tendering/packages/${packageId}/clarifications/?offset=${offset}&limit=${limit}`,
+      `/v1/bid-management/tenders/main-contract/packages/${packageId}/clarifications/?offset=${offset}&limit=${limit}`,
     ),
   );
   return items;
@@ -215,7 +216,7 @@ export function createClarification(
   packageId: string,
   body: { question: string; recipient_id?: string; asked_by_email?: string },
 ): Promise<Clarification> {
-  return apiPost<Clarification>(`/v1/tendering/packages/${packageId}/clarifications/`, body);
+  return apiPost<Clarification>(`/v1/bid-management/tenders/main-contract/packages/${packageId}/clarifications/`, body);
 }
 
 export function answerClarification(
@@ -223,21 +224,21 @@ export function answerClarification(
   clarificationId: string,
   answer: string,
 ): Promise<Clarification> {
-  return apiPost<Clarification>(`/v1/tendering/packages/${packageId}/clarifications/${clarificationId}/answer/`, { answer });
+  return apiPost<Clarification>(`/v1/bid-management/tenders/main-contract/packages/${packageId}/clarifications/${clarificationId}/answer/`, { answer });
 }
 
 export function publishClarification(
   packageId: string,
   clarificationId: string,
 ): Promise<Clarification> {
-  return apiPost<Clarification>(`/v1/tendering/packages/${packageId}/clarifications/${clarificationId}/publish/`, {});
+  return apiPost<Clarification>(`/v1/bid-management/tenders/main-contract/packages/${packageId}/clarifications/${clarificationId}/publish/`, {});
 }
 
 export function promoteClarification(
   packageId: string,
   clarificationId: string,
 ): Promise<Addendum> {
-  return apiPost<Addendum>(`/v1/tendering/packages/${packageId}/clarifications/${clarificationId}/promote/`, {});
+  return apiPost<Addendum>(`/v1/bid-management/tenders/main-contract/packages/${packageId}/clarifications/${clarificationId}/promote/`, {});
 }
 
 /* ── Timeline and jurisdiction rules ──────────────────────────────────── */
@@ -272,7 +273,7 @@ export interface TenderTimeline {
 }
 
 export function getTenderTimeline(packageId: string): Promise<TenderTimeline> {
-  return apiGet<TenderTimeline>(`/v1/tendering/packages/${packageId}/timeline/`);
+  return apiGet<TenderTimeline>(`/v1/bid-management/tenders/main-contract/packages/${packageId}/timeline/`);
 }
 
 export interface AddendaValidationResult {
@@ -292,21 +293,21 @@ export interface AddendaValidation {
 }
 
 export function getAddendaValidation(packageId: string): Promise<AddendaValidation> {
-  return apiGet<AddendaValidation>(`/v1/tendering/packages/${packageId}/addenda/validation/`);
+  return apiGet<AddendaValidation>(`/v1/bid-management/tenders/main-contract/packages/${packageId}/addenda/validation/`);
 }
 
 /* ── Bid leveling ─────────────────────────────────────────────────────── */
 
 export function levelBids(packageId: string): Promise<LevelBidsResponse> {
   return apiPost<LevelBidsResponse>(
-    `/v1/tendering/packages/${packageId}/level-bids/`,
+    `/v1/bid-management/tenders/main-contract/packages/${packageId}/level-bids/`,
     {},
   );
 }
 
 export function getLevelingMatrix(packageId: string): Promise<LevelingMatrix> {
   return apiGet<LevelingMatrix>(
-    `/v1/tendering/packages/${packageId}/leveling-matrix/`,
+    `/v1/bid-management/tenders/main-contract/packages/${packageId}/leveling-matrix/`,
   );
 }
 
@@ -337,7 +338,7 @@ export interface PackageScope {
 }
 
 export function getPackageScope(packageId: string): Promise<PackageScope> {
-  return apiGet<PackageScope>(`/v1/tendering/packages/${packageId}/scope`);
+  return apiGet<PackageScope>(`/v1/bid-management/tenders/main-contract/packages/${packageId}/scope`);
 }
 
 /* ── Award record (Vergabevermerk) ─────────────────────────────────────── */
@@ -401,7 +402,7 @@ export interface AwardRecord {
 }
 
 export function getAwardRecord(packageId: string): Promise<AwardRecord> {
-  return apiGet<AwardRecord>(`/v1/tendering/packages/${packageId}/award-record/`);
+  return apiGet<AwardRecord>(`/v1/bid-management/tenders/main-contract/packages/${packageId}/award-record/`);
 }
 
 /**
@@ -413,7 +414,7 @@ export function recordAwardRecordNote(
   body: { section: string; text: string; value?: string },
 ): Promise<AwardRecord> {
   return apiPost<AwardRecord>(
-    `/v1/tendering/packages/${packageId}/award-record/notes/`,
+    `/v1/bid-management/tenders/main-contract/packages/${packageId}/award-record/notes/`,
     body,
   );
 }
@@ -456,7 +457,7 @@ export interface DistributeResponse {
 
 export function listRecipients(packageId: string): Promise<Recipient[]> {
   return apiGet<Recipient[]>(
-    `/v1/tendering/packages/${packageId}/recipients/`,
+    `/v1/bid-management/tenders/main-contract/packages/${packageId}/recipients/`,
   );
 }
 
@@ -465,7 +466,7 @@ export function addRecipient(
   body: { company_name: string; email: string; subcontractor_id?: string | null },
 ): Promise<Recipient> {
   return apiPost<Recipient>(
-    `/v1/tendering/packages/${packageId}/recipients/`,
+    `/v1/bid-management/tenders/main-contract/packages/${packageId}/recipients/`,
     body,
   );
 }
@@ -503,7 +504,7 @@ export async function importRecipients<T extends RecipientImportPreview | Recipi
 ): Promise<T> {
   const body = new FormData();
   body.append('file', file);
-  const url = `${API_BASE}/v1/tendering/packages/${packageId}/recipients/import/${confirm ? '' : 'preview/'}`;
+  const url = `${API_BASE}/v1/bid-management/tenders/main-contract/packages/${packageId}/recipients/import/${confirm ? '' : 'preview/'}`;
   const response = await fetchWithAuth(url, { method: 'POST', body });
   const payload = await response.json().catch(() => null);
   if (!response.ok) throw new Error(extractErrorMessageFromBody(payload) ?? `HTTP ${response.status}`);
@@ -515,7 +516,7 @@ export function removeRecipient(
   recipientId: string,
 ): Promise<void> {
   return apiDelete(
-    `/v1/tendering/packages/${packageId}/recipients/${recipientId}`,
+    `/v1/bid-management/tenders/main-contract/packages/${packageId}/recipients/${recipientId}`,
   );
 }
 
@@ -524,7 +525,7 @@ export function distributePackage(
   body: { recipient_ids?: string[]; resend?: boolean; message?: string },
 ): Promise<DistributeResponse> {
   return apiPost<DistributeResponse>(
-    `/v1/tendering/packages/${packageId}/distribute/`,
+    `/v1/bid-management/tenders/main-contract/packages/${packageId}/distribute/`,
     body,
   );
 }
@@ -578,19 +579,19 @@ export function setSubmissionMode(
   packageId: string,
   body: { mode: SubmissionMode; dual_opening: boolean },
 ): Promise<unknown> {
-  return apiPut<unknown>(`/v1/tendering/packages/${packageId}/submission-mode/`, body);
+  return apiPut<unknown>(`/v1/bid-management/tenders/main-contract/packages/${packageId}/submission-mode/`, body);
 }
 
 export function getSealedStatus(packageId: string): Promise<SealedStatus> {
-  return apiGet<SealedStatus>(`/v1/tendering/packages/${packageId}/sealed/`);
+  return apiGet<SealedStatus>(`/v1/bid-management/tenders/main-contract/packages/${packageId}/sealed/`);
 }
 
 export function openSealedBids(packageId: string): Promise<SealedStatus> {
-  return apiPost<SealedStatus>(`/v1/tendering/packages/${packageId}/sealed/open/`, {});
+  return apiPost<SealedStatus>(`/v1/bid-management/tenders/main-contract/packages/${packageId}/sealed/open/`, {});
 }
 
 export function getBidIntegrity(bidId: string): Promise<BidIntegrity> {
-  return apiGet<BidIntegrity>(`/v1/tendering/bids/${bidId}/integrity/`);
+  return apiGet<BidIntegrity>(`/v1/bid-management/tenders/main-contract/bids/${bidId}/integrity/`);
 }
 
 /** The backend error code (detail) of a failed call, or an empty string. */
@@ -643,9 +644,236 @@ export async function importX84Bid<T>(
     body.append('company_name', company.name);
     body.append('contact_email', company.email);
   }
-  const url = `${API_BASE}/v1/tendering/packages/${packageId}/bids/import-x84/${company ? '' : 'preview/'}`;
+  const url = `${API_BASE}/v1/bid-management/tenders/main-contract/packages/${packageId}/bids/import-x84/${company ? '' : 'preview/'}`;
   const response = await fetchWithAuth(url, { method: 'POST', body });
   const payload = await response.json().catch(() => null);
   if (!response.ok) throw new Error(extractErrorMessageFromBody(payload) ?? `HTTP ${response.status}`);
   return payload as T;
+}
+
+/* ── Package contents: preview, budget, resource scope (#571, #576) ────── */
+
+export type ScopeKind = 'labor' | 'material' | 'machinery' | 'equipment' | 'subcontractor' | 'other';
+
+export const SCOPE_KINDS: ScopeKind[] = ['labor', 'material', 'machinery', 'equipment', 'subcontractor', 'other'];
+
+export interface PackagePreviewComponent {
+  key: string;
+  name: string;
+  code: string | null;
+  kind: ScopeKind;
+  unit: string;
+  /** Per unit of the line, decimal strings. */
+  quantity: string;
+  unit_cost: string;
+  included: boolean;
+}
+
+export interface PackagePreviewLine {
+  id: string;
+  kind: 'section' | 'item';
+  ordinal: string;
+  short_text: string;
+  long_text: string;
+  unit: string;
+  quantity: string;
+  depth: number;
+  supplied_by_others: string[];
+  budget_rate: string | null;
+  budget_total: string | null;
+  split: boolean;
+  unsplittable: boolean;
+  components: PackagePreviewComponent[];
+}
+
+export interface PackagePreviewRecipient {
+  company_name: string;
+  email: string;
+  status: string;
+  link_status: string | null;
+}
+
+export interface PackagePreviewDocument {
+  addendum_revision: number;
+  addendum_title: string;
+  published: boolean;
+  title: string;
+  drawing_number: string;
+  revision: string;
+  document_id: string | null;
+}
+
+export interface PackagePreviewIssue {
+  rule_id: string;
+  severity: string;
+  message: string;
+  element_ref: string | null;
+  suggestion: string | null;
+}
+
+export interface PackagePreview {
+  package_id: string;
+  name: string;
+  description: string;
+  status: string;
+  deadline: string | null;
+  currency: string;
+  lines: PackagePreviewLine[];
+  item_count: number;
+  budget_computed: string;
+  budget_override: string | null;
+  budget_total: string;
+  scope_kinds: ScopeKind[];
+  scope_active: boolean;
+  recipients: PackagePreviewRecipient[];
+  documents: PackagePreviewDocument[];
+  bid_count: number;
+  validation: PackagePreviewIssue[];
+}
+
+export function packagePreviewQueryKey(packageId: string) {
+  return ['tendering-package-preview', packageId] as const;
+}
+
+export function getPackagePreview(packageId: string): Promise<PackagePreview> {
+  return apiGet<PackagePreview>(`/v1/bid-management/tenders/main-contract/packages/${packageId}/preview/`);
+}
+
+export interface PackageBudgetPatch {
+  /** Decimal string, or null to clear and use the computed sum. */
+  budget_override?: string | null;
+  /** Null restores whole lines. */
+  resource_scope?: { kinds: ScopeKind[]; excluded: Record<string, string[]> } | null;
+}
+
+export function patchPackageBudget(packageId: string, body: PackageBudgetPatch): Promise<unknown> {
+  return apiPatch(`/v1/bid-management/tenders/main-contract/packages/${packageId}`, body);
+}
+
+/* ── Delete or cancel a package (#575) ─────────────────────────────────── */
+
+export function deletePackage(packageId: string): Promise<void> {
+  return apiDelete(`/v1/bid-management/tenders/main-contract/packages/${packageId}`);
+}
+
+export function cancelPackage(packageId: string, reason: string): Promise<unknown> {
+  return apiPost(`/v1/bid-management/tenders/main-contract/packages/${packageId}/cancel/`, { reason });
+}
+
+/* ── Bids entered by the buyer (#573) ──────────────────────────────────── */
+
+export function putBuyerPrices(
+  bidId: string,
+  body: { unit_prices: Record<string, string>; notes?: string },
+): Promise<unknown> {
+  return apiPut(`/v1/bid-management/tenders/main-contract/bids/${bidId}/prices/`, body);
+}
+
+/* ── Package header, rejections in bulk, filing the award ─────────────── */
+
+export interface IssuingEntity {
+  id: string;
+  code: string;
+  name: string;
+  /** `package` when the package names it, `project` when it comes from the project. */
+  source: 'package' | 'project';
+}
+
+export interface PackageHeader {
+  package_id: string;
+  legal_entity_id: string | null;
+  trade: string | null;
+  cost_line_id: string | null;
+  issue_date: string | null;
+  questions_until: string | null;
+  bids_due: string | null;
+  award_planned: string | null;
+  buyer_id: string | null;
+  estimator_id: string | null;
+  site_manager_id: string | null;
+  approver_id: string | null;
+  issuing_entity: IssuingEntity | null;
+  cost_line: { id: string; code: string; description: string; budget: string } | null;
+  /** Decimal string in the project currency. */
+  budget: string;
+  currency: string;
+  active_entity_count: number;
+  warnings: string[];
+}
+
+export type PackageHeaderInput = Partial<
+  Pick<
+    PackageHeader,
+    | 'legal_entity_id'
+    | 'trade'
+    | 'cost_line_id'
+    | 'issue_date'
+    | 'questions_until'
+    | 'bids_due'
+    | 'award_planned'
+    | 'buyer_id'
+    | 'estimator_id'
+    | 'site_manager_id'
+    | 'approver_id'
+  >
+>;
+
+export type RejectionState = 'pending' | 'sent' | 'failed' | 'no_email';
+
+export interface RejectionRow {
+  bid_id: string;
+  company_name: string;
+  email: string;
+  notified_at: string | null;
+  state: RejectionState;
+  last_error: string | null;
+}
+
+export interface RejectionsPreview {
+  package_id: string;
+  awarded: boolean;
+  issuing_entity: IssuingEntity | null;
+  rows: RejectionRow[];
+  pending: number;
+}
+
+export interface RejectionsSendResult extends RejectionsPreview {
+  sent: number;
+  failed: number;
+  filed: number;
+  backend: string;
+  smtp_configured: boolean;
+}
+
+export interface FiledDocument {
+  kind: 'contract' | 'award_record' | 'award_letter' | 'rejection_letter';
+  document_id: string | null;
+  name: string;
+  state: 'filed' | 'already_filed' | 'skipped';
+  reason: string | null;
+}
+
+export function getPackageHeader(packageId: string): Promise<PackageHeader> {
+  return apiGet<PackageHeader>(`/v1/bid-management/tenders/main-contract/packages/${packageId}/header/`);
+}
+
+export function savePackageHeader(packageId: string, body: PackageHeaderInput): Promise<PackageHeader> {
+  return apiPut<PackageHeader>(`/v1/bid-management/tenders/main-contract/packages/${packageId}/header/`, body);
+}
+
+export function getRejections(packageId: string): Promise<RejectionsPreview> {
+  return apiGet<RejectionsPreview>(`/v1/bid-management/tenders/main-contract/packages/${packageId}/rejections/`);
+}
+
+export function sendRejections(packageId: string, bidIds: string[] = []): Promise<RejectionsSendResult> {
+  return apiPost<RejectionsSendResult>(`/v1/bid-management/tenders/main-contract/packages/${packageId}/rejections/send/`, {
+    bid_ids: bidIds,
+  });
+}
+
+export function fileAwardDocuments(packageId: string): Promise<{ package_id: string; documents: FiledDocument[] }> {
+  return apiPost<{ package_id: string; documents: FiledDocument[] }>(
+    `/v1/bid-management/tenders/main-contract/packages/${packageId}/award-documents/file/`,
+    {},
+  );
 }

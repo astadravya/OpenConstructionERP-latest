@@ -16,14 +16,15 @@ import type { MapRef, MarkerProps } from 'react-map-gl/maplibre';
 import { TILE_ATTRIBUTION_HTML, useStreetBasemapStyleUrl } from '@/shared/ui/ProjectMap/basemap';
 import type { MapPin } from '@/shared/lib/photoEvidence';
 import 'maplibre-gl/dist/maplibre-gl.css';
+import { useMapLibreLocale } from '@/shared/lib/mapLibreLocale';
 
 type MapLibreModule = typeof import('react-map-gl/maplibre');
 
 const TONE_CLASS: Record<NonNullable<MapPin['tone']>, string> = {
-  open: 'bg-amber-500',
+  open: 'bg-semantic-warning',
   progress: 'bg-oe-blue',
-  done: 'bg-emerald-600',
-  critical: 'bg-red-600',
+  done: 'bg-semantic-success',
+  critical: 'bg-semantic-error',
 };
 
 interface FieldItemsMapProps {
@@ -37,6 +38,7 @@ interface FieldItemsMapProps {
 
 export function FieldItemsMap({ pins, total, onSelect, selectedId, className }: FieldItemsMapProps) {
   const { t } = useTranslation();
+  const mapLocale = useMapLibreLocale();
   const [mapLib, setMapLib] = useState<MapLibreModule | null>(null);
   const styleUrl = useStreetBasemapStyleUrl();
   const mapRef = useRef<MapRef | null>(null);
@@ -99,6 +101,7 @@ export function FieldItemsMap({ pins, total, onSelect, selectedId, className }: 
         </div>
       ) : Map && Marker && Attribution ? (
         <Map
+          locale={mapLocale}
           ref={(instance: MapRef | null) => {
             mapRef.current = instance;
           }}
@@ -140,7 +143,7 @@ export function FieldItemsMap({ pins, total, onSelect, selectedId, className }: 
           <MapIcon size={24} strokeWidth={1.5} />
         </div>
       )}
-      <div className="pointer-events-none absolute left-3 top-3 rounded-md bg-surface-elevated/90 px-2 py-1 text-[11px] font-medium text-content-primary shadow-sm">
+      <div className="pointer-events-none absolute left-3 top-3 rounded-md bg-surface-elevated/90 px-2 py-1 text-2xs font-medium text-content-primary shadow-sm">
         {t('field_evidence.map_legend', {
           defaultValue: '{{pinned}} of {{total}} on the map',
           pinned: pins.length,

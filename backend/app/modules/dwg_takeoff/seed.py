@@ -14,7 +14,9 @@ a distance measurement whose value is the length between its endpoints; a text
 label becomes a pin at its own insertion point carrying its own string. Raw
 drawing units are converted to metres with the factor the parse recorded on the
 version, and when the units are unknown the measurement is left empty rather than
-stated wrongly. Nothing is placed at coordinates the drawing does not have.
+stated wrongly. The stored value stays in raw drawing units, exactly as a freshly
+drawn measurement is stored: the viewer applies the drawing's unit factor when it
+reads the value back, so a pre-converted value would be scaled twice. Nothing is placed at coordinates the drawing does not have.
 
 What this seeder deliberately does not do
 -----------------------------------------
@@ -77,6 +79,16 @@ _COLOR_DISTANCE = "#3b82f6"
 _COLOR_PIN = "#f59e0b"
 
 _SEED_SOURCE = "dwg_takeoff_demo_seed"
+
+# Envelope outlines (gross floor area, plot boundary, building footprint) and the
+# sheet frame enclose the rooms, so largest-first would always pick them over what
+# an estimator measures. Matched against AIA layer name parts, e.g. A-AREA-GROS,
+# C-PROP, C-BLDG, A-ANNO-TTLB.
+_ENVELOPE_LAYER_PARTS = frozenset({"GROS", "PROP", "BLDG", "TTLB"})
+
+
+def _is_envelope_layer(layer: str) -> bool:
+    return any(part in _ENVELOPE_LAYER_PARTS for part in layer.upper().split("-"))
 
 
 def _unit_factor(units: str | None) -> float | None:
@@ -141,7 +153,7 @@ def _plan_annotations(entities: Sequence[dict[str, Any]], factor: float | None) 
         if etype in ("LWPOLYLINE", "POLYLINE") and entity.get("closed"):
             ring = _points(entity.get("vertices"))
             raw_area = _polygon_area(ring)
-            if raw_area <= 0:
+            if raw_area <= 0 or _is_envelope_layer(layer):
                 continue
             areas.append(
                 (
@@ -151,10 +163,8 @@ def _plan_annotations(entities: Sequence[dict[str, Any]], factor: float | None) 
                         "geometry": {"points": ring},
                         "text": f"Enclosed area on {layer}" if layer else "Enclosed area",
                         "color": _COLOR_AREA,
-                        "measurement_value": (
-                            Decimal(str(round(raw_area * factor * factor, 6))) if factor is not None else None
-                        ),
-                        "measurement_unit": "m2" if factor is not None else None,
+                        "measurement_value": (Decimal(str(round(raw_area, 6))) if factor is not None else None),
+                        "measurement_unit": "m²" if factor is not None else None,
                         "metadata_": {
                             "source": _SEED_SOURCE,
                             "derived_from": {"entity_type": etype, "layer": layer},
@@ -168,7 +178,7 @@ def _plan_annotations(entities: Sequence[dict[str, Any]], factor: float | None) 
         if etype == "LINE":
             start = _point(entity.get("start"))
             end = _point(entity.get("end"))
-            if start is None or end is None:
+            if start is None or end is None or _is_envelope_layer(layer):
                 continue
             raw_length = _distance(start, end)
             if raw_length <= 0:
@@ -182,9 +192,7 @@ def _plan_annotations(entities: Sequence[dict[str, Any]], factor: float | None) 
                         "geometry": {"points": [start, end]},
                         "text": f"Run measured on {layer}" if layer else "Measured run",
                         "color": _COLOR_DISTANCE,
-                        "measurement_value": (
-                            Decimal(str(round(raw_length * factor, 6))) if factor is not None else None
-                        ),
+                        "measurement_value": (Decimal(str(round(raw_length, 6))) if factor is not None else None),
                         "measurement_unit": "m" if factor is not None else None,
                         "metadata_": {
                             "source": _SEED_SOURCE,
@@ -218,6 +226,10 @@ def _plan_annotations(entities: Sequence[dict[str, Any]], factor: float | None) 
 
     # Largest first: the room before the cupboard, the long run before the
     # short one, which is the order an estimator works in.
+    # Room polygons live on an AIA area layer (A-AREA); when the drawing has them,
+    # roof, slab and wall outlines are not what a takeoff measures.
+    room_areas = [item for item in areas if "AREA" in item[1]["metadata_"]["derived_from"]["layer"].upper().split("-")]
+    areas = room_areas or areas
     areas.sort(key=lambda item: item[0], reverse=True)
 
     planned = [fields for _size, fields in areas[:_MAX_AREAS]]

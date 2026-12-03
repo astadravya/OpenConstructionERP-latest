@@ -1,4 +1,11 @@
 {
+  "document_tables.rules.empty_ok": "Tabell {table} har rader.",
+  "document_tables.rules.empty_fail": "Tabell {table} er tom.",
+  "document_tables.rules.no_tables": "Ingen tabeller ble funnet.",
+  "document_tables.rules.numeric_ok": "Hver tallkolonne i tabell {table} inneholder tall.",
+  "document_tables.rules.numeric_fail": "Tabell {table}, kolonne {column}: «{value}» er ikke et tall.",
+  "document_tables.rules.header_ok": "Tabell {table} har en overskriftsrad.",
+  "document_tables.rules.header_fail": "Tabell {table} har ingen overskriftsrad; kolonnene er nummerert.",
   "costs.catalog_name_unavailable": "Dette navnet kan ikke brukes for en ny katalog. Velg et annet navn.",
   "app": {
     "name": "OpenConstructionERP",
@@ -1388,6 +1395,49 @@
     },
     "boq_pdf": {
       "strings": {
+        "offer_item": "Post",
+        "offer_description": "Beskrivelse",
+        "offer_qty": "Antall",
+        "offer_unit": "Enhet",
+        "offer_unit_price": "Enhetspris",
+        "offer_total": "Sum",
+        "offer_optional": "Tilvalg",
+        "offer_alternative": "Alternativ til {ref}",
+        "offer_provisional": "Reservepost",
+        "offer_lump_sum": "Fastpris",
+        "offer_daywork": "Dagspris",
+        "offer_by_others": "av andre",
+        "offer_not_included": "Ikke inkludert i totalen",
+        "offer_schedule": "Betalingsplan",
+        "offer_instalment": "Termin",
+        "offer_percent": "%",
+        "offer_amount": "Netto",
+        "offer_gross": "Brutto",
+        "offer_due": "Forfall",
+        "offer_acceptance": "Aksept",
+        "offer_accepted_on": "Dato",
+        "offer_signature": "Signatur og navn",
+        "offer_number": "Tilbudsnr.",
+        "offer_date": "Dato",
+        "offer_valid_until": "Gyldig til",
+        "offer_reference": "Deres referanse",
+        "offer_project": "Prosjekt",
+        "offer_site": "Byggeplass",
+        "offer_contact": "Kontakt",
+        "offer_licence": "Lisensnr.",
+        "offer_subtotal": "Delsum {name}",
+        "offer_net_total": "Sum netto",
+        "offer_tax_on": "{label} {rate} % av {base}",
+        "offer_exclusions": "Unntak",
+        "offer_assumptions": "Forutsetninger",
+        "offer_preliminaries": "Forberedende arbeider",
+        "offer_draft": "UTKAST",
+        "offer_attn": "Att.",
+        "offer_reverse_charge": "Omvendt avgiftsplikt: mottaker beregner avgiften",
+        "offer_tax_exempt": "Avgiftsfritt",
+        "offer_signing": "Ved signering",
+        "offer_completion": "Ved ferdigstillelse",
+        "offer_days_after": "{days} dager etter {event}",
         "ai_generated": "KI-generert",
         "drawing": "Tegning",
         "cost_estimate": "KOSTNADSOVERSLAG",
@@ -1426,7 +1476,12 @@
         "status_final": "Endelig",
         "status_archived": "Arkivert",
         "subject": "Mengdeliste",
-        "tax_vat": "Mva."
+        "tax_vat": "Mva.",
+        "tax_included_in_prices": "{tax} inkludert i prisene",
+        "client": "Kunde",
+        "client_address": "Kundens adresse",
+        "project_number": "Prosjektnummer",
+        "payment_terms": "Betalingsbetingelser"
       }
     },
     "einvoice_pdf": {
@@ -1597,7 +1652,8 @@
         "no_rejections": "Ingenting ble avvist.",
         "sig_delivered_by": "Levert av",
         "counterparty_tax_id": "Org.nr.",
-        "counterparty_address": "Adresse"
+        "counterparty_address": "Adresse",
+        "delivery_address": "Leveringsadresse"
       },
       "labels": {
         "po_status": {
@@ -1670,7 +1726,8 @@
         "gross_settled": "Bruttobeløp oppgjort",
         "no_withholding": "Det er ikke holdt tilbake noe fra denne betalingen.",
         "counterparty_tax_id": "Org.nr.",
-        "counterparty_address": "Adresse"
+        "counterparty_address": "Adresse",
+        "supply_date": "Leveringsdato"
       },
       "labels": {
         "invoice_status": {
@@ -1689,6 +1746,221 @@
         "payment_status": {
           "completed": "Fullført",
           "refunded": "Tilbakebetalt"
+        }
+      }
+    },
+    "site_sensors_pour_record": {
+      "strings": {
+        "title": "Støpeprotokoll",
+        "element": "Element",
+        "sensor": "Sensor",
+        "pour": "Støpeavsnitt",
+        "mix": "Resept",
+        "cast_at": "Støpt",
+        "struck_at": "Forskaling fjernet",
+        "target": "Målfasthet (MPa)",
+        "strength": "Fasthet ved avforskaling (MPa)",
+        "maturity": "Modenhet ved avforskaling",
+        "struck_by": "Avforskalet av",
+        "reason": "Begrunnelse for avforskaling under målfasthet",
+        "no_reason": "Avforskalet ved eller over målfasthet.",
+        "curve": "Temperatur og modenhet",
+        "time": "Tid",
+        "temp": "Temperatur (°C)",
+        "index_c_h": "Modenhet (°C·t)",
+        "index_h": "Ekvivalent alder (t)",
+        "status": "AVFORSKALET",
+        "page": "Side {page} av {total}",
+        "generated": "Opprettet {timestamp}"
+      }
+    },
+    "site_sensors_evidence": {
+      "strings": {
+        "register_title": "Sensorbevis",
+        "register_filename": "sensorbevis",
+        "empty_register": "Ingen målinger i perioden.",
+        "device": "Enhet",
+        "sensor_kind": "Type",
+        "limit": "Grense",
+        "period_from": "Fra (UTC)",
+        "period_to": "Til (UTC)",
+        "reading_count": "Målinger",
+        "peak": "Høyeste verdi",
+        "lowest": "Laveste verdi",
+        "mean": "Middelverdi",
+        "over_limit": "Rapporterte overskridelser",
+        "csv_digest": "Integritetskode for CSV-filen (SHA-256)",
+        "summarised": "Timesammendrag av {total} målinger. CSV-filen har hver måling.",
+        "col_time": "Tid (UTC)",
+        "col_value": "Verdi",
+        "col_min": "Laveste",
+        "col_max": "Høyeste",
+        "col_count": "Målinger"
+      }
+    },
+    "gantt_pdf": {
+      "strings": {
+        "title": "Fremdriftsplan (Gantt-diagram)",
+        "project": "Prosjekt",
+        "schedule": "Fremdriftsplan",
+        "baseline": "Basisplan",
+        "no_baseline": "ingen",
+        "exported": "Eksportert",
+        "data_date": "Statusdato",
+        "col_wbs": "WBS",
+        "col_activity": "Aktivitet",
+        "col_start": "Start",
+        "col_finish": "Slutt",
+        "col_duration": "Dager",
+        "legend_current": "Gjeldende plan",
+        "legend_progress": "Fremdrift",
+        "legend_critical": "Kritisk linje",
+        "legend_baseline": "Basisplan",
+        "legend_actual": "Faktisk",
+        "legend_milestone": "Milepæl",
+        "legend_summary": "Sammendrag",
+        "week_short": "U{n}",
+        "quarter_short": "K{n}",
+        "sheet_of": "Ark {page} av {total}",
+        "no_activities": "Denne planen har ingen aktiviteter ennå."
+      }
+    },
+    "contracts": {
+      "strings": {
+        "doc_title": "Kontrakt",
+        "col_code": "Kode",
+        "col_title": "Tittel",
+        "col_type": "Kontrakttype",
+        "col_role": "Kontraktside",
+        "col_counterparty": "Motpart",
+        "col_original_value": "Opprinnelig verdi",
+        "col_total_value": "Kontraktsverdi",
+        "col_retention": "Tilbakehold",
+        "col_start": "Startdato",
+        "col_end": "Sluttdato",
+        "col_signed": "Signert",
+        "line_code": "Kode",
+        "line_description": "Beskrivelse",
+        "line_unit": "Enhet",
+        "line_quantity": "Mengde",
+        "line_unit_rate": "Enhetspris",
+        "lines": "Verdifordeling",
+        "signer_company": "For selskapet"
+      },
+      "labels": {
+        "status": {
+          "draft": "Utkast",
+          "active": "Aktiv",
+          "suspended": "Suspendert",
+          "completed": "Fullført",
+          "terminated": "Hevet"
+        },
+        "type": {
+          "lump_sum": "Fastpris",
+          "gmp": "GMP",
+          "cost_plus": "Kostnader pluss",
+          "tm": "Timer og materialer",
+          "unit_price": "Enhetspriser",
+          "design_build": "Totalentreprise",
+          "combination": "Kombinasjon",
+          "remeasurement": "Ommåling",
+          "framework": "Rammeavtale",
+          "call_off": "Avrop"
+        },
+        "party": {
+          "client": "Byggherrekontrakt",
+          "subcontractor": "Underentreprise"
+        }
+      }
+    },
+    "opening_register": {
+      "strings": {
+        "register_title": "Utsparingsregister",
+        "col_number": "Nr.",
+        "col_level": "Etasje",
+        "col_host": "Bygningsdel",
+        "col_title": "Beskrivelse",
+        "col_system": "System",
+        "col_size": "Størrelse (mm)",
+        "col_fire": "Brannklasse",
+        "col_seal": "Tettesystem",
+        "col_decided": "Besluttet",
+        "col_requesting": "Bestillende fag",
+        "col_host_stable_id": "Bygningsdel-ID",
+        "col_coordinates": "Koordinater (m)",
+        "register_filename": "utsparingsregister"
+      },
+      "labels": {
+        "status": {
+          "draft": "Utkast",
+          "submitted": "Sendt inn",
+          "under_review": "Under gjennomgang",
+          "approved": "Godkjent",
+          "approved_with_changes": "Godkjent med endringer",
+          "rejected": "Avvist",
+          "built": "Utført",
+          "verified": "Kontrollert",
+          "withdrawn": "Trukket tilbake",
+          "resolved": "Løst"
+        },
+        "system": {
+          "duct": "Ventilasjonskanal",
+          "pipe": "Rør",
+          "cable_tray": "Kabelbru",
+          "conduit": "Trekkrør",
+          "busbar": "Skinnekanal",
+          "sprinkler": "Sprinkler",
+          "drainage": "Avløp",
+          "gas": "Gass",
+          "other": "Annet"
+        }
+      }
+    },
+    "issues_register": {
+      "strings": {
+        "register_title": "Saksregister",
+        "col_reference": "Ref.",
+        "col_source": "Kilde",
+        "col_title": "Sak",
+        "col_status": "Tilstand",
+        "col_priority": "Prioritet",
+        "col_assignee": "Ansvarlig",
+        "col_company": "Firma",
+        "col_due": "Frist",
+        "col_location": "Plassering",
+        "col_revision": "Opprettet i rev.",
+        "empty_register": "Ingen saker samsvarer med dette registeret.",
+        "register_filename": "saksregister"
+      },
+      "labels": {
+        "source": {
+          "punch": "Avviksliste-punkt",
+          "ncr": "NCR",
+          "rfi": "RFI",
+          "clash": "Kollisjon",
+          "bcf": "BCF-emne",
+          "inspection": "Inspeksjon",
+          "supervision": "Tilsynsmerknad",
+          "task": "Oppgave",
+          "defect": "Mangel",
+          "commissioning": "Igangkjøring",
+          "neighbour": "Naboklage",
+          "markup": "Markering",
+          "opening": "Forespørsel om åpning",
+          "site_notice": "Byggeplassmelding"
+        },
+        "status": {
+          "open": "Åpen",
+          "in_progress": "Pågår",
+          "resolved": "Løst",
+          "closed": "Lukket"
+        },
+        "priority": {
+          "critical": "Kritisk",
+          "high": "Høy",
+          "medium": "Middels",
+          "low": "Lav",
+          "none": "Ingen"
         }
       }
     }
@@ -1978,7 +2250,25 @@
       "notifications.portal.user_invited.title": "Portalbruker invitert",
       "notifications.portal.user_invited.body": "{portal_user_email} er invitert med rollen {portal_role}.",
       "notifications.portal.message_received.title": "Ny portalmelding",
-      "notifications.portal.message_received.body": "{buyer_name} har sendt en melding."
+      "notifications.portal.message_received.body": "{buyer_name} har sendt en melding.",
+      "dispatch.notify.plan_title": "Your daily plan is ready",
+      "dispatch.notify.plan_body": "Plan for {day}: {lines} lines.",
+      "notifications.monitoring.alert.title": "Overvåkingsvarsel",
+      "notifications.monitoring.action.title": "Overvåking: tiltaksnivå",
+      "notifications.monitoring.alarm.title": "Overvåkingsalarm",
+      "notifications.monitoring.crossed.body": "Punkt {point}: {displacement} mm, {rate} mm/day.",
+      "notifications.bi.dashboard_snapshot.title": "Dashbord-øyeblikksbilde arkivert",
+      "notifications.bi.dashboard_snapshot.body": "Et PDF-øyeblikksbilde av {dashboard} ligger i prosjektets CDE.",
+      "notification.opening_submitted_title": "Utsparingsforespørsel til gjennomgang",
+      "notification.opening_submitted_body": "{number} - {title}, frist {due_date}",
+      "notification.opening_approved_title": "Utsparingsforespørsel godkjent",
+      "notification.opening_approved_with_changes_title": "Utsparing godkjent med endringer",
+      "notification.opening_rejected_title": "Utsparingsforespørsel avvist",
+      "notification.opening_decided_body": "{number} - {title}",
+      "notifications.issues.assigned.title": "Du har fått tildelt en sak",
+      "notifications.issues.assigned.body": "{source}: {title}",
+      "notifications.issues.guest_response.title": "Ekstern svar på en sak",
+      "notifications.issues.guest_response.body": "{guest} ({company}) svarte på «{title}»."
     },
     "schedule_headers": {
       "headers": {
@@ -2534,5 +2824,122 @@
         "cumulative": "Akkumulert posisjon"
       }
     }
+  },
+  "photos": {
+    "errors": {
+      "not_found": "Fant ikke bildet",
+      "no_files": "Velg minst ett bilde å laste opp",
+      "too_many_files": "Last opp høyst {max} bilder om gangen",
+      "target_not_found": "Posten som skal kobles ble ikke funnet i dette prosjektet",
+      "link_not_found": "Dette bildet er ikke koblet til den posten",
+      "album_not_found": "Fant ikke albumet",
+      "album_name_required": "Gi albumet et navn",
+      "album_exists": "Det finnes allerede et album med navnet '{name}' i dette prosjektet",
+      "plan_room_unavailable": "Tegningsnåler krever modulen Plan Room",
+      "document_not_found": "Fant ikke tegningen i dette prosjektet",
+      "compare_same_photo": "Velg to forskjellige bilder å sammenligne",
+      "compare_not_found": "Fant ikke sammenligningen",
+      "suggestion_not_found": "Fant ikke forslaget",
+      "suggestion_reviewed": "Dette forslaget er allerede gjennomgått",
+      "suggestion_invalid": "Det redigerte forslaget er ugyldig",
+      "bad_source": "Ukjent bildekilde",
+      "bad_device": "Enhetens opptaksdata kunne ikke leses",
+      "target_incomplete": "Oppgi både posttype og post-id",
+      "rate_limited": "For mange forespørsler, prøv igjen om et minutt",
+      "export_not_found": "Fant ikke eksporten",
+      "export_not_ready": "Eksporten er ikke klar ennå",
+      "gps_pair": "Oppgi bredde- og lengdegrad sammen",
+      "bad_ai_kinds": "Velg bildetekst, tagger, fremdrift eller fare",
+      "file_missing": "Bildefilen finnes ikke i lagringen",
+      "walk_not_found": "Befaringen ble ikke funnet",
+      "walk_point_not_found": "Fotopunktet ble ikke funnet i denne befaringen",
+      "walk_route_not_found": "Det finnes ingen befaring med denne ruten i prosjektet",
+      "walk_too_many_points": "En befaring kan ha høyst {max} punkter",
+      "walk_station_taken": "Stasjon {station} er allerede brukt i denne befaringen",
+      "walk_reorder_mismatch": "Den nye rekkefølgen må inneholde hvert punkt i befaringen nøyaktig én gang",
+      "issue_module_unavailable": "Modulen for denne sakstypen er ikke installert",
+      "walk_without_sheet": "Denne befaringen er ikke plassert på et tegningsark"
+    },
+    "validation": {
+      "taken_at_missing": "Bildet '{name}' har ikke opptakstidspunkt",
+      "taken_at_missing_fix": "Oppgi datoen bildet ble tatt, eller ta det på nytt i appen",
+      "taken_at_future": "Bildet '{name}' er datert {taken_at}, altså i fremtiden",
+      "taken_at_before_project": "Bildet '{name}' er datert {taken_at}, mer enn ett år før prosjektstart",
+      "taken_at_fix": "Rett opptaksdatoen eller sjekk kameraets klokke",
+      "gps_inaccurate": "Posisjonen til '{name}' er bare nøyaktig til {accuracy} m",
+      "gps_off_site": "Bildet '{name}' ble tatt {distance_km} km fra byggeplassen",
+      "gps_fix": "Sjekk posisjonen, eller ta bildet på nytt på byggeplassen med posisjon slått på",
+      "link_missing": "Bildet '{name}' er koblet til en {kind} som ikke lenger finnes i dette prosjektet",
+      "link_missing_fix": "Fjern koblingen eller koble bildet til riktig post",
+      "duplicate": "Bildet '{name}' er arkivert {count} ganger til",
+      "duplicate_fix": "Behold én kopi og koble den dit den trengs",
+      "evidence_weak": "Bildet '{name}' har bevisgrad '{grade}'",
+      "evidence_weak_fix": "Ta bildet i appen med posisjon slått på",
+      "ai_unreviewed": "Et AI-forslag ({kind}) har ventet på gjennomgang i mer enn {days} dager",
+      "ai_unreviewed_fix": "Godta eller avvis forslaget",
+      "hazard_open": "Den godtatte faren '{hazard}' har ingen sikkerhetsobservasjon",
+      "hazard_open_fix": "Registrer en sikkerhetsobservasjon og koble bildet til den",
+      "file_missing": "Filen til bildet '{name}' mangler i lagringen",
+      "file_missing_fix": "Last opp bildet på nytt, eller gjenopprett det fra sikkerhetskopi"
+    },
+    "walk_validation": {
+      "point_off_sheet": "Punkt {station} ligger utenfor arket",
+      "point_off_sheet_fix": "Flytt punktet inn på tegningen",
+      "heading_missing": "Punkt {station} mangler retning",
+      "heading_missing_fix": "Angi hvor midten av panoramaet peker",
+      "point_not_captured": "Punkt {station} har ikke noe bilde ennå",
+      "point_not_captured_fix": "Ta et panorama ved dette punktet",
+      "not_panorama": "Bildet ved punkt {station} er ikke et 360°-panorama",
+      "not_panorama_fix": "Ta et 360°-bilde eller merk bildet som panorama",
+      "panorama_small": "Panoramaet ved punkt {station} er {width} px bredt, under {min} px",
+      "panorama_small_fix": "Bruk høyere opptaksoppløsning"
+    }
+  },
+  "capital_plan": {
+    "export": {
+      "sheet": "Kapitalplan",
+      "col": {
+        "title": "Prosjekt",
+        "priority": "Prioritet",
+        "status": "Status",
+        "total": "Total kostnad"
+      },
+      "row": {
+        "envelope": "Ramme",
+        "demand": "Behov",
+        "gap": "Gap"
+      }
+    }
+  },
+  "monitoring.crossed.fail": "Punkt {id}: forskyvning {d} mm eller hastighet {r} mm/døgn overskred nivå {level}",
+  "monitoring.crossed.suggestion": "Kontroller punktet og konstruksjonen, og bekreft deretter varselet med et notat.",
+  "monitoring.level.ok": "OK",
+  "monitoring.level.alert": "Varsel",
+  "monitoring.level.action": "Tiltak",
+  "monitoring.level.alarm": "Alarm",
+  "monitoring.risk.title": "Målepunkt {id} på nivå {level}",
+  "monitoring.risk.description": "Forskyvning {d} mm, hastighet {r} mm/døgn mot {profile}. Utkast åpnet av overvåking: gjennomgå det og utpek en ansvarlig.",
+  "monitoring.report.title": "Alarmrapport for overvåking",
+  "monitoring.report.project": "Prosjekt",
+  "monitoring.report.crs": "Koordinatsystem",
+  "monitoring.report.profile": "Grenseverdiprofil",
+  "monitoring.report.generated": "Generert",
+  "monitoring.report.point": "Punkt",
+  "monitoring.report.baseline": "Referanseverdi (m)",
+  "monitoring.report.latest": "Siste verdi (m)",
+  "monitoring.report.displacement": "Forskyvning (mm)",
+  "monitoring.report.rate": "Hastighet (mm/døgn)",
+  "monitoring.report.level": "Nivå",
+  "monitoring.report.acknowledged": "Bekreftet",
+  "monitoring.report.counts": "Alarm: {alarm} · Tiltak: {action} · Varsel: {alert} · OK: {ok}",
+  "monitoring.report.findings": "Funn",
+  "monitoring.report.no_profile": "Ingen profil, angi en",
+  "monitoring.report.ack_yes": "Ja",
+  "monitoring.report.ack_no": "Nei",
+  "issues_register": {
+    "overdue": "Saken '{title}' er åpen og hadde frist {due}",
+    "unassigned": "Saken '{title}' er åpen uten ansvarlig",
+    "stale": "Saken '{title}' ble opprettet {raised}; gjeldende revisjon er {current}",
+    "urgent_no_due": "Hastesaken '{title}' har ingen frist"
   }
 }

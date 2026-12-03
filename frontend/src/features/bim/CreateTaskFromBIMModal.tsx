@@ -20,6 +20,7 @@ import { X, CheckSquare, Loader2, Plus } from 'lucide-react';
 import { createTask, type TaskType, type TaskPriority } from '@/features/tasks/api';
 import type { BIMElementData } from '@/shared/ui/BIMViewer';
 import { useToastStore } from '@/stores/useToastStore';
+import { useDismiss } from '@/shared/hooks/useDismiss';
 
 interface CreateTaskFromBIMModalProps {
   projectId: string;
@@ -34,8 +35,8 @@ interface CreateTaskFromBIMModalProps {
 const PRIORITY_COLORS: Record<TaskPriority, string> = {
   low: 'text-content-tertiary',
   normal: 'text-content-secondary',
-  high: 'text-amber-600',
-  urgent: 'text-rose-600',
+  high: 'text-semantic-warning',
+  urgent: 'text-semantic-error',
 };
 
 export default function CreateTaskFromBIMModal({
@@ -115,25 +116,26 @@ export default function CreateTaskFromBIMModal({
 
   const canSubmit = title.trim().length > 0 && !createMut.isPending;
 
+  const dismiss = useDismiss({ onClose });
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-lg p-4"
+    <div {...dismiss}
+      className="fixed inset-0 z-modal flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
       role="dialog"
       aria-modal="true"
       onClick={onClose}
     >
       <div
-        className="bg-surface-primary rounded-xl shadow-2xl w-full max-w-md flex flex-col border border-border-light"
+        className="bg-surface-primary rounded-2xl shadow-xl w-full max-w-md flex flex-col border border-border-light"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-border-light shrink-0">
           <div className="flex items-center gap-2">
-            <CheckSquare size={16} className="text-amber-600" />
-            <h2 className="text-sm font-semibold text-content-primary">
+            <CheckSquare size={16} className="text-semantic-warning" />
+            <h2 className="oe-card-title">
               {t('bim.create_task_title', { defaultValue: 'Create task pinned to BIM' })}
             </h2>
-            <span className="text-[11px] text-content-tertiary">
+            <span className="text-2xs text-content-tertiary">
               {elements.length === 1
                 ? elements[0]!.name || elements[0]!.element_type
                 : t('bim.create_task_bulk', {
@@ -154,21 +156,21 @@ export default function CreateTaskFromBIMModal({
         {/* Form */}
         <div className="p-5 space-y-3">
           <div>
-            <label className="block text-[10px] font-semibold uppercase tracking-wider text-content-tertiary mb-1">
+            <label className="block text-2xs font-semibold uppercase tracking-wider text-content-tertiary mb-1">
               {t('bim.task_title', { defaultValue: 'Title' })}
-              <span className="text-rose-500 ml-0.5">*</span>
+              <span className="text-semantic-error ml-0.5">*</span>
             </label>
             <input
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               autoFocus
-              className="w-full px-2 py-1.5 text-sm rounded border border-border-light bg-surface-primary focus:outline-none focus:ring-1 focus:ring-oe-blue"
+              className="oe-input w-full"
             />
           </div>
 
           <div>
-            <label className="block text-[10px] font-semibold uppercase tracking-wider text-content-tertiary mb-1">
+            <label className="block text-2xs font-semibold uppercase tracking-wider text-content-tertiary mb-1">
               {t('bim.task_description', { defaultValue: 'Description' })}
             </label>
             <textarea
@@ -178,19 +180,19 @@ export default function CreateTaskFromBIMModal({
               placeholder={t('bim.task_description_placeholder', {
                 defaultValue: 'What needs to be done?',
               })}
-              className="w-full px-2 py-1.5 text-sm rounded border border-border-light bg-surface-primary focus:outline-none focus:ring-1 focus:ring-oe-blue resize-none"
+              className="oe-textarea w-full resize-none"
             />
           </div>
 
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="block text-[10px] font-semibold uppercase tracking-wider text-content-tertiary mb-1">
+              <label className="block text-2xs font-semibold uppercase tracking-wider text-content-tertiary mb-1">
                 {t('bim.task_type', { defaultValue: 'Type' })}
               </label>
               <select
                 value={taskType}
                 onChange={(e) => setTaskType(e.target.value as TaskType)}
-                className="w-full px-2 py-1.5 text-sm rounded border border-border-light bg-surface-primary focus:outline-none focus:ring-1 focus:ring-oe-blue"
+                className="oe-select w-full"
               >
                 {TASK_TYPES.map((tt) => (
                   <option key={tt.value} value={tt.value}>
@@ -200,7 +202,7 @@ export default function CreateTaskFromBIMModal({
               </select>
             </div>
             <div>
-              <label className="block text-[10px] font-semibold uppercase tracking-wider text-content-tertiary mb-1">
+              <label className="block text-2xs font-semibold uppercase tracking-wider text-content-tertiary mb-1">
                 {t('bim.task_priority', { defaultValue: 'Priority' })}
               </label>
               <select
@@ -220,21 +222,21 @@ export default function CreateTaskFromBIMModal({
           </div>
 
           <div>
-            <label className="block text-[10px] font-semibold uppercase tracking-wider text-content-tertiary mb-1">
+            <label className="block text-2xs font-semibold uppercase tracking-wider text-content-tertiary mb-1">
               {t('bim.task_due_date', { defaultValue: 'Due date (optional)' })}
             </label>
             <input
               type="date"
               value={dueDate}
               onChange={(e) => setDueDate(e.target.value)}
-              className="w-full px-2 py-1.5 text-sm rounded border border-border-light bg-surface-primary focus:outline-none focus:ring-1 focus:ring-oe-blue"
+              className="oe-input w-full"
             />
           </div>
 
           {/* Element pin info */}
-          <div className="rounded-md border border-amber-300/40 bg-amber-50/40 dark:bg-amber-950/20 px-2.5 py-2 text-[11px] text-amber-700 dark:text-amber-300">
+          <div className="rounded-md border border-semantic-warning/40 bg-semantic-warning-bg px-2.5 py-2 text-2xs text-semantic-warning">
             <div className="flex items-start gap-1.5">
-              <CheckSquare size={11} className="shrink-0 mt-0.5" />
+              <CheckSquare size={12} className="shrink-0 mt-0.5" />
               <span>
                 {t('bim.task_pin_note', {
                   defaultValue:
@@ -259,7 +261,7 @@ export default function CreateTaskFromBIMModal({
             type="button"
             onClick={() => createMut.mutate()}
             disabled={!canSubmit}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md bg-amber-600 text-white hover:bg-amber-700 disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md bg-semantic-warning text-white hover:bg-semantic-warning disabled:opacity-50"
           >
             {createMut.isPending ? (
               <Loader2 size={12} className="animate-spin" />

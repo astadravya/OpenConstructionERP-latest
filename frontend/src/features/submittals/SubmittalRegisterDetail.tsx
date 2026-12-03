@@ -51,7 +51,7 @@ function OutcomeBlock({ submittal }: { submittal: Submittal }) {
       className={clsx(
         'flex items-start gap-2 rounded-lg border p-3 text-xs',
         submittal.may_proceed
-          ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/20 dark:text-emerald-300'
+          ? 'border-semantic-success/30 bg-semantic-success-bg text-semantic-success'
           : 'border-orange-200 bg-orange-50 text-orange-800 dark:border-orange-800 dark:bg-orange-950/20 dark:text-orange-300',
       )}
     >
@@ -143,7 +143,7 @@ function ProcurementBlock({
         {(s.long_lead || s.lead_time_weeks !== null) && (
           <Fact label={t('submittals.field_lead_time_weeks', { defaultValue: 'Lead time (weeks)' })}>
             {s.lead_time_weeks === null ? (
-              <span className="text-amber-700 dark:text-amber-400">
+              <span className="text-semantic-warning">
                 {t('submittals.lead_time_missing', { defaultValue: 'Long-lead item, lead time not recorded' })}
               </span>
             ) : (
@@ -235,8 +235,8 @@ function RevisionChain({ submittal }: { submittal: Submittal }) {
         </p>
       )}
       <div className="overflow-x-auto rounded-lg border border-border-light">
-        <table className="w-full min-w-[480px] text-xs">
-          <thead className="bg-surface-secondary/40 text-2xs uppercase tracking-wide text-content-tertiary">
+        <table className="oe-table-compact min-w-[480px]">
+          <thead>
             <tr>
               <th className={th}>{t('submittals.col_rev', { defaultValue: 'Rev' })}</th>
               <th className={th}>{t('submittals.status_submitted', { defaultValue: 'Submitted' })}</th>
@@ -246,7 +246,7 @@ function RevisionChain({ submittal }: { submittal: Submittal }) {
               <th className={th}>{t('submittals.label_review_notes', { defaultValue: 'Reviewer comments' })}</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-border-light text-content-primary">
+          <tbody>
             {history.map((entry, index) => (
               <tr key={`${entry.revision}-${index}`}>
                 <td className={clsx(td, 'font-mono tabular-nums')}>R{entry.revision}</td>
@@ -293,8 +293,8 @@ function RevisionChain({ submittal }: { submittal: Submittal }) {
 }
 
 const FINDING_STYLE: Record<ValidationSeverity, string> = {
-  error: 'border-red-200 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950/20 dark:text-red-300',
-  warning: 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950/20 dark:text-amber-300',
+  error: 'border-semantic-error/30 bg-semantic-error-bg text-semantic-error',
+  warning: 'border-semantic-warning/30 bg-semantic-warning-bg text-semantic-warning',
   info: 'border-border-light bg-surface-secondary text-content-secondary',
 };
 
@@ -331,7 +331,7 @@ function Findings({ submittal }: { submittal: Submittal }) {
         {findings.map((finding, index) => (
           <li
             key={`${finding.rule_id}-${index}`}
-            className={clsx('flex items-start gap-2 rounded-lg border p-2.5 text-xs', FINDING_STYLE[finding.severity])}
+            className={clsx('flex items-start gap-2 rounded-lg border p-3 text-xs', FINDING_STYLE[finding.severity])}
           >
             <FindingIcon severity={finding.severity} />
             <div>

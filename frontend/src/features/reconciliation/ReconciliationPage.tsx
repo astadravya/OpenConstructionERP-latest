@@ -45,6 +45,7 @@ import { useProjectContextStore } from '@/stores/useProjectContextStore';
 import { getEventThread, listRecordLinks, decideRecordLink } from './api';
 import type { LinkDecision, LinkStatus, ThreadLink, ThreadRecord } from './types';
 import { fmtList, getIntlLocale } from '@/shared/lib/formatters';
+import { PageHeader } from '@/shared/ui/PageHeader';
 
 type BadgeVariant = 'neutral' | 'blue' | 'success' | 'warning' | 'error';
 
@@ -203,7 +204,7 @@ function LinkRow({
           type="button"
           disabled={busy || link.status === 'confirmed'}
           onClick={() => onDecide(link, 'confirmed')}
-          className="inline-flex items-center gap-1.5 rounded-md bg-oe-blue px-3 py-1.5 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 rounded-lg bg-oe-blue px-3 py-1.5 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Check className="h-4 w-4" />
           {pendingDecision === 'confirmed'
@@ -214,7 +215,7 @@ function LinkRow({
           type="button"
           disabled={busy || link.status === 'rejected'}
           onClick={() => onDecide(link, 'rejected')}
-          className="inline-flex items-center gap-1.5 rounded-md border border-border-light bg-surface-primary px-3 py-1.5 text-sm font-medium text-content-secondary hover:bg-surface-secondary disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-border-light bg-surface-primary px-3 py-1.5 text-sm font-medium text-content-secondary hover:bg-surface-secondary disabled:cursor-not-allowed disabled:opacity-50"
         >
           <X className="h-4 w-4" />
           {pendingDecision === 'rejected'
@@ -274,7 +275,7 @@ function HowReconciliationWork() {
   return (
     <CollapsibleSection
       storageKey="reconciliation.how"
-      icon={<Network size={15} className="text-oe-blue" />}
+      icon={<Network size={16} className="text-oe-blue" />}
       title={t('reconciliation.flow_title', {
         defaultValue: 'How reconciliation works, and what it connects to',
       })}
@@ -286,7 +287,7 @@ function HowReconciliationWork() {
         })}
       </p>
 
-      <ol className="mt-3 flex flex-col gap-2 lg:flex-row lg:items-stretch">
+      <ol className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 2xl:flex 2xl:flex-row 2xl:items-stretch">
         {steps.map((s, i) => (
           <Fragment key={s.title}>
             <li className="flex-1 rounded-lg border border-border-light bg-surface-primary p-3">
@@ -301,7 +302,7 @@ function HowReconciliationWork() {
             {i < steps.length - 1 && (
               <li
                 aria-hidden="true"
-                className="hidden shrink-0 items-center self-center text-content-quaternary lg:flex"
+                className="hidden shrink-0 items-center self-center text-content-quaternary 2xl:flex"
               >
                 <ArrowRight size={16} />
               </li>
@@ -446,19 +447,14 @@ export function ReconciliationPage() {
   }
 
   return (
-    <div className="space-y-5">
-      <div>
-        <h1 className="flex items-center gap-2 text-xl font-semibold text-content-primary">
-          <Link2 className="h-5 w-5" />
-          {t('reconciliation.title', { defaultValue: 'Event Reconciliation' })}
-        </h1>
-        <p className="mt-1 text-sm text-content-secondary">
-          {t('reconciliation.subtitle', {
-            defaultValue:
-              'Stitch the scattered records of one event back together and confirm the links.',
-          })}
-        </p>
-      </div>
+    <div className="space-y-5 animate-fade-in">
+      <PageHeader
+        srTitle={t('reconciliation.title', { defaultValue: 'Event Reconciliation' })}
+        subtitle={t('reconciliation.subtitle', {
+          defaultValue:
+            'Stitch the scattered records of one event back together and confirm the links.',
+        })}
+      />
 
       <HowReconciliationWork />
 
@@ -473,7 +469,7 @@ export function ReconciliationPage() {
       </DismissibleInfo>
 
       <Card className="space-y-3 p-4">
-        <h2 className="flex items-center gap-2 text-sm font-semibold text-content-primary">
+        <h2 className="oe-card-title flex items-center gap-2">
           <Search className="h-4 w-4" />
           {t('reconciliation.seed_title', { defaultValue: 'Assemble a thread' })}
         </h2>
@@ -489,14 +485,14 @@ export function ReconciliationPage() {
               placeholder={t('reconciliation.seed_ph', {
                 defaultValue: 'change_order:<id> or a subject line',
               })}
-              className="rounded-md border border-border-light bg-surface-primary px-2 py-1 text-sm text-content-primary"
+              className="oe-input"
             />
           </label>
           <button
             type="button"
             disabled={eventInput.trim() === ''}
             onClick={runSearch}
-            className="inline-flex items-center gap-1.5 rounded-md bg-oe-blue px-3 py-1.5 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-oe-blue px-3 py-1.5 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Search className="h-4 w-4" />
             {t('reconciliation.assemble', { defaultValue: 'Assemble thread' })}
@@ -551,7 +547,7 @@ export function ReconciliationPage() {
               </div>
 
               <section className="space-y-2">
-                <h2 className="flex items-center gap-2 text-sm font-semibold text-content-primary">
+                <h2 className="oe-card-title flex items-center gap-2">
                   <Link2 className="h-4 w-4" />
                   {t('reconciliation.suggested_links', { defaultValue: 'Suggested correlations' })}
                   <Badge variant="neutral">{thread.links.length}</Badge>
@@ -588,7 +584,7 @@ export function ReconciliationPage() {
               </section>
 
               <section className="space-y-2">
-                <h2 className="flex items-center gap-2 text-sm font-semibold text-content-primary">
+                <h2 className="oe-card-title flex items-center gap-2">
                   <Clock className="h-4 w-4" />
                   {t('reconciliation.timeline', { defaultValue: 'Event timeline' })}
                   <Badge variant="neutral">{thread.records.length}</Badge>
@@ -612,7 +608,7 @@ export function ReconciliationPage() {
       )}
 
       <section className="space-y-2">
-        <h2 className="flex items-center gap-2 text-sm font-semibold text-content-primary">
+        <h2 className="oe-card-title flex items-center gap-2">
           <CircleCheck className="h-4 w-4" />
           {t('reconciliation.decisions', { defaultValue: 'Recorded decisions' })}
         </h2>

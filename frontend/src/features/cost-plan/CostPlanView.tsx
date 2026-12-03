@@ -25,7 +25,7 @@
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle, Download, Loader2 } from 'lucide-react';
+import { AlertTriangle, Loader2, Upload } from 'lucide-react';
 import clsx from 'clsx';
 import { Button, ErrorState, KpiBand } from '@/shared/ui';
 import { formatCurrency } from '@/shared/lib/money';
@@ -214,17 +214,17 @@ function PlanTable({ plan, showEmpty, t }: { plan: Nrm1CostPlan; showEmpty: bool
   const buildingRange = firstBuilding && lastBuilding ? `${firstBuilding.code}-${lastBuilding.code}` : undefined;
   return (
     <div className="overflow-x-auto rounded-lg border border-border">
-      <table className="w-full text-sm" data-testid="cost-plan-table">
-        <thead className="bg-surface-secondary text-xs text-content-secondary">
+      <table className="oe-table w-full" data-testid="cost-plan-table">
+        <thead>
           <tr>
-            <th className="px-3 py-2 text-start font-medium">{t('cost_plan.col_code', { defaultValue: 'Code' })}</th>
-            <th className="px-3 py-2 text-start font-medium">{t('cost_plan.col_element', { defaultValue: 'Element' })}</th>
-            <th className="px-3 py-2 text-end font-medium">{t('cost_plan.col_positions', { defaultValue: 'Positions' })}</th>
-            <th className="px-3 py-2 text-end font-medium">{t('cost_plan.col_total', { defaultValue: 'Total' })}</th>
-            <th className="px-3 py-2 text-end font-medium">
+            <th>{t('cost_plan.col_code', { defaultValue: 'Code' })}</th>
+            <th>{t('cost_plan.col_element', { defaultValue: 'Element' })}</th>
+            <th className="text-end">{t('cost_plan.col_positions', { defaultValue: 'Positions' })}</th>
+            <th className="text-end">{t('cost_plan.col_total', { defaultValue: 'Total' })}</th>
+            <th className="text-end">
               {t('cost_plan.col_per_m2', { defaultValue: 'Cost per m2 GIFA' })}
             </th>
-            <th className="px-3 py-2 text-end font-medium">{t('cost_plan.col_share', { defaultValue: '% of total' })}</th>
+            <th className="text-end">{t('cost_plan.col_share', { defaultValue: '% of total' })}</th>
           </tr>
         </thead>
         <tbody>
@@ -261,7 +261,7 @@ function PlanTable({ plan, showEmpty, t }: { plan: Nrm1CostPlan; showEmpty: bool
           )}
           <PlanRow
             label={
-              <span className={clsx(plan.unallocated.position_count > 0 && 'text-amber-700 dark:text-amber-300')}>
+              <span className={clsx(plan.unallocated.position_count > 0 && 'text-semantic-warning')}>
                 {t('cost_plan.unallocated', { defaultValue: 'Not allocated to an element' })}
               </span>
             }
@@ -334,39 +334,39 @@ function UnallocatedList({ plan, t }: { plan: Nrm1CostPlan; t: TFn }) {
   const block = plan.unallocated;
   if (block.position_count === 0) return null;
   return (
-    <details className="rounded-lg border border-amber-300/70 bg-amber-50/60 p-3 dark:border-amber-700/60 dark:bg-amber-950/30">
+    <details className="rounded-lg border border-semantic-warning/30 bg-semantic-warning/10 p-3">
       <summary className="cursor-pointer text-sm font-medium">
         {t('cost_plan.unallocated_heading', {
           defaultValue: 'Positions not allocated to an element: {{n}}',
           n: block.position_count,
         })}
       </summary>
-      <table className="mt-2 w-full text-xs" data-testid="cost-plan-unallocated-list">
-        <thead className="text-content-secondary">
+      <table className="oe-table-compact mt-2 w-full" data-testid="cost-plan-unallocated-list">
+        <thead>
           <tr>
-            <th className="px-2 py-1 text-start font-medium">{t('cost_plan.col_ordinal', { defaultValue: 'Ordinal' })}</th>
-            <th className="px-2 py-1 text-start font-medium">
+            <th>{t('cost_plan.col_ordinal', { defaultValue: 'Ordinal' })}</th>
+            <th>
               {t('cost_plan.col_description', { defaultValue: 'Description' })}
             </th>
-            <th className="px-2 py-1 text-start font-medium">
+            <th>
               {t('cost_plan.col_written_code', { defaultValue: 'Code as written' })}
             </th>
-            <th className="px-2 py-1 text-start font-medium">{t('cost_plan.col_reason', { defaultValue: 'Reason' })}</th>
-            <th className="px-2 py-1 text-end font-medium">{t('cost_plan.col_total', { defaultValue: 'Total' })}</th>
+            <th>{t('cost_plan.col_reason', { defaultValue: 'Reason' })}</th>
+            <th className="text-end">{t('cost_plan.col_total', { defaultValue: 'Total' })}</th>
           </tr>
         </thead>
         <tbody>
           {block.positions.map((position) => (
-            <tr key={position.id} className="border-t border-amber-200/70 dark:border-amber-800/50">
-              <td className="px-2 py-1 font-mono">{position.ordinal}</td>
-              <td className="px-2 py-1">{position.description}</td>
-              <td className="px-2 py-1 font-mono">{position.code ?? ''}</td>
-              <td className="px-2 py-1">
+            <tr key={position.id}>
+              <td className="font-mono">{position.ordinal}</td>
+              <td>{position.description}</td>
+              <td className="font-mono">{position.code ?? ''}</td>
+              <td>
                 {t(`cost_plan.reason_${position.reason}`, {
                   defaultValue: REASON_DEFAULTS[position.reason] ?? position.reason,
                 })}
               </td>
-              <td className="px-2 py-1 text-end tabular-nums">{money(position.total, plan.currency)}</td>
+              <td className="text-end tabular-nums">{money(position.total, plan.currency)}</td>
             </tr>
           ))}
         </tbody>
@@ -479,7 +479,7 @@ export function CostPlanView({ boqId }: CostPlanViewProps) {
     <div className="space-y-4" data-testid="cost-plan-view">
       <div className="flex flex-wrap items-end gap-3">
         <div className="flex flex-col gap-1">
-          <label htmlFor="cost-plan-gifa" className="text-xs font-medium text-content-secondary">
+          <label htmlFor="cost-plan-gifa" className="oe-label">
             {t('cost_plan.gifa_label', { defaultValue: 'GIFA (m2)' })}
           </label>
           <div className="flex items-center gap-2">
@@ -497,7 +497,7 @@ export function CostPlanView({ boqId }: CostPlanViewProps) {
                   : t('cost_plan.gifa_placeholder', { defaultValue: 'e.g. 2400' })
               }
               aria-invalid={gifaError !== null}
-              className="h-9 w-36 rounded-lg border border-border bg-surface-primary px-3 text-sm tabular-nums focus:outline-none focus:ring-2 focus:ring-oe-blue/30"
+              className="oe-input w-36 tabular-nums"
             />
             <Button variant="secondary" size="sm" onClick={applyGifa} disabled={!gifaDraft.trim()}>
               {t('cost_plan.gifa_apply', { defaultValue: 'Apply' })}
@@ -524,7 +524,7 @@ export function CostPlanView({ boqId }: CostPlanViewProps) {
             size="sm"
             onClick={handleExport}
             disabled={!plan || exporting || planQuery.isFetching}
-            icon={exporting ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
+            icon={exporting ? <Loader2 size={14} className="animate-spin" /> : <Upload size={14} />}
           >
             {t('cost_plan.export_xlsx', { defaultValue: 'Export to Excel' })}
           </Button>
@@ -557,7 +557,7 @@ export function CostPlanView({ boqId }: CostPlanViewProps) {
           {plan.warnings.length > 0 && (
             <ul className="space-y-1" data-testid="cost-plan-warnings">
               {plan.warnings.map((warning) => (
-                <li key={warning} className="flex items-start gap-2 text-xs text-amber-800 dark:text-amber-200">
+                <li key={warning} className="flex items-start gap-2 text-xs text-semantic-warning">
                   <AlertTriangle size={14} className="mt-0.5 shrink-0" />
                   <span>
                     {t(`cost_plan.warning_${warning}`, { defaultValue: WARNING_DEFAULTS[warning] ?? warning })}

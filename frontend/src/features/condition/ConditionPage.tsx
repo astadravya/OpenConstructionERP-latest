@@ -17,7 +17,6 @@ import {
   CalendarRange,
   CheckCircle2,
   ClipboardCheck,
-  Download,
   Gauge,
   Network,
   Plus,
@@ -26,6 +25,7 @@ import {
   Trash2,
   Wand2,
   XCircle,
+  Upload,
 } from 'lucide-react';
 import { Badge, Button, Card, CollapsibleSection, EmptyState, SkeletonTable } from '@/shared/ui';
 import { PageHeader } from '@/shared/ui/PageHeader';
@@ -33,6 +33,7 @@ import { RequiresProject } from '@/shared/auth/RequiresProject';
 import { getErrorMessage } from '@/shared/lib/api';
 import { fmtCurrency, fmtDate, fmtNumber, fmtPercent } from '@/shared/lib/formatters';
 import { useHasPermission } from '@/shared/lib/permissionGates';
+import { usePermissionReason } from '@/shared/lib/permissionReason';
 import { useToastStore } from '@/stores/useToastStore';
 import { useProjectContextStore } from '@/stores/useProjectContextStore';
 import { listSeries } from '@/features/price-index/api';
@@ -91,7 +92,7 @@ function HowItWorks() {
   return (
     <CollapsibleSection
       storageKey="condition.how"
-      icon={<Network size={15} className="text-oe-blue" />}
+      icon={<Network size={16} className="text-oe-blue" />}
       title={t('condition.flow_title', { defaultValue: 'How condition and maintenance planning fit together' })}
     >
       <p className="text-xs text-content-tertiary">
@@ -100,12 +101,12 @@ function HowItWorks() {
             'Rate what you inspect on one scale, turn the ratings into a costed maintenance plan, and keep the asset register and the whole-life cost in step with it.',
         })}
       </p>
-      <ol className="mt-3 flex flex-col gap-2 lg:flex-row lg:items-stretch">
+      <ol className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 2xl:flex 2xl:flex-row 2xl:items-stretch">
         {steps.map((s, i) => (
           <Fragment key={s.title}>
             <li className="flex-1 rounded-lg border border-border-light bg-surface-secondary/40 p-3">
               <div className="flex items-center gap-2">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-oe-blue-subtle text-2xs font-bold text-oe-blue-text">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-oe-blue-subtle text-2xs font-semibold text-oe-blue-text">
                   {i + 1}
                 </span>
                 <span className="flex items-center gap-1 text-xs font-semibold text-content-primary">
@@ -116,7 +117,7 @@ function HowItWorks() {
               <p className="mt-1.5 text-2xs leading-relaxed text-content-tertiary">{s.desc}</p>
             </li>
             {i < steps.length - 1 && (
-              <li aria-hidden="true" className="hidden shrink-0 items-center self-center text-content-quaternary lg:flex">
+              <li aria-hidden="true" className="hidden shrink-0 items-center self-center text-content-quaternary 2xl:flex">
                 <ArrowRight size={16} />
               </li>
             )}
@@ -164,6 +165,8 @@ export function ConditionPage() {
   const projectId = useProjectContextStore((s) => s.activeProjectId) ?? '';
   const canCreate = useHasPermission('condition.create');
   const canApprove = useHasPermission('condition.approve');
+  const createReason = usePermissionReason('condition.create');
+  const approveReason = usePermissionReason('condition.approve');
   const [tab, setTab] = useState<Tab>('ratings');
   const [showModal, setShowModal] = useState(false);
   const thisYear = new Date().getFullYear();
@@ -284,18 +287,18 @@ export function ConditionPage() {
         )}
       </td>
       <td className="py-2 text-right">
-        {a.status === 'proposed' && canApprove && (
+        {a.status === 'proposed' && (
           <span className="inline-flex gap-1">
-            <Button size="sm" variant="secondary" icon={<CheckCircle2 size={13} />} onClick={() => actionMut.mutate({ id: a.id, patch: { status: 'approved' } })}>
+            <Button size="sm" variant="secondary" icon={<CheckCircle2 size={14} />} disabledReason={approveReason} onClick={() => actionMut.mutate({ id: a.id, patch: { status: 'approved' } })}>
               {t('condition.approve', { defaultValue: 'Approve' })}
             </Button>
-            <Button size="sm" variant="ghost" icon={<XCircle size={13} />} onClick={() => actionMut.mutate({ id: a.id, patch: { status: 'rejected' } })}>
+            <Button size="sm" variant="ghost" icon={<XCircle size={14} />} disabledReason={approveReason} onClick={() => actionMut.mutate({ id: a.id, patch: { status: 'rejected' } })}>
               {t('condition.reject', { defaultValue: 'Reject' })}
             </Button>
           </span>
         )}
-        {a.status === 'approved' && canCreate && (
-          <Button size="sm" variant="ghost" onClick={() => actionMut.mutate({ id: a.id, patch: { status: 'done' } })}>
+        {a.status === 'approved' && (
+          <Button size="sm" variant="ghost" disabledReason={createReason} onClick={() => actionMut.mutate({ id: a.id, patch: { status: 'done' } })}>
             {t('condition.mark_done', { defaultValue: 'Mark done' })}
           </Button>
         )}
@@ -312,8 +315,8 @@ export function ConditionPage() {
             'Rate assets and building elements on a configurable condition scale and turn the ratings into a costed multi-year maintenance plan.',
         })}
         actions={
-          canCreate && projectId ? (
-            <Button variant="primary" size="sm" icon={<Plus size={14} />} onClick={() => setShowModal(true)} data-testid="condition-new">
+          projectId ? (
+            <Button variant="primary" size="sm" icon={<Plus size={14} />} disabledReason={createReason} onClick={() => setShowModal(true)} data-testid="condition-new">
               {t('condition.new_rating', { defaultValue: 'Record condition' })}
             </Button>
           ) : undefined
@@ -359,24 +362,24 @@ export function ConditionPage() {
               />
             ) : (
               <Card padding="none" className="overflow-x-auto">
-                <table className="w-full min-w-[760px] text-sm">
-                  <thead className="bg-surface-secondary text-left text-xs text-content-tertiary">
+                <table className="oe-table w-full min-w-[760px]">
+                  <thead className="text-left">
                     <tr>
-                      <th className="px-4 py-2 font-medium">{t('condition.element', { defaultValue: 'Asset or element' })}</th>
-                      <th className="px-2 py-2 font-medium">{t('condition.rating', { defaultValue: 'Rating' })}</th>
-                      <th className="px-2 py-2 font-medium">{t('condition.col_record', { defaultValue: 'Severity / extent / intensity' })}</th>
-                      <th className="px-2 py-2 font-medium">{t('condition.assessed_at', { defaultValue: 'Assessed on' })}</th>
+                      <th>{t('condition.element', { defaultValue: 'Asset or element' })}</th>
+                      <th>{t('condition.rating', { defaultValue: 'Rating' })}</th>
+                      <th>{t('condition.col_record', { defaultValue: 'Severity / extent / intensity' })}</th>
+                      <th>{t('condition.assessed_at', { defaultValue: 'Assessed on' })}</th>
                       <th />
                     </tr>
                   </thead>
                   <tbody>
                     {(assessmentsQ.data ?? []).map((a) => (
-                      <tr key={a.id} className="border-t border-border-light">
-                        <td className="px-4 py-2">
+                      <tr key={a.id}>
+                        <td>
                           <div className="font-medium text-content-primary">{a.element_name}</div>
                           <div className="text-2xs text-content-tertiary">{[a.area, a.asset_ref, a.defect_description].filter(Boolean).join(' · ')}</div>
                         </td>
-                        <td className="px-2 py-2">
+                        <td>
                           <RatingChip scale={scalesByKey.get(a.scale_key)} rating={a.rating} />
                           {a.suggested_rating != null && a.suggested_rating !== a.rating && (
                             <div className="text-2xs text-content-tertiary">
@@ -384,21 +387,21 @@ export function ConditionPage() {
                             </div>
                           )}
                         </td>
-                        <td className="px-2 py-2 text-xs tabular-nums text-content-secondary">
+                        <td className="tabular-nums text-content-secondary">
                           {a.severity ?? '-'} / {a.extent_pct != null ? fmtPercent(a.extent_pct, 0) : '-'} / {a.intensity ?? '-'}
                         </td>
-                        <td className="px-2 py-2 text-xs text-content-secondary">{a.assessed_at ? fmtDate(a.assessed_at) : '-'}</td>
-                        <td className="px-2 py-2 text-right">
-                          {canApprove && (
-                            <button
-                              type="button"
-                              className="text-content-tertiary hover:text-semantic-error"
-                              aria-label={t('common.delete', { defaultValue: 'Delete' })}
-                              onClick={() => deleteMut.mutate(a.id)}
-                            >
-                              <Trash2 size={14} />
-                            </button>
-                          )}
+                        <td className="text-content-secondary">{a.assessed_at ? fmtDate(a.assessed_at) : '-'}</td>
+                        <td className="text-right">
+                          <button
+                            type="button"
+                            className="text-content-tertiary hover:text-semantic-error disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:text-content-tertiary"
+                            aria-label={t('common.delete', { defaultValue: 'Delete' })}
+                            title={approveReason}
+                            disabled={!canApprove}
+                            onClick={() => deleteMut.mutate(a.id)}
+                          >
+                            <Trash2 size={14} />
+                          </button>
                         </td>
                       </tr>
                     ))}
@@ -410,21 +413,21 @@ export function ConditionPage() {
           {tab === 'plan' && (
             <div className="space-y-4">
               <Card className="grid gap-3 p-4 md:grid-cols-6">
-                <label className="text-xs font-medium text-content-secondary">
+                <label className="oe-label">
                   {t('condition.start_year', { defaultValue: 'First year' })}
-                  <input type="number" className="mt-1 h-9 w-full rounded-lg border border-border bg-surface-primary px-2 text-sm" value={startYear} onChange={(e) => setStartYear(Number(e.target.value) || thisYear)} />
+                  <input type="number" className="oe-input mt-1 w-full" value={startYear} onChange={(e) => setStartYear(Number(e.target.value) || thisYear)} />
                 </label>
-                <label className="text-xs font-medium text-content-secondary">
+                <label className="oe-label">
                   {t('condition.horizon', { defaultValue: 'Years' })}
-                  <input type="number" min={1} max={100} className="mt-1 h-9 w-full rounded-lg border border-border bg-surface-primary px-2 text-sm" value={horizon} onChange={(e) => setHorizon(Math.min(100, Math.max(1, Number(e.target.value) || 10)))} />
+                  <input type="number" min={1} max={100} className="oe-input mt-1 w-full" value={horizon} onChange={(e) => setHorizon(Math.min(100, Math.max(1, Number(e.target.value) || 10)))} />
                 </label>
-                <label className="text-xs font-medium text-content-secondary">
+                <label className="oe-label">
                   {t('condition.inflation_pct', { defaultValue: 'Inflation per year (%)' })}
-                  <input inputMode="decimal" className="mt-1 h-9 w-full rounded-lg border border-border bg-surface-primary px-2 text-sm" value={inflationPct} onChange={(e) => setInflationPct(e.target.value)} />
+                  <input inputMode="decimal" className="oe-input mt-1 w-full" value={inflationPct} onChange={(e) => setInflationPct(e.target.value)} />
                 </label>
                 <label className="text-xs font-medium text-content-secondary md:col-span-2">
                   {t('condition.index_series', { defaultValue: 'or from price index' })}
-                  <select className="mt-1 h-9 w-full rounded-lg border border-border bg-surface-primary px-2 text-sm" value={seriesId} onChange={(e) => setSeriesId(e.target.value)} disabled={inflationPct.trim() !== ''}>
+                  <select className="oe-select mt-1 w-full" value={seriesId} onChange={(e) => setSeriesId(e.target.value)} disabled={inflationPct.trim() !== ''}>
                     <option value="">-</option>
                     {(seriesQ.data ?? []).map((s) => (
                       <option key={s.id} value={s.id}>
@@ -433,9 +436,9 @@ export function ConditionPage() {
                     ))}
                   </select>
                 </label>
-                <label className="text-xs font-medium text-content-secondary">
+                <label className="oe-label">
                   {t('condition.discount_pct', { defaultValue: 'Discount rate (%)' })}
-                  <input inputMode="decimal" className="mt-1 h-9 w-full rounded-lg border border-border bg-surface-primary px-2 text-sm" value={discountPct} onChange={(e) => setDiscountPct(e.target.value)} />
+                  <input inputMode="decimal" className="oe-input mt-1 w-full" value={discountPct} onChange={(e) => setDiscountPct(e.target.value)} />
                 </label>
                 <div className="flex flex-wrap items-center gap-2 md:col-span-6">
                   <label className="flex items-center gap-2 text-sm text-content-secondary">
@@ -443,19 +446,15 @@ export function ConditionPage() {
                     {t('condition.include_proposed', { defaultValue: 'Include proposals not yet approved' })}
                   </label>
                   <span className="flex-1" />
-                  {canCreate && (
-                    <Button size="sm" variant="secondary" icon={<Wand2 size={14} />} loading={deriveMut.isPending} onClick={() => deriveMut.mutate()} data-testid="condition-derive">
-                      {t('condition.derive', { defaultValue: 'Propose actions from ratings' })}
-                    </Button>
-                  )}
-                  <Button size="sm" variant="secondary" icon={<Download size={14} />} loading={exportMut.isPending} onClick={() => exportMut.mutate()}>
+                  <Button size="sm" variant="secondary" icon={<Wand2 size={14} />} loading={deriveMut.isPending} disabledReason={createReason} onClick={() => deriveMut.mutate()} data-testid="condition-derive">
+                    {t('condition.derive', { defaultValue: 'Propose actions from ratings' })}
+                  </Button>
+                  <Button size="sm" variant="secondary" icon={<Upload size={14} />} loading={exportMut.isPending} onClick={() => exportMut.mutate()}>
                     {t('condition.export_csv', { defaultValue: 'Export CSV' })}
                   </Button>
-                  {canApprove && (
-                    <Button size="sm" variant="secondary" icon={<ShieldCheck size={14} />} loading={applyMut.isPending} onClick={() => applyMut.mutate()}>
-                      {t('condition.apply_assets', { defaultValue: 'Write to asset register' })}
-                    </Button>
-                  )}
+                  <Button size="sm" variant="secondary" icon={<ShieldCheck size={14} />} loading={applyMut.isPending} disabledReason={approveReason} onClick={() => applyMut.mutate()}>
+                    {t('condition.apply_assets', { defaultValue: 'Write to asset register' })}
+                  </Button>
                 </div>
               </Card>
 
@@ -486,7 +485,7 @@ export function ConditionPage() {
                     </div>
                   </div>
                   {plan.totals.unpriced_actions > 0 && (
-                    <p className="mb-2 text-xs text-amber-600">
+                    <p className="mb-2 text-xs text-semantic-warning">
                       {t('condition.unpriced_note', {
                         defaultValue: '{{count}} actions have no unit cost and are not in the totals.',
                         count: plan.totals.unpriced_actions,
@@ -494,7 +493,7 @@ export function ConditionPage() {
                     </p>
                   )}
                   {plan.currencies.length > 1 && (
-                    <p className="mb-2 text-xs text-amber-600">
+                    <p className="mb-2 text-xs text-semantic-warning">
                       {t('condition.mixed_currencies', { defaultValue: 'Actions are priced in more than one currency; totals add them as plain numbers.' })}
                     </p>
                   )}
@@ -514,15 +513,15 @@ export function ConditionPage() {
               )}
 
               <Card padding="none" className="overflow-x-auto">
-                <table className="w-full min-w-[860px]">
-                  <thead className="bg-surface-secondary text-left text-xs text-content-tertiary">
+                <table className="oe-table w-full min-w-[860px]">
+                  <thead className="text-left">
                     <tr>
-                      <th className="px-4 py-2 font-medium">{t('condition.element', { defaultValue: 'Asset or element' })}</th>
-                      <th className="py-2 font-medium">{t('condition.col_action', { defaultValue: 'Action' })}</th>
-                      <th className="py-2 font-medium">{t('condition.col_year', { defaultValue: 'Year' })}</th>
-                      <th className="py-2 font-medium">{t('condition.quantity', { defaultValue: 'Quantity of the element' })}</th>
-                      <th className="py-2 font-medium">{t('condition.unit_cost', { defaultValue: 'Unit cost of the work' })}</th>
-                      <th className="py-2 font-medium">{t('condition.col_status', { defaultValue: 'Status' })}</th>
+                      <th>{t('condition.element', { defaultValue: 'Asset or element' })}</th>
+                      <th>{t('condition.col_action', { defaultValue: 'Action' })}</th>
+                      <th>{t('condition.col_year', { defaultValue: 'Year' })}</th>
+                      <th>{t('condition.quantity', { defaultValue: 'Quantity of the element' })}</th>
+                      <th>{t('condition.unit_cost', { defaultValue: 'Unit cost of the work' })}</th>
+                      <th>{t('condition.col_status', { defaultValue: 'Status' })}</th>
                       <th />
                     </tr>
                   </thead>

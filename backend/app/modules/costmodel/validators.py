@@ -29,11 +29,13 @@ from app.core.validation.engine import (
     rule_registry,
 )
 from app.core.validation.messages import DEFAULT_LOCALE, translate
+from app.modules.costmodel.budget_ledger_rules import register_budget_ledger_rules
 from app.modules.costmodel.cashflow_forecast_rules import register_cashflow_forecast_rules
 from app.modules.costmodel.chain_rules import register_cost_chain_rules
 from app.modules.costmodel.cost_control import (
     FINDING_CERTIFIED_OVER_COMMITTED,
     FINDING_OVER_PLAN,
+    FINDING_OVER_TARGET,
     FINDING_PARTLY_AWARDED,
     FINDING_PENDING_CHANGES,
     FINDING_STALE_SNAPSHOT,
@@ -43,6 +45,7 @@ from app.modules.costmodel.cost_control import (
     line_findings,
     project_findings,
 )
+from app.modules.costmodel.cost_type_rules import register_cost_type_rules
 from app.modules.costmodel.forecast_rules import register_cost_forecast_rules
 from app.modules.costmodel.structure_rules import register_cost_structure_rules
 
@@ -129,6 +132,13 @@ class ForecastOverPlanRule(_CostControlRule):
     description = "A cost line whose forecast exceeds its budget (or its estimate when there is no budget)."
 
 
+class ForecastOverTargetRule(_CostControlRule):
+    rule_id = FINDING_OVER_TARGET
+    name = "Forecast above target cost"
+    severity = Severity.WARNING
+    description = "A cost line whose forecast exceeds the target cost of its bill positions (quantity x target rate)."
+
+
 class PartlyAwardedRule(_CostControlRule):
     rule_id = FINDING_PARTLY_AWARDED
     name = "Line only partly awarded"
@@ -155,6 +165,7 @@ COST_CONTROL_RULES: tuple[type[_CostControlRule], ...] = (
     UnassignedMoneyRule,
     CertifiedOverCommittedRule,
     ForecastOverPlanRule,
+    ForecastOverTargetRule,
     PartlyAwardedRule,
     PendingChangesRule,
     StaleSnapshotRule,
@@ -173,6 +184,8 @@ def register_costmodel_validation_rules() -> None:
     register_cost_chain_rules()
     register_cost_forecast_rules()
     register_cashflow_forecast_rules()
+    register_budget_ledger_rules()
+    register_cost_type_rules()
     logger.debug("Registered cost control validation rules")
 
 

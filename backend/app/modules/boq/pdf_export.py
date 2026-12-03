@@ -54,12 +54,15 @@ from reportlab.platypus import (
 
 from app.core.document_forms_i18n import form_strings
 from app.core.pdf_branding import (
+    branded_appearance,
     branded_cover_brand,
     branded_doc_metadata,
     branded_header_logo,
     branded_letterhead,
+    build_with_page_count,
     draw_furniture_line,
 )
+from app.core.pdf_signatures import signature_block, signers_for
 
 # Locale-aware PDF labels, read from ``backend/locales/<code>.json`` under
 # ``document_forms.boq_pdf`` (see ``app.core.document_forms_i18n``). Keyed by
@@ -125,6 +128,7 @@ from app.core.unit_conversion import convert as convert_units
 from app.core.unit_conversion import display_rate
 from app.modules.boq.ai_provenance import AI_MARK_TOKEN, ai_origin
 from app.modules.boq.drawing_refs import export_text as drawing_export_text
+from app.modules.boq.pdf_details import PdfDetails, drop_columns
 
 # Register the bundled Unicode (DejaVu) faces with reportlab. Idempotent and
 # safe at import time because reportlab is imported at module level here.
@@ -139,12 +143,12 @@ MARGIN_BOTTOM = 20 * mm
 USABLE_WIDTH = PAGE_WIDTH - MARGIN_LEFT - MARGIN_RIGHT
 
 # Column widths for the BOQ table (Pos | Description | Unit | Qty | Rate | Total)
-COL_POS = 35 * mm
-COL_DESC = USABLE_WIDTH - 35 * mm - 20 * mm - 25 * mm - 30 * mm - 30 * mm
-COL_UNIT = 20 * mm
-COL_QTY = 25 * mm
-COL_RATE = 30 * mm
-COL_TOTAL = 30 * mm
+COL_POS = 22 * mm
+COL_DESC = USABLE_WIDTH - 22 * mm - 13 * mm - 22 * mm - 24 * mm - 27 * mm
+COL_UNIT = 13 * mm
+COL_QTY = 22 * mm
+COL_RATE = 24 * mm
+COL_TOTAL = 27 * mm
 TABLE_COL_WIDTHS = [COL_POS, COL_DESC, COL_UNIT, COL_QTY, COL_RATE, COL_TOTAL]
 
 
@@ -182,6 +186,35 @@ def _fmt(value: float, decimals: int = 2, currency: str = "", country: str = "")
     if ccy in _ZERO_DECIMAL_CURRENCIES:
         decimals = 0
     return format_number(value, decimals, number_style(country, ccy))
+
+
+def _quantity_decimals(value: Any) -> int:
+    """Decimals a printed quantity needs: those it carries, from 2 to 4.
+
+    A measured 2.625 m3 prints as 2.625, not 2.63, so quantity x rate on the
+    printed bill reconciles with the line total priced on the full value.
+    Trailing zeros beyond the second decimal are dropped (2.50, 0.2205).
+    """
+    try:
+        dec = Decimal(str(value)).quantize(Decimal("0.0001"))
+    except (ArithmeticError, ValueError):
+        return 2
+    exponent = dec.normalize().as_tuple().exponent
+    carried = -exponent if isinstance(exponent, int) and exponent < 0 else 0
+    return min(4, max(2, carried))
+
+
+def _fmt_quantity(value: Any, country: str = "", currency: str = "") -> str:
+    """A quantity in the market's separators with the decimals it carries.
+
+    Never routed through :func:`_fmt`: a quantity is not an amount of money, so
+    a zero-decimal currency must not round 2.5 m3 to 3.
+    """
+    try:
+        num = float(value)
+    except (TypeError, ValueError):
+        return str(value)
+    return format_number(num, _quantity_decimals(value), number_style(country, (currency or "").upper()))
 
 
 def _fmt_rate(value: float, decimals: int, currency: str = "", country: str = "") -> str:
@@ -286,10 +319,56 @@ def _zero_tax_fallback_label(country_code: str, labels: dict[str, str] | None = 
         labels: The document's labels from :func:`_get_pdf_labels`; English
             when omitted.
     """
+    return f"{_levy_name(country_code, labels)} 0%:"
+
+
+def _levy_name(country_code: str, labels: dict[str, str] | None = None) -> str:
+    """The country's consumption levy by name, or the document language's word for VAT."""
     cc = (country_code or "").upper()
     lb = labels or _PDF_LABELS["en"]
-    label = _TAX_LABEL_BY_COUNTRY.get(cc) or lb.get("tax_vat") or "VAT"
-    return f"{label} 0%:"
+    return _TAX_LABEL_BY_COUNTRY.get(cc) or lb.get("tax_vat") or "VAT"
+
+
+def tax_included_in_prices(boq_data: Any) -> bool:
+    """True when the bill declares its unit prices already contain the consumption tax."""
+    meta = getattr(boq_data, "metadata", None)
+    if not isinstance(meta, dict):
+        meta = getattr(boq_data, "metadata_", None)
+    return isinstance(meta, dict) and meta.get("tax_included_in_prices") is True
+
+
+def _tax_rows(
+    boq_data: Any,
+    tax_lines: list[Any],
+    currency: str,
+    country_code: str,
+    labels: dict[str, str],
+) -> list[tuple[str, Decimal | None]]:
+    """The tax rows of the cost summary as ``(label, amount)``, amount ``None`` for no figure.
+
+    One row per active tax markup. A bill with none prints a zero row, so an
+    untaxed bill is visibly untaxed, unless it declares the tax is already in
+    its prices: then one "<levy> included in prices" row with no amount.
+    """
+    rows: list[tuple[str, Decimal | None]] = [
+        (f"{_tax_label(m, currency, country_code)}:", Decimal(str(m.amount))) for m in tax_lines
+    ]
+    if rows:
+        return rows
+    if tax_included_in_prices(boq_data):
+        levy = _levy_name(country_code, labels)
+        return [(labels["tax_included_in_prices"].format(tax=levy), None)]
+    return [(_zero_tax_fallback_label(country_code, labels), Decimal("0"))]
+
+
+def _has_cost_markups(boq_data: Any) -> bool:
+    """True when the bill carries an active markup that is not a tax.
+
+    Without one the direct cost IS the net total, so a "Direct cost" row and a
+    zero "Markups" row only repeat it, and on a sell-price-only client bill they
+    misname the client's prices as cost.
+    """
+    return any(m.is_active and getattr(m, "category", "") != "tax" for m in (getattr(boq_data, "markups", None) or []))
 
 
 def _tax_split(boq_data: Any) -> tuple[list[Any], Decimal, Decimal, Decimal]:
@@ -768,6 +847,7 @@ def _build_cover_page(
     labels: dict[str, str] | None = None,
     usable_width: float = 0,
     letterhead: Any | None = None,
+    details: PdfDetails | None = None,
 ) -> list[Any]:
     """Build the list of flowables for the cover page.
 
@@ -832,6 +912,19 @@ def _build_cover_page(
         (lb["status"], _status_label(boq_data.status, lb)),
         (lb["contents"], contents),
     ]
+    if details is not None:
+        # Only what the project filled in; the labels fall back to English
+        # like every other label of this document.
+        info_rows.extend(
+            (label, value)
+            for label, value in (
+                (lb["client"], details.client_name),
+                (lb["client_address"], details.client_address.replace("\n", ", ")),
+                (lb["project_number"], details.project_number),
+                (lb["offer_site"], details.site_address.replace("\n", ", ")),
+            )
+            if value
+        )
 
     info_table_data = []
     for label, value in info_rows:
@@ -896,18 +989,18 @@ def _build_cover_page(
     def _fc(value: Any) -> str:
         return _fmt_currency(value, currency, country=country_code)
 
-    summary_rows: list[tuple[str, str, bool]] = [
-        (lb["direct_cost"], _fc(direct_cost), False),
-        (lb["markups"], _fc(markup_total), False),
-        (lb["net_total"], _fc(subtotal_ex_tax), False),
-    ]
+    summary_rows: list[tuple[str, str, bool]] = []
+    if _has_cost_markups(boq_data):
+        summary_rows += [
+            (lb["direct_cost"], _fc(direct_cost), False),
+            (lb["markups"], _fc(markup_total), False),
+        ]
+    summary_rows.append((lb["net_total"], _fc(subtotal_ex_tax), False))
     # One row per tax line, named and rated as the bill carries it. A stack with
     # no tax at all still prints a zero row, so the summary keeps its shape and
     # an untaxed bill is visibly untaxed rather than silently missing a row.
-    tax_rows = [(f"{_tax_label(m, currency, country_code)}:", Decimal(str(m.amount))) for m in tax_lines]
-    if not tax_rows:
-        tax_rows = [(_zero_tax_fallback_label(country_code, lb), Decimal("0"))]
-    summary_rows.extend((label, _fc(amount), False) for label, amount in tax_rows)
+    tax_rows = _tax_rows(boq_data, tax_lines, currency, country_code, lb)
+    summary_rows.extend((label, "" if amount is None else _fc(amount), False) for label, amount in tax_rows)
     summary_rows.append((f"{lb['gross_total']}:", _fc(gross_total), True))
 
     summary_table_data = []
@@ -940,60 +1033,31 @@ def _build_cover_page(
     elements.append(summary_table)
 
     elements.append(Spacer(1, 6 * mm))
-    elements.append(_sign_off_block(prepared_by, styles, lb, uw))
+    prepared_label, approved_label = lb["prepared_by"], lb["approved_by"]
+    signers = signers_for(
+        "boq",
+        branded_appearance("boq"),
+        names={prepared_label: prepared_by or ""},
+        defaults=(prepared_label, approved_label),
+    )
+    elements.extend(
+        signature_block(
+            signers,
+            uw,
+            heading=False,
+            hint=lb["signature_hint"],
+            align="CENTER",
+            gap=16 * mm,
+            max_column=65 * mm,
+            space_before=0,
+            centre_text=True,
+        )
+    )
 
     return elements
 
 
-def _sign_off_block(prepared_by: str, styles: dict[str, ParagraphStyle], lb: dict[str, str], width: float) -> Any:
-    """Who prepared the estimate and who approved it, each with a line to sign on.
-
-    A cost estimate that leaves the office is signed off, and the person who
-    prints it needs somewhere to do that. The preparer is named when the
-    project's owner is known; the approver's name is left for the hand that
-    signs.
-
-    ``prepared_by`` is user-supplied and goes through :func:`_safe_para`, which
-    escapes it (a payload like ``<font color="white">x</font>`` would otherwise
-    render as styled text, BUG-PDF01) and picks the Chinese face when the name
-    needs it.
-    """
-    column = min((width - 16 * mm) / 2, 65 * mm)
-    rule = colors.HexColor("#999999")
-    table = Table(
-        [
-            [
-                _safe_para(lb["prepared_by"], styles["sign_label"]),
-                "",
-                _safe_para(lb["approved_by"], styles["sign_label"]),
-            ],
-            [_safe_para(prepared_by, styles["sign_name"]), "", ""],
-            ["", "", ""],
-            [
-                _safe_para(lb["signature_hint"], styles["sign_hint"]),
-                "",
-                _safe_para(lb["signature_hint"], styles["sign_hint"]),
-            ],
-        ],
-        colWidths=[column, 16 * mm, column],
-        rowHeights=[None, None, 8 * mm, None],
-        hAlign="CENTER",
-    )
-    table.setStyle(
-        TableStyle(
-            [
-                ("VALIGN", (0, 0), (-1, -1), "BOTTOM"),
-                ("LEFTPADDING", (0, 0), (-1, -1), 0),
-                ("RIGHTPADDING", (0, 0), (-1, -1), 0),
-                ("TOPPADDING", (0, 0), (-1, -1), 1 * mm),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 1 * mm),
-                # The two lines to sign on, one under each column.
-                ("LINEBELOW", (0, 2), (0, 2), 0.5, rule),
-                ("LINEBELOW", (2, 2), (2, 2), 0.5, rule),
-            ]
-        )
-    )
-    return table
+_TOTAL_ROW_KINDS = frozenset({"subtotal", "total_line", "markup", "grand_total", "vat"})
 
 
 def _build_boq_table(
@@ -1009,6 +1073,7 @@ def _build_boq_table(
     fx_rates: Mapping[str, str] | None = None,
     include_resources: bool = False,
     page_marks: dict[str, int] | None = None,
+    hidden_columns: list[str] | None = None,
 ) -> list[Any]:
     """Build the BOQ table flowables (sections, positions, totals).
 
@@ -1062,7 +1127,7 @@ def _build_boq_table(
         thousands / decimal separators stay consistent.
         """
         result = convert_units(quantity, unit, measurement_system)
-        return _fv(result.value), result.display_unit
+        return _fmt_quantity(result.value, country_code, currency), result.display_unit
 
     def _rate_cell(rate: Any, unit: str) -> str:
         """Return the per-unit rate text for a row.
@@ -1216,19 +1281,20 @@ def _build_boq_table(
     row_styles.append((row_idx, "spacer"))
     row_idx += 1
 
-    # Direct cost
-    table_data.append(
-        [
-            "",
-            "",
-            _safe_para(f"{lb['direct_cost']}", styles["cell_bold_right"], bold=True),
-            "",
-            "",
-            Paragraph(f"<b>{_fc(boq_data.direct_cost)}</b>", styles["cell_bold_right"]),
-        ]
-    )
-    row_styles.append((row_idx, "total_line"))
-    row_idx += 1
+    # Direct cost, only when markups follow it; otherwise the net total says it.
+    if _has_cost_markups(boq_data):
+        table_data.append(
+            [
+                "",
+                "",
+                _safe_para(f"{lb['direct_cost']}", styles["cell_bold_right"], bold=True),
+                "",
+                "",
+                Paragraph(f"<b>{_fc(boq_data.direct_cost)}</b>", styles["cell_bold_right"]),
+            ]
+        )
+        row_styles.append((row_idx, "total_line"))
+        row_idx += 1
 
     # Markup lines. Tax is not one of them here: it is printed below the pre-tax
     # subtotal, which is where the reader of a bill looks for it, and printing it
@@ -1268,9 +1334,7 @@ def _build_boq_table(
     row_styles.append((row_idx, "grand_total"))
     row_idx += 1
 
-    tax_rows = [(f"{_tax_label(m, currency, country_code)}:", Decimal(str(m.amount))) for m in tax_lines]
-    if not tax_rows:
-        tax_rows = [(_zero_tax_fallback_label(country_code, lb), Decimal("0"))]
+    tax_rows = _tax_rows(boq_data, tax_lines, currency, country_code, lb)
     for tax_label, tax_line_amount in tax_rows:
         table_data.append(
             [
@@ -1279,7 +1343,7 @@ def _build_boq_table(
                 _safe_para(tax_label, styles["cell_right"]),
                 "",
                 "",
-                Paragraph(_fc(tax_line_amount), styles["cell_right"]),
+                Paragraph("" if tax_line_amount is None else _fc(tax_line_amount), styles["cell_right"]),
             ]
         )
         row_styles.append((row_idx, "vat"))
@@ -1299,7 +1363,16 @@ def _build_boq_table(
     row_idx += 1
 
     # Build the table
-    table = Table(table_data, colWidths=table_widths, repeatRows=1)
+    widths = drop_columns(table_data, list(table_widths), hidden_columns or [])
+    # A total's caption sits in the narrow unit cell and broke mid-word ("Subto tal");
+    # it moves to the description cell, which then spans up to the rate column.
+    caption_span = len(widths) - 2
+    if caption_span > 1:
+        for ri, row_type in row_styles:
+            row = table_data[ri]
+            if row_type in _TOTAL_ROW_KINDS and row[1] == "" and row[2] != "":
+                row[1], row[2] = row[2], ""
+    table = Table(table_data, colWidths=widths, repeatRows=1)
 
     # Base table style
     style_commands: list[Any] = [
@@ -1321,6 +1394,8 @@ def _build_boq_table(
 
     # Per-row styling
     for ri, row_type in row_styles:
+        if row_type in _TOTAL_ROW_KINDS and caption_span > 1:
+            style_commands.append(("SPAN", (1, ri), (caption_span, ri)))
         if row_type == "section":
             style_commands.append(("BACKGROUND", (0, ri), (-1, ri), colors.HexColor("#e8e8ee")))
             style_commands.append(("LINEBELOW", (0, ri), (-1, ri), 0.5, colors.HexColor("#cccccc")))
@@ -1529,6 +1604,18 @@ def _section_summary_table(
     return table
 
 
+def _payment_terms_block(
+    details: PdfDetails | None, styles: dict[str, ParagraphStyle], lb: dict[str, str]
+) -> list[Any]:
+    """The project's payment terms under the totals, so they close the document; empty when none are set."""
+    if details is None or not details.payment_terms:
+        return []
+    out: list[Any] = [Spacer(1, 8 * mm), _safe_para(lb["payment_terms"], styles["section_header"], bold=True)]
+    out.append(Spacer(1, 2 * mm))
+    out.extend(_safe_para(line, styles["cell"]) for line in details.payment_terms.split("\n") if line.strip())
+    return out
+
+
 def _cost_totals_table(
     boq_data: Any,
     currency: str,
@@ -1544,12 +1631,13 @@ def _cost_totals_table(
         return _fmt_currency(value, currency, country=country_code)
 
     cost_rows: list[list[Any]] = []
-    cost_rows.append(
-        [
-            _safe_para(f"{lb['direct_cost']}", styles["cell_bold_right"], bold=True),
-            Paragraph(f"<b>{_fc(boq_data.direct_cost)}</b>", styles["cell_bold_right"]),
-        ]
-    )
+    if _has_cost_markups(boq_data):
+        cost_rows.append(
+            [
+                _safe_para(f"{lb['direct_cost']}", styles["cell_bold_right"], bold=True),
+                Paragraph(f"<b>{_fc(boq_data.direct_cost)}</b>", styles["cell_bold_right"]),
+            ]
+        )
 
     # Tax is excluded here and printed under the pre-tax subtotal instead, so
     # its money is stated once. See :func:`_tax_split`.
@@ -1574,14 +1662,12 @@ def _cost_totals_table(
         ]
     )
 
-    tax_rows = [(f"{_tax_label(m, currency, country_code)}:", Decimal(str(m.amount))) for m in tax_lines]
-    if not tax_rows:
-        tax_rows = [(_zero_tax_fallback_label(country_code, lb), Decimal("0"))]
+    tax_rows = _tax_rows(boq_data, tax_lines, currency, country_code, lb)
     for tax_label, tax_line_amount in tax_rows:
         cost_rows.append(
             [
                 _safe_para(tax_label, styles["cell_right"]),
-                Paragraph(_fc(tax_line_amount), styles["cell_right"]),
+                Paragraph("" if tax_line_amount is None else _fc(tax_line_amount), styles["cell_right"]),
             ]
         )
     cost_rows.append(
@@ -1618,6 +1704,7 @@ def generate_boq_pdf(
     base_currency: str = "",
     fx_rates: Mapping[str, str] | None = None,
     include_resources: bool = False,
+    details: PdfDetails | None = None,
 ) -> bytes:
     """Generate a professional PDF cost estimate report.
 
@@ -1665,11 +1752,11 @@ def generate_boq_pdf(
     uw = pw - ml - mr
 
     # Recalculate column widths proportionally for the chosen page size
-    col_pos = 35 * mm
-    col_unit = 20 * mm
-    col_qty = 25 * mm
-    col_rate = 30 * mm
-    col_total = 30 * mm
+    col_pos = 22 * mm
+    col_unit = 13 * mm
+    col_qty = 22 * mm
+    col_rate = 24 * mm
+    col_total = 27 * mm
     col_desc = uw - col_pos - col_unit - col_qty - col_rate - col_total
     table_col_widths = [col_pos, col_desc, col_unit, col_qty, col_rate, col_total]
 
@@ -1749,6 +1836,7 @@ def generate_boq_pdf(
                 labels=labels,
                 usable_width=uw,
                 letterhead=_letterhead(),
+                details=details,
             )
         )
         flowables.append(NextPageTemplate("table"))
@@ -1772,6 +1860,7 @@ def generate_boq_pdf(
                 fx_rates=fx_rates,
                 include_resources=include_resources,
                 page_marks=page_marks,
+                hidden_columns=details.hidden_columns if details else None,
             )
         )
         # The cost summary page: each section's subtotal on one page, then the
@@ -1796,6 +1885,7 @@ def generate_boq_pdf(
         )
         flowables.append(Spacer(1, 6 * mm))
         flowables.append(_cost_totals_table(boq_data, currency, styles, labels, uw, country_code=country_code))
+        flowables.extend(_payment_terms_block(details, styles, labels))
         return flowables
 
     # Two-pass build: the first counts the pages and records where each part of
@@ -1928,6 +2018,7 @@ def generate_boq_pdf_simple(
     *,
     base_currency: str = "",
     fx_rates: Mapping[str, str] | None = None,
+    details: PdfDetails | None = None,
 ) -> bytes:
     """Generate a simplified PDF for large BOQs (> 500 positions).
 
@@ -2037,6 +2128,7 @@ def generate_boq_pdf_simple(
             labels=lb,
             usable_width=uw,
             letterhead=branded_letterhead(uw - 12),
+            details=details,
         )
     )
 
@@ -2068,11 +2160,11 @@ def generate_boq_pdf_simple(
     flowables.append(_safe_para(f"{lb['cost_summary']}", styles["section_header"], bold=True))
     flowables.append(Spacer(1, 3 * mm))
     flowables.append(_cost_totals_table(boq_data, currency, styles, lb, uw, country_code=country_code))
+    flowables.extend(_payment_terms_block(details, styles, lb))
 
     # Single-pass build (no two-pass for page count - acceptable trade-off
     # for large BOQs; footer shows "Page X" without " of Y")
-    doc.page_count = 0  # Will not display " of 0" - see footer_func logic
-    doc.build(flowables)
+    build_with_page_count(doc, flowables)
 
     pdf_bytes = buffer.getvalue()
     buffer.close()

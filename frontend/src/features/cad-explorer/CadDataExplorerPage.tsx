@@ -20,6 +20,7 @@ import {
   Box, Ruler, Square, Building2, Palette,
 } from 'lucide-react';
 import { Button, Card, Badge, Breadcrumb, DismissibleInfo, EmptyState, ModuleGuideButton, ProjectFilePicker, projectDocumentToFile } from '@/shared/ui';
+import { PageHeader } from '@/shared/ui/PageHeader';
 import { CAD_EXPLORER_FORMATS } from '@/shared/lib/projectFileFormats';
 import type { DocumentItem } from '@/features/documents/api';
 import { useToastStore } from '@/stores/useToastStore';
@@ -83,6 +84,7 @@ import { cadExplorerGuide } from './cadExplorerGuide';
 import { useConverterRanges } from '@/features/bim/useConverterRanges';
 import { fmtList, fmtPercent, getIntlLocale } from '@/shared/lib/formatters';
 import { getNumberLocale } from '@/stores/usePreferencesStore';
+import { useDismiss } from '@/shared/hooks/useDismiss';
 
 /* ── Recharts - lazy-loaded so the initial Data Explorer bundle stays lean.
       Charts live in a ~38 kB gzipped chunk that only loads once the user
@@ -558,7 +560,7 @@ function DataTableTab({ sessionId, describe }: { sessionId: string; describe: De
             value={globalSearch}
             onChange={(e) => setGlobalSearch(e.target.value)}
             placeholder={t('explorer.search_all', { defaultValue: 'Search all columns...' })}
-            className="h-7 w-full rounded-md border border-border bg-surface-primary pl-7 pr-2 text-xs focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue outline-none"
+            className="oe-input-sm w-full pl-7 pr-2"
           />
           {globalSearch && (
             <button aria-label={t('common.clear_search', { defaultValue: 'Clear search' })} onClick={() => setGlobalSearch('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-content-quaternary hover:text-content-secondary">
@@ -570,7 +572,7 @@ function DataTableTab({ sessionId, describe }: { sessionId: string; describe: De
         {/* Column filter */}
         <div className="flex items-center gap-1">
           <Filter size={13} className="text-content-tertiary" />
-          <select value={filterCol} onChange={(e) => setFilterCol(e.target.value)} className="h-7 rounded-md border border-border bg-surface-primary px-1.5 text-xs max-w-[120px]">
+          <select value={filterCol} onChange={(e) => setFilterCol(e.target.value)} className="oe-select-sm max-w-[120px]">
             <option value="">{t('explorer.filter_by', { defaultValue: 'Filter...' })}</option>
             {describe.columns.filter((c) => c.dtype === 'string' && c.unique < 200).map((c) => (
               <option key={c.name} value={c.name}>{c.name}</option>
@@ -581,7 +583,7 @@ function DataTableTab({ sessionId, describe }: { sessionId: string; describe: De
               value={filterVal}
               onChange={(e) => setFilterVal(e.target.value)}
               placeholder="="
-              className="h-7 rounded-md border border-border bg-surface-primary px-1.5 text-xs w-24"
+              className="oe-input-sm w-24"
               onKeyDown={(e) => e.key === 'Enter' && applyFilter()}
             />
           )}
@@ -1445,7 +1447,7 @@ function PivotTab({ sessionId, describe, thresholdRules, setThresholdRules }: Pi
               <select
                 value=""
                 onChange={(e) => { if (e.target.value) toggleGroupBy(e.target.value); }}
-                className="px-2 py-1 rounded-lg text-2xs border border-border-light bg-surface-secondary text-content-tertiary cursor-pointer"
+                className="oe-select-sm cursor-pointer"
               >
                 <option value="">+{stringCols.length - 12} {t('explorer.more_columns', { defaultValue: 'more' })}</option>
                 {stringCols.slice(12).map((col) => (
@@ -1501,7 +1503,7 @@ function PivotTab({ sessionId, describe, thresholdRules, setThresholdRules }: Pi
                         title={title}
                       >
                         {col.name}
-                        {!isNum && <span className="ml-1 opacity-60 text-[9px]">abc</span>}
+                        {!isNum && <span className="ml-1 opacity-60 text-2xs">abc</span>}
                       </button>
                     );
                   })}
@@ -1509,7 +1511,7 @@ function PivotTab({ sessionId, describe, thresholdRules, setThresholdRules }: Pi
                     <select
                       value=""
                       onChange={(e) => { if (e.target.value) toggleAggCol(e.target.value); }}
-                      className="px-2 py-1 rounded-lg text-2xs border border-border-light bg-surface-secondary text-content-tertiary cursor-pointer"
+                      className="oe-select-sm cursor-pointer"
                     >
                       <option value="">+{overflowCols.length} {t('explorer.more_columns', { defaultValue: 'more' })}</option>
                       {overflowCols.map((col) => (
@@ -1526,7 +1528,7 @@ function PivotTab({ sessionId, describe, thresholdRules, setThresholdRules }: Pi
                   value={aggFn}
                   onChange={(e) => setAggFn(e.target.value)}
                   data-testid="pivot-aggfn-select"
-                  className="h-8 rounded-lg border border-border bg-surface-primary px-2.5 text-xs font-medium"
+                  className="oe-select"
                 >
                   {AGG_FUNCTIONS.map((fn) => (
                     <option key={fn} value={fn}>{AGG_FUNCTION_LABELS[fn]}</option>
@@ -1564,7 +1566,7 @@ function PivotTab({ sessionId, describe, thresholdRules, setThresholdRules }: Pi
             {thresholdRules.length > 0 && (
               <span
                 data-testid="pivot-thresholds-badge"
-                className="ml-0.5 px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-800 dark:text-amber-200 text-[10px] font-semibold tabular-nums"
+                className="ml-0.5 px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-800 dark:text-amber-200 text-2xs font-semibold tabular-nums"
               >
                 {thresholdRules.length}
               </span>
@@ -2067,7 +2069,7 @@ function ChartsTab({ sessionId, describe }: { sessionId: string; describe: Descr
             <select
               value={chart.category}
               onChange={(e) => setChartConfig({ category: e.target.value })}
-              className="h-7 rounded-md border border-border bg-surface-primary px-2 text-xs max-w-[220px]"
+              className="oe-select-sm max-w-[220px]"
               data-testid="chart-category-select"
             >
               {stringCols.map((c) => (
@@ -2090,7 +2092,7 @@ function ChartsTab({ sessionId, describe }: { sessionId: string; describe: Descr
                 <select
                   value={chart.value}
                   onChange={(e) => setChartConfig({ value: e.target.value })}
-                  className="h-7 rounded-md border border-border bg-surface-primary px-2 text-xs max-w-[220px]"
+                  className="oe-select-sm max-w-[220px]"
                   data-testid="chart-value-select"
                 >
                   {valueCols.map((c) => (
@@ -2113,7 +2115,7 @@ function ChartsTab({ sessionId, describe }: { sessionId: string; describe: Descr
             <select
               value={chart.aggFn || 'sum'}
               onChange={(e) => setChartConfig({ aggFn: e.target.value })}
-              className="h-7 rounded-md border border-border bg-surface-primary px-2 text-xs"
+              className="oe-select-sm"
               data-testid="chart-aggfn-select"
             >
               {SUPPORTED_AGG_FUNCTIONS.map((fn) => (
@@ -2150,7 +2152,7 @@ function ChartsTab({ sessionId, describe }: { sessionId: string; describe: Descr
             <select
               value={chart.format}
               onChange={(e) => setChartConfig({ format: e.target.value as ChartFormat })}
-              className="h-7 rounded-md border border-border bg-surface-primary px-2 text-xs"
+              className="oe-select-sm"
               data-testid="chart-format-select"
             >
               <option value="number">{t('explorer.format_number', { defaultValue: 'Number' })}</option>
@@ -2325,7 +2327,7 @@ function LazyRechart({ slices, kind, formatAxis, onSliceClick, onSliceDoubleClic
           <button
             type="button"
             onClick={() => onSliceClick(s)}
-            className="flex items-center gap-1.5 text-[11px] text-gray-600 hover:text-gray-900 dark:text-gray-300 dark:hover:text-gray-100 transition-colors"
+            className="flex items-center gap-1.5 text-2xs text-gray-600 hover:text-gray-900 dark:text-gray-300 dark:hover:text-gray-100 transition-colors"
             title={`${s.label}: ${formatAxis(s.value)}`}
           >
             <span
@@ -2490,6 +2492,7 @@ function DrillDownModal({
     enabled: open && !!slice,
   });
 
+  const dismiss = useDismiss({ onClose, enabled: open && !!slice });
   if (!open || !slice) return null;
 
   const rows = data?.rows ?? [];
@@ -2502,7 +2505,7 @@ function DrillDownModal({
     : [];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center" data-testid="chart-drill-modal">
+    <div {...dismiss} className="fixed inset-0 z-50 flex items-center justify-center" data-testid="chart-drill-modal">
       <div className="absolute inset-0 bg-black/70 backdrop-blur-lg animate-fade-in" onClick={onClose} />
       <div className="relative w-full max-w-3xl mx-4 rounded-2xl bg-surface-elevated border border-border-light shadow-2xl animate-fade-in">
         <div className="flex items-center justify-between px-6 pt-5 pb-3 border-b border-border-light">
@@ -2588,9 +2591,10 @@ function ViewsDrawer({ open, onClose }: ViewsDrawerProps) {
   const deleteView = useAnalysisStateStore((s) => s.deleteView);
   const addToast = useToastStore((s) => s.addToast);
 
+  const dismissB = useDismiss({ onClose, enabled: open });
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-40" data-testid="views-drawer">
+    <div {...dismissB} className="fixed inset-0 z-40" data-testid="views-drawer">
       <div className="absolute inset-0 bg-black/30" onClick={onClose} />
       <aside className="absolute right-0 top-0 bottom-0 w-80 bg-surface-elevated border-l border-border-light shadow-xl overflow-y-auto">
         <div className="flex items-center justify-between px-4 py-3 border-b border-border-light sticky top-0 bg-surface-elevated">
@@ -2749,20 +2753,20 @@ function DescribeSummary({
       <div className="grid grid-cols-3 gap-3">
         <div className="rounded-xl border border-border-light bg-surface-elevated/90 p-3 shadow-xs transition-shadow duration-normal ease-oe hover:shadow-sm">
           <p className="text-2xs text-content-tertiary uppercase">{t('explorer.data_completeness', { defaultValue: 'Data Completeness' })}</p>
-          <p className={`text-lg font-bold tabular-nums ${qualityScore > 50 ? 'text-green-600' : qualityScore > 20 ? 'text-amber-600' : 'text-red-500'}`}>
+          <p className={`text-lg font-semibold tabular-nums ${qualityScore > 50 ? 'text-green-600' : qualityScore > 20 ? 'text-amber-600' : 'text-red-500'}`}>
             {fmtPercent(qualityScore)}
           </p>
         </div>
         <div className="rounded-xl border border-border-light bg-surface-elevated/90 p-3 shadow-xs transition-shadow duration-normal ease-oe hover:shadow-sm">
           <p className="text-2xs text-content-tertiary uppercase">{t('explorer.useful_columns', { defaultValue: 'Useful Columns' })}</p>
-          <p className="text-lg font-bold text-content-primary tabular-nums">
+          <p className="text-lg font-semibold text-content-primary tabular-nums">
             {describe.columns.filter((c) => c.non_null > describe.total_elements * 0.5).length}
             <span className="text-xs text-content-quaternary font-normal ml-1">/ {describe.total_columns}</span>
           </p>
         </div>
         <div className="rounded-xl border border-border-light bg-surface-elevated/90 p-3 shadow-xs transition-shadow duration-normal ease-oe hover:shadow-sm">
           <p className="text-2xs text-content-tertiary uppercase">{t('explorer.sparse_columns', { defaultValue: 'Sparse (<10%)' })}</p>
-          <p className="text-lg font-bold text-amber-600 tabular-nums">{lowCoverageCols}</p>
+          <p className="text-lg font-semibold text-amber-600 tabular-nums">{lowCoverageCols}</p>
         </div>
       </div>
 
@@ -2965,10 +2969,11 @@ function CreateBOQFromPivotModal({ open, onClose, groups, groupByColumns, aggCol
     }
   }, [boqId, groups, groupByColumns, quantityCol, unitGuess, addToast, onClose, navigate, t]);
 
+  const dismissC = useDismiss({ onClose, enabled: open });
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
+    <div {...dismissC} className="fixed inset-0 z-50 flex items-center justify-center">
       <div className="absolute inset-0 bg-black/70 backdrop-blur-lg animate-fade-in" onClick={onClose} />
       <div className="relative w-full max-w-lg mx-4 rounded-2xl bg-surface-elevated border border-border-light shadow-2xl animate-fade-in">
         {/* Header */}
@@ -3006,7 +3011,7 @@ function CreateBOQFromPivotModal({ open, onClose, groups, groupByColumns, aggCol
             <select
               value={projectId}
               onChange={(e) => { setProjectId(e.target.value); setBoqId(''); }}
-              className="h-10 w-full appearance-none rounded-lg border border-border bg-surface-primary px-3 text-sm text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent"
+              className="oe-select-lg w-full"
             >
               <option value="">{t('projects.select_project', { defaultValue: 'Select project...' })}</option>
               {projects?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -3023,7 +3028,7 @@ function CreateBOQFromPivotModal({ open, onClose, groups, groupByColumns, aggCol
               <select
                 value={boqId}
                 onChange={(e) => setBoqId(e.target.value)}
-                className="h-10 w-full appearance-none rounded-lg border border-border bg-surface-primary px-3 text-sm text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent"
+                className="oe-select-lg w-full"
               >
                 <option value="">{t('boq.select_boq', { defaultValue: 'Select BOQ...' })}</option>
                 {boqs?.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
@@ -3281,10 +3286,10 @@ function UploadConvertZone({
                 <p className="text-sm font-semibold text-content-primary truncate">{t('explorer.converting', { defaultValue: 'Converting {{name}}...', name: fileName })}</p>
                 <p className="text-2xs text-content-tertiary">{remaining > 0 ? t('explorer.seconds_remaining', { defaultValue: '~{{count}}s remaining', count: remaining }) : t('explorer.finalizing', { defaultValue: 'Finalizing...' })}</p>
               </div>
-              <span className="text-lg font-bold text-oe-blue tabular-nums shrink-0">{Math.round(progressPct)}%</span>
+              <span className="text-lg font-semibold text-oe-blue tabular-nums shrink-0">{Math.round(progressPct)}%</span>
             </div>
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-secondary">
-              <div className="h-full rounded-full bg-oe-blue transition-all duration-1000" style={{ width: `${progressPct}%` }} />
+              <div className="h-full rounded-full bg-oe-blue transition-all duration-500" style={{ width: `${progressPct}%` }} />
             </div>
           </div>
         ) : done ? (
@@ -3299,7 +3304,7 @@ function UploadConvertZone({
                 <FileUp size={30} className="text-oe-blue" />
               </div>
               <div>
-                <p className="text-base font-bold text-content-primary mb-1">
+                <p className="text-base font-semibold text-content-primary mb-1">
                   {t('explorer.drop_cad', { defaultValue: 'Drop your IFC, RVT or DWG file here' })}
                 </p>
                 <p className="text-sm text-content-tertiary">
@@ -3308,7 +3313,7 @@ function UploadConvertZone({
               </div>
               <div className="flex items-center gap-2 mt-1">
                 {CAD_FORMATS.map((fmt) => (
-                  <span key={fmt} className={`px-2 py-1 rounded-lg text-2xs font-bold ${FORMAT_COLORS[fmt] || 'bg-gray-100 text-gray-600'}`}>.{fmt.toLowerCase()}</span>
+                  <span key={fmt} className={`px-2 py-1 rounded-lg text-2xs font-semibold ${FORMAT_COLORS[fmt] || 'bg-gray-100 text-gray-600'}`}>.{fmt.toLowerCase()}</span>
                 ))}
               </div>
               <p className="text-2xs text-content-quaternary">
@@ -3393,8 +3398,9 @@ function SaveDialog({
     }
   }, [sessionId, projectId, name, addToast, t, onSaved, onClose]);
 
+  const dismissD = useDismiss({ onClose });
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={onClose}>
+    <div {...dismissD} className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={onClose}>
       <div className="w-full max-w-md mx-4 rounded-xl bg-surface-elevated shadow-xl border border-border-light p-5" onClick={(e) => e.stopPropagation()}>
         <h3 className="text-sm font-semibold text-content-primary mb-4">
           {t('explorer.save_analysis', { defaultValue: 'Save Analysis' })}
@@ -3405,7 +3411,7 @@ function SaveDialog({
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="h-8 w-full rounded-lg border border-border bg-surface-primary px-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue"
+              className="oe-input w-full"
               autoFocus
             />
           </div>
@@ -3414,7 +3420,7 @@ function SaveDialog({
             <select
               value={projectId}
               onChange={(e) => setProjectId(e.target.value)}
-              className="h-8 w-full rounded-lg border border-border bg-surface-primary px-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue"
+              className="oe-select w-full"
             >
               <option value="" disabled>{t('explorer.select_project', { defaultValue: 'Select project...' })}</option>
               {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -3494,8 +3500,9 @@ function SaveToProjectDialog({
     }
   }, [sessionId, projectId, modelName, addToast, t, onSaved, onClose]);
 
+  const dismissE = useDismiss({ onClose });
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={onClose}>
+    <div {...dismissE} className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={onClose}>
       <div className="w-full max-w-md mx-4 rounded-xl bg-surface-elevated shadow-xl border border-border-light p-5" onClick={(e) => e.stopPropagation()}>
         <h3 className="text-sm font-semibold text-content-primary mb-1">
           {t('explorer.save_to_project', { defaultValue: 'Save to Project (BIM Hub)' })}
@@ -3509,7 +3516,7 @@ function SaveToProjectDialog({
             <input
               value={modelName}
               onChange={(e) => setModelName(e.target.value)}
-              className="h-8 w-full rounded-lg border border-border bg-surface-primary px-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue"
+              className="oe-input w-full"
               autoFocus
             />
           </div>
@@ -3518,7 +3525,7 @@ function SaveToProjectDialog({
             <select
               value={projectId}
               onChange={(e) => setProjectId(e.target.value)}
-              className="h-8 w-full rounded-lg border border-border bg-surface-primary px-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue"
+              className="oe-select w-full"
             >
               <option value="" disabled>{t('explorer.select_project', { defaultValue: 'Select project...' })}</option>
               {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -3664,10 +3671,10 @@ function KpiStrip({ describe }: { describe: DescribeResponse }) {
               <Icon size={14} />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-[9px] font-semibold uppercase tracking-wide text-content-quaternary truncate">
+              <p className="text-2xs font-semibold uppercase tracking-wide text-content-quaternary truncate">
                 {tile.label}
               </p>
-              <p className={`text-sm font-bold tabular-nums ${tile.accent}`}>{tile.value}</p>
+              <p className={`text-sm font-semibold tabular-nums ${tile.accent}`}>{tile.value}</p>
             </div>
           </div>
         );
@@ -3913,22 +3920,16 @@ export function CadDataExplorerPage() {
       { icon: TrendingUp, title: t('explorer.feat_stats', { defaultValue: 'Statistics' }), desc: t('explorer.feat_stats_desc', { defaultValue: 'Descriptive statistics for every numeric column -- min, max, mean, std dev.' }), color: 'bg-orange-50 dark:bg-orange-950/20 border-orange-100 dark:border-orange-800', border: 'border-border-light/50', ic: 'text-orange-500' },
     ];
 
+    // #149: the page names itself from the same key the Sidebar entry uses.
+    const pageName = t('nav.cad_bim_explorer', { defaultValue: 'CAD-BIM BI Explorer' });
     return (
       <div className="flex flex-col -mx-4 sm:-mx-7 -mt-6 -mb-6 border-s border-border-light animate-fade-in" style={{ height: 'calc(100vh - 56px)' }}>
-        <div className="space-y-3 px-6 pt-4 pb-3 border-b border-border-light">
-          <div className="flex items-center justify-between gap-3">
-            {/* #149: the page names itself from the same key the Sidebar
-                entry that leads here uses, so the name cannot change under
-                the user between the click and the screen. The defaultValue
-                here used to read "CAD-BIM Explorer", a spelling that exists
-                nowhere else - invisible while the key resolves, and a
-                seventh name for this one destination the moment it does
-                not. */}
-            <Breadcrumb items={[
-              { label: t('nav.cad_bim_explorer', { defaultValue: 'CAD-BIM BI Explorer' }) },
-            ]} />
-            <ModuleGuideButton content={cadExplorerGuide} />
-          </div>
+        <div className="space-y-3 px-4 sm:px-7 pt-4 pb-3 border-b border-border-light">
+          <Breadcrumb items={[{ label: pageName }]} />
+          <PageHeader
+            srTitle={pageName}
+            actions={<ModuleGuideButton content={cadExplorerGuide} />}
+          />
           <DismissibleInfo
             storageKey="data-explorer"
             title={t('cad_explorer.intro_title', {
@@ -4039,7 +4040,7 @@ export function CadDataExplorerPage() {
                       first thing a user sees on this route should be the
                       name they clicked. The subtitle below carries the
                       description; the heading only has to name the place. */}
-                  <h1 className="text-2xl font-bold text-content-primary tracking-tight leading-tight">
+                  <h1 className="text-2xl font-semibold text-content-primary tracking-tight leading-tight">
                     {t('nav.cad_bim_explorer', { defaultValue: 'CAD-BIM BI Explorer' })}
                   </h1>
                   <p className="text-base text-content-secondary mt-3 leading-relaxed">
@@ -4054,12 +4055,12 @@ export function CadDataExplorerPage() {
                       <span className="text-xs text-emerald-700 dark:text-emerald-300/90 font-medium">
                         {t('common.local_processing', { defaultValue: '100% Local Processing \u00B7 Your files never leave your computer' })}
                       </span>
-                      <span className="text-[10px] text-emerald-500/40">|</span>
+                      <span className="text-2xs text-emerald-500/40">|</span>
                       <a
                         href="https://github.com/datadrivenconstruction/cad2data-Revit-IFC-DWG-DGN-pipeline-with-conversion-validation-qto"
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-[10px] text-emerald-600/80 dark:text-emerald-400/70 hover:text-emerald-700 dark:hover:text-emerald-300 hover:underline whitespace-nowrap"
+                        className="text-2xs text-emerald-600/80 dark:text-emerald-400/70 hover:text-emerald-700 dark:hover:text-emerald-300 hover:underline whitespace-nowrap"
                       >
                         {t('common.powered_by_cad2data', { defaultValue: 'Powered by DDC Converters 2.0' })}
                       </a>
@@ -4071,16 +4072,16 @@ export function CadDataExplorerPage() {
 
             {/* Feature cards */}
             <div className="mb-8">
-              <h2 className="text-xs font-bold text-content-tertiary uppercase tracking-widest mb-3">
+              <h2 className="text-xs font-semibold text-content-tertiary uppercase tracking-widest mb-3">
                 {t('explorer.what_you_get', { defaultValue: 'What you get' })}
               </h2>
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="grid grid-cols-2 2xl:grid-cols-4 gap-4">
                 {FEATURE_CARDS.map((f, i) => (
                   <div key={i} className="flex items-start gap-3 rounded-xl p-4 bg-white dark:bg-gray-800/40 border border-border-light/60 hover:border-border-light hover:shadow-sm transition-all">
                     <div className={`w-8 h-8 rounded-lg ${f.color} border flex items-center justify-center shrink-0`}><f.icon size={15} className={f.ic} /></div>
                     <div className="min-w-0">
                       <h3 className="text-xs font-semibold text-content-primary leading-tight">{f.title}</h3>
-                      <p className="text-[11px] text-content-tertiary leading-snug mt-1">{f.desc}</p>
+                      <p className="text-2xs text-content-tertiary leading-snug mt-1">{f.desc}</p>
                     </div>
                   </div>
                 ))}
@@ -4100,7 +4101,7 @@ export function CadDataExplorerPage() {
             <span className="text-xs font-semibold text-content-primary">
               {t('explorer.recent_models', { defaultValue: 'Recent Models' })}
             </span>
-            <span className="text-[11px] text-content-quaternary ml-1.5">({allSessions.length})</span>
+            <span className="text-2xs text-content-quaternary ml-1.5">({allSessions.length})</span>
           </div>
           <div className="flex items-center gap-2.5 px-4 pb-2.5 overflow-x-auto">
             {recentSessions.map((s) => {
@@ -4135,7 +4136,7 @@ export function CadDataExplorerPage() {
                     }`} />
                     <div className="px-3.5 py-3">
                       <div className="flex items-center gap-2 mb-1.5 pr-6">
-                        <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 text-[9px] font-black tracking-tighter leading-none ${
+                        <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 text-2xs font-semibold tracking-tighter leading-none ${
                           fmt === 'RVT' ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300' :
                           fmt === 'IFC' ? 'bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300' :
                           fmt === 'DWG' ? 'bg-orange-100 text-orange-700 dark:bg-orange-900/40 dark:text-orange-300' :
@@ -4143,7 +4144,7 @@ export function CadDataExplorerPage() {
                         }`}>{fmt || '?'}</div>
                         <span className="text-xs font-semibold text-content-primary truncate">{s.display_name}</span>
                       </div>
-                      <div className="flex items-center gap-2.5 text-[11px] text-content-tertiary">
+                      <div className="flex items-center gap-2.5 text-2xs text-content-tertiary">
                         <span className="font-medium tabular-nums">{s.element_count.toLocaleString(getNumberLocale())} {t('explorer.elements_short', { defaultValue: 'elements' })}</span>
                         {s.is_permanent && <span className="text-emerald-500 font-medium">{t('explorer.saved_badge', { defaultValue: 'saved' })}</span>}
                         {timeAgo && <span className="ml-auto text-content-quaternary">{timeAgo}</span>}
@@ -4183,7 +4184,7 @@ export function CadDataExplorerPage() {
               <Database size={18} className="text-oe-blue" />
             </div>
             <div>
-              <h1 className="text-sm font-bold text-content-primary">
+              <h1 className="text-sm font-semibold text-content-primary">
                 {/* #149: was `explorer.title`, a second key holding the same
                     English words as `nav.cad_bim_explorer`. A second copy of
                     a translated name is what lets it drift - the shortcuts
@@ -4192,7 +4193,7 @@ export function CadDataExplorerPage() {
                 {describe ? describe.filename : t('nav.cad_bim_explorer', { defaultValue: 'CAD-BIM BI Explorer' })}
               </h1>
               {describe?.format && (
-                <p className="text-[10px] text-content-tertiary truncate max-w-[160px]">{describe.format.toUpperCase()} {t('explorer.data_session', { defaultValue: 'Data Session' })}</p>
+                <p className="text-2xs text-content-tertiary truncate max-w-[160px]">{describe.format.toUpperCase()} {t('explorer.data_session', { defaultValue: 'Data Session' })}</p>
               )}
             </div>
           </div>
@@ -4200,19 +4201,19 @@ export function CadDataExplorerPage() {
             <div className="flex items-center gap-2 ms-2">
               <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-secondary border border-border-light">
                 <Hash size={12} className="text-content-quaternary" />
-                <span className="text-[10px] font-medium text-content-tertiary">{t('explorer.elements', { defaultValue: 'Elements' })}</span>
-                <span className="text-[10px] font-bold text-content-primary tabular-nums">{describe.total_elements.toLocaleString(getNumberLocale())}</span>
+                <span className="text-2xs font-medium text-content-tertiary">{t('explorer.elements', { defaultValue: 'Elements' })}</span>
+                <span className="text-2xs font-semibold text-content-primary tabular-nums">{describe.total_elements.toLocaleString(getNumberLocale())}</span>
               </div>
               <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-secondary border border-border-light">
                 <Columns3 size={12} className="text-content-quaternary" />
-                <span className="text-[10px] font-medium text-content-tertiary">{t('explorer.columns', { defaultValue: 'Parameter columns' })}</span>
-                <span className="text-[10px] font-bold text-content-primary tabular-nums">{describe.total_columns}</span>
+                <span className="text-2xs font-medium text-content-tertiary">{t('explorer.columns', { defaultValue: 'Parameter columns' })}</span>
+                <span className="text-2xs font-semibold text-content-primary tabular-nums">{describe.total_columns}</span>
               </div>
               {describe.format && (
                 <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-secondary border border-border-light">
                   <Database size={12} className="text-content-quaternary" />
-                  <span className="text-[10px] font-medium text-content-tertiary">{t('explorer.format', { defaultValue: 'Format' })}</span>
-                  <span className="text-[10px] font-bold text-content-primary">{describe.format.toUpperCase()}</span>
+                  <span className="text-2xs font-medium text-content-tertiary">{t('explorer.format', { defaultValue: 'Format' })}</span>
+                  <span className="text-2xs font-semibold text-content-primary">{describe.format.toUpperCase()}</span>
                 </div>
               )}
             </div>
@@ -4230,7 +4231,7 @@ export function CadDataExplorerPage() {
                 if (modelId) navigate(`/bim/${encodeURIComponent(modelId)}`);
               }}
               data-testid="explorer-open-in-bim-btn"
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-medium transition-colors border text-content-secondary bg-surface-secondary border-border-light hover:bg-surface-tertiary"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-2xs font-medium transition-colors border text-content-secondary bg-surface-secondary border-border-light hover:bg-surface-tertiary"
               title={t('explorer.open_in_bim_title', { defaultValue: 'View 3D model' })}
               aria-label={t('explorer.open_in_bim', { defaultValue: 'Open in BIM viewer' })}
             >
@@ -4243,7 +4244,7 @@ export function CadDataExplorerPage() {
           <button
             onClick={handleSaveView}
             data-testid="explorer-save-view-btn"
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-medium transition-colors border text-content-secondary bg-surface-secondary border-border-light hover:bg-surface-tertiary"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-2xs font-medium transition-colors border text-content-secondary bg-surface-secondary border-border-light hover:bg-surface-tertiary"
             title={t('explorer.save_view', { defaultValue: 'Save view' })}
             aria-label={t('explorer.save_view', { defaultValue: 'Save view' })}
           >
@@ -4253,7 +4254,7 @@ export function CadDataExplorerPage() {
           <button
             onClick={() => setShowViewsDrawer(true)}
             data-testid="explorer-views-btn"
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-medium transition-colors border text-content-secondary bg-surface-secondary border-border-light hover:bg-surface-tertiary"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-2xs font-medium transition-colors border text-content-secondary bg-surface-secondary border-border-light hover:bg-surface-tertiary"
             title={t('explorer.views', { defaultValue: 'Views' })}
             aria-label={t('explorer.views', { defaultValue: 'Views' })}
           >
@@ -4267,7 +4268,7 @@ export function CadDataExplorerPage() {
           </button>
           <button
             onClick={() => setShowSaveDialog(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-medium transition-colors border text-content-secondary bg-surface-secondary border-border-light hover:bg-surface-tertiary"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-2xs font-medium transition-colors border text-content-secondary bg-surface-secondary border-border-light hover:bg-surface-tertiary"
             title={t('explorer.save_filters_hint', {
               defaultValue: 'Bookmark current filters, slicers, and chart settings so you can reopen this view later from the Views drawer.',
             })}
@@ -4278,7 +4279,7 @@ export function CadDataExplorerPage() {
           <button
             onClick={() => setShowSaveToProjectDialog(true)}
             data-testid="explorer-save-to-project-btn"
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-medium transition-colors border text-content-secondary bg-surface-secondary border-border-light hover:bg-surface-tertiary"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-2xs font-medium transition-colors border text-content-secondary bg-surface-secondary border-border-light hover:bg-surface-tertiary"
             title={t('explorer.save_to_project_hint', {
               defaultValue: 'Save these elements as a BIM model in a project so you can view them in the BIM Viewer.',
             })}
@@ -4290,7 +4291,7 @@ export function CadDataExplorerPage() {
           <button
             onClick={() => { setSearchParams({}); }}
             data-testid="explorer-new-file-btn"
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-medium transition-colors border text-content-secondary bg-surface-secondary border-border-light hover:bg-surface-tertiary"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-2xs font-medium transition-colors border text-content-secondary bg-surface-secondary border-border-light hover:bg-surface-tertiary"
             title={t('explorer.new_file_hint', {
               defaultValue: 'Close this session and upload a different CAD or BIM file',
             })}

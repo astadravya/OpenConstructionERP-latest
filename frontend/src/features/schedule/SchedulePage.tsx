@@ -1,5 +1,6 @@
 // DDC-CWICR-OE: DataDrivenConstruction · OpenConstructionERP​‌‍⁠​‌‍⁠​‌‍⁠​‌‍⁠
 // Copyright (c) 2026 Artem Boiko / DataDrivenConstruction
+import { PhotoStrip } from '@/features/photos/components/PhotoStrip';
 import { Fragment, useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -22,7 +23,7 @@ import {
   FileBarChart,
   ShieldAlert,
   RotateCcw,
-  Download,
+  Upload,
   Box,
   GitBranch,
   TrendingUp,
@@ -41,6 +42,7 @@ import { useConfirm } from '@/shared/hooks/useConfirm';
 import { useSingleFlight } from '@/shared/hooks/useSingleFlight';
 import type { GanttActivity as SVGGanttActivity, GanttViewMode } from '@/shared/ui';
 import type { GanttLinkType } from '@/shared/ui/Gantt';
+import { formatResources } from '@/shared/ui/Gantt/ganttColumns';
 import { scheduleErrorDetail, scheduleErrorMessage } from './errors';
 import { useGanttLinking } from './useGanttLinking';
 import { replaceInstalmentSentences } from './confirmations';
@@ -52,13 +54,15 @@ import { fetchProjectList } from '@/shared/lib/projectList';
 import { fmtDate, getIntlLocale } from '@/shared/lib/formatters';
 import { useToastStore } from '@/stores/useToastStore';
 import { useProjectContextStore } from '@/stores/useProjectContextStore';
-import { scheduleApi, type GenerationPreview } from './api';
+import { scheduleApi, type GenerationPreview, type ScheduleBaseline } from './api';
 import { PlanningCrossLinks } from './PlanningCrossLinks';
 import { EvmPanel } from './EvmPanel';
 import { Snapshot4DView } from './Snapshot4DView';
 import { ScheduleQualityPanel } from './ScheduleQualityPanel';
 import { ScheduleRiskPanel } from './ScheduleRiskPanel';
 import { ScheduleComparePanel } from './ScheduleComparePanel';
+import { ScheduleBaselineBar } from './ScheduleBaselineBar';
+import { baselineDatesById } from './baselineOverlay';
 import { ScheduleInterchangePanel } from './ScheduleInterchangePanel';
 import { ProgressRigorPanel } from './ProgressRigorPanel';
 import { ScheduleDelayPanel } from './ScheduleDelayPanel';
@@ -69,9 +73,12 @@ import { ProgressSheetDialog } from './ProgressSheetDialog';
 import { SchedulingProfilesPanel } from './SchedulingProfilesPanel';
 import { ImportSourcePanel } from './ImportSourcePanel';
 import { DependencyEditor } from './DependencyEditor';
+import { ActivityStartFloor } from './ActivityStartFloor';
+import { startFloorPatch, type StartFloorPatch } from './ganttFloor';
 import { MilestoneClientToggle } from './MilestoneClientToggle';
 import { BoqLinkEditor } from './BoqLinkEditor';
 import { ConfidenceBadge, activityConfidence } from './planConfidence';
+import { StrikeReadyChip } from './StrikeReadyChip';
 import {
   generateInWindow,
   generationStamp,
@@ -98,6 +105,7 @@ import type {
   CriticalPathResponse,
   RiskAnalysisResponse,
 } from './api';
+import { useRoleReason } from '@/shared/lib/permissionReason';
 
 /* ── Types ─────────────────────────────────────────────────────────────── */
 
@@ -240,13 +248,13 @@ function Modal({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-modal flex items-center justify-center p-4">
       <div className="fixed inset-0 bg-black/70 backdrop-blur-lg" aria-hidden="true" onClick={onClose} />
       {/* A dialog taller than the window scrolls inside itself, so the actions
           at its foot stay reachable; the action row of a long dialog is sticky. */}
       <div role="dialog" aria-modal="true" aria-labelledby="schedule-modal-title" className="relative z-10 flex max-h-[90vh] w-full max-w-md flex-col rounded-2xl border border-border-light bg-surface-elevated shadow-xl animate-fade-in">
         <div className="flex shrink-0 items-center justify-between px-6 pb-5 pt-6">
-          <h2 id="schedule-modal-title" className="text-lg font-semibold text-content-primary">{title}</h2>
+          <h2 id="schedule-modal-title" className="oe-section-title">{title}</h2>
           <button
             onClick={onClose}
             aria-label={t('common.close', 'Close')}
@@ -315,7 +323,7 @@ function SummaryStats({
               <Icon size={16} className={stat.color} />
             </div>
             <div className="min-w-0">
-              <p className="text-xl font-bold tabular-nums text-content-primary">{stat.value}</p>
+              <p className="text-xl font-semibold tabular-nums text-content-primary">{stat.value}</p>
               <p className="text-2xs text-content-tertiary truncate">{stat.label}</p>
             </div>
           </Card>
@@ -722,7 +730,7 @@ function GanttChart({
           <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-surface-secondary text-content-tertiary">
             <BarChart3 size={28} strokeWidth={1.5} />
           </div>
-          <h3 className="text-lg font-semibold text-content-primary">
+          <h3 className="oe-section-title">
             {t('schedule.gantt_empty_title', { defaultValue: 'Gantt chart is empty' })}
           </h3>
           <p className="mt-1.5 max-w-md text-sm text-content-secondary">
@@ -807,7 +815,7 @@ function GanttChart({
                 <div className="flex min-w-0 flex-1 flex-col justify-center py-1.5" style={{ height: ROW_HEIGHT }}>
                   <div className="flex items-center gap-1.5">
                     {isCritical && (
-                      <span className="shrink-0 rounded bg-semantic-error px-1 py-0.5 text-[9px] font-bold leading-none text-white">
+                      <span className="shrink-0 rounded bg-semantic-error px-1 py-0.5 text-2xs font-semibold leading-none text-white">
                         CP
                       </span>
                     )}
@@ -832,12 +840,13 @@ function GanttChart({
                       const confidence = activityConfidence(activity.metadata);
                       return confidence ? <ConfidenceBadge confidence={confidence} /> : null;
                     })()}
+                    <StrikeReadyChip activityId={activity.id} metadata={activity.metadata} />
                     {hasEstimatedDuration(activity) && (
                       <span
                         title={t('schedule.duration_estimated_tooltip', {
                           defaultValue: 'Duration estimated from production rates',
                         })}
-                        className="inline-flex shrink-0 cursor-help items-center gap-0.5 rounded border border-border-light bg-surface-secondary px-1 py-0.5 text-[9px] font-semibold text-content-tertiary"
+                        className="inline-flex shrink-0 cursor-help items-center gap-0.5 rounded border border-border-light bg-surface-secondary px-1 py-0.5 text-2xs font-semibold text-content-tertiary"
                       >
                         <Clock size={9} className="shrink-0" />
                         {t('schedule.duration_estimated_badge', { defaultValue: 'Est.' })}
@@ -846,7 +855,7 @@ function GanttChart({
                     <ViewInBIMButton
                       elementIds={activity.bim_element_ids ?? []}
                       iconSize={9}
-                      className="inline-flex items-center gap-0.5 px-1 py-0.5 rounded text-[9px] font-semibold bg-amber-50 dark:bg-amber-950/40 text-amber-700 border border-amber-200 dark:border-amber-900/60 hover:bg-amber-100 dark:hover:bg-amber-900/40 transition-colors"
+                      className="inline-flex items-center gap-0.5 px-1 py-0.5 rounded text-2xs font-semibold bg-semantic-warning-bg text-semantic-warning border border-semantic-warning/30 hover:bg-semantic-warning-bg transition-colors"
                     />
                     {/* CONN-33: the activity already carries the BOQ positions
                         it was generated from; turn that data island into a
@@ -865,7 +874,7 @@ function GanttChart({
                           defaultValue: 'View in BOQ ({{count}} position(s))',
                           count: activity.boq_position_ids.length,
                         })}
-                        className="inline-flex items-center gap-0.5 px-1 py-0.5 rounded text-[9px] font-semibold bg-oe-blue-subtle text-oe-blue-text border border-oe-blue/30 hover:bg-oe-blue/10 transition-colors"
+                        className="inline-flex items-center gap-0.5 px-1 py-0.5 rounded text-2xs font-semibold bg-oe-blue-subtle text-oe-blue-text border border-oe-blue/30 hover:bg-oe-blue/10 transition-colors"
                       >
                         <Table2 size={9} className="shrink-0" />
                         {t('schedule.view_in_boq_short', { defaultValue: 'BOQ' })}
@@ -953,7 +962,7 @@ function GanttChart({
                           strokeWidth={1.5}
                         />
                         {isCritical && (
-                          <span className="absolute -top-3 left-1/2 -translate-x-1/2 flex h-4 items-center rounded bg-semantic-error px-1 text-[9px] font-bold leading-none text-white shadow-sm">
+                          <span className="absolute -top-3 left-1/2 -translate-x-1/2 flex h-4 items-center rounded bg-semantic-error px-1 text-2xs font-semibold leading-none text-white shadow-sm">
                             CP
                           </span>
                         )}
@@ -971,7 +980,7 @@ function GanttChart({
                         />
                         {/* CP badge for critical path activities */}
                         {isCritical && (
-                          <span className="absolute -top-2.5 -right-1 flex h-4 items-center rounded bg-semantic-error px-1 text-[9px] font-bold leading-none text-white shadow-sm">
+                          <span className="absolute -top-2.5 -right-1 flex h-4 items-center rounded bg-semantic-error px-1 text-2xs font-semibold leading-none text-white shadow-sm">
                             CP
                           </span>
                         )}
@@ -1024,10 +1033,10 @@ function GanttChart({
             {/* Today marker */}
             {todayPct >= 0 && todayPct <= 100 && (
               <div
-                className="absolute top-0 bottom-0 w-px bg-red-500 z-10 pointer-events-none"
+                className="absolute top-0 bottom-0 w-px bg-semantic-error z-10 pointer-events-none"
                 style={{ left: `${todayPct}%` }}
               >
-                <div className="absolute -top-0 left-1/2 -translate-x-1/2 rounded bg-red-500 px-1.5 py-0.5 text-[9px] font-bold text-white whitespace-nowrap">
+                <div className="absolute -top-0 left-1/2 -translate-x-1/2 rounded bg-semantic-error px-1.5 py-0.5 text-2xs font-semibold text-white whitespace-nowrap">
                   {t('schedule.today', { defaultValue: 'Today' })}
                 </div>
               </div>
@@ -1076,7 +1085,7 @@ function RiskAnalysisCard({ data }: { data: RiskAnalysisResponse }) {
     <Card padding="md" className="mt-4">
       <div className="mb-3 flex items-center gap-2">
         <ShieldAlert size={16} className="text-content-secondary" />
-        <h3 className="text-sm font-semibold text-content-primary">
+        <h3 className="oe-card-title">
           {t('schedule.risk_analysis', 'Risk Analysis (PERT)')}
         </h3>
         <Badge variant="neutral" size="sm">
@@ -1092,7 +1101,7 @@ function RiskAnalysisCard({ data }: { data: RiskAnalysisResponse }) {
             <p className="text-2xs font-semibold uppercase tracking-wider text-content-tertiary">
               {item.label}
             </p>
-            <p className={`text-xl font-bold tabular-nums ${item.color}`}>{item.value}</p>
+            <p className={`text-xl font-semibold tabular-nums ${item.color}`}>{item.value}</p>
             <p className="text-2xs text-content-tertiary">{item.sub}</p>
           </div>
         ))}
@@ -1114,7 +1123,7 @@ function RiskAnalysisCard({ data }: { data: RiskAnalysisResponse }) {
           onClick={() => navigate('/risks')}
           className="inline-flex items-center gap-1 rounded-full border border-border-light px-2.5 py-0.5 text-2xs font-medium text-content-secondary transition-colors hover:border-oe-blue/40 hover:text-oe-blue"
         >
-          <ShieldAlert size={11} />
+          <ShieldAlert size={12} />
           {t('schedule.open_risk_register', { defaultValue: 'Log in Risk Register' })}
         </button>
         <button
@@ -1122,7 +1131,7 @@ function RiskAnalysisCard({ data }: { data: RiskAnalysisResponse }) {
           onClick={() => navigate('/5d')}
           className="inline-flex items-center gap-1 rounded-full border border-border-light px-2.5 py-0.5 text-2xs font-medium text-content-secondary transition-colors hover:border-oe-blue/40 hover:text-oe-blue"
         >
-          <TrendingUp size={11} />
+          <TrendingUp size={12} />
           {t('schedule.open_5d_contingency', { defaultValue: 'Cost contingency in 5D' })}
         </button>
       </div>
@@ -1143,7 +1152,8 @@ export function ScheduleDetail({
 }: {
   schedule: Schedule;
   projectId: string;
-  onBack: () => void;
+  /** Kept for callers; the breadcrumb above the page is the way back now. */
+  onBack?: () => void;
   /** CONN-34: BOQ id to pre-load into Generate-from-BOQ (deep link). */
   generateBoqId?: string | null;
   /** Called once the generate modal has consumed the deep-link BOQ id. */
@@ -1175,6 +1185,7 @@ export function ScheduleDetail({
   const [deleteTarget, setDeleteTarget] = useState<ActivityDeleteTarget | null>(null);
   // A viewer sees the plan but none of the buttons the server would refuse.
   const canEditSchedule = useHasPermission('schedule.update');
+  const canEditScheduleReason = useRoleReason(canEditSchedule, 'editor');
   const canDeleteSchedule = useHasPermission('schedule.delete');
   const [zoomLevel, setZoomLevel] = useState<ZoomLevel>('week');
   const [viewMode, setViewMode] = useState<
@@ -1183,6 +1194,9 @@ export function ScheduleDetail({
   const [showProgressSheet, setShowProgressSheet] = useState(false);
   const [showAddActivity, setShowAddActivity] = useState(false);
   const [showBaseline, setShowBaseline] = useState(false);
+  // The baseline the Gantt overlay and the printed Gantt compare against.
+  const [overlayBaseline, setOverlayBaseline] = useState<ScheduleBaseline | null>(null);
+  const showBaselineOverlay = useCallback(() => setShowBaseline(true), []);
   // #348: activity whose dependency editor is open (click a Gantt bar to edit).
   const [selectedActivityId, setSelectedActivityId] = useState<string | null>(null);
   const [showGenerateBOQ, setShowGenerateBOQ] = useState(false);
@@ -1199,11 +1213,17 @@ export function ScheduleDetail({
   const [generateWorkers, setGenerateWorkers] = useState('');
   const generateWorkersValue = parseWorkers(generateWorkers);
   const generateWorkersInvalid = generateWorkers.trim() !== '' && generateWorkersValue == null;
+  // Levels of sections kept as activities; null keeps every position. It is
+  // chosen on the preview, which answers again when it changes.
+  const [generateDepth, setGenerateDepth] = useState<number | null>(null);
   // A preview answers for one bill, one pair of dates and one number of
   // workers; any change asks again.
   useEffect(() => {
     setGenerationPreview(null);
   }, [selectedBOQId, generateStartDate, generateEndDate, generateWorkers]);
+  useEffect(() => {
+    setGenerateDepth(null);
+  }, [selectedBOQId]);
   const [activityFilter, setActivityFilter] = useState('all');
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(new Set());
   const toggleCollapse = useCallback((id: string) => {
@@ -1420,7 +1440,7 @@ export function ScheduleDetail({
 
   const generateFromBOQ = useMutation({
     mutationFn: ({ boqId, replace }: { boqId: string; replace: boolean }) =>
-      generateInWindow(schedule.id, boqId, generateStartDate, generateEndDate, replace, workersToWrite),
+      generateInWindow(schedule.id, boqId, generateStartDate, generateEndDate, replace, workersToWrite, generateDepth),
     onSuccess: async () => {
       // The dialog stays open with its button spinning until the new plan is
       // loaded, so the toast lands on the generated schedule and not on the
@@ -1457,8 +1477,8 @@ export function ScheduleDetail({
   // Nothing is written until the reader has seen what would be: the counts,
   // the dates against the window and the positions whose durations are guesses.
   const previewGeneration = useMutation({
-    mutationFn: (boqId: string) =>
-      previewInWindow(schedule.id, boqId, generateStartDate, generateEndDate, generateWorkersValue),
+    mutationFn: ({ boqId, depth }: { boqId: string; depth: number | null }) =>
+      previewInWindow(schedule.id, boqId, generateStartDate, generateEndDate, generateWorkersValue, depth),
     onSuccess: (preview) => setGenerationPreview(preview),
     onError: (error: Error) => generateFailed(error),
   });
@@ -1473,7 +1493,15 @@ export function ScheduleDetail({
         start_date: generateStartDate || undefined,
       });
       try {
-        await generateInWindow(created.id, boqId, generateStartDate, generateEndDate, false, workersToWrite);
+        await generateInWindow(
+          created.id,
+          boqId,
+          generateStartDate,
+          generateEndDate,
+          false,
+          workersToWrite,
+          generateDepth,
+        );
       } catch (error) {
         // Retain the failed attempt in the archive; never silently purge it.
         try {
@@ -1559,12 +1587,21 @@ export function ScheduleDetail({
   });
 
   const resizeActivity = useMutation({
-    mutationFn: ({ activityId, start_date, end_date }: { activityId: string; start_date: string; end_date: string }) =>
-      scheduleApi.updateActivity(activityId, { start_date, end_date }),
+    mutationFn: ({
+      activityId,
+      start_date,
+      end_date,
+      floor,
+    }: {
+      activityId: string;
+      start_date: string;
+      end_date: string;
+      floor?: StartFloorPatch | null;
+    }) => scheduleApi.updateActivity(activityId, { start_date, end_date, ...(floor ?? {}) }),
     // Optimistic update: patch the cached gantt payload so the bar stays in
     // its new position while the request flies. Snapshot the previous data
     // for revert-on-error.
-    onMutate: async ({ activityId, start_date, end_date }) => {
+    onMutate: async ({ activityId, start_date, end_date, floor }) => {
       const queryKey = ['gantt', schedule.id];
       await queryClient.cancelQueries({ queryKey });
       const prev = queryClient.getQueryData<GanttData>(queryKey);
@@ -1572,7 +1609,7 @@ export function ScheduleDetail({
         queryClient.setQueryData<GanttData>(queryKey, {
           ...prev,
           activities: prev.activities.map((a) =>
-            a.id === activityId ? { ...a, start_date, end_date } : a,
+            a.id === activityId ? { ...a, start_date, end_date, ...(floor ?? {}) } : a,
           ),
         });
       }
@@ -1589,9 +1626,16 @@ export function ScheduleDetail({
 
   const handleActivityResize = useCallback(
     (id: string, newStart: string, newEnd: string) => {
-      resizeActivity.mutate({ activityId: id, start_date: newStart, end_date: newEnd });
+      // A bar that now starts later keeps that start through a reschedule.
+      const current = ganttData?.activities.find((a) => a.id === id);
+      resizeActivity.mutate({
+        activityId: id,
+        start_date: newStart,
+        end_date: newEnd,
+        floor: startFloorPatch(current, newStart),
+      });
     },
-    [resizeActivity],
+    [resizeActivity, ganttData],
   );
 
   // Drawing and removing links on the Gantt (only for people who may edit the schedule).
@@ -1696,7 +1740,19 @@ export function ScheduleDetail({
 
   // Map activities to SVG Gantt format
   const svgGanttActivities = useMemo<SVGGanttActivity[]>(() => {
+    // A predecessor is named by its WBS code, else by its name, whether or not
+    // a filter hides its row.
+    const nameOf = new Map((ganttData?.activities ?? []).map((x) => [x.id, x.wbs_code || x.name]));
+    const baselineDates = baselineDatesById(overlayBaseline?.snapshot_data, ganttData?.activities ?? []);
     return filteredActivities.map((a) => ({
+      wbs: a.wbs_code || undefined,
+      durationDays: a.duration_days,
+      predecessors: (a.dependencies ?? []).map((d) => ({
+        code: nameOf.get(d.activity_id) ?? d.activity_id,
+        type: d.type,
+        lag: d.lag_days,
+      })),
+      resources: formatResources(a.resources as Array<{ name?: string; count?: number }> | undefined),
       id: a.id,
       name: a.name,
       start: a.start_date,
@@ -1715,8 +1771,10 @@ export function ScheduleDetail({
           .map((d) => [d.activity_id, d.type as GanttLinkType]),
       ),
       color: a.color || undefined,
+      baselineStart: baselineDates.get(a.id)?.start,
+      baselineEnd: baselineDates.get(a.id)?.end,
     }));
-  }, [filteredActivities, criticalActivityIds]);
+  }, [filteredActivities, criticalActivityIds, ganttData, overlayBaseline]);
 
   return (
     <div className="animate-fade-in">
@@ -1730,9 +1788,10 @@ export function ScheduleDetail({
       </button>
 
       {/* Header */}
-      <div className="mb-6 flex items-start justify-between gap-4">
-        <div className="min-w-0 flex-1">
-          <h1 className="text-2xl font-bold text-content-primary">{schedule.name}</h1>
+      {/* Wraps: a long action row must drop below the title, never squeeze it to one word per line. */}
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-[min(100%,24rem)] flex-1">
+          <h1 className="text-2xl font-semibold text-content-primary">{schedule.name}</h1>
           {schedule.description && (
             <p className="mt-1 text-sm text-content-secondary">{schedule.description}</p>
           )}
@@ -1777,18 +1836,16 @@ export function ScheduleDetail({
               {t('schedule.progress_sheet.open', { defaultValue: 'Progress sheet' })}
             </Button>
           )}
-          {canEditSchedule && (
-            <Button
-              variant="secondary"
-              icon={<FileBarChart size={16} />}
-              onClick={() => setShowGenerateBOQ(true)}
-              data-guide="schedule-generate"
-            >
-              {hasActivities
-                ? t('schedule.regenerate_from_boq', { defaultValue: 'Regenerate from BOQ' })
-                : t('schedule.generate_from_boq', 'Generate from BOQ')}
-            </Button>
-          )}
+          <Button disabledReason={canEditScheduleReason}
+            variant="secondary"
+            icon={<FileBarChart size={16} />}
+            onClick={() => setShowGenerateBOQ(true)}
+            data-guide="schedule-generate"
+          >
+            {hasActivities
+              ? t('schedule.regenerate_from_boq', { defaultValue: 'Regenerate from BOQ' })
+              : t('schedule.generate_from_boq', 'Generate from BOQ')}
+          </Button>
           {/* Clear all activities, next to Regenerate: the schedule itself stays.
               Only before activation; an active plan is changed row by row. */}
           {hasActivities && canDeleteSchedule && schedule.status === 'draft' && (
@@ -1908,7 +1965,7 @@ export function ScheduleDetail({
               <Button
                 variant="secondary"
                 size="sm"
-                icon={<Download size={14} />}
+                icon={<Upload size={14} />}
                 onClick={() => {
                   const activities = ganttData?.activities ?? [];
                   const rows = [
@@ -1960,15 +2017,13 @@ export function ScheduleDetail({
             </Button>
           )}
           <ScheduleLifecycleActions schedule={{ ...schedule, ...scheduleRecord }} onChanged={onBack} />
-          {canEditSchedule && (
-            <Button
-              variant="primary"
-              icon={<Plus size={16} />}
-              onClick={() => setShowAddActivity(true)}
-            >
-              {t('schedule.add_activity', 'Add Activity')}
-            </Button>
-          )}
+          <Button disabledReason={canEditScheduleReason}
+            variant="primary"
+            icon={<Plus size={16} />}
+            onClick={() => setShowAddActivity(true)}
+          >
+            {t('schedule.add_activity', 'Add Activity')}
+          </Button>
         </div>
       </div>
 
@@ -2044,7 +2099,7 @@ export function ScheduleDetail({
                   <span className="text-sm font-medium text-content-primary">
                     {t('schedule.overall_progress', { defaultValue: 'Overall Progress' })}
                   </span>
-                  <span className="text-sm font-bold text-oe-blue tabular-nums">
+                  <span className="text-sm font-semibold text-oe-blue tabular-nums">
                     {pct}%
                   </span>
                 </div>
@@ -2190,6 +2245,15 @@ export function ScheduleDetail({
             ) : ganttData ? (
               viewMode === 'gantt' ? (
                 <>
+                <div className="mb-2">
+                  <ScheduleBaselineBar
+                    scheduleId={schedule.id}
+                    projectId={projectId}
+                    canEdit={canEditSchedule}
+                    onBaselineChange={setOverlayBaseline}
+                    onUserSelect={showBaselineOverlay}
+                  />
+                </div>
                 {canEditSchedule && svgGanttActivities.length > 1 && (
                   <p className="mb-2 text-xs text-content-tertiary" data-testid="gantt-link-hint">
                     {t('gantt.link_hint', {
@@ -2205,6 +2269,7 @@ export function ScheduleDetail({
                   showCriticalPath={!!cpmResult}
                   todayLine={true}
                   onActivityResize={handleActivityResize}
+                  onActivityDrag={canEditSchedule ? handleActivityResize : undefined}
                   onCreateLink={ganttLinking.onCreateLink}
                   onDeleteLink={ganttLinking.onDeleteLink}
                   onActivityClick={(id) => setSelectedActivityId(id)}
@@ -2245,7 +2310,7 @@ export function ScheduleDetail({
                 <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-oe-blue/10 to-oe-blue/20">
                   <CalendarDays size={32} className="text-oe-blue" />
                 </div>
-                <h3 className="text-lg font-semibold text-content-primary">
+                <h3 className="oe-section-title">
                   {t('schedule.detail_empty_title', { defaultValue: 'Build your project timeline' })}
                 </h3>
                 <p className="mt-1.5 max-w-md text-sm text-content-secondary">
@@ -2349,11 +2414,11 @@ export function ScheduleDetail({
             if (summaries.length === 0) return null;
             return (
               <div className="flex flex-col gap-1.5">
-                <label className="text-sm font-medium text-content-primary">
+                <label className="oe-label">
                   {t('schedule.parent_section', { defaultValue: 'Parent section' })}
                 </label>
                 <select
-                  className="h-9 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue"
+                  className="oe-select"
                   value={activityForm.parent_id ?? ''}
                   onChange={(e) => chooseParentSection(e.target.value || undefined)}
                 >
@@ -2400,7 +2465,7 @@ export function ScheduleDetail({
             />
           </div>
           <div className="flex flex-col gap-1.5">
-            <label className="text-sm font-medium text-content-primary">
+            <label className="oe-label">
               {t('schedule.activity_type', 'Type')}
             </label>
             <div className="flex gap-2">
@@ -2448,6 +2513,7 @@ export function ScheduleDetail({
             {selectedActivity.activity_type === 'milestone' && (
               <MilestoneClientToggle scheduleId={schedule.id} activity={selectedActivity} />
             )}
+            <ActivityStartFloor scheduleId={schedule.id} activity={selectedActivity} />
             <DependencyEditor
               scheduleId={schedule.id}
               activity={selectedActivity}
@@ -2455,6 +2521,9 @@ export function ScheduleDetail({
             />
             <div className="border-t border-border-light pt-4">
               <BoqLinkEditor scheduleId={schedule.id} projectId={projectId} activity={selectedActivity} />
+            </div>
+            <div className="border-t border-border-light pt-4">
+              <PhotoStrip projectId={projectId} kind="schedule_activity" targetId={selectedActivity.id} />
             </div>
             <div className="flex items-center justify-between pt-1">
               {canDeleteSchedule ? (
@@ -2499,14 +2568,14 @@ export function ScheduleDetail({
 
           {/* Start date picker */}
           <div>
-            <label className="block text-sm font-medium text-content-primary mb-1.5">
+            <label className="oe-label">
               {t('schedule.project_start_date', 'Project Start Date')}
             </label>
             <input
               type="date"
               value={generateStartDate}
               onChange={(e) => setGenerateStartDate(e.target.value)}
-              className="h-10 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue"
+              className="oe-input oe-input-lg"
             />
             <p className="mt-1 text-xs text-content-tertiary">
               {t('schedule.start_date_hint', 'All activities will be scheduled relative to this date.')}
@@ -2515,7 +2584,7 @@ export function ScheduleDetail({
 
           {/* End date: the generated plan is fitted between the two dates. */}
           <div>
-            <label className="block text-sm font-medium text-content-primary mb-1.5">
+            <label className="oe-label">
               {t('schedule.project_end_date', { defaultValue: 'Project End Date' })}
             </label>
             <input
@@ -2524,7 +2593,7 @@ export function ScheduleDetail({
               value={generateEndDate}
               min={generateStartDate || undefined}
               onChange={(e) => setGenerateEndDate(e.target.value)}
-              className="h-10 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue"
+              className="oe-input oe-input-lg"
             />
             <p className="mt-1 text-xs text-content-tertiary">
               {!generateEndDate
@@ -2542,7 +2611,7 @@ export function ScheduleDetail({
           <div>
             <label
               htmlFor="generate-workers"
-              className="block text-sm font-medium text-content-primary mb-1.5"
+              className="oe-label"
             >
               {t('schedule.generate_workers_label', { defaultValue: 'Workers per position' })}
             </label>
@@ -2558,7 +2627,7 @@ export function ScheduleDetail({
               placeholder={t('schedule.generate_workers_auto', { defaultValue: 'Auto' })}
               onChange={(e) => setGenerateWorkers(e.target.value)}
               aria-invalid={generateWorkersInvalid || undefined}
-              className="h-10 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue"
+              className="oe-input oe-input-lg"
             />
             <p className="mt-1 text-xs text-content-tertiary">
               {generateWorkersInvalid
@@ -2613,7 +2682,17 @@ export function ScheduleDetail({
               ))}
             </div>
           )}
-          {generationPreview && <GenerationPreviewPanel preview={generationPreview} />}
+          {generationPreview && (
+            <GenerationPreviewPanel
+              preview={generationPreview}
+              depth={generateDepth}
+              onDepthChange={(depth) => {
+                setGenerateDepth(depth);
+                previewGeneration.mutate({ boqId: selectedBOQId, depth });
+              }}
+              depthBusy={previewGeneration.isPending}
+            />
+          )}
           {generationPreview && generationPreview.existing_activity_count > 0 && (
             <div className="space-y-1 text-sm">
               <p className="text-content-primary">
@@ -2660,7 +2739,7 @@ export function ScheduleDetail({
                 disabled={!selectedBOQId || generateWindowInvalid || generateWorkersInvalid}
                 loading={previewGeneration.isPending}
                 onClick={() => {
-                  if (selectedBOQId) previewGeneration.mutate(selectedBOQId);
+                  if (selectedBOQId) previewGeneration.mutate({ boqId: selectedBOQId, depth: generateDepth });
                 }}
               >
                 {t('schedule.generate_preview', { defaultValue: 'Check the plan' })}
@@ -2789,7 +2868,6 @@ export function ScheduleDetail({
 
 export function ProjectSchedules({
   project,
-  onBack,
   generateBoqId,
   onConsumeGenerateBoq,
 }: {
@@ -2912,53 +2990,38 @@ export function ProjectSchedules({
   }
 
   return (
-    <div className="animate-fade-in">
-      {/* Back button */}
-      <button
-        onClick={onBack}
-        className="mb-4 flex items-center gap-1.5 text-sm text-content-secondary transition-colors hover:text-content-primary"
-      >
-        <ArrowLeft size={14} />
-        {t('schedule.back_to_projects', 'Back to projects')}
-      </button>
+    <div className="space-y-5 animate-fade-in">
+      <PageHeader
+        subtitle={t('schedule.project_schedules', 'Schedules for this project')}
+        actions={
+          <>
+            <Button
+              variant="primary"
+              icon={<Plus size={16} />}
+              onClick={() => setShowCreate(true)}
+              disabled={!canCreateSchedule}
+              title={createHint}
+            >
+              {t('schedule.create_schedule', 'Create Schedule')}
+            </Button>
+            <Button
+              variant="secondary"
+              icon={<FileSpreadsheet size={16} />}
+              onClick={() => setShowSpreadsheetImport(true)}
+              disabled={!canCreateSchedule}
+              title={createHint}
+            >
+              {t('schedule.tabular_import.open', { defaultValue: 'Import spreadsheet' })}
+            </Button>
+          </>
+        }
+      />
 
-      {/* Header */}
-      <div className="mb-6 flex items-start justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-content-primary">{project.name}</h1>
-          <p className="mt-1 text-sm text-content-secondary">
-            {t('schedule.project_schedules', 'Schedules for this project')}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button
-            variant="secondary"
-            size="lg"
-            icon={<FileSpreadsheet size={18} />}
-            onClick={() => setShowSpreadsheetImport(true)}
-            disabled={!canCreateSchedule}
-            title={createHint}
-          >
-            {t('schedule.tabular_import.open', { defaultValue: 'Import spreadsheet' })}
-          </Button>
-          <Button
-            variant="primary"
-            size="lg"
-            icon={<Plus size={18} />}
-            onClick={() => setShowCreate(true)}
-            disabled={!canCreateSchedule}
-            title={createHint}
-          >
-            {t('schedule.create_schedule', 'Create Schedule')}
-          </Button>
-        </div>
-      </div>
-
-      <label className="mb-4 flex flex-wrap items-center gap-2 text-sm text-content-secondary">
+      <label className="flex flex-wrap items-center gap-2 text-sm text-content-secondary">
         {t('schedule.archive_filter')}
         <select aria-label={t('schedule.archive_filter')} value={archiveState}
           onChange={(event) => { setArchiveState(event.target.value as typeof archiveState); setScheduleOffset(0); }}
-          className="rounded-md border border-border bg-surface-primary px-3 py-2 text-content-primary">
+          className="oe-select w-auto min-w-40">
           <option value="current">{t('schedule.archive_filter_current')}</option>
           <option value="archived">{t('schedule.status_archived')}</option>
           <option value="all">{t('common.all')}</option>
@@ -2985,7 +3048,7 @@ export function ProjectSchedules({
             <div className="mx-auto w-16 h-16 rounded-2xl bg-gradient-to-br from-oe-blue/10 to-oe-blue/20 flex items-center justify-center mb-4">
               <CalendarDays size={32} className="text-oe-blue" />
             </div>
-            <h2 className="text-xl font-bold text-content-primary">
+            <h2 className="oe-section-title">
               {t('schedule.empty_hero_title', { defaultValue: '4D Schedule with Gantt Chart' })}
             </h2>
             <p className="text-sm text-content-secondary mt-2 max-w-lg mx-auto">
@@ -3001,7 +3064,7 @@ export function ProjectSchedules({
               <div className="mx-auto w-10 h-10 rounded-lg bg-blue-50 dark:bg-blue-950/30 flex items-center justify-center mb-3">
                 <FileBarChart size={20} className="text-blue-600 dark:text-blue-400" />
               </div>
-              <h3 className="text-sm font-semibold text-content-primary mb-1">
+              <h3 className="oe-card-title mb-1">
                 {t('schedule.feature_boq_title', { defaultValue: 'Auto-generate from BOQ' })}
               </h3>
               <p className="text-xs text-content-tertiary">
@@ -3011,10 +3074,10 @@ export function ProjectSchedules({
               </p>
             </div>
             <div className="border border-border-light rounded-lg bg-surface-primary p-5 text-center">
-              <div className="mx-auto w-10 h-10 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 flex items-center justify-center mb-3">
-                <GitBranch size={20} className="text-emerald-600 dark:text-emerald-400" />
+              <div className="mx-auto w-10 h-10 rounded-lg bg-semantic-success-bg flex items-center justify-center mb-3">
+                <GitBranch size={20} className="text-semantic-success" />
               </div>
-              <h3 className="text-sm font-semibold text-content-primary mb-1">
+              <h3 className="oe-card-title mb-1">
                 {t('schedule.feature_deps_title', { defaultValue: 'Dependencies & Links' })}
               </h3>
               <p className="text-xs text-content-tertiary">
@@ -3024,10 +3087,10 @@ export function ProjectSchedules({
               </p>
             </div>
             <div className="border border-border-light rounded-lg bg-surface-primary p-5 text-center">
-              <div className="mx-auto w-10 h-10 rounded-lg bg-red-50 dark:bg-red-950/30 flex items-center justify-center mb-3">
-                <Zap size={20} className="text-red-600 dark:text-red-400" />
+              <div className="mx-auto w-10 h-10 rounded-lg bg-semantic-error-bg flex items-center justify-center mb-3">
+                <Zap size={20} className="text-semantic-error" />
               </div>
-              <h3 className="text-sm font-semibold text-content-primary mb-1">
+              <h3 className="oe-card-title mb-1">
                 {t('schedule.feature_cpm_title', { defaultValue: 'CPM Critical Path' })}
               </h3>
               <p className="text-xs text-content-tertiary">
@@ -3040,7 +3103,7 @@ export function ProjectSchedules({
               <div className="mx-auto w-10 h-10 rounded-lg bg-violet-50 dark:bg-violet-950/30 flex items-center justify-center mb-3">
                 <ShieldAlert size={20} className="text-violet-600 dark:text-violet-400" />
               </div>
-              <h3 className="text-sm font-semibold text-content-primary mb-1">
+              <h3 className="oe-card-title mb-1">
                 {t('schedule.feature_risk_title', { defaultValue: 'Monte Carlo Risk' })}
               </h3>
               <p className="text-xs text-content-tertiary">
@@ -3056,7 +3119,7 @@ export function ProjectSchedules({
             <Button
               variant="secondary"
               size="lg"
-              icon={<FileSpreadsheet size={18} />}
+              icon={<FileSpreadsheet size={20} />}
               onClick={() => setShowSpreadsheetImport(true)}
               disabled={!canCreateSchedule}
               title={createHint}
@@ -3066,7 +3129,7 @@ export function ProjectSchedules({
             <Button
               variant="primary"
               size="lg"
-              icon={<Plus size={18} />}
+              icon={<Plus size={20} />}
               onClick={() => setShowCreate(true)}
               disabled={!canCreateSchedule}
               title={createHint}
@@ -3087,10 +3150,10 @@ export function ProjectSchedules({
             >
               <div className="flex items-center gap-3 px-5 py-4">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-oe-blue-subtle text-oe-blue-text">
-                  <CalendarDays size={18} strokeWidth={1.75} />
+                  <CalendarDays size={20} strokeWidth={1.75} />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <h2 className="text-sm font-semibold text-content-primary truncate">
+                  <h2 className="oe-card-title truncate">
                     {schedule.name}
                   </h2>
                   <p className="mt-0.5 text-xs text-content-secondary truncate">
@@ -3327,7 +3390,7 @@ function HowScheduleWorks() {
   return (
     <CollapsibleSection
       storageKey="schedule.how"
-      icon={<Network size={15} className="text-oe-blue" />}
+      icon={<Network size={16} className="text-oe-blue" />}
       title={t('schedule.flow_title', { defaultValue: 'How the 4D Schedule fits together' })}
     >
       <p className="text-xs text-content-tertiary">
@@ -3337,12 +3400,12 @@ function HowScheduleWorks() {
         })}
       </p>
 
-      <ol className="mt-3 flex flex-col gap-2 lg:flex-row lg:items-stretch">
+      <ol className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 2xl:flex 2xl:flex-row 2xl:items-stretch">
         {steps.map((s, i) => (
           <Fragment key={s.title}>
             <li className="flex-1 rounded-lg border border-border-light bg-surface-secondary/40 p-3">
               <div className="flex items-center gap-2">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-oe-blue-subtle text-2xs font-bold text-oe-blue-text">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-oe-blue-subtle text-2xs font-semibold text-oe-blue-text">
                   {i + 1}
                 </span>
                 <span className="flex items-center gap-1 text-xs font-semibold text-content-primary">
@@ -3355,7 +3418,7 @@ function HowScheduleWorks() {
             {i < steps.length - 1 && (
               <li
                 aria-hidden="true"
-                className="hidden shrink-0 items-center self-center text-content-quaternary lg:flex"
+                className="hidden shrink-0 items-center self-center text-content-quaternary 2xl:flex"
               >
                 <ArrowRight size={16} />
               </li>
@@ -3515,7 +3578,7 @@ export function SchedulePage() {
             <div className="mx-auto w-16 h-16 rounded-2xl bg-gradient-to-br from-oe-blue/10 to-oe-blue/20 flex items-center justify-center mb-4">
               <Calendar size={32} className="text-oe-blue" />
             </div>
-            <h2 className="text-xl font-bold text-content-primary">
+            <h2 className="oe-section-title">
               {t('schedule.no_projects_title', { defaultValue: 'No projects yet' })}
             </h2>
             <p className="text-sm text-content-secondary mt-2 max-w-md mx-auto">
@@ -3570,11 +3633,11 @@ export function SchedulePage() {
               onClick={() => setActiveProject(project.id, project.name)}
             >
               <div className="flex items-center gap-3 px-5 py-4">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-oe-blue-subtle text-oe-blue-text font-bold">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-oe-blue-subtle text-oe-blue-text font-semibold">
                   {project.name.charAt(0).toUpperCase()}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <h2 className="text-sm font-semibold text-content-primary truncate">
+                  <h2 className="oe-card-title truncate">
                     {project.name}
                   </h2>
                   {project.description && (

@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -168,7 +169,10 @@ async def _name_map(session: AsyncSession, submittals: Iterable[object]) -> dict
     row names a supplier, which keeps a page of older rows at one query.
     """
     rows = list(submittals)
-    names = await _fetch_user_names(session, (getattr(s, "ball_in_court", None) for s in rows))
+    people: list[object] = [getattr(s, "ball_in_court", None) for s in rows]
+    for s in rows:
+        people.extend(getattr(s, "distribution_list", None) or [])
+    names = await _fetch_user_names(session, people)  # type: ignore[arg-type]
     suppliers = [getattr(s, "supplier", None) for s in rows]
     if any(suppliers):
         from app.core.party_names import resolve_party_names
@@ -203,6 +207,8 @@ def _to_response(item: object, name_map: dict[str, str] | None = None) -> Submit
     supplier = getattr(item, "supplier", None)
     history = getattr(item, "review_history", None)
     drawings = getattr(item, "linked_drawing_ids", None)
+    raw_distribution = getattr(item, "distribution_list", None)
+    distribution = [str(u) for u in raw_distribution] if isinstance(raw_distribution, list) else []
     return SubmittalResponse(
         id=item.id,  # type: ignore[attr-defined]
         project_id=item.project_id,  # type: ignore[attr-defined]
@@ -236,6 +242,8 @@ def _to_response(item: object, name_map: dict[str, str] | None = None) -> Submit
         long_lead=getattr(item, "long_lead", False) is True,
         lead_time_weeks=getattr(item, "lead_time_weeks", None),
         linked_drawing_ids=[str(d) for d in drawings] if isinstance(drawings, list) else [],
+        distribution_list=distribution,
+        distribution_names=[names[u] for u in distribution if u in names],
         review_history=[e for e in history if isinstance(e, dict)] if isinstance(history, list) else [],
         review_outcome=figures.outcome,
         review_code=figures.code,
@@ -471,6 +479,26 @@ async def approve_submittal(
     return _to_response(submittal, name_map)
 
 
+@router.post(
+    "/{submittal_id}/close/",
+    response_model=SubmittalResponse,
+    dependencies=[Depends(RequireRole("manager"))],
+)
+async def close_submittal(
+    submittal_id: uuid.UUID,
+    user_id: CurrentUserId,
+    session: SessionDep,
+    _perm: None = Depends(RequirePermission("submittals.update")),
+    service: SubmittalService = Depends(_get_service),
+) -> SubmittalResponse:
+    """Close an approved, approved-as-noted or rejected submittal (manager or higher)."""
+    existing = await service.get_submittal(submittal_id)
+    await verify_project_access(existing.project_id, str(user_id), session)
+    submittal = await service.close_submittal(submittal_id, closed_by=user_id)
+    name_map = await _name_map(session, [submittal])
+    return _to_response(submittal, name_map)
+
+
 # ── Approval workflow (feature 06) ─────────────────────────────────────────
 #
 # Thin convenience surface that resolves the submittal's project scope and
@@ -571,6 +599,10 @@ class AttachmentResponse(BaseModel):
     label: str = ""
     added_by: str = ""
     added_at: str = ""
+    # True for direct uploads, which the download route can serve; linked
+    # documents are fetched through the documents module.
+    downloadable: bool = False
+    size_bytes: int | None = None
 
 
 @router.get(
@@ -602,11 +634,48 @@ async def list_submittal_attachments(
                     label=str(a.get("label", "")),
                     added_by=str(a.get("added_by", "")),
                     added_at=str(a.get("added_at", "")),
+                    downloadable=bool(a.get("path")),
+                    size_bytes=a.get("size_bytes") if isinstance(a.get("size_bytes"), int) else None,
                 )
             )
         except (ValueError, TypeError):
             continue
     return out
+
+
+@router.get(
+    "/{submittal_id}/attachments/{document_id}/download/",
+    dependencies=[Depends(RequirePermission("submittals.read"))],
+)
+async def download_submittal_attachment(
+    submittal_id: uuid.UUID,
+    document_id: uuid.UUID,
+    session: SessionDep,
+    user_id: CurrentUserId = None,  # type: ignore[assignment]
+    service: SubmittalService = Depends(_get_service),
+) -> FileResponse:
+    """Serve a directly uploaded attachment; the stored name is server-derived."""
+    submittal = await service.get_submittal(submittal_id)
+    await verify_project_access(submittal.project_id, str(user_id), session)
+    meta = dict(getattr(submittal, "metadata_", {}) or {})
+    entry = next(
+        (
+            a
+            for a in (meta.get("attachments") or [])
+            if isinstance(a, dict) and str(a.get("document_id")) == str(document_id) and a.get("path")
+        ),
+        None,
+    )
+    if entry is None:
+        raise HTTPException(status_code=404, detail="Attachment not found")
+    # Only the final path component is trusted, so a poisoned entry cannot leave the uploads dir.
+    filepath = ATTACHMENTS_DIR / Path(str(entry["path"])).name
+    if not filepath.is_file():
+        raise HTTPException(status_code=404, detail="Attachment file is missing")
+    label = str(entry.get("label") or "").strip()
+    ext = filepath.suffix
+    download_name = filepath.name if not label else (label if label.lower().endswith(ext.lower()) else label + ext)
+    return FileResponse(filepath, filename=download_name)
 
 
 @router.post(

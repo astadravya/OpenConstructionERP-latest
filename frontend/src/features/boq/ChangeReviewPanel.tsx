@@ -43,6 +43,7 @@ import {
   type BIMQuantityProposal,
   type ChangeFlag,
 } from './changeReviewApi';
+import { useDismiss } from '@/shared/hooks/useDismiss';
 
 export type ChangeReviewTab = 'flags' | 'quantities';
 type Tab = ChangeReviewTab;
@@ -95,7 +96,7 @@ export function ChangeReviewButton({ boqId, onClick }: ChangeReviewButtonProps) 
       {t('boq.changes_btn', { defaultValue: 'Changes' })}
       {open > 0 && (
         <span
-          className="ml-1.5 inline-flex min-w-[18px] items-center justify-center rounded-full bg-amber-500 px-1 text-2xs font-semibold leading-[18px] text-white"
+          className="ml-1.5 inline-flex min-w-[18px] items-center justify-center rounded-full bg-semantic-warning px-1 text-2xs font-semibold leading-[18px] text-white"
           aria-label={t('boq.changes_open_count', {
             defaultValue: 'Open flags: {{count}}',
             count: open,
@@ -316,6 +317,7 @@ export function ChangeReviewPanel({
     },
   });
 
+  const dismiss = useDismiss({ onClose, enabled: isOpen });
   if (!isOpen) return null;
 
   const flags = flagsQuery.data?.flags ?? [];
@@ -324,7 +326,7 @@ export function ChangeReviewPanel({
   const selectedAppliable = proposals.filter((r) => r.appliable && selected.has(r.position_id));
 
   return (
-    <div className="fixed inset-y-0 right-0 z-50 flex">
+    <div {...dismiss} className="fixed inset-y-0 right-0 z-50 flex">
       <div className="fixed inset-0 bg-black/20" onClick={onClose} aria-hidden="true" />
       <div
         role="dialog"
@@ -336,7 +338,7 @@ export function ChangeReviewPanel({
         <div className="flex items-center justify-between border-b border-border px-4 py-3">
           <div className="flex items-center gap-2">
             <FileDiff size={16} className="text-oe-blue" />
-            <h3 className="text-sm font-semibold text-content-primary">
+            <h3 className="oe-card-title">
               {t('boq.changes_title', { defaultValue: 'What changed since measuring' })}
             </h3>
           </div>
@@ -554,7 +556,7 @@ export function ChangeReviewPanel({
                 </div>
                 {selectedUnconverted > 0 && (
                   <p
-                    className="text-2xs text-amber-600 dark:text-amber-400"
+                    className="text-2xs text-semantic-warning"
                     data-testid="bim-proposal-unconverted"
                   >
                     {t('boq.changes_qty_total_unconverted', {
@@ -564,7 +566,7 @@ export function ChangeReviewPanel({
                   </p>
                 )}
                 {isLocked && (
-                  <p className="text-2xs text-amber-600 dark:text-amber-400">
+                  <p className="text-2xs text-semantic-warning">
                     {t('boq.changes_qty_locked', {
                       defaultValue: 'This estimate is locked. Create a revision to change quantities.',
                     })}
@@ -634,7 +636,7 @@ function FlagRow({
     <li className="px-4 py-3" data-testid="change-flag-row">
       <div className="flex items-start gap-2">
         {isDoc ? (
-          <FileText size={14} className="mt-0.5 shrink-0 text-amber-500" />
+          <FileText size={14} className="mt-0.5 shrink-0 text-semantic-warning" />
         ) : (
           <Box size={14} className="mt-0.5 shrink-0 text-oe-blue" />
         )}
@@ -772,14 +774,14 @@ function ProposalRow({
           {row.appliable ? (
             <div className="mt-1 flex items-center gap-2 font-mono text-2xs">
               <span className="text-content-tertiary">{fmtQty(row.current_quantity)}</span>
-              <ArrowRight size={11} className="text-content-quaternary" />
+              <ArrowRight size={12} className="text-content-quaternary" />
               <span className="font-semibold text-content-primary">{fmtQty(row.new_model_quantity)}</span>
               <span className="text-content-tertiary">{row.unit}</span>
               {Number.isFinite(deltaNum) && deltaNum !== 0 && (
                 <span
                   className={clsx(
                     'ml-1 font-medium',
-                    deltaNum > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400',
+                    deltaNum > 0 ? 'text-semantic-success' : 'text-semantic-error',
                   )}
                 >
                   {fmtSignedQty(row.delta)}
@@ -787,7 +789,7 @@ function ProposalRow({
               )}
             </div>
           ) : (
-            <p className="mt-1 flex items-start gap-1 text-2xs text-amber-600 dark:text-amber-400">
+            <p className="mt-1 flex items-start gap-1 text-2xs text-semantic-warning">
               <AlertTriangle size={12} className="mt-px shrink-0" />
               {row.status === 'elements_missing'
                 ? t('boq.changes_qty_status_elements_missing', {
@@ -825,7 +827,7 @@ function ProposalRow({
             </p>
           )}
           {row.appliable && row.manual_override && (
-            <p className="mt-0.5 flex items-start gap-1 text-2xs text-amber-600 dark:text-amber-400">
+            <p className="mt-0.5 flex items-start gap-1 text-2xs text-semantic-warning">
               <AlertTriangle size={12} className="mt-px shrink-0" />
               {t('boq.changes_qty_manual_override', {
                 defaultValue: 'This quantity was edited by hand. Accepting replaces it.',

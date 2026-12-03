@@ -1,4 +1,27 @@
 {
+  "document_tables.rules.empty_ok": "तालिका {table} में पंक्तियाँ हैं।",
+  "document_tables.rules.empty_fail": "तालिका {table} खाली है।",
+  "document_tables.rules.no_tables": "कोई तालिका नहीं मिली।",
+  "document_tables.rules.numeric_ok": "तालिका {table} के हर संख्या स्तंभ में संख्याएँ हैं।",
+  "document_tables.rules.numeric_fail": "तालिका {table}, स्तंभ {column}: \"{value}\" संख्या नहीं है।",
+  "document_tables.rules.header_ok": "तालिका {table} में हेडर पंक्ति है।",
+  "document_tables.rules.header_fail": "तालिका {table} में हेडर पंक्ति नहीं है; इसके स्तंभ क्रमांकित हैं।",
+  "capital_plan": {
+    "export": {
+      "sheet": "पूँजी योजना",
+      "col": {
+        "title": "प्रोजेक्ट",
+        "priority": "प्राथमिकता",
+        "status": "स्थिति",
+        "total": "कुल लागत"
+      },
+      "row": {
+        "envelope": "बजट सीमा",
+        "demand": "माँग",
+        "gap": "अंतर"
+      }
+    }
+  },
   "costs.catalog_name_unavailable": "यह नाम नए कैटलॉग के लिए उपयोग नहीं किया जा सकता। कोई दूसरा नाम चुनें।",
   "app": {
     "name": "OpenConstructionERP",
@@ -1388,6 +1411,49 @@
     },
     "boq_pdf": {
       "strings": {
+        "offer_item": "मद",
+        "offer_description": "विवरण",
+        "offer_qty": "मात्रा",
+        "offer_unit": "इकाई",
+        "offer_unit_price": "इकाई दर",
+        "offer_total": "कुल",
+        "offer_optional": "वैकल्पिक",
+        "offer_alternative": "{ref} का विकल्प",
+        "offer_provisional": "अस्थायी राशि",
+        "offer_lump_sum": "एकमुश्त",
+        "offer_daywork": "दैनिक दर",
+        "offer_by_others": "अन्य द्वारा",
+        "offer_not_included": "कुल में शामिल नहीं",
+        "offer_schedule": "भुगतान अनुसूची",
+        "offer_instalment": "किस्त",
+        "offer_percent": "%",
+        "offer_amount": "शुद्ध",
+        "offer_gross": "सकल",
+        "offer_due": "देय तिथि",
+        "offer_acceptance": "स्वीकृति",
+        "offer_accepted_on": "दिनांक",
+        "offer_signature": "हस्ताक्षर और नाम",
+        "offer_number": "प्रस्ताव सं.",
+        "offer_date": "दिनांक",
+        "offer_valid_until": "इस तिथि तक मान्य",
+        "offer_reference": "आपका संदर्भ",
+        "offer_project": "परियोजना",
+        "offer_site": "साइट",
+        "offer_contact": "संपर्क",
+        "offer_licence": "लाइसेंस सं.",
+        "offer_subtotal": "उप-योग {name}",
+        "offer_net_total": "शुद्ध कुल",
+        "offer_tax_on": "{base} पर {label} {rate}%",
+        "offer_exclusions": "अपवाद",
+        "offer_assumptions": "मान्यताएँ",
+        "offer_preliminaries": "प्रारंभिक कार्य",
+        "offer_draft": "मसौदा",
+        "offer_attn": "ध्यानार्थ",
+        "offer_reverse_charge": "रिवर्स चार्ज: कर प्राप्तकर्ता द्वारा देय",
+        "offer_tax_exempt": "कर से मुक्त",
+        "offer_signing": "हस्ताक्षर पर",
+        "offer_completion": "पूर्ण होने पर",
+        "offer_days_after": "{event} के {days} दिन बाद",
         "ai_generated": "AI द्वारा निर्मित",
         "drawing": "ड्रॉइंग",
         "cost_estimate": "लागत अनुमान",
@@ -1426,7 +1492,12 @@
         "status_final": "अंतिम",
         "status_archived": "संग्रहीत",
         "subject": "मात्रा सूची (Bill of Quantities)",
-        "tax_vat": "VAT"
+        "tax_vat": "VAT",
+        "tax_included_in_prices": "{tax} कीमतों में शामिल",
+        "client": "ग्राहक",
+        "client_address": "ग्राहक का पता",
+        "project_number": "परियोजना संख्या",
+        "payment_terms": "भुगतान की शर्तें"
       }
     },
     "einvoice_pdf": {
@@ -1597,7 +1668,8 @@
         "no_rejections": "कुछ भी अस्वीकृत नहीं हुआ।",
         "sig_delivered_by": "वितरित किया",
         "counterparty_tax_id": "कर पहचान संख्या",
-        "counterparty_address": "पता"
+        "counterparty_address": "पता",
+        "delivery_address": "डिलीवरी का पता"
       },
       "labels": {
         "po_status": {
@@ -1670,7 +1742,8 @@
         "gross_settled": "निपटाई गई सकल राशि",
         "no_withholding": "इस भुगतान में से कोई राशि नहीं रोकी गई।",
         "counterparty_tax_id": "कर पहचान संख्या",
-        "counterparty_address": "पता"
+        "counterparty_address": "पता",
+        "supply_date": "आपूर्ति की तिथि"
       },
       "labels": {
         "invoice_status": {
@@ -1689,6 +1762,221 @@
         "payment_status": {
           "completed": "पूर्ण",
           "refunded": "वापस किया गया"
+        }
+      }
+    },
+    "site_sensors_pour_record": {
+      "strings": {
+        "title": "ढलाई अभिलेख",
+        "element": "तत्व",
+        "sensor": "सेंसर",
+        "pour": "ढलाई खंड",
+        "mix": "मिश्रण",
+        "cast_at": "ढलाई तिथि",
+        "struck_at": "शटरिंग हटाई",
+        "target": "लक्ष्य सामर्थ्य (MPa)",
+        "strength": "शटरिंग हटाते समय सामर्थ्य (MPa)",
+        "maturity": "हटाते समय परिपक्वता",
+        "struck_by": "हटाने वाला",
+        "reason": "लक्ष्य से कम पर हटाने का कारण",
+        "no_reason": "लक्ष्य सामर्थ्य या अधिक पर हटाई।",
+        "curve": "तापमान और परिपक्वता",
+        "time": "समय",
+        "temp": "तापमान (°C)",
+        "index_c_h": "परिपक्वता (°C·h)",
+        "index_h": "समतुल्य आयु (h)",
+        "status": "हटाई गई",
+        "page": "पृष्ठ {page} / {total}",
+        "generated": "बनाया {timestamp}"
+      }
+    },
+    "site_sensors_evidence": {
+      "strings": {
+        "register_title": "सेंसर साक्ष्य",
+        "register_filename": "sensor-evidence",
+        "empty_register": "इस अवधि में कोई रीडिंग नहीं।",
+        "device": "उपकरण",
+        "sensor_kind": "प्रकार",
+        "limit": "सीमा",
+        "period_from": "से (UTC)",
+        "period_to": "तक (UTC)",
+        "reading_count": "रीडिंग",
+        "peak": "उच्चतम मान",
+        "lowest": "न्यूनतम मान",
+        "mean": "औसत",
+        "over_limit": "दर्ज उल्लंघन",
+        "csv_digest": "CSV फ़ाइल का अखंडता कोड (SHA-256)",
+        "summarised": "{total} रीडिंग के प्रति घंटा सारांश। CSV फ़ाइल में हर रीडिंग है।",
+        "col_time": "समय (UTC)",
+        "col_value": "मान",
+        "col_min": "न्यूनतम",
+        "col_max": "उच्चतम",
+        "col_count": "रीडिंग"
+      }
+    },
+    "gantt_pdf": {
+      "strings": {
+        "title": "कार्यक्रम (गैंट चार्ट)",
+        "project": "परियोजना",
+        "schedule": "कार्यक्रम",
+        "baseline": "बेसलाइन",
+        "no_baseline": "कोई नहीं",
+        "exported": "निर्यात",
+        "data_date": "डेटा तिथि",
+        "col_wbs": "WBS",
+        "col_activity": "गतिविधि",
+        "col_start": "प्रारंभ",
+        "col_finish": "समाप्ति",
+        "col_duration": "दिन",
+        "legend_current": "वर्तमान योजना",
+        "legend_progress": "प्रगति",
+        "legend_critical": "क्रिटिकल पाथ",
+        "legend_baseline": "बेसलाइन योजना",
+        "legend_actual": "वास्तविक",
+        "legend_milestone": "माइलस्टोन",
+        "legend_summary": "सारांश",
+        "week_short": "स{n}",
+        "quarter_short": "ति{n}",
+        "sheet_of": "शीट {page} / {total}",
+        "no_activities": "इस कार्यक्रम में अभी कोई गतिविधि नहीं है।"
+      }
+    },
+    "contracts": {
+      "strings": {
+        "doc_title": "अनुबंध",
+        "col_code": "कोड",
+        "col_title": "शीर्षक",
+        "col_type": "अनुबंध का प्रकार",
+        "col_role": "अनुबंध पक्ष",
+        "col_counterparty": "प्रतिपक्ष",
+        "col_original_value": "मूल मूल्य",
+        "col_total_value": "अनुबंध मूल्य",
+        "col_retention": "रिटेंशन राशि",
+        "col_start": "आरंभ तिथि",
+        "col_end": "समाप्ति तिथि",
+        "col_signed": "हस्ताक्षर की तिथि",
+        "line_code": "कोड",
+        "line_description": "विवरण",
+        "line_unit": "इकाई",
+        "line_quantity": "मात्रा",
+        "line_unit_rate": "इकाई दर",
+        "lines": "कार्य मूल्य अनुसूची",
+        "signer_company": "कंपनी की ओर से"
+      },
+      "labels": {
+        "status": {
+          "draft": "मसौदा",
+          "active": "सक्रिय",
+          "suspended": "निलंबित",
+          "completed": "पूर्ण",
+          "terminated": "समाप्त किया गया"
+        },
+        "type": {
+          "lump_sum": "एकमुश्त राशि",
+          "gmp": "GMP",
+          "cost_plus": "लागत-प्लस",
+          "tm": "समय और सामग्री",
+          "unit_price": "इकाई दर",
+          "design_build": "डिज़ाइन और निर्माण",
+          "combination": "संयुक्त",
+          "remeasurement": "पुनर्मापन",
+          "framework": "फ्रेमवर्क अनुबंध",
+          "call_off": "कॉल-ऑफ आदेश"
+        },
+        "party": {
+          "client": "क्लाइंट अनुबंध",
+          "subcontractor": "उप-अनुबंध"
+        }
+      }
+    },
+    "opening_register": {
+      "strings": {
+        "register_title": "ओपनिंग रजिस्टर",
+        "col_number": "क्रमांक",
+        "col_level": "तल",
+        "col_host": "होस्ट तत्व",
+        "col_title": "विवरण",
+        "col_system": "सिस्टम",
+        "col_size": "आकार (मिमी)",
+        "col_fire": "अग्नि रेटिंग",
+        "col_seal": "सील सिस्टम",
+        "col_decided": "निर्णय तिथि",
+        "col_requesting": "अनुरोधकर्ता विधा",
+        "col_host_stable_id": "तत्व आईडी",
+        "col_coordinates": "निर्देशांक (मी)",
+        "register_filename": "opening-register"
+      },
+      "labels": {
+        "status": {
+          "draft": "मसौदा",
+          "submitted": "भेजा गया",
+          "under_review": "समीक्षाधीन",
+          "approved": "स्वीकृत",
+          "approved_with_changes": "बदलावों के साथ स्वीकृत",
+          "rejected": "अस्वीकृत",
+          "built": "निर्मित",
+          "verified": "सत्यापित",
+          "withdrawn": "वापस लिया",
+          "resolved": "हल हुआ"
+        },
+        "system": {
+          "duct": "डक्ट",
+          "pipe": "पाइप",
+          "cable_tray": "केबल ट्रे",
+          "conduit": "कंड्यूट",
+          "busbar": "बसबार",
+          "sprinkler": "स्प्रिंकलर",
+          "drainage": "जल निकासी",
+          "gas": "गैस",
+          "other": "अन्य"
+        }
+      }
+    },
+    "issues_register": {
+      "strings": {
+        "register_title": "समस्या रजिस्टर",
+        "col_reference": "संदर्भ",
+        "col_source": "स्रोत",
+        "col_title": "समस्या",
+        "col_status": "स्थिति",
+        "col_priority": "प्राथमिकता",
+        "col_assignee": "जिम्मेदार",
+        "col_company": "कंपनी",
+        "col_due": "नियत तिथि",
+        "col_location": "स्थान",
+        "col_revision": "संशोधन में उठाई गई",
+        "empty_register": "इस रजिस्टर से कोई समस्या मेल नहीं खाती।",
+        "register_filename": "samasya-register"
+      },
+      "labels": {
+        "source": {
+          "punch": "पंच आइटम (अधूरा कार्य)",
+          "ncr": "NCR",
+          "rfi": "RFI",
+          "clash": "टकराव",
+          "bcf": "BCF विषय",
+          "inspection": "निरीक्षण",
+          "supervision": "पर्यवेक्षण टिप्पणी",
+          "task": "कार्य",
+          "defect": "दोष",
+          "commissioning": "कमीशनिंग",
+          "neighbour": "पड़ोसी की शिकायत",
+          "markup": "मार्कअप",
+          "opening": "ओपनिंग अनुरोध",
+          "site_notice": "साइट सूचना"
+        },
+        "status": {
+          "open": "खुली",
+          "in_progress": "प्रगति में",
+          "resolved": "हल हुई",
+          "closed": "बंद"
+        },
+        "priority": {
+          "critical": "गंभीर",
+          "high": "उच्च",
+          "medium": "मध्यम",
+          "low": "निम्न",
+          "none": "कोई नहीं"
         }
       }
     }
@@ -1978,7 +2266,25 @@
       "notifications.portal.user_invited.title": "पोर्टल उपयोगकर्ता को आमंत्रित किया गया",
       "notifications.portal.user_invited.body": "{portal_user_email} को {portal_role} के रूप में आमंत्रित किया गया।",
       "notifications.portal.message_received.title": "पोर्टल पर नया संदेश",
-      "notifications.portal.message_received.body": "{buyer_name} ने संदेश भेजा है।"
+      "notifications.portal.message_received.body": "{buyer_name} ने संदेश भेजा है।",
+      "dispatch.notify.plan_title": "Your daily plan is ready",
+      "dispatch.notify.plan_body": "Plan for {day}: {lines} lines.",
+      "notifications.monitoring.alert.title": "मॉनिटरिंग अलर्ट",
+      "notifications.monitoring.action.title": "मॉनिटरिंग एक्शन स्तर",
+      "notifications.monitoring.alarm.title": "मॉनिटरिंग अलार्म",
+      "notifications.monitoring.crossed.body": "बिंदु {point}: {displacement} mm, {rate} mm/day।",
+      "notifications.bi.dashboard_snapshot.title": "डैशबोर्ड स्नैपशॉट सहेजा गया",
+      "notifications.bi.dashboard_snapshot.body": "{dashboard} का PDF स्नैपशॉट प्रोजेक्ट के CDE में है।",
+      "notification.opening_submitted_title": "समीक्षा के लिए ओपनिंग अनुरोध",
+      "notification.opening_submitted_body": "{number} - {title}, नियत तिथि {due_date}",
+      "notification.opening_approved_title": "ओपनिंग अनुरोध स्वीकृत",
+      "notification.opening_approved_with_changes_title": "ओपनिंग बदलावों के साथ स्वीकृत",
+      "notification.opening_rejected_title": "ओपनिंग अनुरोध अस्वीकृत",
+      "notification.opening_decided_body": "{number} - {title}",
+      "notifications.issues.assigned.title": "आपको एक इश्यू सौंपा गया है",
+      "notifications.issues.assigned.body": "{source}: {title}",
+      "notifications.issues.guest_response.title": "किसी इश्यू पर बाहरी उत्तर",
+      "notifications.issues.guest_response.body": "{guest} ({company}) ने “{title}” पर उत्तर दिया।"
     },
     "schedule_headers": {
       "headers": {
@@ -2539,5 +2845,106 @@
         "cumulative": "संचयी स्थिति"
       }
     }
+  },
+  "photos": {
+    "errors": {
+      "not_found": "फ़ोटो नहीं मिली",
+      "no_files": "अपलोड करने के लिए कम से कम एक फ़ोटो चुनें",
+      "too_many_files": "एक बार में अधिकतम {max} फ़ोटो अपलोड करें",
+      "target_not_found": "जोड़ने के लिए रिकॉर्ड इस प्रोजेक्ट में नहीं मिला",
+      "link_not_found": "यह फ़ोटो उस रिकॉर्ड से जुड़ी नहीं है",
+      "album_not_found": "एल्बम नहीं मिला",
+      "album_name_required": "एल्बम को एक नाम दें",
+      "album_exists": "इस प्रोजेक्ट में '{name}' नाम का एल्बम पहले से है",
+      "plan_room_unavailable": "ड्रॉइंग पिन के लिए Plan Room मॉड्यूल चाहिए",
+      "document_not_found": "ड्रॉइंग इस प्रोजेक्ट में नहीं मिली",
+      "compare_same_photo": "तुलना के लिए दो अलग फ़ोटो चुनें",
+      "compare_not_found": "तुलना नहीं मिली",
+      "suggestion_not_found": "सुझाव नहीं मिला",
+      "suggestion_reviewed": "यह सुझाव पहले ही देखा जा चुका है",
+      "suggestion_invalid": "संपादित सुझाव मान्य नहीं है",
+      "bad_source": "फ़ोटो का स्रोत अज्ञात है",
+      "bad_device": "डिवाइस का कैप्चर डेटा पढ़ा नहीं जा सका",
+      "target_incomplete": "रिकॉर्ड का प्रकार और रिकॉर्ड आईडी दोनों दें",
+      "rate_limited": "बहुत अधिक अनुरोध, एक मिनट बाद फिर कोशिश करें",
+      "export_not_found": "एक्सपोर्ट नहीं मिला",
+      "export_not_ready": "एक्सपोर्ट अभी तैयार नहीं है",
+      "gps_pair": "अक्षांश और देशांतर साथ में दें",
+      "bad_ai_kinds": "कैप्शन, टैग, प्रगति या जोखिम चुनें",
+      "file_missing": "फ़ोटो की फ़ाइल स्टोरेज में नहीं है",
+      "walk_not_found": "साइट वॉक नहीं मिला",
+      "walk_point_not_found": "इस वॉक में कैप्चर पॉइंट नहीं मिला",
+      "walk_route_not_found": "प्रोजेक्ट में इस मार्ग वाला कोई वॉक नहीं है",
+      "walk_too_many_points": "एक वॉक में अधिकतम {max} पॉइंट हो सकते हैं",
+      "walk_station_taken": "स्टेशन {station} इस वॉक में पहले से उपयोग में है",
+      "walk_reorder_mismatch": "नए क्रम में वॉक का हर पॉइंट ठीक एक बार होना चाहिए",
+      "issue_module_unavailable": "इस प्रकार की समस्या का मॉड्यूल इंस्टॉल नहीं है",
+      "walk_without_sheet": "यह वॉक किसी ड्रॉइंग शीट पर नहीं रखा गया है"
+    },
+    "validation": {
+      "taken_at_missing": "फ़ोटो '{name}' में खींचने का समय नहीं है",
+      "taken_at_missing_fix": "फ़ोटो खींचने की तारीख दर्ज करें, या ऐप में दोबारा खींचें",
+      "taken_at_future": "फ़ोटो '{name}' की तारीख {taken_at} है, यानी भविष्य की",
+      "taken_at_before_project": "फ़ोटो '{name}' की तारीख {taken_at} है, प्रोजेक्ट शुरू होने से एक साल से भी पहले की",
+      "taken_at_fix": "खींचने की तारीख सुधारें या कैमरे की घड़ी जाँचें",
+      "gps_inaccurate": "'{name}' की लोकेशन केवल {accuracy} मी. तक सटीक है",
+      "gps_off_site": "फ़ोटो '{name}' साइट से {distance_km} किमी दूर खींची गई",
+      "gps_fix": "लोकेशन जाँचें या लोकेशन चालू रखकर साइट पर दोबारा फ़ोटो खींचें",
+      "link_missing": "फ़ोटो '{name}' ऐसे {kind} से जुड़ी है जो अब इस प्रोजेक्ट में नहीं है",
+      "link_missing_fix": "लिंक हटाएँ या फ़ोटो को सही रिकॉर्ड से जोड़ें",
+      "duplicate": "फ़ोटो '{name}' {count} बार और आर्काइव है",
+      "duplicate_fix": "एक प्रति रखें और उसे जहाँ ज़रूरी हो वहाँ जोड़ें",
+      "evidence_weak": "फ़ोटो '{name}' का साक्ष्य ग्रेड '{grade}' है",
+      "evidence_weak_fix": "लोकेशन चालू रखकर ऐप में फ़ोटो खींचें",
+      "ai_unreviewed": "AI का {kind} सुझाव {days} दिन से ज़्यादा समय से समीक्षा की प्रतीक्षा में है",
+      "ai_unreviewed_fix": "सुझाव स्वीकार या अस्वीकार करें",
+      "hazard_open": "स्वीकृत जोखिम '{hazard}' का कोई सुरक्षा अवलोकन नहीं है",
+      "hazard_open_fix": "सुरक्षा अवलोकन दर्ज करें और फ़ोटो को उससे जोड़ें",
+      "file_missing": "फ़ोटो '{name}' की फ़ाइल स्टोरेज में नहीं है",
+      "file_missing_fix": "फ़ोटो दोबारा अपलोड करें या बैकअप से बहाल करें"
+    },
+    "walk_validation": {
+      "point_off_sheet": "पॉइंट {station} शीट के बाहर है",
+      "point_off_sheet_fix": "पॉइंट को ड्रॉइंग पर ले जाएँ",
+      "heading_missing": "पॉइंट {station} की कोई दिशा नहीं है",
+      "heading_missing_fix": "बताएँ कि पैनोरमा का केंद्र किस ओर है",
+      "point_not_captured": "पॉइंट {station} की अभी कोई फ़ोटो नहीं है",
+      "point_not_captured_fix": "इस पॉइंट पर पैनोरमा लें",
+      "not_panorama": "पॉइंट {station} की फ़ोटो 360° पैनोरमा नहीं है",
+      "not_panorama_fix": "360° फ़ोटो लें या फ़ोटो को पैनोरमा चिह्नित करें",
+      "panorama_small": "पॉइंट {station} पर पैनोरमा {width} px चौड़ा है, {min} px से कम",
+      "panorama_small_fix": "अधिक कैप्चर रिज़ॉल्यूशन का उपयोग करें"
+    }
+  },
+  "monitoring.crossed.fail": "बिंदु {id}: विस्थापन {d} मिमि या दर {r} मिमि/दिन ने {level} सीमा पार की",
+  "monitoring.crossed.suggestion": "बिंदु और संरचना की जाँच करें, फिर नोट के साथ अलर्ट स्वीकार करें।",
+  "monitoring.level.ok": "OK",
+  "monitoring.level.alert": "चेतावनी",
+  "monitoring.level.action": "कार्रवाई",
+  "monitoring.level.alarm": "अलार्म",
+  "monitoring.risk.title": "मॉनिटरिंग बिंदु {id}, स्तर {level} पर",
+  "monitoring.risk.description": "विस्थापन {d} मिमि, दर {r} मिमि/दिन, {profile} के मुकाबले। मॉनिटरिंग ने मसौदा खोला: उसकी समीक्षा करें और ज़िम्मेदार व्यक्ति तय करें।",
+  "monitoring.report.title": "मॉनिटरिंग अलार्म रिपोर्ट",
+  "monitoring.report.project": "प्रोजेक्ट",
+  "monitoring.report.crs": "निर्देशांक प्रणाली",
+  "monitoring.report.profile": "सीमा प्रोफ़ाइल",
+  "monitoring.report.generated": "बनाई गई",
+  "monitoring.report.point": "बिंदु",
+  "monitoring.report.baseline": "आधार मान (मी)",
+  "monitoring.report.latest": "नवीनतम मान (मी)",
+  "monitoring.report.displacement": "विस्थापन (मिमि)",
+  "monitoring.report.rate": "दर (मिमि/दिन)",
+  "monitoring.report.level": "स्तर",
+  "monitoring.report.acknowledged": "स्वीकृत",
+  "monitoring.report.counts": "अलार्म: {alarm} · कार्रवाई: {action} · चेतावनी: {alert} · OK: {ok}",
+  "monitoring.report.findings": "निष्कर्ष",
+  "monitoring.report.no_profile": "कोई प्रोफ़ाइल नहीं, एक तय करें",
+  "monitoring.report.ack_yes": "हाँ",
+  "monitoring.report.ack_no": "नहीं",
+  "issues_register": {
+    "overdue": "समस्या '{title}' खुली है और इसकी नियत तिथि {due} थी",
+    "unassigned": "समस्या '{title}' खुली है और किसी को सौंपी नहीं गई है",
+    "stale": "समस्या '{title}' {raised} को उठाई गई; वर्तमान संशोधन {current} है",
+    "urgent_no_due": "अत्यावश्यक समस्या '{title}' की कोई नियत तिथि नहीं है"
   }
 }

@@ -95,6 +95,7 @@ import { ActionRegisterPanel } from './ActionRegisterPanel';
 import { MinutesDialog } from './MinutesDialog';
 import { MeetingRecordingPanel } from './MeetingRecordingPanel';
 import { RecurringSeriesDialog } from './RecurringSeriesDialog';
+import { MeetingSeriesRegisterDialog } from './MeetingSeriesRegisterDialog';
 import { meetingsGuide } from './meetingsGuide';
 import { InsightsPanel, InsightsToggleButton, useModuleInsights } from '@/features/insights';
 import { buildMeetingsInsights } from './meetingsInsights';
@@ -151,7 +152,7 @@ const ATTENDEE_STATUS_ICON: Record<AttendeeStatus, React.ReactNode> = {
 };
 
 const inputCls =
-  'h-10 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue';
+  'oe-input oe-input-lg w-full';
 
 const MEETING_TYPE_CARD_CONFIG: Record<
   MeetingType,
@@ -172,25 +173,25 @@ const MEETING_TYPE_CARD_CONFIG: Record<
   safety: {
     icon: HardHat,
     color:
-      'text-red-600 bg-red-50 border-red-200 dark:text-red-400 dark:bg-red-950/30 dark:border-red-800',
+      'text-semantic-error bg-semantic-error-bg border-semantic-error/30',
     description: 'Safety toolbox talk / review',
   },
   subcontractor: {
     icon: Users,
     color:
-      'text-amber-600 bg-amber-50 border-amber-200 dark:text-amber-400 dark:bg-amber-950/30 dark:border-amber-800',
+      'text-semantic-warning bg-semantic-warning-bg border-semantic-warning/30',
     description: 'Subcontractor coordination',
   },
   kickoff: {
     icon: Rocket,
     color:
-      'text-green-600 bg-green-50 border-green-200 dark:text-green-400 dark:bg-green-950/30 dark:border-green-800',
+      'text-semantic-success bg-semantic-success-bg border-semantic-success/30',
     description: 'Project kickoff',
   },
   closeout: {
     icon: CheckCircle2,
     color:
-      'text-gray-600 bg-gray-50 border-gray-200 dark:text-gray-400 dark:bg-gray-800/50 dark:border-gray-700',
+      'text-content-secondary bg-surface-secondary border-border-light',
     description: 'Project closeout / handover',
   },
   commercial: {
@@ -353,7 +354,7 @@ function MeetingPeopleFields({
             value={form.attendees}
             onChange={(e) => set('attendees', e.target.value)}
             rows={3}
-            className="w-full rounded-lg border border-border bg-surface-primary px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue resize-none"
+            className="w-full oe-textarea resize-none"
             placeholder={t('meetings.attendees_placeholder', {
               defaultValue: 'One name per line',
             })}
@@ -437,7 +438,7 @@ function AttachmentDropzone({
 
   return (
     <div>
-      <label className="block text-sm font-medium text-content-primary mb-1.5">
+      <label className="oe-label">
         {t('meetings.field_attachments', { defaultValue: 'Attachments' })}
       </label>
 
@@ -499,7 +500,7 @@ function AttachmentDropzone({
           {attachments.map((att) => (
             <li
               key={att.id}
-              className="flex items-center gap-2 rounded-md border border-border-light bg-surface-secondary px-2 py-1.5 text-sm"
+              className="flex items-center gap-2 rounded-lg border border-border-light bg-surface-secondary px-2 py-1.5 text-sm"
             >
               <FileText size={14} className="text-content-tertiary shrink-0" />
               <span className="flex-1 truncate text-content-primary" title={att.name}>
@@ -525,7 +526,7 @@ function AttachmentDropzone({
                   e.stopPropagation();
                   onRemove(att.id);
                 }}
-                className="flex h-6 w-6 items-center justify-center rounded text-content-tertiary hover:text-semantic-error hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors shrink-0"
+                className="flex h-6 w-6 items-center justify-center rounded text-content-tertiary hover:text-semantic-error hover:bg-semantic-error-bg transition-colors shrink-0"
                 aria-label={t('common.remove', { defaultValue: 'Remove' })}
                 data-testid="meeting-attachment-remove"
               >
@@ -619,7 +620,7 @@ function CreateMeetingModal({
                       : 'border-border bg-surface-primary text-content-tertiary hover:border-border-light hover:bg-surface-secondary',
                   )}
                 >
-                  <TypeIcon size={18} />
+                  <TypeIcon size={20} />
                   <span className="text-2xs font-medium leading-tight">
                     {t(`meetings.type_${mt}`, {
                       defaultValue: mt.charAt(0).toUpperCase() + mt.slice(1),
@@ -661,11 +662,8 @@ function CreateMeetingModal({
             placeholder={t('meetings.title_placeholder', {
               defaultValue: 'e.g. Weekly Progress Meeting #12',
             })}
-            className={clsx(
-              inputCls,
-              titleError &&
-                'border-semantic-error focus:ring-red-300 focus:border-semantic-error',
-            )}
+            className={inputCls}
+            aria-invalid={titleError ? true : undefined}
           />
         </WideModalField>
 
@@ -685,11 +683,8 @@ function CreateMeetingModal({
               set('date', e.target.value);
               setTouched(true);
             }}
-            className={clsx(
-              inputCls,
-              dateError &&
-                'border-semantic-error focus:ring-red-300 focus:border-semantic-error',
-            )}
+            className={inputCls}
+            aria-invalid={dateError ? true : undefined}
           />
         </WideModalField>
 
@@ -715,7 +710,7 @@ function CreateMeetingModal({
             onChange={(e) => set('minutes', e.target.value)}
             rows={8}
             maxLength={50000}
-            className="w-full rounded-lg border border-border bg-surface-primary px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue resize-vertical"
+            className="w-full oe-textarea resize-vertical"
             placeholder={t('meetings.minutes_placeholder', {
               defaultValue: 'Meeting description, minutes, or notes...',
             })}
@@ -944,7 +939,7 @@ function EditMeetingModal({
                       : 'border-border bg-surface-primary text-content-tertiary hover:border-border-light hover:bg-surface-secondary',
                   )}
                 >
-                  <TypeIcon size={18} />
+                  <TypeIcon size={20} />
                   <span className="text-2xs font-medium leading-tight">
                     {t(`meetings.type_${mt}`, {
                       defaultValue: mt.charAt(0).toUpperCase() + mt.slice(1),
@@ -975,11 +970,8 @@ function EditMeetingModal({
               set('title', e.target.value);
               setTouched(true);
             }}
-            className={clsx(
-              inputCls,
-              titleError &&
-                'border-semantic-error focus:ring-red-300 focus:border-semantic-error',
-            )}
+            className={inputCls}
+            aria-invalid={titleError ? true : undefined}
             data-testid="edit-meeting-title"
           />
         </WideModalField>
@@ -1000,11 +992,8 @@ function EditMeetingModal({
               set('date', e.target.value);
               setTouched(true);
             }}
-            className={clsx(
-              inputCls,
-              dateError &&
-                'border-semantic-error focus:ring-red-300 focus:border-semantic-error',
-            )}
+            className={inputCls}
+            aria-invalid={dateError ? true : undefined}
           />
         </WideModalField>
 
@@ -1027,7 +1016,7 @@ function EditMeetingModal({
             onChange={(e) => set('minutes', e.target.value)}
             rows={8}
             maxLength={50000}
-            className="w-full rounded-lg border border-border bg-surface-primary px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue resize-vertical"
+            className="w-full oe-textarea resize-vertical"
             data-testid="edit-meeting-minutes"
           />
         </WideModalField>
@@ -1081,15 +1070,15 @@ const SOURCE_LABELS: Record<string, { label: string; cls: string }> = {
   },
   zoom: {
     label: 'Zoom',
-    cls: 'bg-sky-100 text-sky-700 dark:bg-sky-900/30 dark:text-sky-400',
+    cls: 'bg-semantic-info-bg text-semantic-info',
   },
   webex: {
     label: 'Cisco Webex',
-    cls: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400',
+    cls: 'bg-semantic-success-bg text-semantic-success',
   },
   other: {
     label: 'Other',
-    cls: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400',
+    cls: 'bg-surface-secondary text-content-secondary',
   },
 };
 
@@ -1209,8 +1198,8 @@ function ImportSummaryModal({
   const sourceCfg = detectedSource ? SOURCE_LABELS[detectedSource] || SOURCE_LABELS.other : null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-lg animate-fade-in">
-      <div className="w-full max-w-2xl bg-surface-elevated rounded-xl shadow-xl border border-border animate-card-in mx-4 max-h-[90vh] overflow-y-auto" role="dialog" aria-label={t('meetings.import_summary', { defaultValue: 'Import Meeting Summary' })}>
+    <div className="fixed inset-0 z-modal flex items-center justify-center bg-black/60 backdrop-blur-sm animate-fade-in">
+      <div className="w-full max-w-2xl bg-surface-elevated rounded-2xl shadow-xl border border-border-light animate-card-in mx-4 max-h-[90vh] overflow-y-auto" role="dialog" aria-label={t('meetings.import_summary', { defaultValue: 'Import Meeting Summary' })}>
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-border-light">
           <div className="flex items-center gap-3">
@@ -1220,10 +1209,10 @@ function ImportSummaryModal({
                 className="flex h-8 w-8 items-center justify-center rounded-lg text-content-tertiary hover:bg-surface-secondary hover:text-content-primary transition-colors"
                 aria-label={t('common.back', { defaultValue: 'Back' })}
               >
-                <ArrowLeft size={18} />
+                <ArrowLeft size={20} />
               </button>
             )}
-            <h2 className="text-lg font-semibold text-content-primary">
+            <h2 className="oe-section-title">
               {step === 'preview'
                 ? t('meetings.review_import', { defaultValue: 'Review Extracted Data' })
                 : t('meetings.import_summary', { defaultValue: 'Import Meeting Summary' })}
@@ -1234,7 +1223,7 @@ function ImportSummaryModal({
             aria-label={t('common.close', { defaultValue: 'Close' })}
             className="flex h-8 w-8 items-center justify-center rounded-lg text-content-tertiary hover:bg-surface-secondary hover:text-content-primary transition-colors"
           >
-            <X size={18} />
+            <X size={20} />
           </button>
         </div>
 
@@ -1262,7 +1251,7 @@ function ImportSummaryModal({
                   dragOver
                     ? 'border-oe-blue bg-oe-blue-subtle'
                     : selectedFile
-                      ? 'border-semantic-success bg-green-50 dark:bg-green-950/20'
+                      ? 'border-semantic-success bg-semantic-success-bg'
                       : 'border-border-light hover:border-oe-blue hover:bg-surface-secondary',
                 )}
                 onClick={() => document.getElementById('transcript-file-input')?.click()}
@@ -1307,7 +1296,7 @@ function ImportSummaryModal({
 
               {/* Error display */}
               {previewError && (
-                <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 dark:border-red-800 dark:bg-red-950/30 p-3">
+                <div className="flex items-start gap-2 rounded-lg border border-semantic-error/30 bg-semantic-error-bg p-3">
                   <AlertCircle size={16} className="text-semantic-error mt-0.5 shrink-0" />
                   <p className="text-sm text-semantic-error">{previewError}</p>
                 </div>
@@ -1426,7 +1415,7 @@ function ImportSummaryModal({
 
               {/* Title (editable) */}
               <div>
-                <label className="block text-xs font-medium text-content-tertiary mb-1 uppercase tracking-wide">
+                <label className="oe-overline block mb-1">
                   {t('meetings.field_title', { defaultValue: 'Title' })}
                 </label>
                 <div className="flex items-center gap-2">
@@ -1441,7 +1430,7 @@ function ImportSummaryModal({
 
               {/* Meeting Type (editable) */}
               <div>
-                <label className="block text-xs font-medium text-content-tertiary mb-1 uppercase tracking-wide">
+                <label className="oe-overline block mb-1">
                   {t('meetings.field_type', { defaultValue: 'Meeting Type' })}
                 </label>
                 <div className="relative">
@@ -1467,7 +1456,7 @@ function ImportSummaryModal({
               {/* Key Topics */}
               {previewData.key_topics.length > 0 && (
                 <div>
-                  <label className="block text-xs font-medium text-content-tertiary mb-1.5 uppercase tracking-wide">
+                  <label className="oe-overline block mb-1.5">
                     {t('meetings.label_topics', { defaultValue: 'Key Topics' })}
                   </label>
                   <div className="flex flex-wrap gap-1.5">
@@ -1483,7 +1472,7 @@ function ImportSummaryModal({
               {/* Attendees (checkboxes) */}
               {editAttendees.length > 0 && (
                 <div>
-                  <label className="block text-xs font-medium text-content-tertiary mb-1.5 uppercase tracking-wide">
+                  <label className="oe-overline block mb-1.5">
                     {t('meetings.label_attendees', { defaultValue: 'Attendees' })}
                     <span className="ml-1 text-content-tertiary font-normal">
                       ({editAttendees.filter((a) => a.included).length}/{editAttendees.length})
@@ -1519,7 +1508,7 @@ function ImportSummaryModal({
               {/* Action Items (editable, removable) */}
               {editActionItems.length > 0 && (
                 <div>
-                  <label className="block text-xs font-medium text-content-tertiary mb-1.5 uppercase tracking-wide">
+                  <label className="oe-overline block mb-1.5">
                     {t('meetings.label_actions', { defaultValue: 'Action Items' })}
                     <span className="ml-1 text-content-tertiary font-normal">
                       ({editActionItems.filter((a) => a.included).length}/{editActionItems.length})
@@ -1557,7 +1546,7 @@ function ImportSummaryModal({
                         </div>
                         <button
                           onClick={() => handleRemoveActionItem(idx)}
-                          className="flex h-6 w-6 items-center justify-center rounded text-content-tertiary hover:text-semantic-error hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors shrink-0 mt-0.5"
+                          className="flex h-6 w-6 items-center justify-center rounded text-content-tertiary hover:text-semantic-error hover:bg-semantic-error-bg transition-colors shrink-0 mt-0.5"
                           aria-label={t('common.remove', { defaultValue: 'Remove' })}
                         >
                           <Trash2 size={12} />
@@ -1571,10 +1560,10 @@ function ImportSummaryModal({
               {/* Decisions (read-only) */}
               {previewData.decisions.length > 0 && (
                 <div>
-                  <label className="block text-xs font-medium text-content-tertiary mb-1.5 uppercase tracking-wide">
+                  <label className="oe-overline block mb-1.5">
                     {t('meetings.label_decisions', { defaultValue: 'Decisions' })}
                   </label>
-                  <div className="rounded-lg bg-green-50 dark:bg-green-950/20 border border-green-200 dark:border-green-800 p-3 space-y-1.5">
+                  <div className="rounded-lg bg-semantic-success-bg border border-semantic-success/30 p-3 space-y-1.5">
                     {previewData.decisions.map((d, idx) => (
                       <div key={`decision-${d.decision.slice(0, 30)}-${idx}`} className="flex items-start gap-2 text-sm">
                         <CheckCircle2 size={14} className="text-semantic-success mt-0.5 shrink-0" />
@@ -1595,7 +1584,7 @@ function ImportSummaryModal({
               {/* Summary preview */}
               {previewData.summary && (
                 <div>
-                  <label className="block text-xs font-medium text-content-tertiary mb-1 uppercase tracking-wide">
+                  <label className="oe-overline block mb-1">
                     {t('meetings.label_summary', { defaultValue: 'Summary' })}
                   </label>
                   <p className="text-sm text-content-secondary bg-surface-secondary rounded-lg p-3">
@@ -1853,7 +1842,7 @@ const MeetingRow = React.memo(function MeetingRow({
           )}
 
           {/* Tracked actions with carry-over across a recurring series */}
-          <ActionRegisterPanel meetingId={meeting.id} seriesId={meeting.series_id ?? null} />
+          <ActionRegisterPanel meetingId={meeting.id} projectId={meeting.project_id} seriesId={meeting.series_id ?? null} />
 
           {/* Minutes from audio: consent, record or upload, transcript, AI proposals */}
           <MeetingRecordingPanel
@@ -1912,7 +1901,7 @@ const MeetingRow = React.memo(function MeetingRow({
                     target="_blank"
                     rel="noopener noreferrer"
                     onClick={(e) => e.stopPropagation()}
-                    className="inline-flex items-center gap-1 rounded-md border border-border-light bg-surface-primary px-2 py-1 text-xs text-content-primary hover:border-oe-blue hover:text-oe-blue transition-colors"
+                    className="inline-flex items-center gap-1 rounded-lg border border-border-light bg-surface-primary px-2 py-1 text-xs text-content-primary hover:border-oe-blue hover:text-oe-blue transition-colors"
                     data-testid="meeting-row-attachment-chip"
                     title={docId}
                   >
@@ -2003,7 +1992,7 @@ const MeetingRow = React.memo(function MeetingRow({
               {isExporting ? (
                 <Loader2 size={14} className="mr-1.5 animate-spin" />
               ) : (
-                <FileDown size={14} className="mr-1.5" />
+                <FileUp size={14} className="mr-1.5" />
               )}
               {t('meetings.export_pdf', { defaultValue: 'Export PDF' })}
             </Button>
@@ -2049,6 +2038,7 @@ export function MeetingsPage() {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
   const [showSeriesModal, setShowSeriesModal] = useState(false);
+  const [showSeriesRegister, setShowSeriesRegister] = useState(false);
   const [editingMeeting, setEditingMeeting] = useState<Meeting | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [typeFilter, setTypeFilter] = useState<MeetingType | ''>('');
@@ -2118,7 +2108,7 @@ export function MeetingsPage() {
   // project has none the panel draws nothing rather than inventing rows to fill
   // it. Declared among the top-level hooks, above the single return below, so
   // hook order stays stable on every render.
-  const insights = useModuleInsights('meetings', { defaultOpen: true });
+  const insights = useModuleInsights('meetings');
   const { datasets: insightDatasets, builtins: insightBuiltins } = useMemo(
     () => buildMeetingsInsights(meetings, '', t),
     [meetings, t],
@@ -2419,7 +2409,7 @@ export function MeetingsPage() {
               size="sm"
               onClick={() => setShowImportModal(true)}
               disabled={!projectId}
-              icon={<FileUp size={14} />}
+              icon={<FileDown size={14} />}
             >
               {t('meetings.import_summary', { defaultValue: 'Import Summary' })}
             </Button>
@@ -2434,6 +2424,15 @@ export function MeetingsPage() {
               {t('meetings.create_recurring_series', {
                 defaultValue: 'Create recurring series',
               })}
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setShowSeriesRegister(true)}
+              disabled={!projectId}
+              data-testid="meetings-series-register"
+            >
+              {t('meetings.series_register_open', { defaultValue: 'Series register' })}
             </Button>
             <Button
               variant="primary"
@@ -2505,7 +2504,7 @@ export function MeetingsPage() {
           <p className="text-2xs font-medium text-content-tertiary uppercase tracking-wide">
             {t('meetings.stat_in_progress', { defaultValue: 'In Progress' })}
           </p>
-          <p className="text-lg font-semibold mt-1 tabular-nums text-amber-500">{stats.inProgress}</p>
+          <p className="text-lg font-semibold mt-1 tabular-nums text-semantic-warning">{stats.inProgress}</p>
         </div>
         <div className="rounded-xl border border-border-light bg-surface-elevated/90 p-4 shadow-xs transition-shadow duration-normal ease-oe hover:shadow-sm animate-card-in">
           <p className="text-2xs font-medium text-content-tertiary uppercase tracking-wide">
@@ -2542,7 +2541,7 @@ export function MeetingsPage() {
             value={typeFilter}
             onChange={(e) => setTypeFilter(e.target.value as MeetingType | '')}
             aria-label={t('meetings.filter_type', { defaultValue: 'Filter by type' })}
-            className="h-10 appearance-none rounded-lg border border-border bg-surface-primary ps-3 pe-9 text-sm text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue sm:w-44"
+            className="oe-select oe-input-lg ps-3 pe-9 sm:w-44"
           >
             <option value="">
               {t('meetings.filter_all_types', { defaultValue: 'All Types' })}
@@ -2566,7 +2565,7 @@ export function MeetingsPage() {
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as MeetingStatus | '')}
             aria-label={t('meetings.filter_status', { defaultValue: 'Filter by status' })}
-            className="h-10 appearance-none rounded-lg border border-border bg-surface-primary ps-3 pe-9 text-sm text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue sm:w-40"
+            className="oe-select oe-input-lg ps-3 pe-9 sm:w-40"
           >
             <option value="">
               {t('meetings.filter_all_statuses', { defaultValue: 'All Statuses' })}
@@ -2671,7 +2670,6 @@ export function MeetingsPage() {
       </>
       ) : (
         <RequiresProject
-          emptyHint={t('meetings.select_project', { defaultValue: 'Select a project from the header to schedule meetings, track attendance, and manage action items.' })}
         >{null}</RequiresProject>
       )}
 
@@ -2687,6 +2685,9 @@ export function MeetingsPage() {
       )}
 
       {/* Recurring Series Modal */}
+      {showSeriesRegister && projectId && (
+        <MeetingSeriesRegisterDialog projectId={projectId} onClose={() => setShowSeriesRegister(false)} />
+      )}
       <RecurringSeriesDialog
         open={showSeriesModal && !!projectId}
         onClose={() => setShowSeriesModal(false)}

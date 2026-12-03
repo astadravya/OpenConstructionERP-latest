@@ -113,7 +113,7 @@ function Section({
 }) {
   return (
     <section>
-      <h3 className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-content-tertiary">
+      <h3 className="oe-overline mb-2 flex items-center gap-2">
         <span className="text-content-quaternary">{icon}</span>
         {title}
       </h3>
@@ -175,7 +175,7 @@ export function PositionActualsDrawer({
       title={header || t('costmodel.actuals.title')}
       subtitle={
         <span className="inline-flex items-center gap-1">
-          <HardHat size={11} />
+          <HardHat size={12} />
           {t('costmodel.actuals.subtitle')}
         </span>
       }
@@ -246,6 +246,12 @@ export function PositionActualsDrawer({
                 <div className="divide-y divide-border-light rounded-lg border border-border-light px-3">
                   {row.cost_line_code && (
                     <Row label={t('costmodel.actuals.cost_line')} value={row.cost_line_code} />
+                  )}
+                  {row.budget_basis === 'target' && row.cost_budget_amount && (
+                    <Row
+                      label={t('costmodel.actuals.target_budget', { defaultValue: 'Target cost (qty x target rate)' })}
+                      value={money(row.cost_budget_amount)}
+                    />
                   )}
                   <Row label={t('costmodel.actuals.budget_planned')} value={money(row.budget_planned)} />
                   <Row label={t('costmodel.actuals.budget_actual')} value={money(row.budget_actual)} />

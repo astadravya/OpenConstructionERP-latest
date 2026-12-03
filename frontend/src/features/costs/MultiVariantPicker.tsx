@@ -290,7 +290,7 @@ export function MultiVariantPicker({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/70 backdrop-blur-lg animate-fade-in"
+      className="fixed inset-0 z-modal flex items-center justify-center bg-black/70 backdrop-blur-lg animate-fade-in"
       onClick={onCancel}
       data-testid="multi-variant-picker-backdrop"
     >
@@ -309,7 +309,7 @@ export function MultiVariantPicker({
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
-              <h3 id="mvp-title" className="text-base font-semibold truncate">
+              <h3 id="mvp-title" className="oe-section-title truncate">
                 {t('boq.mvp.title', { defaultValue: 'Choose materials' })}
               </h3>
               {batchProgress && batchProgress.total > 1 && (
@@ -343,13 +343,13 @@ export function MultiVariantPicker({
             aria-label={t('common.close', { defaultValue: 'Close' })}
             data-testid="multi-variant-picker-close"
           >
-            <X size={18} />
+            <X size={20} />
           </button>
         </div>
 
         {/* Bulk actions */}
         <div className="px-6 py-3 border-b border-border-light bg-surface-secondary/40 flex flex-wrap items-center gap-2">
-          <span className="text-[11px] uppercase tracking-wide text-content-tertiary font-medium me-1">
+          <span className="oe-overline me-1">
             <Wand2 size={12} className="inline me-1 -mt-0.5" />
             {t('boq.mvp.bulk_label', { defaultValue: 'Quick fill:' })}
           </span>
@@ -430,25 +430,25 @@ export function MultiVariantPicker({
                   <div className="text-end shrink-0">
                     <div className="text-sm font-mono font-semibold tabular-nums">
                       {formatPrice(rate, slot.currency)}
-                      <span className="text-[10px] text-content-tertiary font-normal ms-1">
+                      <span className="text-2xs text-content-tertiary font-normal ms-1">
                         /{slot.unit}
                       </span>
                     </div>
                     <div className="flex items-center gap-1 justify-end mt-0.5">
                       <span
                         className={
-                          'text-[10px] font-mono font-medium ' +
+                          'text-2xs font-mono font-medium ' +
                           (delta.tone === 'pos'
-                            ? 'text-rose-600 dark:text-rose-400'
+                            ? 'text-semantic-error'
                             : delta.tone === 'neg'
-                              ? 'text-emerald-600 dark:text-emerald-400'
+                              ? 'text-semantic-success'
                               : 'text-content-tertiary')
                         }
                       >
                         {delta.text}
                       </span>
                       {slot.quantity > 1 && (
-                        <span className="text-[10px] text-content-tertiary">
+                        <span className="text-2xs text-content-tertiary">
                           · {formatPrice(lineTotal, slot.currency)}
                         </span>
                       )}
@@ -521,11 +521,11 @@ export function MultiVariantPicker({
                             </span>
                             <span
                               className={
-                                'block text-[10px] font-mono font-medium mt-0.5 ' +
+                                'block text-2xs font-mono font-medium mt-0.5 ' +
                                 (rowDelta.tone === 'pos'
-                                  ? 'text-rose-600 dark:text-rose-400'
+                                  ? 'text-semantic-error'
                                   : rowDelta.tone === 'neg'
-                                    ? 'text-emerald-600 dark:text-emerald-400'
+                                    ? 'text-semantic-success'
                                     : 'text-content-tertiary')
                               }
                             >
@@ -545,7 +545,7 @@ export function MultiVariantPicker({
         {/* Footer */}
         <div className="px-6 py-4 border-t border-border-light bg-surface-secondary/30 flex items-center justify-between gap-3">
           <div>
-            <div className="text-[11px] uppercase tracking-wide text-content-tertiary font-medium">
+            <div className="oe-overline">
               {t('boq.mvp.subtotal_label', { defaultValue: 'Position rate' })}
             </div>
             <div className="text-lg font-mono font-semibold tabular-nums text-content-primary">

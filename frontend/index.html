@@ -31,6 +31,20 @@
          over one codepoint are in assets/vendor/fonts/README.txt. -->
     <link rel="stylesheet" href="/assets/vendor/fonts/fonts.css" />
 
+    <!-- Served under /demo/ the host hands root-absolute icon, font and manifest
+         links to another site. Prefix them the same way main.tsx prefixes the
+         router; at the root (desktop, localhost, pip) nothing changes. -->
+    <script>
+      (function () {
+        var p = location.pathname;
+        if (p !== '/demo' && p.indexOf('/demo/') !== 0) return;
+        var ls = document.querySelectorAll(
+          'link[href^="/favicon"],link[href^="/apple-touch"],link[href^="/brand/"],link[href^="/assets/vendor/"],link[rel="manifest"][href^="/"]'
+        );
+        for (var i = 0; i < ls.length; i++) ls[i].setAttribute('href', '/demo' + ls[i].getAttribute('href'));
+      })();
+    </script>
+
     <!-- Appearance boot: puts the saved style (accent, font, density, radius),
          the menu look and the dark class on <html> before first paint, so a reload never
          flashes the default look. Mirrors src/shared/lib/appearance.ts; the
@@ -40,11 +54,12 @@
         var allowed = {
           accent: ['blue', 'teal', 'violet', 'emerald', 'amber', 'graphite', 'crimson'],
           font: ['system', 'inter', 'ibm-plex-sans', 'source-sans-3'],
-          density: ['comfortable', 'compact'],
+          density: ['comfortable', 'normal', 'compact'],
           radius: ['standard', 'sharp', 'round'],
+          look: ['standard', 'classic'],
           text: ['small', 'default', 'large', 'larger', 'largest']
         };
-        var value = { accent: 'blue', font: 'system', density: 'comfortable', radius: 'standard', text: 'default' };
+        var value = { accent: 'blue', font: 'inter', density: 'comfortable', radius: 'standard', look: 'standard', text: 'default' };
         var customAccent = false;
         function layer(key) {
           try {
@@ -106,8 +121,18 @@
         for (var m in menu) root.setAttribute('data-menu-' + m, menu[m]);
         try {
           var theme = localStorage.getItem('oe_theme');
-          var dark = theme === 'dark' || (theme !== 'light' && window.matchMedia &&
-            window.matchMedia('(prefers-color-scheme: dark)').matches);
+          var dark;
+          if (theme === 'schedule') {
+            // Dark by time of day; same window rule as shared/lib/theme.ts isDarkHour.
+            var sch = JSON.parse(localStorage.getItem('oe_theme_schedule') || 'null') || {};
+            var from = typeof sch.darkFrom === 'number' ? sch.darkFrom : 19;
+            var to = typeof sch.darkTo === 'number' ? sch.darkTo : 7;
+            var h = new Date().getHours();
+            dark = from === to ? false : from < to ? h >= from && h < to : h >= from || h < to;
+          } else {
+            dark = theme === 'dark' || (theme !== 'light' && window.matchMedia &&
+              window.matchMedia('(prefers-color-scheme: dark)').matches);
+          }
           if (dark) root.classList.add('dark');
         } catch (e) { /* the theme store applies it after mount */ }
       })();

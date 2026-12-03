@@ -24,6 +24,8 @@ import {
   type DrawingChange,
   type RemeasureResult,
 } from '../api';
+import { useRoleReason } from '@/shared/lib/permissionReason';
+import { DisabledGroup } from '@/shared/ui/DisabledGroup';
 
 const KIND_VARIANT: Record<ChangeKind, 'blue' | 'error' | 'warning' | 'purple'> = {
   added: 'blue',
@@ -145,6 +147,7 @@ interface ChangeRowProps {
 }
 
 function ChangeRow({ change, comparison, selected, onSelect, canWrite, onRemeasure }: ChangeRowProps) {
+  const canWriteReason = useRoleReason(canWrite, 'editor');
   const { t } = useTranslation();
   const addToast = useToastStore((s) => s.addToast);
   const handlers = useChangeMutation(comparison.id);
@@ -216,9 +219,9 @@ function ChangeRow({ change, comparison, selected, onSelect, canWrite, onRemeasu
           </div>
           {(change.old_text || change.new_text) && (
             <p className="mt-0.5 truncate text-xs">
-              <span className="text-red-600 line-through">{change.old_text}</span>
+              <span className="text-semantic-error line-through">{change.old_text}</span>
               {change.old_text && change.new_text ? ' ' : ''}
-              <span className="text-blue-600">{change.new_text}</span>
+              <span className="text-oe-blue">{change.new_text}</span>
             </p>
           )}
           <div className="mt-1 flex flex-wrap gap-1 text-xs">
@@ -231,7 +234,7 @@ function ChangeRow({ change, comparison, selected, onSelect, canWrite, onRemeasu
               <span className="text-content-secondary">{t('drawing_compare.has_markup', { defaultValue: 'Clouded' })}</span>
             )}
             {change.flagged_at && (
-              <span className="text-amber-700">
+              <span className="text-semantic-warning">
                 {t('drawing_compare.flagged_summary', {
                   defaultValue: '{{items}} quantities and {{positions}} BOQ positions flagged for re-measure',
                   items: flaggedCount,
@@ -242,14 +245,14 @@ function ChangeRow({ change, comparison, selected, onSelect, canWrite, onRemeasu
           </div>
         </div>
       </div>
-      {canWrite && (
+      <DisabledGroup reason={canWriteReason}>
         <div className="mt-2 flex flex-col gap-1.5">
           <div className="flex flex-wrap gap-1">
             <Button
               size="sm"
               variant={change.status === 'relevant' ? 'primary' : 'secondary'}
               onClick={() => update.mutate({ status: 'relevant' })}
-              icon={<Check size={13} />}
+              icon={<Check size={14} />}
             >
               {t('drawing_compare.mark_relevant', { defaultValue: 'Relevant' })}
             </Button>
@@ -257,22 +260,22 @@ function ChangeRow({ change, comparison, selected, onSelect, canWrite, onRemeasu
               size="sm"
               variant={change.status === 'not_relevant' ? 'primary' : 'secondary'}
               onClick={() => update.mutate({ status: 'not_relevant' })}
-              icon={<X size={13} />}
+              icon={<X size={14} />}
             >
               {t('drawing_compare.mark_not_relevant', { defaultValue: 'Not relevant' })}
             </Button>
-            <Button size="sm" variant="ghost" disabled={!!change.rfi_id || rfi.isPending} onClick={() => rfi.mutate()} icon={rfi.isPending ? <Loader2 size={13} className="animate-spin" /> : <FileQuestion size={13} />}>
+            <Button size="sm" variant="ghost" disabled={!!change.rfi_id || rfi.isPending} onClick={() => rfi.mutate()} icon={rfi.isPending ? <Loader2 size={14} className="animate-spin" /> : <FileQuestion size={14} />}>
               {t('drawing_compare.raise_rfi', { defaultValue: 'RFI' })}
             </Button>
-            <Button size="sm" variant="ghost" disabled={!!change.markup_id || markup.isPending} onClick={() => markup.mutate()} icon={<Cloud size={13} />}>
+            <Button size="sm" variant="ghost" disabled={!!change.markup_id || markup.isPending} onClick={() => markup.mutate()} icon={<Cloud size={14} />}>
               {t('drawing_compare.add_cloud', { defaultValue: 'Cloud' })}
             </Button>
             {change.flagged_at ? (
-              <Button size="sm" variant="ghost" onClick={() => clear.mutate()} icon={<Eraser size={13} />}>
+              <Button size="sm" variant="ghost" onClick={() => clear.mutate()} icon={<Eraser size={14} />}>
                 {t('drawing_compare.clear_flags', { defaultValue: 'Re-measured' })}
               </Button>
             ) : (
-              <Button size="sm" variant="ghost" onClick={onRemeasure} icon={<Ruler size={13} />}>
+              <Button size="sm" variant="ghost" onClick={onRemeasure} icon={<Ruler size={14} />}>
                 {t('drawing_compare.remeasure', { defaultValue: 'Re-measure' })}
               </Button>
             )}
@@ -286,10 +289,10 @@ function ChangeRow({ change, comparison, selected, onSelect, canWrite, onRemeasu
             rows={1}
             maxLength={5000}
             placeholder={t('drawing_compare.comment_placeholder', { defaultValue: 'Comment for the team' })}
-            className="w-full resize-y rounded-md border border-border bg-surface-primary px-2 py-1 text-xs"
+            className="oe-textarea-sm w-full resize-y"
           />
         </div>
-      )}
+      </DisabledGroup>
       {!canWrite && change.comment && <p className="mt-1 text-xs text-content-secondary">{change.comment}</p>}
     </li>
   );
@@ -330,14 +333,14 @@ export function RemeasureDialog({ change, comparisonId, onClose }: RemeasureDial
   const empty = preview && preview.items.length === 0;
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      className="fixed inset-0 z-modal flex items-center justify-center bg-black/40 p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="dc-remeasure-title"
       onKeyDown={(e) => e.key === 'Escape' && onClose()}
     >
-      <div className="w-full max-w-lg rounded-xl bg-surface-primary p-4 shadow-xl">
-        <h2 id="dc-remeasure-title" className="text-base font-semibold">
+      <div className="w-full max-w-lg rounded-2xl border border-border-light bg-surface-elevated p-4 shadow-xl">
+        <h2 id="dc-remeasure-title" className="oe-section-title">
           {t('drawing_compare.remeasure_title', { defaultValue: 'Flag quantities in change {{seq}} for re-measure', seq: change.seq })}
         </h2>
         <p className="mt-1 text-sm text-content-secondary">
@@ -347,8 +350,8 @@ export function RemeasureDialog({ change, comparisonId, onClose }: RemeasureDial
           })}
         </p>
         <div className="mt-3 max-h-72 overflow-y-auto text-sm">
-          {!preview && !error && <Loader2 className="animate-spin" size={18} />}
-          {error && <p className="text-red-600">{error}</p>}
+          {!preview && !error && <Loader2 className="animate-spin" size={20} />}
+          {error && <p className="text-semantic-error">{error}</p>}
           {empty && <p className="text-content-secondary">{t('drawing_compare.remeasure_none', { defaultValue: 'Nothing measured inside this change.' })}</p>}
           {preview && preview.items.length > 0 && (
             <ul className="space-y-1">
@@ -366,7 +369,7 @@ export function RemeasureDialog({ change, comparisonId, onClose }: RemeasureDial
           )}
           {preview && preview.positions.length > 0 && (
             <>
-              <h3 className="mt-3 text-xs font-semibold uppercase text-content-tertiary">
+              <h3 className="oe-card-title mt-3">
                 {t('drawing_compare.remeasure_positions', { defaultValue: 'BOQ positions' })}
               </h3>
               <ul className="mt-1 space-y-1">

@@ -20,6 +20,7 @@ import clsx from 'clsx';
 import { Button, Badge } from '@/shared/ui';
 import { useToastStore } from '@/stores/useToastStore';
 import { boqApi, type QuantityLinkRefreshRow } from './api';
+import { useDismiss } from '@/shared/hooks/useDismiss';
 
 export interface ModelLinkReviewPanelProps {
   boqId: string;
@@ -131,10 +132,11 @@ export function ModelLinkReviewPanel({
     [rows],
   );
 
+  const dismiss = useDismiss({ onClose, enabled: isOpen });
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-y-0 right-0 z-50 flex">
+    <div {...dismiss} className="fixed inset-y-0 right-0 z-50 flex">
       <div className="fixed inset-0 bg-black/20" onClick={onClose} aria-hidden="true" />
       <div
         role="dialog"
@@ -148,7 +150,7 @@ export function ModelLinkReviewPanel({
         <div className="flex items-center justify-between border-b border-border px-4 py-3">
           <div className="flex items-center gap-2">
             <RefreshCw size={16} className="text-oe-blue" />
-            <h3 className="text-sm font-semibold text-content-primary">
+            <h3 className="oe-card-title">
               {t('boq.model_review_title', { defaultValue: 'Model quantity review' })}
             </h3>
           </div>
@@ -239,7 +241,7 @@ export function ModelLinkReviewPanel({
                           <span className="text-content-tertiary">
                             {fmt(r.old_quantity)}
                           </span>
-                          <ArrowRight size={11} className="text-content-quaternary" />
+                          <ArrowRight size={12} className="text-content-quaternary" />
                           <span className="text-content-primary font-semibold">
                             {fmt(r.new_quantity)}
                           </span>
@@ -249,8 +251,8 @@ export function ModelLinkReviewPanel({
                               className={clsx(
                                 'ml-1 font-medium',
                                 deltaNum > 0
-                                  ? 'text-emerald-600 dark:text-emerald-400'
-                                  : 'text-red-600 dark:text-red-400',
+                                  ? 'text-semantic-success'
+                                  : 'text-semantic-error',
                               )}
                             >
                               {deltaNum > 0 ? '+' : ''}
@@ -272,7 +274,7 @@ export function ModelLinkReviewPanel({
                             : ''}
                         </p>
                         {r.message && (
-                          <p className="text-2xs text-amber-600 dark:text-amber-400 mt-0.5">
+                          <p className="text-2xs text-semantic-warning mt-0.5">
                             {r.message}
                           </p>
                         )}

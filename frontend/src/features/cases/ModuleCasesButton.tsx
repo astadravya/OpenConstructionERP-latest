@@ -19,6 +19,7 @@ import { useTranslation } from 'react-i18next';
 import { BookOpen, ArrowRight } from 'lucide-react';
 import clsx from 'clsx';
 
+import { Button } from '@/shared/ui/Button';
 import { playbooksForRoute } from './playbookModules';
 
 const MAX_SHOWN = 6;
@@ -76,8 +77,8 @@ export function ModuleCasesButton({ className }: ModuleCasesButtonProps) {
       onMouseEnter={openNow}
       onMouseLeave={scheduleClose}
     >
-      <button
-        type="button"
+      <Button
+        variant="secondary"
         onClick={() => setOpen((o) => !o)}
         onKeyDown={(e) => {
           if (e.key === 'Escape') setOpen(false);
@@ -87,33 +88,27 @@ export function ModuleCasesButton({ className }: ModuleCasesButtonProps) {
         aria-expanded={open}
         aria-label={aria}
         title={aria}
-        className={clsx(
-          'inline-flex items-center gap-1.5 rounded-full',
-          'border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20',
-          'px-2.5 h-7 text-xs font-semibold text-emerald-700 dark:text-emerald-300',
-          'transition-colors focus:outline-none focus:ring-2 focus:ring-emerald-500/40',
-        )}
+        icon={<BookOpen size={16} strokeWidth={2} className="text-semantic-success" />}
       >
-        <BookOpen size={13} strokeWidth={2} />
         <span className="hidden sm:inline">{label}</span>
-        <span className="inline-flex items-center justify-center rounded-full bg-emerald-500/20 text-emerald-800 dark:text-emerald-200 text-[10px] font-bold min-w-[16px] h-4 px-1 leading-none">
+        <span className="ms-1.5 inline-flex items-center justify-center rounded-full bg-surface-tertiary text-content-secondary text-2xs font-semibold min-w-[16px] h-4 px-1 leading-none">
           {cases.length}
         </span>
-      </button>
+      </Button>
 
       {open && (
         <div
           role="menu"
           aria-label={aria}
           className={clsx(
-            'absolute right-0 top-[calc(100%+6px)] z-50 w-72 max-w-[86vw]',
+            'absolute right-0 top-[calc(100%+6px)] z-dropdown w-72 max-w-[86vw]',
             'rounded-xl border border-border-light bg-surface-primary shadow-xl p-2',
             'animate-card-in',
           )}
           onMouseEnter={openNow}
           onMouseLeave={scheduleClose}
         >
-          <p className="px-2 pt-1 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-content-tertiary">
+          <p className="oe-overline px-2 pt-1 pb-1.5">
             {t('cases_for_module.heading', {
               defaultValue: 'Playbooks that use this module',
             })}
@@ -131,7 +126,7 @@ export function ModuleCasesButton({ className }: ModuleCasesButtonProps) {
                     <span className="block text-xs font-medium text-content-primary leading-snug">
                       {t(pb.titleKey, { defaultValue: pb.titleDefault })}
                     </span>
-                    <span className="block text-[10px] text-content-tertiary mt-0.5">
+                    <span className="block text-2xs text-content-tertiary mt-0.5">
                       {t('cases_for_module.steps_count', {
                         count: pb.steps.length,
                         defaultValue_one: '{{count}} step',
@@ -140,8 +135,8 @@ export function ModuleCasesButton({ className }: ModuleCasesButtonProps) {
                     </span>
                   </span>
                   <ArrowRight
-                    size={13}
-                    className="shrink-0 mt-0.5 text-content-quaternary group-hover:text-emerald-600 transition-colors"
+                    size={14}
+                    className="shrink-0 mt-0.5 text-content-quaternary group-hover:text-semantic-success transition-colors"
                     aria-hidden
                   />
                 </button>
@@ -154,7 +149,7 @@ export function ModuleCasesButton({ className }: ModuleCasesButtonProps) {
               setOpen(false);
               navigate('/cases');
             }}
-            className="mt-1 w-full flex items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/10 transition-colors"
+            className="mt-1 w-full flex items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-2xs font-semibold text-semantic-success hover:bg-semantic-success/10 transition-colors"
           >
             {cases.length > MAX_SHOWN
               ? t('cases_for_module.see_all_n', {

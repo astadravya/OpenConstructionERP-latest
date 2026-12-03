@@ -488,7 +488,7 @@ const CONNECTORS: ConnectorDef[] = [
     descKey: 'integrations.calendar_desc',
     defaultDesc: 'Subscribe in Google/Outlook Calendar (iCal feed)',
     icon: Calendar,
-    color: 'bg-green-600',
+    color: 'bg-semantic-success',
     category: 'data',
     status: 'available',
     fields: [],
@@ -568,7 +568,7 @@ const CATEGORY_LABELS: Record<ConnectorCategory, { key: string; defaultLabel: st
 const CATEGORY_ICON_STYLES: Record<ConnectorCategory, string> = {
   notifications: 'bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-400',
   automation: 'bg-purple-50 text-purple-600 dark:bg-purple-950 dark:text-purple-400',
-  data: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-400',
+  data: 'bg-semantic-success-bg text-semantic-success',
 };
 
 const CATEGORY_ORDER: ConnectorCategory[] = ['notifications', 'automation', 'data'];
@@ -610,10 +610,10 @@ function InfoPopover({
         className="rounded p-1 text-content-tertiary hover:text-oe-blue hover:bg-surface-secondary transition-colors"
         title={t('integrations.show_info', 'Show setup info')}
       >
-        <Info size={15} />
+        <Info size={16} />
       </button>
       {open && (
-        <div className="absolute right-0 top-full z-30 mt-1 w-72 rounded-lg border border-border-light bg-surface-primary p-3 shadow-lg animate-fade-in">
+        <div className="absolute right-0 top-full z-dropdown mt-1 w-72 rounded-lg border border-border-light bg-surface-primary p-3 shadow-md animate-fade-in">
           <p className="text-xs text-content-secondary leading-relaxed">{text}</p>
           {externalUrl && (
             <a
@@ -623,7 +623,7 @@ function InfoPopover({
               className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-oe-blue hover:underline"
             >
               {t('integrations.learn_more', 'Learn more')}
-              <ExternalLink size={11} />
+              <ExternalLink size={12} />
             </a>
           )}
         </div>
@@ -670,7 +670,7 @@ function CalendarFeedSection() {
           {feedUrl}
         </code>
         <Button variant="secondary" size="sm" onClick={handleCopy} className="shrink-0">
-          {copied ? <Check size={13} className="mr-1" /> : <Copy size={13} className="mr-1" />}
+          {copied ? <Check size={14} className="mr-1" /> : <Copy size={14} className="mr-1" />}
           {copied ? t('common.copied', 'Copied') : t('common.copy', 'Copy')}
         </Button>
       </div>
@@ -825,8 +825,8 @@ function ConnectModal({
   }, [connector, name, fieldValues, selectedEvents, addToast, t, onSaved]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-      <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-xl bg-surface-primary p-6 shadow-xl">
+    <div className="fixed inset-0 z-modal flex items-center justify-center bg-black/40">
+      <div className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-border-light bg-surface-primary p-6 shadow-xl">
         {/* Header */}
         <div className="mb-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -859,7 +859,7 @@ function ConnectModal({
             <ol className="space-y-1.5">
               {connector.setupSteps.map((step, i) => (
                 <li key={i} className="flex items-start gap-2 text-xs text-content-secondary">
-                  <span className="flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full bg-oe-blue/10 text-2xs font-bold text-oe-blue mt-0.5">
+                  <span className="flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full bg-oe-blue/10 text-2xs font-semibold text-oe-blue mt-0.5">
                     {i + 1}
                   </span>
                   <span className="leading-relaxed">{step.text}</span>
@@ -931,7 +931,7 @@ function ConnectModal({
                 })}
               </p>
             )}
-            <div className="grid grid-cols-2 gap-1.5 rounded-lg bg-surface-secondary p-2.5">
+            <div className="grid grid-cols-2 gap-1.5 rounded-lg bg-surface-secondary p-3">
               {connector.eventOptions.map((event) => {
                 const meta = connector.eventOptionLabels?.[event];
                 return (
@@ -1062,6 +1062,28 @@ export function IntegrationsPage() {
     },
   });
 
+  // Sends a real message to the signed-in user through the server's SMTP
+  // settings; the answer carries the transport's own reason on failure.
+  const sendTestEmailMut = useMutation({
+    mutationFn: () =>
+      apiPost<{ success: boolean; message: string }>('/v1/integrations/email/send-test/', {}),
+    onSuccess: (data: { success: boolean; message: string }) => {
+      addToast({
+        type: data.success ? 'success' : 'error',
+        title: data.success
+          ? t('integrations.test_email_sent', 'Test email sent')
+          : t('integrations.test_email_failed', 'Test email not sent'),
+        message: data.message,
+      });
+    },
+    onError: () => {
+      addToast({
+        type: 'error',
+        title: t('integrations.test_email_failed', 'Test email not sent'),
+      });
+    },
+  });
+
   const handleConnected = useCallback(() => {
     setConnectingType(null);
     queryClient.invalidateQueries({ queryKey: ['integration-configs'] });
@@ -1123,7 +1145,7 @@ export function IntegrationsPage() {
 
         return (
           <div key={category}>
-            <h2 className="text-xs font-bold text-content-tertiary uppercase tracking-wider mb-3">
+            <h2 className="oe-overline mb-3">
               {t(catLabel.key, catLabel.defaultLabel)}
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -1142,14 +1164,14 @@ export function IntegrationsPage() {
                     className="rounded-xl border border-border-light bg-surface-primary p-4 transition-all hover:border-border hover:shadow-sm"
                   >
                     <div className="flex items-start justify-between mb-2">
-                      <div className="flex items-center gap-2.5">
+                      <div className="flex items-center gap-2">
                         <div
                           className={`flex h-9 w-9 items-center justify-center rounded-lg ${CATEGORY_ICON_STYLES[connector.category]}`}
                         >
-                          <Icon size={18} />
+                          <Icon size={20} />
                         </div>
                         <div>
-                          <h3 className="text-sm font-semibold text-content-primary">
+                          <h3 className="oe-card-title">
                             {t(connector.nameKey, connector.defaultName)}
                           </h3>
                           <p className="text-2xs text-content-tertiary">
@@ -1195,9 +1217,9 @@ export function IntegrationsPage() {
                       >
                         <div className="flex items-center gap-2 truncate">
                           {cfg.is_active ? (
-                            <CheckCircle2 size={14} className="shrink-0 text-green-500" />
+                            <CheckCircle2 size={14} className="shrink-0 text-semantic-success" />
                           ) : (
-                            <XCircle size={14} className="shrink-0 text-red-400" />
+                            <XCircle size={14} className="shrink-0 text-semantic-error" />
                           )}
                           <span className="truncate text-content-primary">{cfg.name}</span>
                         </div>
@@ -1223,7 +1245,7 @@ export function IntegrationsPage() {
                               });
                               if (ok) deleteMut.mutate(cfg.id);
                             }}
-                            className="rounded p-1 text-content-secondary hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-900/20"
+                            className="rounded p-1 text-content-secondary hover:bg-semantic-error-bg hover:text-semantic-error"
                             title={t('integrations.disconnect', 'Disconnect')}
                           >
                             <Trash2 size={14} />
@@ -1234,6 +1256,27 @@ export function IntegrationsPage() {
 
                     {/* Calendar feed URL (inline, no modal needed) */}
                     {connector.calendarFeedUrl && <CalendarFeedSection />}
+
+                    {connector.type === 'email' && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        className="mb-2 mr-2"
+                        onClick={() => sendTestEmailMut.mutate()}
+                        disabled={sendTestEmailMut.isPending}
+                        title={t(
+                          'integrations.send_test_email_hint',
+                          'Sends a message to your own address through the server mail settings',
+                        )}
+                      >
+                        {sendTestEmailMut.isPending ? (
+                          <Loader2 size={14} className="mr-1 animate-spin" />
+                        ) : (
+                          <TestTube2 size={14} className="mr-1" />
+                        )}
+                        {t('integrations.send_test_email', 'Send test email')}
+                      </Button>
+                    )}
 
                     {/* Connect / Add another button */}
                     {isConnectable && !connector.calendarFeedUrl && (
@@ -1264,7 +1307,7 @@ export function IntegrationsPage() {
                         className="inline-flex items-center gap-1 text-xs text-oe-blue hover:underline"
                       >
                         {t('integrations.learn_more', 'Learn more')}
-                        <ExternalLink size={11} />
+                        <ExternalLink size={12} />
                       </a>
                     )}
                   </div>

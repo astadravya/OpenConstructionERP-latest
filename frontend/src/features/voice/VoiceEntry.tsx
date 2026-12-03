@@ -23,7 +23,7 @@ import type { ConfirmedVoiceDraft, VoiceTargetType } from './types';
 // A speech-to-text provider takes these directly, so no local transcode is needed.
 const ACCEPT = 'audio/*,video/*,.mp3,.m4a,.wav,.webm,.mp4,.mpeg,.mpga';
 const INPUT_CLASS =
-  'w-full rounded-md border border-border-light bg-surface-primary px-2.5 py-1.5 text-sm text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue';
+  'oe-textarea';
 const LABEL_CLASS = 'flex flex-col gap-1 text-sm text-content-secondary';
 
 const CONFIRM_DEFAULT: Record<VoiceTargetType, string> = {
@@ -132,7 +132,7 @@ export function VoiceEntry({
           <select
             value={value}
             onChange={(e) => capture.setField(field.name, e.target.value)}
-            className={INPUT_CLASS}
+            className="oe-select"
           >
             {field.choices.map((choice) => (
               <option key={choice} value={choice}>
@@ -165,7 +165,7 @@ export function VoiceEntry({
           type={field.kind === 'date' ? 'date' : 'text'}
           value={value}
           onChange={(e) => capture.setField(field.name, e.target.value)}
-          className={INPUT_CLASS}
+          className="oe-input"
         />
       </label>
     );
@@ -177,8 +177,8 @@ export function VoiceEntry({
       return (
         <div className="flex flex-col items-center gap-4 py-6 text-center">
           <span className="relative flex h-16 w-16 items-center justify-center">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-red-400/40" />
-            <span className="relative inline-flex h-16 w-16 items-center justify-center rounded-full bg-red-500 text-white">
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-semantic-error/40" />
+            <span className="relative inline-flex h-16 w-16 items-center justify-center rounded-full bg-semantic-error text-white">
               <Mic className="h-7 w-7" />
             </span>
           </span>
@@ -240,7 +240,7 @@ export function VoiceEntry({
           </p>
 
           {transcriptionUnavailable && (
-            <div className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-300">
+            <div className="flex items-start gap-2 rounded-lg border border-semantic-warning/30 bg-semantic-warning-bg px-3 py-2 text-sm text-semantic-warning">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
               <span>
                 {t('voice.no_transcription', {
@@ -253,7 +253,7 @@ export function VoiceEntry({
 
           <div className="grid gap-3 sm:grid-cols-2">{def.fields.map(renderField)}</div>
 
-          <details className="rounded-md border border-border-light">
+          <details className="rounded-lg border border-border-light">
             <summary className="cursor-pointer px-3 py-2 text-xs font-medium text-content-secondary">
               {t('voice.show_transcript', { defaultValue: 'Transcript / spoken note' })}
             </summary>
@@ -283,7 +283,7 @@ export function VoiceEntry({
     if (capture.phase === 'error') {
       return (
         <div className="space-y-4">
-          <div className="flex items-start gap-2 rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-800 dark:bg-red-900/20 dark:text-red-300">
+          <div className="flex items-start gap-2 rounded-lg border border-semantic-error/30 bg-semantic-error-bg px-3 py-2 text-sm text-semantic-error">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
             <span>{capture.error ?? t('voice.error', { defaultValue: 'Something went wrong.' })}</span>
           </div>
@@ -323,7 +323,7 @@ export function VoiceEntry({
             </span>
           </button>
         ) : (
-          <p className="rounded-md bg-surface-secondary px-3 py-2 text-xs text-content-tertiary">
+          <p className="rounded-lg bg-surface-secondary px-3 py-2 text-xs text-content-tertiary">
             {t('voice.mic_unsupported', {
               defaultValue: 'Recording is not available in this browser. Upload a recording or type the note below.',
             })}

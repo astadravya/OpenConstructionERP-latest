@@ -22,7 +22,9 @@ notifying, the sweep reads the notification store for ``deadline_overdue``
 rows on the same entity. One inside :data:`RENOTIFY_WINDOW_HOURS` silences
 this tick; :data:`MAX_OVERDUE_NUDGES` of them silence the item for good, which
 is what stops an item nobody resolves from being nudged forever.
-The escalation tier reconstructs from the ``deadline_escalated`` notifications'
+Because both of those live in a table that others may clear, an item more than
+:data:`NUDGE_HORIZON_DAYS` late is not nudged at all; that bound is read from
+the item, not from any store. The escalation tier reconstructs from the ``deadline_escalated`` notifications'
 ``metadata.level`` so a target is escalated at most once. This reuses the
 *technique* of ``escalation_service`` (notification-store tier dedup), not the
 service itself, which is bound to approval Instance/Route/Step and not reusable.
@@ -44,6 +46,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import uuid
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -62,6 +65,19 @@ from app.modules.users.models import User
 
 logger = logging.getLogger(__name__)
 
+#: Date-driven upkeep other modules run on the sweeper's clock: ``(session, now)``.
+TickHook = Callable[[AsyncSession, datetime], Awaitable[None]]
+_SWEEP_HOOKS: dict[str, TickHook] = {}
+
+
+def register_tick_hook(name: str, hook: TickHook) -> None:
+    """Run ``hook`` inside the overdue sweep, in its own savepoint; re-registering a name replaces it.
+
+    Distinct from :func:`register_sweep_hook`, whose hooks get their own session after the sweep commits.
+    """
+    _SWEEP_HOOKS[name] = hook
+
+
 # Deadlines are day-grained, so an hourly cadence is ample and cheaper than the
 # approval SLA's 30-minute tick.
 POLL_INTERVAL_SECONDS = 3600
@@ -77,6 +93,14 @@ RENOTIFY_WINDOW_HOURS = 20.0
 # sweep re-sent the same reminders twice a day until the mail host disabled
 # outbound sending for the whole account.
 MAX_OVERDUE_NUDGES = 3
+
+# ...and only while the item is at most this many days late. The two limits
+# above are counted from stored notification rows, so anything that clears
+# that table (the public demo restores its data every night) hands every
+# overdue item a fresh allowance. This one is read off the item's own due
+# date, so no truncate, restore or restart can reopen it. Three nudges 20
+# hours apart fit well inside a week, so on an untouched store it never bites.
+NUDGE_HORIZON_DAYS = 7
 
 # Notification types carry the word "overdue"/"escalated" so the inbox severity
 # classifier promotes them (see notifications/templates.py:_TYPE_TO_ICON).
@@ -104,6 +128,7 @@ APPROACHING_NOTIFY: dict[str, int] = {
     "contracts_payment_plan": 7,
     deadlines_service.BUILT_MODULES: 30,
     "correspondence": 3,
+    "site_notices": 3,
 }
 
 # Sources whose reminder names the record itself (register number, project,
@@ -429,6 +454,9 @@ async def _maybe_escalate(session: AsyncSession, item: DeadlineItem, now: dateti
     """
     if item.days_overdue <= ESCALATE_GRACE_DAYS:
         return False
+    if item.days_overdue > ESCALATE_GRACE_DAYS + NUDGE_HORIZON_DAYS:
+        # "Exactly once" is a stored row too; see NUDGE_HORIZON_DAYS.
+        return False
     if await _already_escalated(session, item):
         return False
     project_id = _as_uuid(item.project_id)
@@ -612,14 +640,27 @@ async def sweep_overdue(session: AsyncSession, *, now: datetime | None = None) -
             await deadlines_service.heal_stale_plan_forecasts(session)
     except Exception:
         logger.exception("Payment-plan forecast heal failed")
+    for name, hook in list(_SWEEP_HOOKS.items()):
+        try:
+            async with session.begin_nested():
+                await hook(session, now)
+        except Exception:
+            logger.exception("Sweep hook %s failed", name)
     actioned = 0
     for item in overdue:
+        if item.days_overdue > ESCALATE_GRACE_DAYS + NUDGE_HORIZON_DAYS:
+            # Past both horizons: neither a nudge nor an escalation can fire.
+            continue
         notified = False
         outbox: list[tuple[str, dict[str, object]]] = []
         try:
             async with session.begin_nested():
                 recipients = await _overdue_recipients(session, item)
-                if recipients and not await _already_notified(session, item, now):
+                if (
+                    recipients
+                    and item.days_overdue <= NUDGE_HORIZON_DAYS
+                    and not await _already_notified(session, item, now)
+                ):
                     await _notify_overdue(session, item, recipients, outbox)
                     notified = True
         except Exception:
@@ -657,11 +698,37 @@ async def sweep_overdue(session: AsyncSession, *, now: datetime | None = None) -
     return actioned
 
 
+SweepHook = Callable[[AsyncSession], Awaitable[object]]
+#: Extra periodic jobs other modules ride on this timer instead of running a
+#: scheduler of their own (scheduled dashboard snapshots, say).
+SWEEP_HOOKS: dict[str, SweepHook] = {}
+
+
+def register_sweep_hook(name: str, hook: SweepHook) -> None:
+    """Run ``hook(session)`` on every sweeper tick, in its own session and commit."""
+    SWEEP_HOOKS[name] = hook
+
+
+async def run_sweep_hooks() -> list[str]:
+    """Run every registered hook; one failing hook never stops the others."""
+    ran: list[str] = []
+    for name, hook in list(SWEEP_HOOKS.items()):
+        try:
+            async with async_session_factory() as session:
+                await hook(session)
+                await session.commit()
+            ran.append(name)
+        except Exception:
+            logger.exception("deadline sweeper hook %s failed", name)
+    return ran
+
+
 async def _run_once() -> int:
     """Open a session, run one overdue sweep, commit. Returns nudges actioned."""
     async with async_session_factory() as session:
         actioned = await sweep_overdue(session)
         await session.commit()
+    await run_sweep_hooks()
     return actioned
 
 

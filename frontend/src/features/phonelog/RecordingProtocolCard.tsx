@@ -31,9 +31,10 @@ import { deletePhoneLog, finalizePhoneLog, transcribeRecording } from './api';
 import { readProtocol, readTranscription } from './protocol';
 import { RecordingPlayer } from './RecordingPlayer';
 import type { PhoneDirection, PhoneLog, ProtocolActionItem } from './types';
+import { AssigneePicker } from '@/features/contacts/AssigneePicker';
 
 const INPUT_CLASS =
-  'rounded-md border border-border-light bg-surface-primary px-2 py-1 text-sm text-content-primary';
+  'oe-input';
 const LABEL_CLASS = 'flex flex-col gap-1 text-sm text-content-secondary';
 // A speech-to-text provider takes these directly, so no local transcode is needed.
 const ACCEPT = 'audio/*,video/*,.mp3,.m4a,.wav,.webm,.mp4,.mpeg,.mpga';
@@ -267,7 +268,7 @@ export function RecordingProtocolCard({ projectId }: { projectId: string }) {
     return (
       <Card className="space-y-3 p-4">
         <div>
-          <h2 className="flex items-center gap-2 text-sm font-semibold text-content-primary">
+          <h2 className="oe-card-title flex items-center gap-2">
             <Mic className="h-4 w-4" />
             {t('phonelog.rec.card_title', { defaultValue: 'Create a protocol from a recording' })}
           </h2>
@@ -351,7 +352,7 @@ export function RecordingProtocolCard({ projectId }: { projectId: string }) {
     <Card className="space-y-4 p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h2 className="flex items-center gap-2 text-sm font-semibold text-content-primary">
+          <h2 className="oe-card-title flex items-center gap-2">
             <ListChecks className="h-4 w-4" />
             {t('phonelog.rec.review_title', { defaultValue: 'Review the draft protocol' })}
           </h2>
@@ -379,7 +380,7 @@ export function RecordingProtocolCard({ projectId }: { projectId: string }) {
       </div>
 
       {noTranscript && (
-        <div className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+        <div className="flex items-start gap-2 rounded-lg border border-semantic-warning/30 bg-semantic-warning-bg px-3 py-2 text-sm text-semantic-warning">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
           <span>
             {t('phonelog.rec.manual_note', {
@@ -413,7 +414,7 @@ export function RecordingProtocolCard({ projectId }: { projectId: string }) {
           <select
             value={state.direction}
             onChange={(e) => setField('direction', e.target.value as PhoneDirection)}
-            className={INPUT_CLASS}
+            className={`${INPUT_CLASS} oe-select`}
           >
             {DIRECTIONS.map((d) => (
               <option key={d} value={d}>
@@ -452,7 +453,7 @@ export function RecordingProtocolCard({ projectId }: { projectId: string }) {
           value={state.summary}
           onChange={(e) => setField('summary', e.target.value)}
           rows={2}
-          className={INPUT_CLASS}
+          className={`${INPUT_CLASS} oe-textarea`}
         />
       </label>
 
@@ -463,7 +464,7 @@ export function RecordingProtocolCard({ projectId }: { projectId: string }) {
           onChange={(e) => setField('decisions', e.target.value)}
           rows={3}
           placeholder={t('phonelog.rec.decisions_ph', { defaultValue: 'One decision per line' })}
-          className={INPUT_CLASS}
+          className={`${INPUT_CLASS} oe-textarea`}
         />
       </label>
 
@@ -475,7 +476,7 @@ export function RecordingProtocolCard({ projectId }: { projectId: string }) {
           <button
             type="button"
             onClick={addActionItem}
-            className="inline-flex items-center gap-1 rounded-md border border-border-light px-2 py-1 text-xs text-content-secondary hover:bg-surface-secondary"
+            className="inline-flex items-center gap-1 rounded-lg border border-border-light px-2 py-1 text-xs text-content-secondary hover:bg-surface-secondary"
           >
             <Plus className="h-3.5 w-3.5" />
             {t('phonelog.rec.action_add', { defaultValue: 'Add action item' })}
@@ -489,19 +490,24 @@ export function RecordingProtocolCard({ projectId }: { projectId: string }) {
         ) : (
           <div className="space-y-2">
             {state.actionItems.map((item, index) => (
-              <div key={index} className="flex flex-col gap-2 rounded-md border border-border-light p-2 sm:flex-row">
+              <div key={index} className="flex flex-col gap-2 rounded-lg border border-border-light p-2 sm:flex-row">
                 <input
                   value={item.task}
                   onChange={(e) => updateActionItem(index, 'task', e.target.value)}
                   placeholder={t('phonelog.rec.action_task', { defaultValue: 'Task' })}
                   className={`${INPUT_CLASS} flex-1`}
                 />
-                <input
-                  value={item.owner}
-                  onChange={(e) => updateActionItem(index, 'owner', e.target.value)}
-                  placeholder={t('phonelog.rec.action_owner', { defaultValue: 'Owner' })}
-                  className={`${INPUT_CLASS} sm:w-40`}
-                />
+                <div className="sm:w-48">
+                  <AssigneePicker
+                    value={{ name: item.owner, userId: '', contactId: '' }}
+                    onChange={(next) => updateActionItem(index, 'owner', next.name)}
+                    projectId={projectId}
+                    inputClassName={`${INPUT_CLASS} w-full`}
+                    placeholder={t('phonelog.rec.action_owner', { defaultValue: 'Owner' })}
+                    ariaLabel={t('phonelog.rec.action_owner', { defaultValue: 'Owner' })}
+                    testIdPrefix={`phonelog-action-owner-${index}`}
+                  />
+                </div>
                 <input
                   value={item.due ?? ''}
                   onChange={(e) => updateActionItem(index, 'due', e.target.value)}
@@ -512,7 +518,7 @@ export function RecordingProtocolCard({ projectId }: { projectId: string }) {
                   type="button"
                   onClick={() => removeActionItem(index)}
                   aria-label={t('phonelog.rec.action_remove', { defaultValue: 'Remove action item' })}
-                  className="inline-flex items-center justify-center rounded-md px-2 py-1 text-content-tertiary hover:bg-surface-secondary hover:text-red-600"
+                  className="inline-flex items-center justify-center rounded-lg px-2 py-1 text-content-tertiary hover:bg-surface-secondary hover:text-semantic-error"
                 >
                   <Trash2 className="h-4 w-4" />
                 </button>
@@ -529,7 +535,7 @@ export function RecordingProtocolCard({ projectId }: { projectId: string }) {
           onChange={(e) => setField('instructions', e.target.value)}
           rows={3}
           placeholder={t('phonelog.rec.instructions_ph', { defaultValue: 'One instruction per line' })}
-          className={INPUT_CLASS}
+          className={`${INPUT_CLASS} oe-textarea`}
         />
       </label>
 
@@ -540,7 +546,7 @@ export function RecordingProtocolCard({ projectId }: { projectId: string }) {
           onChange={(e) => setField('transcript', e.target.value)}
           rows={6}
           placeholder={t('phonelog.rec.transcript_ph', { defaultValue: 'Paste what was said on the recording.' })}
-          className={INPUT_CLASS}
+          className={`${INPUT_CLASS} oe-textarea`}
         />
       </label>
 

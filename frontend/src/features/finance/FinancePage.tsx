@@ -1,6 +1,6 @@
 // DDC-CWICR-OE: DataDrivenConstruction · OpenConstructionERP​‌‍⁠​‌‍⁠​‌‍⁠​‌‍⁠
 // Copyright (c) 2026 Artem Boiko / DataDrivenConstruction
-import { useState, useMemo, useEffect, useRef } from 'react';
+import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -20,7 +20,6 @@ import {
   X,
   Plus,
   Camera,
-  ChevronDown,
   Lightbulb,
   TrendingUp,
   ExternalLink,
@@ -69,11 +68,13 @@ import { apiGet, apiPost, apiPatch, downloadWithAuth, extractErrorMessageFromBod
 import { TruncationNotice } from '@/shared/ui/TruncationNotice';
 import { ContactSearchInput } from '@/shared/ui/ContactSearchInput';
 import { InvoicePurchaseOrderField } from './InvoicePurchaseOrderField';
+import { InvoiceApprovalGate, InvoiceCommitmentCheck, InvoiceSubcontractField } from './InvoiceCommitmentCheck';
 import { useContractLineOptions } from './contractLineOptions';
 import { InvoiceLinesEditor } from './InvoiceLinesEditor';
 import {
   editorLinesFromInvoice,
   invoiceTotals as linesTotals,
+  lineNet,
   linesToPayload,
   newEditorLine,
   vatChoices,
@@ -92,6 +93,8 @@ import { InsightsPanel, InsightsToggleButton, useModuleInsights } from '@/featur
 import { buildFinanceInsights } from './financeInsights';
 import { ConnectorsTab } from './ConnectorsTab';
 import { InvoiceInboxTab } from './InvoiceInboxTab';
+import { EInvoicesTab } from '@/features/einvoice-clearance/EInvoicesTab';
+import { useEInvoiceMarkets } from '@/features/einvoice-clearance/useEInvoiceMarkets';
 import { StatementsTab } from './StatementsTab';
 import { RetentionLedgerTab } from './RetentionLedgerTab';
 import { AgeingTab } from './AgeingTab';
@@ -100,13 +103,17 @@ import { PayeeTotalsTab } from './PayeeTotalsTab';
 import { OpenItemsImportModal } from './OpenItemsImportModal';
 import { EInvoiceModal } from './EInvoiceModal';
 import { downloadInvoicePdf, downloadPaymentPdf } from './api';
+import { IssueDocumentButton } from '@/features/doc-templates/IssueDocumentButton';
+import { useLayoutCustomizer } from '@/features/doc-templates';
 import { PURCHASING_DOCUMENT_LOCALES } from '@/shared/lib/documentExport';
 import { RecordPdfButton } from '@/shared/ui/RegisterExport';
 import { financeGuide } from './financeGuide';
 import { DEFAULT_FINANCE_TAB, isFinanceTab, type FinanceTab } from './financeTabs';
 import { UnlinkedTwinBanner } from '@/features/subcontractors/UnlinkedTwinBanner';
-import { fmtList, fmtPercent, fmtFixed, fmtNumberForInput } from '@/shared/lib/formatters';
+import { fmtDate, fmtList, fmtPercent, fmtFixed, fmtNumberForInput } from '@/shared/lib/formatters';
 import { matchesSearch } from '@/shared/lib/highlightMatch';
+import { useRoleGate } from '@/shared/lib/useRoleGate';
+import { VideoHint } from '@/features/videos/VideoHint';
 
 // English fallbacks for the computed `finance.payment_status_*` keys. The default used to be
 // the raw value, so until the key lands in a locale the screen shows the bare
@@ -195,6 +202,19 @@ interface Invoice {
   contact_id?: string | null;
   // The purchase order a payable invoice bills, when one was picked.
   purchase_order_id?: string | null;
+  // Or the subcontract agreement it bills; never both.
+  subcontract_agreement_id?: string | null;
+  // When the payment is planned, beside the contractual due date.
+  scheduled_payment_date?: string | null;
+  submitted_by?: string | null;
+  submitted_at?: string | null;
+  approved_by?: string | null;
+  approved_at?: string | null;
+  submitted_by_name?: string | null;
+  approved_by_name?: string | null;
+  released_at?: string | null;
+  released_export_id?: string | null;
+  release_overdue?: boolean;
   invoice_date?: string | null;
   currency_code?: string | null;
   notes?: string | null;
@@ -665,7 +685,7 @@ export function FinanceSummaryCards({
       label: t('finance.summary_total_budget', { defaultValue: 'Total Budget' }),
       basis: basisNet,
       value: totalBudget,
-      icon: <Wallet size={18} />,
+      icon: <Wallet size={20} />,
       color: 'bg-oe-blue/10 text-oe-blue',
       accent: 'bg-oe-blue',
     },
@@ -676,7 +696,7 @@ export function FinanceSummaryCards({
       label: t('finance.summary_committed', { defaultValue: 'Committed' }),
       basis: basisNet,
       value: totalCommitted,
-      icon: <FileText size={18} />,
+      icon: <FileText size={20} />,
       color: 'bg-violet-50 text-violet-600 dark:bg-violet-950/40 dark:text-violet-400',
       accent: 'bg-violet-500',
     },
@@ -685,18 +705,18 @@ export function FinanceSummaryCards({
       label: t('finance.summary_invoiced', { defaultValue: 'Invoiced' }),
       basis: basisNet,
       value: totalInvoiced,
-      icon: <Receipt size={18} />,
-      color: 'bg-amber-50 text-amber-600 dark:bg-amber-950/40 dark:text-amber-400',
-      accent: 'bg-amber-500',
+      icon: <Receipt size={20} />,
+      color: 'bg-semantic-warning-bg text-semantic-warning',
+      accent: 'bg-semantic-warning',
     },
     {
       key: 'paid',
       label: t('finance.summary_paid', { defaultValue: 'Paid' }),
       basis: basisGross,
       value: totalPaid,
-      icon: <CreditCard size={18} />,
-      color: 'bg-sky-50 text-sky-600 dark:bg-sky-950/40 dark:text-sky-400',
-      accent: 'bg-sky-500',
+      icon: <CreditCard size={20} />,
+      color: 'bg-semantic-info-bg text-semantic-info',
+      accent: 'bg-semantic-info',
     },
     {
       // What the old "Total Invoiced (Payable)" card showed: supplier
@@ -705,7 +725,7 @@ export function FinanceSummaryCards({
       label: t('finance.summary_unpaid_payables', { defaultValue: 'Unpaid supplier invoices' }),
       basis: basisGross,
       value: totalUnpaid,
-      icon: <Inbox size={18} />,
+      icon: <Inbox size={20} />,
       color: 'bg-orange-50 text-orange-600 dark:bg-orange-950/40 dark:text-orange-400',
       accent: 'bg-orange-500',
     },
@@ -714,9 +734,9 @@ export function FinanceSummaryCards({
       label: t('finance.summary_receivable', { defaultValue: 'Receivable' }),
       basis: basisGross,
       value: totalReceivable,
-      icon: <PiggyBank size={18} />,
-      color: 'bg-green-50 text-green-600 dark:bg-green-950/40 dark:text-green-400',
-      accent: 'bg-green-500',
+      icon: <PiggyBank size={20} />,
+      color: 'bg-semantic-success-bg text-semantic-success',
+      accent: 'bg-semantic-success',
     },
     {
       // The money already past its due date, beside the money still owed. The
@@ -728,23 +748,23 @@ export function FinanceSummaryCards({
       label: t('reporting.overdue_total', { defaultValue: 'Total Overdue' }),
       basis: basisGross,
       value: totalOverdue,
-      icon: <AlertTriangle size={18} />,
+      icon: <AlertTriangle size={20} />,
       color:
         totalOverdue > 0
-          ? 'bg-red-50 text-red-600 dark:bg-red-950/40 dark:text-red-400'
-          : 'bg-green-50 text-green-600 dark:bg-green-950/40 dark:text-green-400',
-      accent: totalOverdue > 0 ? 'bg-red-500' : 'bg-green-500',
+          ? 'bg-semantic-error-bg text-semantic-error'
+          : 'bg-semantic-success-bg text-semantic-success',
+      accent: totalOverdue > 0 ? 'bg-semantic-error' : 'bg-semantic-success',
     },
     {
       key: 'remaining',
       label: t('finance.summary_remaining', { defaultValue: 'Remaining Budget' }),
       basis: basisNet,
       value: remaining,
-      icon: <DollarSign size={18} />,
+      icon: <DollarSign size={20} />,
       color: remaining >= 0
-        ? 'bg-green-50 text-green-600 dark:bg-green-950/40 dark:text-green-400'
-        : 'bg-red-50 text-red-600 dark:bg-red-950/40 dark:text-red-400',
-      accent: remaining >= 0 ? 'bg-green-500' : 'bg-red-500',
+        ? 'bg-semantic-success-bg text-semantic-success'
+        : 'bg-semantic-error-bg text-semantic-error',
+      accent: remaining >= 0 ? 'bg-semantic-success' : 'bg-semantic-error',
     },
   ];
   // Only when there is some: committed never goes below zero, so money spent
@@ -755,39 +775,38 @@ export function FinanceSummaryCards({
       label: t('finance.summary_over_commitment', { defaultValue: 'Beyond commitment' }),
       basis: basisNet,
       value: totalOverCommitment,
-      icon: <AlertTriangle size={18} />,
-      color: 'bg-red-50 text-red-600 dark:bg-red-950/40 dark:text-red-400',
-      accent: 'bg-red-500',
+      icon: <AlertTriangle size={20} />,
+      color: 'bg-semantic-error-bg text-semantic-error',
+      accent: 'bg-semantic-error',
     });
   }
 
   const barColor =
     warningLevel === 'critical'
-      ? 'bg-red-500'
+      ? 'bg-semantic-error'
       : warningLevel === 'caution'
-        ? 'bg-amber-500'
+        ? 'bg-semantic-warning'
         : 'bg-oe-blue';
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {cards.map((card) => (
           <div
             key={card.key}
             data-testid={`finance-card-${card.key}`}
-            className="relative overflow-hidden rounded-xl border border-border-light bg-surface-elevated/90 shadow-xs transition-shadow duration-normal ease-oe hover:shadow-sm"
+            className="relative overflow-hidden rounded-xl border border-border-light bg-surface-primary"
           >
-            <div className={`absolute top-0 start-0 end-0 h-1 ${card.accent}`} />
-            <div className="p-4 pt-3">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-2xs font-medium uppercase tracking-wider text-content-tertiary">
+            <div className="px-4 py-3">
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <span className="min-w-0 truncate text-2xs font-medium uppercase tracking-wider text-content-tertiary" title={card.label}>
                   {card.label}
                 </span>
-                <div className={`flex h-8 w-8 items-center justify-center rounded-lg ${card.color}`}>
+                <div className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg [&_svg]:h-4 [&_svg]:w-4 ${card.color}`}>
                   {card.icon}
                 </div>
               </div>
-              <div className="text-xl font-bold tabular-nums text-content-primary">
+              <div className="text-xl font-semibold tabular-nums text-content-primary">
                 <MoneyDisplay amount={card.value} currency={currency} />
               </div>
               {card.basis && (
@@ -807,7 +826,7 @@ export function FinanceSummaryCards({
           offer the place to fix it. The per-cell guard is unchanged. */}
       {!currency && (
         <div
-          className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-300"
+          className="rounded-lg border border-semantic-warning/30 bg-semantic-warning-bg px-3 py-2 text-xs text-semantic-warning"
           data-testid="finance-no-currency-notice"
         >
           {t('finance.no_currency_notice', {
@@ -828,7 +847,7 @@ export function FinanceSummaryCards({
           currency has no configured rate it was summed unconverted, so we
           flag the figure as approximate rather than presenting it as exact. */}
       {mixedCurrencies && (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-300">
+        <div className="rounded-lg border border-semantic-warning/30 bg-semantic-warning-bg px-3 py-2 text-xs text-semantic-warning">
           {missingFx.length > 0
             ? t('finance.mixed_currency_missing_fx', {
                 defaultValue:
@@ -860,8 +879,8 @@ export function FinanceSummaryCards({
                     className={clsx(
                       'ml-2 rounded-full px-2 py-0.5 text-2xs font-medium',
                       warningLevel === 'critical'
-                        ? 'bg-red-100 text-red-700 dark:bg-red-950/40 dark:text-red-300'
-                        : 'bg-amber-100 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300',
+                        ? 'bg-semantic-error-bg text-semantic-error'
+                        : 'bg-semantic-warning-bg text-semantic-warning',
                     )}
                   >
                     {warningLevel === 'critical'
@@ -968,69 +987,77 @@ export function FinancePage() {
       apiGet<FinanceDashboardData>(`/v1/finance/dashboard/?project_id=${projectId}`),
     enabled: !!projectId,
   });
-  const insights = useModuleInsights('finance', { defaultOpen: true });
+  const insights = useModuleInsights('finance');
   const { datasets: insightDatasets, builtins: insightBuiltins } = useMemo(
     () => buildFinanceInsights(insightInvoices, insightDashboard?.currency || 'EUR', t),
     [insightInvoices, insightDashboard, t],
   );
 
-  const tabs: { key: FinanceTab; label: string; icon: React.ReactNode }[] = [
+  const einvoiceMarkets = useEInvoiceMarkets();
+  const allTabs: { key: FinanceTab; label: string; icon: React.ReactNode }[] = [
     {
       key: 'budgets',
       label: t('finance.budgets', { defaultValue: 'Budgets' }),
-      icon: <Wallet size={15} />,
+      icon: <Wallet size={16} />,
     },
     {
       key: 'invoices',
       label: t('finance.invoices', { defaultValue: 'Invoices' }),
-      icon: <FileText size={15} />,
+      icon: <FileText size={16} />,
+    },
+    {
+      key: 'einvoices',
+      label: t('einvoice.tab', { defaultValue: 'E-invoices' }),
+      icon: <ReceiptText size={16} />,
     },
     {
       key: 'inbox',
       label: t('finance.inbox.tab', { defaultValue: 'Invoice inbox' }),
-      icon: <Inbox size={15} />,
+      icon: <Inbox size={16} />,
     },
     {
       key: 'payments',
       label: t('finance.payments', { defaultValue: 'Payments' }),
-      icon: <CreditCard size={15} />,
+      icon: <CreditCard size={16} />,
     },
     {
       key: 'payment_runs',
       label: t('finance.payrun_tab', { defaultValue: 'Payment runs' }),
-      icon: <Banknote size={15} />,
+      icon: <Banknote size={16} />,
     },
     {
       key: 'statements',
       label: t('finance.stmt_tab', { defaultValue: 'Statements' }),
-      icon: <Scale size={15} />,
+      icon: <Scale size={16} />,
     },
     {
       key: 'ageing',
       label: t('finance.ageing_tab', { defaultValue: 'Ageing' }),
-      icon: <Hourglass size={15} />,
+      icon: <Hourglass size={16} />,
     },
     {
       key: 'payee_totals',
       label: t('finance.payee_tab', { defaultValue: 'Supplier payments' }),
-      icon: <ReceiptText size={15} />,
+      icon: <ReceiptText size={16} />,
     },
     {
       key: 'retention',
       label: t('finance.retention_tab', { defaultValue: 'Retention' }),
-      icon: <Landmark size={15} />,
+      icon: <Landmark size={16} />,
     },
     {
       key: 'evm',
       label: t('finance.evm_dashboard', { defaultValue: 'EVM Dashboard' }),
-      icon: <BarChart3 size={15} />,
+      icon: <BarChart3 size={16} />,
     },
     {
       key: 'connectors',
       label: t('finance.connectors.tab', { defaultValue: 'Connectors' }),
-      icon: <Plug size={15} />,
+      icon: <Plug size={16} />,
     },
   ];
+  // Absent, not empty, for a tenant without an e-invoicing market.
+  const tabs = allTabs.filter((tab) => tab.key !== 'einvoices' || einvoiceMarkets.enabled);
 
   return (
     <div className="space-y-5 animate-fade-in">
@@ -1135,10 +1162,6 @@ export function FinancePage() {
 
       {/* Tab Content */}
       <RequiresProject
-        emptyHint={t('finance.select_project', {
-          defaultValue:
-            'Track invoices, budgets, and payments here. Select a project to view its financial data, or lock a BOQ to auto-generate budget lines.',
-        })}
       >
         <div
           role="tabpanel"
@@ -1148,6 +1171,7 @@ export function FinancePage() {
           {projectId && activeTab === 'budgets' && <BudgetsTab projectId={projectId} />}
           {projectId && activeTab === 'invoices' && <InvoicesTab projectId={projectId} />}
           {projectId && activeTab === 'inbox' && <InvoiceInboxTab projectId={projectId} />}
+          {projectId && activeTab === 'einvoices' && einvoiceMarkets.enabled && <EInvoicesTab projectId={projectId} />}
           {projectId && activeTab === 'statements' && <StatementsTab projectId={projectId} />}
           {projectId && activeTab === 'ageing' && <AgeingTab projectId={projectId} />}
           {projectId && activeTab === 'payment_runs' && <PaymentRunsTab projectId={projectId} />}
@@ -1178,6 +1202,8 @@ const INITIAL_BUDGET_FORM = { wbs_code: '', category: '', original_budget: '', n
 
 function BudgetsTab({ projectId }: { projectId: string }) {
   const { t } = useTranslation();
+  // Budget lines are written by editors and up; a viewer sees the buttons, disabled, with the reason.
+  const { reason: editReason } = useRoleGate('editor');
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const addToast = useToastStore((s) => s.addToast);
@@ -1500,7 +1526,8 @@ function BudgetsTab({ projectId }: { projectId: string }) {
                 setBudgetForm((p) => ({ ...p, original_budget: e.target.value }));
                 if (budgetErrors.original_budget) setBudgetErrors((prev) => { const next = { ...prev }; delete next.original_budget; return next; });
               }}
-              className={clsx(inputCls, 'pl-12', budgetErrors.original_budget && 'border-semantic-error focus:ring-red-300 focus:border-semantic-error')}
+              className={clsx(inputCls, 'pl-12')}
+              aria-invalid={budgetErrors.original_budget ? true : undefined}
               placeholder="0.00"
             />
           </div>
@@ -1588,7 +1615,7 @@ function BudgetsTab({ projectId }: { projectId: string }) {
       <div className="space-y-4">
         {/* BOQ tip */}
         <div className="p-4 bg-blue-50 dark:bg-blue-950/30 rounded-lg border border-blue-200 dark:border-blue-800 text-sm flex items-start gap-3">
-          <Lightbulb size={18} className="text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
+          <Lightbulb size={20} className="text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
           <div>
             <strong className="text-blue-800 dark:text-blue-200">
               {t('finance.boq_tip_title', { defaultValue: 'Tip:' })}
@@ -1644,7 +1671,7 @@ function BudgetsTab({ projectId }: { projectId: string }) {
                   defaultValue: 'Create Budget from Estimate',
                 })}
               </Button>
-              <Button variant="secondary" onClick={() => setShowCreate(true)}>
+              <Button variant="secondary" disabledReason={editReason} onClick={() => setShowCreate(true)}>
                 {t('finance.new_budget', { defaultValue: 'New Budget Line' })}
               </Button>
             </div>
@@ -1661,6 +1688,7 @@ function BudgetsTab({ projectId }: { projectId: string }) {
     <>
     {/* Explanatory text + module link */}
     <div className="flex items-start justify-between gap-3 mb-4">
+      <VideoHint topic="cost-report" className="order-last" />
       <p className="text-sm text-content-secondary">
         {t('finance.budgets_explanation', {
           defaultValue: 'Project budget tracks original vs actual costs by WBS category. Variance is highlighted green when under budget, red when over.',
@@ -1677,10 +1705,10 @@ function BudgetsTab({ projectId }: { projectId: string }) {
 
     <Card padding="none">
       {/* Search + actions */}
-      <div className="p-4 border-b border-border-light flex flex-col sm:flex-row sm:items-center gap-3">
+      <div className="p-3 border-b border-border-light flex flex-col sm:flex-row sm:items-center gap-2">
         <div className="relative flex-1 max-w-sm">
-          <div className="pointer-events-none absolute inset-y-0 start-0 flex items-center pl-3 text-content-tertiary">
-            <Search size={16} />
+          <div className="pointer-events-none absolute inset-y-0 start-0 flex items-center ps-2.5 text-content-tertiary">
+            <Search size={14} />
           </div>
           <input
             type="text"
@@ -1690,7 +1718,7 @@ function BudgetsTab({ projectId }: { projectId: string }) {
             placeholder={t('finance.search_budgets', {
               defaultValue: 'Search by WBS or category...',
             })}
-            className="h-10 w-full rounded-lg border border-border bg-surface-primary ps-10 pe-3 text-sm text-content-primary placeholder:text-content-tertiary focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent"
+            className="oe-input w-full ps-8 pe-3"
           />
         </div>
         <div className="flex items-center gap-2 shrink-0">
@@ -1701,7 +1729,7 @@ function BudgetsTab({ projectId }: { projectId: string }) {
               exportBudgetsMut.isPending ? (
                 <Loader2 size={14} className="animate-spin" />
               ) : (
-                <Download size={14} />
+                <Upload size={14} />
               )
             }
             onClick={() => exportBudgetsMut.mutate()}
@@ -1712,7 +1740,8 @@ function BudgetsTab({ projectId }: { projectId: string }) {
           <Button
             variant="secondary"
             size="sm"
-            icon={<Upload size={14} />}
+            icon={<Download size={14} />}
+            disabledReason={editReason}
             onClick={() => {
               setShowImport(true);
               setImportFile(null);
@@ -1726,6 +1755,7 @@ function BudgetsTab({ projectId }: { projectId: string }) {
             variant="primary"
             size="sm"
             icon={<Plus size={14} />}
+            disabledReason={editReason}
             onClick={() => setShowCreate(true)}
           >
             {t('finance.new_budget', { defaultValue: 'New Budget Line' })}
@@ -1735,34 +1765,34 @@ function BudgetsTab({ projectId }: { projectId: string }) {
 
       {/* Desktop table */}
       <div className="hidden md:block overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="oe-table">
           <thead>
-            <tr className="border-b border-border-light bg-surface-secondary/50">
-              <th className="px-4 py-3 text-left font-medium text-content-tertiary">
+            <tr>
+              <th>
                 {t('finance.wbs', { defaultValue: 'WBS' })}
               </th>
-              <th className="px-4 py-3 text-left font-medium text-content-tertiary">
+              <th>
                 {t('finance.category', { defaultValue: 'Category' })}
               </th>
-              <th className="px-4 py-3 text-right font-medium text-content-tertiary">
+              <th className="text-right">
                 {t('finance.original', { defaultValue: 'Original' })}
               </th>
-              <th className="px-4 py-3 text-right font-medium text-content-tertiary">
+              <th className="text-right">
                 {t('finance.revised', { defaultValue: 'Revised' })}
               </th>
-              <th className="px-4 py-3 text-right font-medium text-content-tertiary">
+              <th className="text-right">
                 {t('finance.committed', { defaultValue: 'Committed' })}
               </th>
-              <th className="px-4 py-3 text-right font-medium text-content-tertiary">
+              <th className="text-right">
                 {t('finance.actual', { defaultValue: 'Actual' })}
               </th>
-              <th className="px-4 py-3 text-right font-medium text-content-tertiary">
+              <th className="text-right">
                 {t('finance.forecast', { defaultValue: 'Forecast' })}
               </th>
-              <th className="px-4 py-3 text-right font-medium text-content-tertiary">
+              <th className="text-right">
                 {t('finance.variance', { defaultValue: 'Variance' })}
               </th>
-              <th className="px-4 py-3 text-right font-medium text-content-tertiary">
+              <th className="text-right">
                 {t('common.actions', { defaultValue: 'Actions' })}
               </th>
             </tr>
@@ -1770,7 +1800,7 @@ function BudgetsTab({ projectId }: { projectId: string }) {
           <tbody>
             {filtered.length === 0 ? (
               <tr>
-                <td colSpan={9} className="px-4 py-8 text-center text-sm text-content-tertiary">
+                <td colSpan={9} className="py-8 text-center text-content-tertiary">
                   {t('finance.no_budget_match', { defaultValue: 'No matching budget lines' })}
                 </td>
               </tr>
@@ -1780,16 +1810,15 @@ function BudgetsTab({ projectId }: { projectId: string }) {
               return (
                 <tr
                   key={b.id}
-                  className="border-b border-border-light hover:bg-surface-secondary/30 transition-colors"
                 >
                   <td
-                    className="px-4 py-3 text-xs text-content-primary"
+                    className="text-xs"
                     title={wbsLabel(b.wbs_id ?? b.wbs_code, wbsNodes, b.wbs_label).title}
                     data-testid="budget-wbs"
                   >
                     {wbsLabel(b.wbs_id ?? b.wbs_code, wbsNodes, b.wbs_label).text}
                   </td>
-                  <td className="px-4 py-3 text-content-secondary" data-testid="budget-category">
+                  <td className="text-content-secondary" data-testid="budget-category">
                     {budgetCategoryLabel(t, b.category)}
                     <ContingencyBudgetNote
                       projectId={projectId}
@@ -1800,19 +1829,19 @@ function BudgetsTab({ projectId }: { projectId: string }) {
                       currency={rowCurrency}
                     />
                   </td>
-                  <td className="px-4 py-3 text-right">
+                  <td className="text-right">
                     <MoneyDisplay amount={b.original_budget} currency={rowCurrency} />
                   </td>
-                  <td className="px-4 py-3 text-right">
+                  <td className="text-right">
                     <MoneyDisplay amount={b.revised_budget} currency={rowCurrency} />
                   </td>
-                  <td className="px-4 py-3 text-right">
+                  <td className="text-right">
                     <MoneyDisplay amount={b.committed} currency={rowCurrency} />
                   </td>
-                  <td className="px-4 py-3 text-right">
+                  <td className="text-right">
                     <MoneyDisplay amount={b.actual} currency={rowCurrency} />
                   </td>
-                  <td className="px-4 py-3 text-right">
+                  <td className="text-right">
                     <MoneyDisplay amount={forecastValue} currency={rowCurrency} />
                   </td>
                   {/* One authority for the colour. The wrapper span used to
@@ -1821,16 +1850,17 @@ function BudgetsTab({ projectId }: { projectId: string }) {
                       one figure, and the outer one compared a string that
                       arrives as money on the wire, so an empty variance read
                       as a surplus and painted green. MoneyDisplay decides. */}
-                  <td className="px-4 py-3 text-right font-medium">
+                  <td className="text-right font-medium">
                     <MoneyDisplay amount={b.variance} currency={rowCurrency} colorize />
                   </td>
-                  <td className="px-4 py-3 text-right">
+                  <td className="text-right">
                     <button
                       type="button"
                       onClick={() => openEditBudget(b)}
-                      title={t('finance.edit_budget', { defaultValue: 'Edit Budget Line' })}
+                      disabled={!!editReason}
+                      title={editReason ?? t('finance.edit_budget', { defaultValue: 'Edit Budget Line' })}
                       aria-label={t('finance.edit_budget', { defaultValue: 'Edit Budget Line' })}
-                      className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-content-tertiary hover:bg-surface-secondary hover:text-oe-blue transition-colors"
+                      className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-content-tertiary hover:bg-surface-secondary hover:text-oe-blue transition-colors disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <Pencil size={14} />
                     </button>
@@ -1851,25 +1881,25 @@ function BudgetsTab({ projectId }: { projectId: string }) {
           {totals && (
             <tfoot>
               <tr className="bg-surface-secondary/60 font-semibold">
-                <td className="px-4 py-3 text-content-primary" colSpan={2}>
+                <td colSpan={2}>
                   {t('common.total')}
                 </td>
-                <td className="px-4 py-3 text-right">
+                <td className="text-right">
                   <MultiCurrencyTotal items={totals.original} variant="inline" />
                 </td>
-                <td className="px-4 py-3 text-right">
+                <td className="text-right">
                   <MultiCurrencyTotal items={totals.revised} variant="inline" />
                 </td>
-                <td className="px-4 py-3 text-right">
+                <td className="text-right">
                   <MultiCurrencyTotal items={totals.committed} variant="inline" />
                 </td>
-                <td className="px-4 py-3 text-right">
+                <td className="text-right">
                   <MultiCurrencyTotal items={totals.actual} variant="inline" />
                 </td>
-                <td className="px-4 py-3 text-right">
+                <td className="text-right">
                   <MultiCurrencyTotal items={totals.forecast} variant="inline" />
                 </td>
-                <td className="px-4 py-3 text-right">
+                <td className="text-right">
                   <MultiCurrencyTotal items={totals.variance} variant="inline" />
                 </td>
                 <td />
@@ -1898,7 +1928,7 @@ function BudgetsTab({ projectId }: { projectId: string }) {
                   >
                     {wbsLabel(b.wbs_id ?? b.wbs_code, wbsNodes, b.wbs_label).text}
                   </span>
-                  <h4 className="text-sm font-semibold text-content-primary truncate">
+                  <h4 className="oe-card-title truncate">
                     {budgetCategoryLabel(t, b.category)}
                   </h4>
                   <ContingencyBudgetNote
@@ -1919,9 +1949,10 @@ function BudgetsTab({ projectId }: { projectId: string }) {
                   <button
                     type="button"
                     onClick={() => openEditBudget(b)}
-                    title={t('finance.edit_budget', { defaultValue: 'Edit Budget Line' })}
+                    disabled={!!editReason}
+                    title={editReason ?? t('finance.edit_budget', { defaultValue: 'Edit Budget Line' })}
                     aria-label={t('finance.edit_budget', { defaultValue: 'Edit Budget Line' })}
-                    className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-content-tertiary hover:bg-surface-secondary hover:text-oe-blue transition-colors"
+                    className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-content-tertiary hover:bg-surface-secondary hover:text-oe-blue transition-colors disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <Pencil size={14} />
                   </button>
@@ -1976,10 +2007,10 @@ function BudgetsTab({ projectId }: { projectId: string }) {
 
     {/* Budget Import Modal */}
     {showImport && (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-lg animate-fade-in">
+      <div className="fixed inset-0 z-modal flex items-center justify-center bg-black/70 backdrop-blur-lg animate-fade-in">
         <div className="w-full max-w-lg bg-surface-elevated rounded-xl shadow-xl border border-border animate-card-in mx-4 max-h-[90vh] overflow-y-auto" role="dialog" aria-label={t('finance.import_budgets', { defaultValue: 'Import Budgets' })}>
           <div className="flex items-center justify-between px-6 py-4 border-b border-border-light">
-            <h2 className="text-lg font-semibold text-content-primary">
+            <h2 className="oe-section-title">
               {t('finance.import_budgets', { defaultValue: 'Import Budgets' })}
             </h2>
             <button
@@ -1987,7 +2018,7 @@ function BudgetsTab({ projectId }: { projectId: string }) {
               aria-label={t('common.close', { defaultValue: 'Close' })}
               className="flex h-8 w-8 items-center justify-center rounded-lg text-content-tertiary hover:bg-surface-secondary hover:text-content-primary transition-colors"
             >
-              <X size={18} />
+              <X size={20} />
             </button>
           </div>
           <div className="px-6 py-4 space-y-4">
@@ -2013,7 +2044,7 @@ function BudgetsTab({ projectId }: { projectId: string }) {
                 }
               }}
             >
-              <Upload size={24} className="text-content-tertiary mb-2" />
+              <Download size={24} className="text-content-tertiary mb-2" />
               <p className="text-sm text-content-secondary text-center">
                 {importFile
                   ? importFile.name
@@ -2028,12 +2059,12 @@ function BudgetsTab({ projectId }: { projectId: string }) {
               </p>
             </div>
             {importError && (
-              <div className="rounded-lg bg-red-50 dark:bg-red-950/20 border border-red-200 dark:border-red-800 p-3 text-sm text-semantic-error">
+              <div className="rounded-lg bg-semantic-error-bg border border-semantic-error/30 p-3 text-sm text-semantic-error">
                 {importError}
               </div>
             )}
             {importResult && (
-              <div className="rounded-lg bg-green-50 dark:bg-green-950/20 border border-green-200 dark:border-green-800 p-3 text-sm text-content-primary space-y-1">
+              <div className="rounded-lg bg-semantic-success-bg border border-semantic-success/30 p-3 text-sm text-content-primary space-y-1">
                 <p>
                   {t('finance.import_result', {
                     defaultValue: 'Imported: {{imported}}, Skipped: {{skipped}}, Errors: {{errors}}',
@@ -2072,7 +2103,7 @@ function BudgetsTab({ projectId }: { projectId: string }) {
                 {importPending ? (
                   <Loader2 size={16} className="animate-spin mr-1.5" />
                 ) : (
-                  <Upload size={16} className="mr-1.5" />
+                  <Download size={16} className="mr-1.5" />
                 )}
                 <span>{t('finance.import_btn', { defaultValue: 'Import' })}</span>
               </Button>
@@ -2096,6 +2127,10 @@ function BudgetsTab({ projectId }: { projectId: string }) {
  */
 export function InvoicesTab({ projectId }: { projectId: string }) {
   const { t } = useTranslation();
+  const invoiceLayout = useLayoutCustomizer(
+    'finance.invoice',
+    t('finance.invoice_document', { defaultValue: 'Invoice' }),
+  );
   const queryClient = useQueryClient();
   const addToast = useToastStore((s) => s.addToast);
   const { confirm, ...confirmProps } = useConfirm();
@@ -2172,6 +2207,10 @@ export function InvoicesTab({ projectId }: { projectId: string }) {
     status: 'draft',
     // Optional order this payable invoice bills. Empty means not linked.
     purchase_order_id: '',
+    // Or the subcontract agreement it bills. Choosing one clears the other.
+    subcontract_agreement_id: '',
+    // The planned payment date, distinct from the contractual due date.
+    scheduled_payment_date: '',
   });
   const [invoiceErrors, setInvoiceErrors] = useState<Record<string, string>>({});
   const invoiceDateRef = useRef<HTMLInputElement>(null);
@@ -2181,6 +2220,13 @@ export function InvoicesTab({ projectId }: { projectId: string }) {
   const invoiceModalOpen = showCreate || isEditingInvoice;
   // A supplier invoice line can name the contract line it bills.
   const contractLineChoices = useContractLineOptions(projectId, invoiceModalOpen);
+  // The linked order's lines, from the posting check, for each invoice line to name one.
+  const [poLineChoices, setPoLineChoices] = useState<{ value: string; label: string }[]>([]);
+  const handlePoLines = useCallback(
+    (rows: { po_line_id: string; description: string }[]) =>
+      setPoLineChoices(rows.map((r) => ({ value: r.po_line_id, label: r.description }))),
+    [],
+  );
 
   // The invoice currently being issued as an EN 16931 e-invoice, if any.
   const [einvoiceFor, setEinvoiceFor] = useState<Invoice | null>(null);
@@ -2219,6 +2265,8 @@ export function InvoicesTab({ projectId }: { projectId: string }) {
       // Shown exactly as stored. A person sees the state the machine wrote.
       status: inv.status || 'draft',
       purchase_order_id: inv.purchase_order_id ?? '',
+      subcontract_agreement_id: inv.subcontract_agreement_id ?? '',
+      scheduled_payment_date: (inv.scheduled_payment_date ?? '').split('T')[0] || '',
     });
     setInvoiceErrors({});
     setEditingInvoice(inv);
@@ -2311,12 +2359,15 @@ export function InvoicesTab({ projectId }: { projectId: string }) {
         metadata: invoiceMetadataWithBuyerReference(null, data.buyer_reference),
         purchase_order_id:
           data.direction === 'payable' && data.purchase_order_id ? data.purchase_order_id : undefined,
+        subcontract_agreement_id:
+          data.direction === 'payable' && data.subcontract_agreement_id ? data.subcontract_agreement_id : undefined,
+        scheduled_payment_date: data.scheduled_payment_date || undefined,
       });
     },
     onSuccess: () => {
       void invalidateFinanceFigures(queryClient);
       setShowCreate(false);
-      setInvoiceForm({ direction: 'payable', counterparty: '', contact_id: '', invoice_date: todayStr, due_date: '', invoice_number: '', lines: [newEditorLine(defaultVat)], lines_dirty: false, currency: projectCurrency, description: '', buyer_reference: '', status: 'draft', purchase_order_id: '' });
+      setInvoiceForm({ direction: 'payable', counterparty: '', contact_id: '', invoice_date: todayStr, due_date: '', invoice_number: '', lines: [newEditorLine(defaultVat)], lines_dirty: false, currency: projectCurrency, description: '', buyer_reference: '', status: 'draft', purchase_order_id: '', subcontract_agreement_id: '', scheduled_payment_date: '' });
       addToast({ type: 'success', title: t('finance.invoice_created', { defaultValue: 'Invoice created successfully' }) });
     },
     onError: (e: Error) =>
@@ -2364,6 +2415,11 @@ export function InvoicesTab({ projectId }: { projectId: string }) {
         // Null unlinks. A receivable invoice never bills a purchase order.
         purchase_order_id:
           data.form.direction === 'payable' && data.form.purchase_order_id ? data.form.purchase_order_id : null,
+        subcontract_agreement_id:
+          data.form.direction === 'payable' && data.form.subcontract_agreement_id
+            ? data.form.subcontract_agreement_id
+            : null,
+        scheduled_payment_date: data.form.scheduled_payment_date || null,
         ...(statusChanged ? { status: data.form.status } : {}),
       });
     },
@@ -2498,6 +2554,7 @@ export function InvoicesTab({ projectId }: { projectId: string }) {
 
   return (
     <div className="space-y-4">
+      {invoiceLayout.drawer}
       {/* Explanation */}
       <p className="text-sm text-content-secondary">
         {t('finance.invoices_explanation', {
@@ -2507,10 +2564,11 @@ export function InvoicesTab({ projectId }: { projectId: string }) {
 
       {/* Sub-tabs: Payable / Receivable + Export */}
       <div className="flex items-center justify-between">
+        <VideoHint topic="payment-application" className="order-last ml-2" />
         <div className="flex items-center gap-2" title={t('finance.payable_receivable_tooltip', { defaultValue: 'Payable = invoices you owe to vendors. Receivable = invoices clients owe to you.' })}>
           <button
             onClick={() => setSubTab('payable')}
-            className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
+            className={`inline-flex h-8 items-center rounded-lg px-3 text-sm font-medium transition-colors ${
               subTab === 'payable'
                 ? 'bg-oe-blue-subtle text-oe-blue'
                 : 'text-content-tertiary hover:text-content-primary hover:bg-surface-secondary'
@@ -2520,7 +2578,7 @@ export function InvoicesTab({ projectId }: { projectId: string }) {
           </button>
           <button
             onClick={() => setSubTab('receivable')}
-            className={`rounded-lg px-3 py-1.5 text-sm font-medium transition-colors ${
+            className={`inline-flex h-8 items-center rounded-lg px-3 text-sm font-medium transition-colors ${
               subTab === 'receivable'
                 ? 'bg-oe-blue-subtle text-oe-blue'
                 : 'text-content-tertiary hover:text-content-primary hover:bg-surface-secondary'
@@ -2537,7 +2595,7 @@ export function InvoicesTab({ projectId }: { projectId: string }) {
               exportInvoicesMut.isPending ? (
                 <Loader2 size={14} className="animate-spin" />
               ) : (
-                <Download size={14} />
+                <Upload size={14} />
               )
             }
             onClick={() => exportInvoicesMut.mutate()}
@@ -2561,7 +2619,7 @@ export function InvoicesTab({ projectId }: { projectId: string }) {
             size="sm"
             icon={<Plus size={14} />}
             onClick={() => {
-              setInvoiceForm({ direction: subTab, counterparty: '', contact_id: '', invoice_date: todayStr, due_date: '', invoice_number: '', lines: [newEditorLine(defaultVat)], lines_dirty: false, currency: projectCurrency, description: '', buyer_reference: '', status: 'draft', purchase_order_id: '' });
+              setInvoiceForm({ direction: subTab, counterparty: '', contact_id: '', invoice_date: todayStr, due_date: '', invoice_number: '', lines: [newEditorLine(defaultVat)], lines_dirty: false, currency: projectCurrency, description: '', buyer_reference: '', status: 'draft', purchase_order_id: '', subcontract_agreement_id: '', scheduled_payment_date: '' });
               setInvoiceErrors({});
               setShowCreate(true);
             }}
@@ -2574,10 +2632,10 @@ export function InvoicesTab({ projectId }: { projectId: string }) {
 
       <Card padding="none">
         {/* Search + Status filter */}
-        <div className="p-4 border-b border-border-light flex flex-col sm:flex-row sm:items-center gap-3">
+        <div className="p-3 border-b border-border-light flex flex-col sm:flex-row sm:items-center gap-2">
           <div className="relative flex-1 max-w-sm">
-            <div className="pointer-events-none absolute inset-y-0 start-0 flex items-center pl-3 text-content-tertiary">
-              <Search size={16} />
+            <div className="pointer-events-none absolute inset-y-0 start-0 flex items-center ps-2.5 text-content-tertiary">
+              <Search size={14} />
             </div>
             <input
               type="text"
@@ -2587,15 +2645,15 @@ export function InvoicesTab({ projectId }: { projectId: string }) {
               placeholder={t('finance.search_invoices', {
                 defaultValue: 'Search invoices...',
               })}
-              className="h-10 w-full rounded-lg border border-border bg-surface-primary ps-10 pe-3 text-sm text-content-primary placeholder:text-content-tertiary focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent"
+              className="oe-input w-full ps-8 pe-3"
             />
           </div>
-          <div className="relative shrink-0">
+          <div className="shrink-0">
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
               aria-label={t('finance.filter_status', { defaultValue: 'Filter by status' })}
-              className="h-10 appearance-none rounded-lg border border-border bg-surface-primary ps-3 pe-9 text-sm text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue sm:w-36"
+              className="oe-select sm:w-44"
             >
               <option value="">{t('finance.filter_all_statuses', { defaultValue: 'All Statuses' })}</option>
               <option value="draft">{t('finance.status_draft', { defaultValue: 'Draft' })}</option>
@@ -2608,9 +2666,6 @@ export function InvoicesTab({ projectId }: { projectId: string }) {
                 {t('finance.status_credit_note_issued', { defaultValue: 'Credit note issued' })}
               </option>
             </select>
-            <div className="pointer-events-none absolute inset-y-0 end-0 flex items-center pe-2.5 text-content-tertiary">
-              <ChevronDown size={14} />
-            </div>
           </div>
         </div>
 
@@ -2639,7 +2694,7 @@ export function InvoicesTab({ projectId }: { projectId: string }) {
                   ? {
                       label: t('finance.new_invoice', { defaultValue: 'New Invoice' }),
                       onClick: () => {
-                        setInvoiceForm({ direction: subTab, counterparty: '', contact_id: '', invoice_date: todayStr, due_date: '', invoice_number: '', lines: [newEditorLine(defaultVat)], lines_dirty: false, currency: projectCurrency, description: '', buyer_reference: '', status: 'draft', purchase_order_id: '' });
+                        setInvoiceForm({ direction: subTab, counterparty: '', contact_id: '', invoice_date: todayStr, due_date: '', invoice_number: '', lines: [newEditorLine(defaultVat)], lines_dirty: false, currency: projectCurrency, description: '', buyer_reference: '', status: 'draft', purchase_order_id: '', subcontract_agreement_id: '', scheduled_payment_date: '' });
                         setInvoiceErrors({});
                         setShowCreate(true);
                       },
@@ -2652,30 +2707,30 @@ export function InvoicesTab({ projectId }: { projectId: string }) {
           <>
             {/* Desktop table */}
             <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="oe-table">
                 <thead>
-                  <tr className="border-b border-border-light bg-surface-secondary/50">
-                    <th className="px-4 py-3 text-left font-medium text-content-tertiary">
+                  <tr>
+                    <th>
                       {t('finance.invoice_number', { defaultValue: 'Invoice #' })}
                     </th>
-                    <th className="px-4 py-3 text-left font-medium text-content-tertiary">
+                    <th>
                       {subTab === 'payable'
                         ? t('finance.vendor', { defaultValue: 'Vendor' })
                         : t('finance.client', { defaultValue: 'Client' })}
                     </th>
-                    <th className="px-4 py-3 text-left font-medium text-content-tertiary">
+                    <th>
                       {t('finance.issue_date', { defaultValue: 'Date' })}
                     </th>
-                    <th className="px-4 py-3 text-left font-medium text-content-tertiary">
+                    <th>
                       {t('finance.due_date', { defaultValue: 'Due Date' })}
                     </th>
-                    <th className="px-4 py-3 text-right font-medium text-content-tertiary">
+                    <th className="text-right">
                       {t('finance.amount', { defaultValue: 'Amount' })}
                     </th>
-                    <th className="px-4 py-3 text-center font-medium text-content-tertiary">
+                    <th className="text-center">
                       {t('common.status', { defaultValue: 'Status' })}
                     </th>
-                    <th className="px-4 py-3 text-right font-medium text-content-tertiary">
+                    <th className="text-right">
                       {t('common.actions', { defaultValue: 'Actions' })}
                     </th>
                   </tr>
@@ -2684,12 +2739,11 @@ export function InvoicesTab({ projectId }: { projectId: string }) {
                   {filtered.map((inv) => (
                     <tr
                       key={inv.id}
-                      className="border-b border-border-light hover:bg-surface-secondary/30 transition-colors"
                     >
-                      <td className="px-4 py-3 font-mono text-xs text-content-primary">
+                      <td className="font-mono text-xs">
                         {inv.invoice_number}
                       </td>
-                      <td className="px-4 py-3 text-content-secondary">
+                      <td className="text-content-secondary">
                         <div>{inv.counterparty_name}</div>
                         {/* Gap E: a receivable raised from a certified progress
                             claim deep-links straight back to that claim, instead
@@ -2750,16 +2804,16 @@ export function InvoicesTab({ projectId }: { projectId: string }) {
                           </div>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-content-secondary">
+                      <td className="text-content-secondary">
                         <DateDisplay value={inv.issue_date} format="numeric" />
                       </td>
-                      <td className="px-4 py-3 text-content-secondary">
+                      <td className="text-content-secondary">
                         <DateDisplay value={inv.due_date} format="numeric" />
                       </td>
-                      <td className="px-4 py-3 text-right">
+                      <td className="text-right">
                         <MoneyDisplay amount={inv.amount} currency={inv.currency} />
                       </td>
-                      <td className="px-4 py-3 text-center">
+                      <td className="text-center">
                         <Badge
                           variant={INVOICE_STATUS_COLORS[inv.status] ?? 'neutral'}
                           size="sm"
@@ -2768,8 +2822,18 @@ export function InvoicesTab({ projectId }: { projectId: string }) {
                             defaultValue: inv.status,
                           })}
                         </Badge>
+                        {inv.released_at && (
+                          <div className="mt-0.5 text-2xs text-content-tertiary" data-testid={`invoice-released-${inv.id}`}>
+                            {t('finance.released_badge', { defaultValue: 'Released to accounting' })}
+                          </div>
+                        )}
+                        {inv.release_overdue && (
+                          <div className="mt-0.5 text-2xs text-semantic-warning" data-testid={`invoice-release-overdue-${inv.id}`}>
+                            {t('finance.release_overdue', { defaultValue: 'Payment date passed, not released' })}
+                          </div>
+                        )}
                       </td>
-                      <td className="px-4 py-3 text-right">
+                      <td className="text-right">
                         <div className="flex items-center justify-end gap-1">
                           <button
                             type="button"
@@ -2795,7 +2859,16 @@ export function InvoicesTab({ projectId }: { projectId: string }) {
                             download={(locale) => downloadInvoicePdf(inv.id, locale, inv.invoice_number)}
                             locales={PURCHASING_DOCUMENT_LOCALES}
                             testId={`invoice-pdf-${inv.id}`}
+                            onCustomize={invoiceLayout.open({ recordId: inv.id, projectId: projectId || null })}
                           />
+                          {isReceivable(inv) && (
+                            <IssueDocumentButton
+                              kind="finance.invoice"
+                              recordId={inv.id}
+                              fallbackName={inv.invoice_number || 'invoice'}
+                              testId={`invoice-document-${inv.id}`}
+                            />
+                          )}
                           {inv.status === 'draft' && (
                             <Button
                               variant="secondary"
@@ -2810,22 +2883,45 @@ export function InvoicesTab({ projectId }: { projectId: string }) {
                             </Button>
                           )}
                           {inv.status === 'pending' && isManager && (
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              onClick={async () => {
-                                const ok = await confirm({
-                                  title: t('finance.confirm_approve_title', { defaultValue: 'Approve invoice?' }),
-                                  message: t('finance.confirm_approve_msg', { defaultValue: 'This invoice will be approved for payment.' }),
-                                  confirmLabel: t('finance.approve', { defaultValue: 'Approve' }),
-                                  variant: 'warning',
-                                });
-                                if (ok) approveMutation.mutate(inv.id);
+                            <InvoiceApprovalGate
+                              invoice={{
+                                ...inv,
+                                invoice_date: inv.invoice_date ?? inv.issue_date,
+                                currency_code: inv.currency_code ?? inv.currency,
                               }}
-                              loading={approveMutation.isPending}
                             >
-                              {t('finance.approve', { defaultValue: 'Approve' })}
-                            </Button>
+                              {(blocked) => (
+                                <>
+                                {blocked && (
+                                  <span
+                                    className="max-w-[18rem] text-2xs text-semantic-error"
+                                    data-testid={`invoice-approve-blocked-${inv.id}`}
+                                  >
+                                    {blocked}
+                                  </span>
+                                )}
+                                <Button
+                                  variant="secondary"
+                                  size="sm"
+                                  disabled={!!blocked}
+                                  title={blocked ?? undefined}
+                                  data-testid={`invoice-approve-${inv.id}`}
+                                  onClick={async () => {
+                                    const ok = await confirm({
+                                      title: t('finance.confirm_approve_title', { defaultValue: 'Approve invoice?' }),
+                                      message: t('finance.confirm_approve_msg', { defaultValue: 'This invoice will be approved for payment.' }),
+                                      confirmLabel: t('finance.approve', { defaultValue: 'Approve' }),
+                                      variant: 'warning',
+                                    });
+                                    if (ok) approveMutation.mutate(inv.id);
+                                  }}
+                                  loading={approveMutation.isPending}
+                                >
+                                  {t('finance.approve', { defaultValue: 'Approve' })}
+                                </Button>
+                                </>
+                              )}
+                            </InvoiceApprovalGate>
                           )}
                           {canMarkPaid(inv.status) && isManager && (
                             <Button
@@ -2856,13 +2952,13 @@ export function InvoicesTab({ projectId }: { projectId: string }) {
                 {invoiceTotals && (
                   <tfoot>
                     <tr className="bg-surface-secondary/60 font-semibold">
-                      <td className="px-4 py-3 text-content-primary" colSpan={4}>
+                      <td colSpan={4}>
                         {t('common.total')}
                       </td>
-                      <td className="px-4 py-3 text-right">
+                      <td className="text-right">
                         <MultiCurrencyTotal items={invoiceTotals.totalAmount} variant="inline" />
                       </td>
-                      <td className="px-4 py-3 text-center text-xs text-content-tertiary">
+                      <td className="text-center text-xs text-content-tertiary">
                         {t('finance.total_paid', { defaultValue: 'Paid' })}:{' '}
                         <MultiCurrencyTotal items={invoiceTotals.totalPaid} variant="inline" />
                       </td>
@@ -2880,7 +2976,7 @@ export function InvoicesTab({ projectId }: { projectId: string }) {
                   <div className="flex items-start justify-between gap-2 mb-2">
                     <div className="min-w-0">
                       <span className="text-xs font-mono text-content-tertiary">{inv.invoice_number}</span>
-                      <h4 className="text-sm font-semibold text-content-primary truncate">{inv.counterparty_name}</h4>
+                      <h4 className="oe-card-title truncate">{inv.counterparty_name}</h4>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
                       <Badge variant={INVOICE_STATUS_COLORS[inv.status] ?? 'neutral'} size="sm">
@@ -2913,7 +3009,16 @@ export function InvoicesTab({ projectId }: { projectId: string }) {
                         download={(locale) => downloadInvoicePdf(inv.id, locale, inv.invoice_number)}
                         locales={PURCHASING_DOCUMENT_LOCALES}
                         testId={`invoice-card-pdf-${inv.id}`}
+                        onCustomize={invoiceLayout.open({ recordId: inv.id, projectId: projectId || null })}
                       />
+                      {isReceivable(inv) && (
+                        <IssueDocumentButton
+                          kind="finance.invoice"
+                          recordId={inv.id}
+                          fallbackName={inv.invoice_number || 'invoice'}
+                          testId={`invoice-document-${inv.id}`}
+                        />
+                      )}
                     </div>
                   </div>
                   <div className="flex items-center justify-between text-xs text-content-tertiary">
@@ -3007,6 +3112,7 @@ export function InvoicesTab({ projectId }: { projectId: string }) {
           onClose={() => setEinvoiceFor(null)}
           invoiceId={einvoiceFor.id}
           invoiceNumber={einvoiceFor.invoice_number}
+          projectId={projectId}
           // A return (IADE) names the invoice it answers. The register is
           // already loaded, so the other invoices of the project are offered
           // from it instead of being typed in by id.
@@ -3084,7 +3190,7 @@ export function InvoicesTab({ projectId }: { projectId: string }) {
           }
         >
           {/* Direction picker — full-width two-card visual selector. */}
-          <WideModalSection columns={2}>
+          <WideModalSection columns={2} checkRef={editingInvoice?.id}>
             <WideModalField
               label={t('finance.direction', { defaultValue: 'Direction' })}
               span={2}
@@ -3096,21 +3202,21 @@ export function InvoicesTab({ projectId }: { projectId: string }) {
                   className={clsx(
                     'relative flex flex-col items-center gap-2 rounded-xl border-2 p-4 transition-all',
                     invoiceForm.direction === 'payable'
-                      ? 'border-red-400 bg-red-50 dark:bg-red-950/20 shadow-sm'
-                      : 'border-border hover:border-red-200 dark:hover:border-red-800 hover:bg-surface-secondary',
+                      ? 'border-semantic-error/60 bg-semantic-error-bg shadow-sm'
+                      : 'border-border hover:border-semantic-error/30 hover:bg-surface-secondary',
                   )}
                 >
                   <div className={clsx(
                     'flex h-10 w-10 items-center justify-center rounded-full',
                     invoiceForm.direction === 'payable'
-                      ? 'bg-red-100 dark:bg-red-900/40 text-red-600 dark:text-red-400'
+                      ? 'bg-semantic-error-bg text-semantic-error'
                       : 'bg-surface-secondary text-content-tertiary',
                   )}>
                     <ArrowUpRight size={20} />
                   </div>
                   <span className={clsx(
                     'text-sm font-semibold',
-                    invoiceForm.direction === 'payable' ? 'text-red-700 dark:text-red-300' : 'text-content-secondary',
+                    invoiceForm.direction === 'payable' ? 'text-semantic-error' : 'text-content-secondary',
                   )}>
                     {t('finance.payable', { defaultValue: 'Payable' })}
                   </span>
@@ -3124,21 +3230,21 @@ export function InvoicesTab({ projectId }: { projectId: string }) {
                   className={clsx(
                     'relative flex flex-col items-center gap-2 rounded-xl border-2 p-4 transition-all',
                     invoiceForm.direction === 'receivable'
-                      ? 'border-emerald-400 bg-emerald-50 dark:bg-emerald-950/20 shadow-sm'
-                      : 'border-border hover:border-emerald-200 dark:hover:border-emerald-800 hover:bg-surface-secondary',
+                      ? 'border-semantic-success/60 bg-semantic-success-bg shadow-sm'
+                      : 'border-border hover:border-semantic-success/30 hover:bg-surface-secondary',
                   )}
                 >
                   <div className={clsx(
                     'flex h-10 w-10 items-center justify-center rounded-full',
                     invoiceForm.direction === 'receivable'
-                      ? 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400'
+                      ? 'bg-semantic-success-bg text-semantic-success'
                       : 'bg-surface-secondary text-content-tertiary',
                   )}>
                     <ArrowDownLeft size={20} />
                   </div>
                   <span className={clsx(
                     'text-sm font-semibold',
-                    invoiceForm.direction === 'receivable' ? 'text-emerald-700 dark:text-emerald-300' : 'text-content-secondary',
+                    invoiceForm.direction === 'receivable' ? 'text-semantic-success' : 'text-content-secondary',
                   )}>
                     {t('finance.receivable', { defaultValue: 'Receivable' })}
                   </span>
@@ -3222,7 +3328,8 @@ export function InvoicesTab({ projectId }: { projectId: string }) {
                   setInvoiceForm((f) => ({ ...f, invoice_date: e.target.value }));
                   if (invoiceErrors.invoice_date) setInvoiceErrors((prev) => { const next = { ...prev }; delete next.invoice_date; return next; });
                 }}
-                className={clsx(inputCls, invoiceErrors.invoice_date && 'border-semantic-error focus:ring-red-300 focus:border-semantic-error')}
+                className={inputCls}
+                aria-invalid={invoiceErrors.invoice_date ? true : undefined}
               />
             </WideModalField>
 
@@ -3274,10 +3381,50 @@ export function InvoicesTab({ projectId }: { projectId: string }) {
                   projectId={projectId}
                   contactId={invoiceForm.contact_id}
                   value={invoiceForm.purchase_order_id}
-                  onChange={(poId) => setInvoiceForm((f) => ({ ...f, purchase_order_id: poId }))}
+                  onChange={(poId) =>
+                    setInvoiceForm((f) => ({ ...f, purchase_order_id: poId, subcontract_agreement_id: poId ? '' : f.subcontract_agreement_id }))
+                  }
                   amountSubtotal={linesTotals(invoiceForm.lines).subtotal}
                   invoiceId={editingInvoice?.id}
                 />
+                {invoiceForm.contact_id && (
+                  <div className="mt-2">
+                    <InvoiceSubcontractField
+                      projectId={projectId}
+                      contactId={invoiceForm.contact_id}
+                      value={invoiceForm.subcontract_agreement_id}
+                      onChange={(agreementId) =>
+                        setInvoiceForm((f) => ({
+                          ...f,
+                          subcontract_agreement_id: agreementId,
+                          purchase_order_id: agreementId ? '' : f.purchase_order_id,
+                        }))
+                      }
+                    />
+                  </div>
+                )}
+                <div className="mt-2">
+                  <InvoiceCommitmentCheck
+                    input={{
+                      project_id: projectId,
+                      invoice_id: editingInvoice?.id,
+                      contact_id: invoiceForm.contact_id || undefined,
+                      invoice_number: invoiceForm.invoice_number || undefined,
+                      invoice_date: invoiceForm.invoice_date || undefined,
+                      due_date: invoiceForm.due_date || undefined,
+                      scheduled_payment_date: invoiceForm.scheduled_payment_date || undefined,
+                      currency_code: invoiceForm.currency || projectCurrency || '',
+                      amount_subtotal: fmtNumberForInput(linesTotals(invoiceForm.lines).subtotal),
+                      retention_amount: editingInvoice?.retention_amount || '0',
+                      purchase_order_id: invoiceForm.purchase_order_id || undefined,
+                      subcontract_agreement_id: invoiceForm.subcontract_agreement_id || undefined,
+                      lines: invoiceForm.lines
+                        .filter((l) => l.po_line_id)
+                        .map((l) => ({ po_line_id: l.po_line_id as string, amount: fmtNumberForInput(lineNet(l)) })),
+                    }}
+                    onPoLines={handlePoLines}
+                  />
+                </div>
               </WideModalField>
             )}
 
@@ -3327,6 +3474,28 @@ export function InvoicesTab({ projectId }: { projectId: string }) {
                     </select>
                   );
                 })()}
+                {(editingInvoice?.submitted_at || editingInvoice?.approved_at) && (
+                  <p className="mt-1 text-2xs text-content-tertiary" data-testid="invoice-approval-trail">
+                    {editingInvoice.submitted_at &&
+                      t('finance.submitted_by_on', {
+                        defaultValue: 'Submitted by {{name}} on {{date}}',
+                        name: editingInvoice.submitted_by_name || '-',
+                        date: fmtDate(editingInvoice.submitted_at),
+                      })}
+                    {editingInvoice.submitted_at && editingInvoice.approved_at ? ' · ' : ''}
+                    {editingInvoice.released_at &&
+                      ` · ${t('finance.released_on', {
+                        defaultValue: 'Released to accounting on {{date}}',
+                        date: fmtDate(editingInvoice.released_at),
+                      })}`}
+                    {editingInvoice.approved_at &&
+                      t('finance.approved_by_on', {
+                        defaultValue: 'Approved by {{name}} on {{date}}',
+                        name: editingInvoice.approved_by_name || '-',
+                        date: fmtDate(editingInvoice.approved_at),
+                      })}
+                  </p>
+                )}
               </WideModalField>
             )}
           </WideModalSection>
@@ -3371,6 +3540,9 @@ export function InvoicesTab({ projectId }: { projectId: string }) {
                 contractLineOptions={
                   invoiceForm.direction === 'payable' ? contractLineChoices.data : undefined
                 }
+                poLineOptions={
+                  invoiceForm.direction === 'payable' && invoiceForm.purchase_order_id ? poLineChoices : undefined
+                }
               />
             </div>
           </WideModalSection>
@@ -3387,6 +3559,23 @@ export function InvoicesTab({ projectId }: { projectId: string }) {
                 className={inputCls}
               />
             </WideModalField>
+            {invoiceForm.direction === 'payable' && (
+              <WideModalField
+                label={t('finance.scheduled_payment_date', { defaultValue: 'Scheduled payment date' })}
+                span={2}
+                hint={t('finance.scheduled_payment_date_hint', {
+                  defaultValue: 'When you plan to pay. Payment runs and the cash-flow forecast use it before the due date.',
+                })}
+              >
+                <input
+                  type="date"
+                  value={invoiceForm.scheduled_payment_date}
+                  onChange={(e) => setInvoiceForm((f) => ({ ...f, scheduled_payment_date: e.target.value }))}
+                  className={inputCls}
+                  data-testid="invoice-scheduled-payment-date"
+                />
+              </WideModalField>
+            )}
             <WideModalField
               label={t('finance.notes', { defaultValue: 'Notes / Description' })}
               span={2}
@@ -3419,6 +3608,10 @@ function PaymentsTab({
   onGoToInvoices: () => void;
 }) {
   const { t } = useTranslation();
+  const paymentLayout = useLayoutCustomizer(
+    'finance.payment',
+    t('finance.payment_document', { defaultValue: 'Payment record' }),
+  );
 
   const {
     data: paymentPage,
@@ -3471,6 +3664,7 @@ function PaymentsTab({
 
   return (
     <Card padding="none">
+      {paymentLayout.drawer}
       {/* Header bar */}
       <div className="p-4 border-b border-border-light flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <p className="text-sm text-content-secondary">
@@ -3490,25 +3684,25 @@ function PaymentsTab({
         </Button>
       </div>
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
+        <table className="oe-table">
           <thead>
-            <tr className="border-b border-border-light bg-surface-secondary/50">
-              <th className="px-4 py-3 text-left font-medium text-content-tertiary">
+            <tr>
+              <th>
                 {t('finance.invoice_ref', { defaultValue: 'Invoice Ref' })}
               </th>
-              <th className="px-4 py-3 text-left font-medium text-content-tertiary">
+              <th>
                 {t('finance.payment_date', { defaultValue: 'Payment Date' })}
               </th>
-              <th className="px-4 py-3 text-right font-medium text-content-tertiary">
+              <th className="text-right">
                 {t('finance.amount', { defaultValue: 'Amount' })}
               </th>
-              <th className="px-4 py-3 text-left font-medium text-content-tertiary">
+              <th>
                 {t('finance.reference', { defaultValue: 'Reference' })}
               </th>
-              <th className="px-4 py-3 text-center font-medium text-content-tertiary">
+              <th className="text-center">
                 {t('common.status', { defaultValue: 'Status' })}
               </th>
-              <th className="px-4 py-3 text-right font-medium text-content-tertiary">
+              <th className="text-right">
                 {t('common.actions', { defaultValue: 'Actions' })}
               </th>
             </tr>
@@ -3517,21 +3711,20 @@ function PaymentsTab({
             {payments.map((p) => (
               <tr
                 key={p.id}
-                className="border-b border-border-light hover:bg-surface-secondary/30 transition-colors"
               >
-                <td className="px-4 py-3 font-mono text-xs text-content-primary">
+                <td className="font-mono text-xs">
                   {p.invoice_number || '\u2014'}
                 </td>
-                <td className="px-4 py-3 text-content-secondary">
+                <td className="text-content-secondary">
                   <DateDisplay value={p.payment_date} format="numeric" />
                 </td>
-                <td className="px-4 py-3 text-right">
+                <td className="text-right">
                   <MoneyDisplay amount={p.amount} currency={p.currency_code || p.currency} />
                 </td>
-                <td className="px-4 py-3 text-content-secondary font-mono text-xs">
+                <td className="text-content-secondary font-mono text-xs">
                   {p.reference || '\u2014'}
                 </td>
-                <td className="px-4 py-3 text-center">
+                <td className="text-center">
                   {(() => {
                     // PaymentResponse derives status server-side: "completed"
                     // for a forward payment, "refunded" for a refund. Fall
@@ -3544,11 +3737,12 @@ function PaymentsTab({
                     );
                   })()}
                 </td>
-                <td className="px-4 py-3 text-right">
+                <td className="text-right">
                   <RecordPdfButton
                     download={(locale) => downloadPaymentPdf(p.id, locale)}
                     locales={PURCHASING_DOCUMENT_LOCALES}
                     testId={`payment-pdf-${p.id}`}
+                    onCustomize={paymentLayout.open({ recordId: p.id, projectId: projectId || null })}
                   />
                 </td>
               </tr>
@@ -3557,10 +3751,10 @@ function PaymentsTab({
           {paymentTotals && (
             <tfoot>
               <tr className="bg-surface-secondary/60 font-semibold">
-                <td className="px-4 py-3 text-content-primary" colSpan={2}>
+                <td colSpan={2}>
                   {t('common.total', { defaultValue: 'Total' })}
                 </td>
-                <td className="px-4 py-3 text-right">
+                <td className="text-right">
                   <MultiCurrencyTotal items={paymentTotals.total} variant="inline" />
                 </td>
                 <td colSpan={3} />
@@ -3859,7 +4053,7 @@ function EVMTab({
                 {kpi.label}
               </div>
               <div
-                className={`text-xl font-bold tabular-nums ${indicatorColor || 'text-content-primary'}`}
+                className={`text-xl font-semibold tabular-nums ${indicatorColor || 'text-content-primary'}`}
               >
                 {kpi.isCurrency ? (
                   <MoneyDisplay

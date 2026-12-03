@@ -50,6 +50,7 @@ import {
 import type { RetrievalQuery, RetrievalResult, SavedSearch } from './types';
 import { fmtList, fmtFixed } from '@/shared/lib/formatters';
 import { compareNames } from '@/shared/lib/collator';
+import { PageHeader } from '@/shared/ui/PageHeader';
 
 type BadgeVariant = 'neutral' | 'blue' | 'success' | 'warning' | 'error';
 type SortMode = 'relevance' | 'date' | 'type';
@@ -400,19 +401,14 @@ export function RetrievalPage() {
   const rangeTo = Math.min(page * PAGE_SIZE, total);
 
   return (
-    <div className="space-y-5">
-      <div>
-        <h1 className="flex items-center gap-2 text-xl font-semibold text-content-primary">
-          <FileSearch className="h-5 w-5" />
-          {t('retrieval.title', { defaultValue: 'Find Records' })}
-        </h1>
-        <p className="mt-1 text-sm text-content-secondary">
-          {t('retrieval.subtitle', {
-            defaultValue:
-              'Search documents, correspondence and change orders in one place, ranked and with provenance.',
-          })}
-        </p>
-      </div>
+    <div className="space-y-5 animate-fade-in">
+      <PageHeader
+        srTitle={t('retrieval.title', { defaultValue: 'Find Records' })}
+        subtitle={t('retrieval.subtitle', {
+          defaultValue:
+            'Search documents, correspondence and change orders in one place, ranked and with provenance.',
+        })}
+      />
 
       <DismissibleInfo
         storageKey="retrieval-intro"
@@ -450,13 +446,13 @@ export function RetrievalPage() {
                 if (e.key === 'Enter') runSearch();
               }}
               placeholder={t('retrieval.text_ph', { defaultValue: 'Search the project record...' })}
-              className="w-full rounded-md border border-border-light bg-surface-primary ps-8 pe-2 py-2 text-sm text-content-primary"
+              className="oe-input ps-8"
             />
           </div>
           <button
             type="button"
             onClick={runSearch}
-            className="inline-flex items-center justify-center gap-1.5 rounded-md bg-oe-blue px-4 py-2 text-sm font-medium text-white"
+            className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-oe-blue px-4 py-2 text-sm font-medium text-white"
           >
             <Search className="h-4 w-4" />
             {t('retrieval.search', { defaultValue: 'Search' })}
@@ -478,7 +474,7 @@ export function RetrievalPage() {
                   if (e.key === 'Enter') runSearch();
                 }}
                 placeholder={t('retrieval.party_ph', { defaultValue: 'e.g. contractor-a' })}
-                className="rounded-md border border-border-light bg-surface-primary px-2 py-1 text-sm text-content-primary"
+                className="oe-input"
               />
             </label>
             <label className="flex flex-col gap-1 text-sm text-content-secondary">
@@ -486,7 +482,7 @@ export function RetrievalPage() {
               <select
                 value={recordType}
                 onChange={(e) => setRecordType(e.target.value)}
-                className="rounded-md border border-border-light bg-surface-primary px-2 py-1 text-sm text-content-primary"
+                className="oe-select"
               >
                 <option value="">{t('retrieval.type_any', { defaultValue: 'Any type' })}</option>
                 <option value="document">
@@ -509,7 +505,7 @@ export function RetrievalPage() {
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') runSearch();
                 }}
-                className="rounded-md border border-border-light bg-surface-primary px-2 py-1 text-sm text-content-primary"
+                className="oe-input"
               />
             </label>
             <label className="flex flex-col gap-1 text-sm text-content-secondary">
@@ -521,7 +517,7 @@ export function RetrievalPage() {
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') runSearch();
                 }}
-                className="rounded-md border border-border-light bg-surface-primary px-2 py-1 text-sm text-content-primary"
+                className="oe-input"
               />
             </label>
           </div>
@@ -586,7 +582,7 @@ export function RetrievalPage() {
               <select
                 value={sort}
                 onChange={(e) => setSort(e.target.value as SortMode)}
-                className="rounded-md border border-border-light bg-surface-primary px-2 py-1 text-xs text-content-primary"
+                className="oe-select oe-input-sm"
               >
                 <option value="relevance">
                   {t('retrieval.sort_relevance', { defaultValue: 'Relevance' })}
@@ -615,7 +611,7 @@ export function RetrievalPage() {
                 type="button"
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
                 disabled={page <= 1}
-                className="inline-flex items-center gap-1 rounded-md border border-border-light bg-surface-primary px-2.5 py-1 text-xs font-medium text-content-secondary transition-colors hover:bg-surface-secondary disabled:pointer-events-none disabled:opacity-40"
+                className="inline-flex items-center gap-1 rounded-lg border border-border-light bg-surface-primary px-2.5 py-1 text-xs font-medium text-content-secondary transition-colors hover:bg-surface-secondary disabled:pointer-events-none disabled:opacity-40"
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
                 {t('retrieval.prev', { defaultValue: 'Previous' })}
@@ -631,7 +627,7 @@ export function RetrievalPage() {
                 type="button"
                 onClick={() => setPage((p) => Math.min(pageCount, p + 1))}
                 disabled={page >= pageCount}
-                className="inline-flex items-center gap-1 rounded-md border border-border-light bg-surface-primary px-2.5 py-1 text-xs font-medium text-content-secondary transition-colors hover:bg-surface-secondary disabled:pointer-events-none disabled:opacity-40"
+                className="inline-flex items-center gap-1 rounded-lg border border-border-light bg-surface-primary px-2.5 py-1 text-xs font-medium text-content-secondary transition-colors hover:bg-surface-secondary disabled:pointer-events-none disabled:opacity-40"
               >
                 {t('retrieval.next', { defaultValue: 'Next' })}
                 <ChevronRight className="h-3.5 w-3.5" />

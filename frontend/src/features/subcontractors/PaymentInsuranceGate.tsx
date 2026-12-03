@@ -20,6 +20,7 @@ import { useToastStore } from '@/stores/useToastStore';
 import { getPaymentInsuranceCheck, overridePaymentInsurance, type PaymentApplication } from './api';
 import { describeComplianceReasons } from './complianceReasons';
 import { PaymentApprovalActions, type PaymentApprovalActionsProps } from './PaymentApprovalActions';
+import { useRoleReason } from '@/shared/lib/permissionReason';
 
 const MIN_REASON = 10;
 
@@ -39,6 +40,7 @@ export function PaymentInsuranceGate({ paymentId }: { paymentId: string }) {
   const role = useAuthStore((s) => s.userRole);
   const rank = (ROLE_RANK as Readonly<Record<string, number>>)[normalizeRole(role)] ?? Number.NEGATIVE_INFINITY;
   const isManager = rank >= ROLE_RANK.manager;
+  const isManagerReason = useRoleReason(isManager, 'manager');
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
 
@@ -80,7 +82,7 @@ export function PaymentInsuranceGate({ paymentId }: { paymentId: string }) {
 
   return (
     <div
-      className="rounded-md border border-rose-200 bg-rose-50 px-2 py-1.5 text-2xs text-rose-800 dark:border-rose-900/40 dark:bg-rose-950/20 dark:text-rose-200"
+      className="rounded-lg border border-semantic-error/30 bg-semantic-error-bg px-2 py-1.5 text-2xs text-semantic-error"
       role="alert"
       data-testid="insurance-gate-banner"
     >
@@ -89,17 +91,15 @@ export function PaymentInsuranceGate({ paymentId }: { paymentId: string }) {
         {t('subcontractors.insurance.gate_title', { defaultValue: 'Payment held: mandatory insurance has lapsed' })}
       </p>
       {data.reasons.length > 0 && <p className="mt-0.5">{describeComplianceReasons(data.reasons, t)}</p>}
-      {isManager && (
-        <Button
-          variant="secondary"
-          size="sm"
-          className="mt-1"
-          onClick={() => setOpen(true)}
-          data-testid="insurance-override-open"
-        >
-          {t('subcontractors.insurance.override_button', { defaultValue: 'Override with reason' })}
-        </Button>
-      )}
+      <Button disabledReason={isManagerReason}
+        variant="secondary"
+        size="sm"
+        className="mt-1"
+        onClick={() => setOpen(true)}
+        data-testid="insurance-override-open"
+      >
+        {t('subcontractors.insurance.override_button', { defaultValue: 'Override with reason' })}
+      </Button>
       <WideModal
         open={open}
         onClose={() => setOpen(false)}
@@ -127,7 +127,7 @@ export function PaymentInsuranceGate({ paymentId }: { paymentId: string }) {
           </>
         }
       >
-        <label className="block text-xs font-medium text-content-secondary mb-1" htmlFor={`ins-reason-${paymentId}`}>
+        <label className="oe-label" htmlFor={`ins-reason-${paymentId}`}>
           {t('subcontractors.insurance.override_reason', { defaultValue: 'Reason (at least 10 characters)' })}
         </label>
         <textarea
@@ -136,7 +136,7 @@ export function PaymentInsuranceGate({ paymentId }: { paymentId: string }) {
           onChange={(e) => setReason(e.target.value)}
           rows={4}
           maxLength={2000}
-          className="w-full rounded-lg border border-border bg-surface-primary px-3 py-2 text-sm"
+          className="oe-textarea"
           data-testid="insurance-override-reason"
         />
       </WideModal>

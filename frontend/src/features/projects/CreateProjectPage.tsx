@@ -6,6 +6,8 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { legalEntitiesApi } from '@/features/legal-entities/api';
+import { ProjectCompanyFields, type ProjectCompanyValue } from '@/features/legal-entities/ProjectCompanyFields';
 import { useNavigate } from 'react-router-dom';
 import {
   X, FolderPlus, AlertTriangle, MapPin, Map as MapIcon, CloudSun,
@@ -35,6 +37,8 @@ import { regionOptionLabel, type RegionOption } from './regionLabel';
 import { onlyChangedFields } from '@/shared/lib/apiHelpers';
 import { fmtFixed } from '@/shared/lib/formatters';
 import { PROJECT_LANGUAGES } from './projectLanguages';
+import { addressPatch, buildAddressPayload, formatPinText, isShortMapsLink, parseCoordinates } from './siteLocation';
+import { SitePinPicker } from './SitePinPicker';
 
 // English fallbacks for the computed `project_wizard.activity_opt.*` keys. The default used to be
 // the raw value, so until the key lands in a locale the screen shows the bare
@@ -224,6 +228,7 @@ const STANDARD_GROUPS: OptionGroup[] = [
       { value: 'birimfiyat', label: 'Birim Fiyat (Turkey)' },
       { value: 'nlsfb', label: 'NL/SfB (Netherlands)' },
       { value: 'knr', label: 'KNR / KNNR (Poland)' },
+      { value: 'hksmm4', label: 'HKSMM4 (Hong Kong)' },
     ],
   },
   {
@@ -409,6 +414,8 @@ type CreateMode = 'choose' | 'wizard' | 'classic';
 interface CreateProjectModalProps {
   open: boolean;
   onClose: () => void;
+  /** Edit mode only: open on this wizard step (5 = site address). */
+  initialStep?: number;
   /**
    * Slice 4 — edit mode. When set, the modal re-opens the SAME wizard
    * for an existing project: name/region/standard/currency/locale and
@@ -468,6 +475,7 @@ export function CreateProjectModal({
   open,
   onClose,
   editProjectId,
+  initialStep,
 }: CreateProjectModalProps) {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
@@ -542,8 +550,36 @@ export function CreateProjectModal({
   const [addressLon, setAddressLon] = useState<number | null>(null);
   // ISO 3166-1 alpha-2 resolved from geocoder or manual country input.
   const [countryCode, setCountryCode] = useState<string | null>(null);
+  const [company, setCompany] = useState<ProjectCompanyValue>({ entityId: null, branchId: null });
   // OC-11: precision of the geocoded location.
   const [locationPrecision, setLocationPrecision] = useState<string | null>(null);
+
+  // Typing over a picked suggestion drops its point; a new pick sets it again.
+  // A map pin survives plain text but gives way to pasted coordinates.
+  const [addressPinned, setAddressPinned] = useState(false);
+  function onAddressSearchChange(value: string) {
+    setAddressSearchQuery(value);
+    if (addressPinned && !parseCoordinates(value)) return;
+    setAddressLat(null);
+    setAddressLon(null);
+    setAddressPinned(false);
+  }
+
+  function onMapPin(pt: { lat: number; lng: number }) {
+    setAddressLat(pt.lat);
+    setAddressLon(pt.lng);
+    setAddressPinned(true);
+    if (!addressSearchQuery.trim() || parseCoordinates(addressSearchQuery)) {
+      setAddressSearchQuery(formatPinText(pt));
+    }
+  }
+
+  function onClearPin() {
+    setAddressLat(null);
+    setAddressLon(null);
+    setAddressPinned(false);
+    if (parseCoordinates(addressSearchQuery)) setAddressSearchQuery('');
+  }
 
   function applyAutocompleteSelection(sel: AddressAutocompleteSelection) {
     const parts = sel.address_parts ?? {};
@@ -609,6 +645,7 @@ export function CreateProjectModal({
     // Keep the search field in sync with the picked display name so the
     // dropdown closes cleanly and the user sees what they accepted.
     setAddressSearchQuery(sel.display_name);
+    setAddressPinned(false);
   }
 
   // Quick-create extras — all optional Phase-12 expansion fields the
@@ -676,6 +713,11 @@ export function CreateProjectModal({
       setAddressCity('');
       setAddressCountry('');
       setAddressPostal('');
+      setAddressSearchQuery('');
+      setAddressLat(null);
+      setAddressLon(null);
+      setCountryCode(null);
+      setLocationPrecision(null);
       setProjectCode('');
       setProjectType('');
       setWorks(null);
@@ -734,6 +776,16 @@ export function CreateProjectModal({
     if (!open || !isEdit || !editProject) return;
     if (prefilledFor === editProject.id) return;
     setForm(projectCoreForm(editProject, defaultCurrency));
+    // The site step shows the stored address so an edit starts from it.
+    const addr = editProject.address ?? null;
+    setAddressStreet(addr?.street ?? '');
+    setAddressCity(addr?.city ?? '');
+    setAddressCountry(addr?.country ?? '');
+    setAddressPostal(addr?.postal_code ?? '');
+    setAddressLat(typeof addr?.lat === 'number' ? addr.lat : null);
+    setAddressLon(typeof addr?.lng === 'number' ? addr.lng : null);
+    setAddressPinned(addr?.coord_source === 'pin');
+    setLocationPrecision(addr?.location_precision ?? null);
     if (editProfile) {
       setPreset(editProfile.profile.preset || 'custom');
       setActivity(editProfile.profile.activity ?? []);
@@ -745,11 +797,11 @@ export function CreateProjectModal({
     // Skip the chooser — jump straight into the guided wizard with
     // every visited step navigable for step-back editing.
     setMode('wizard');
-    setStep(1);
+    setStep(initialStep && initialStep >= 1 && initialStep <= STEP_COUNT ? initialStep : 1);
     setMaxStep(STEP_COUNT);
     setPrefilledFor(editProject.id);
     track('setup_rerun', { project_id: editProject.id });
-  }, [open, isEdit, editProject, editProfile, prefilledFor, track, defaultCurrency]);
+  }, [open, isEdit, editProject, editProfile, prefilledFor, track, defaultCurrency, initialStep]);
 
   const trimmedName = form.name.trim();
   const duplicateExists =
@@ -875,30 +927,17 @@ export function CreateProjectModal({
 
   const mutation = useMutation({
     mutationFn: async () => {
-      const addressParts = {
-        street: addressStreet.trim() || null,
-        city: addressCity.trim() || null,
-        country: addressCountry.trim() || null,
-        postal_code: addressPostal.trim() || null,
-        // Geocoded coordinates from the address autocomplete pick. The Geo
-        // Hub derives the project map anchor straight from these (keys
-        // ``lat``/``lng``) so a located project shows on the map with no
-        // extra geocoding (#284). Omitted (null) for hand-typed addresses.
+      const addressPayload = buildAddressPayload({
+        search: addressSearchQuery,
+        street: addressStreet,
+        city: addressCity,
+        country: addressCountry,
+        postal: addressPostal,
         lat: addressLat,
         lng: addressLon,
-        coord_source: addressLat != null && addressLon != null ? 'suggestion' : null,
-        location_precision: locationPrecision as ProjectAddress['location_precision'] ?? null,
-      };
-      // Coordinates alone shouldn't count as "has an address" for the
-      // null-vs-object decision; only the text parts do. (Coords are never
-      // present without a picked suggestion, which also fills the text, but
-      // keep the guard explicit so the contract is obvious.)
-      const hasAnyAddress = [
-        addressParts.street,
-        addressParts.city,
-        addressParts.country,
-        addressParts.postal_code,
-      ].some((v) => !!v);
+        pinned: addressPinned,
+        precision: locationPrecision as ProjectAddress['location_precision'] ?? null,
+      });
 
       // Custom picks send the normalized effective values (trimmed, and
       // uppercased for the currency code) instead of the raw input text.
@@ -912,7 +951,7 @@ export function CreateProjectModal({
         currency:
           form.currency === '__custom__' ? effectiveCurrency.toUpperCase() : form.currency,
         regional_factor: clampFactor(regionalFactorStr),
-        address: hasAnyAddress ? addressParts : null,
+        address: addressPayload,
         // Optional Phase-12 expansion fields — only include when filled
         // so an untouched Quick-create form still posts a minimal body.
         project_code: projectCode.trim() || null,
@@ -932,9 +971,11 @@ export function CreateProjectModal({
       if (isEdit && editProjectId) {
         // Rebuild the baseline the wizard was seeded with, so the save carries
         // only what the user actually edited. See `projectCoreForm`.
-        await projectsApi.update(
-          editProjectId,
-          onlyChangedFields(
+        // Prefilled from the stored address; an unchanged one is left out of the PATCH.
+        const addrPatch = addressPatch(editProject?.address, addressPayload);
+        await projectsApi.update(editProjectId, {
+          ...(addrPatch !== undefined ? { address: addrPatch } : {}),
+          ...onlyChangedFields(
             {
               name: data.name,
               description: data.description,
@@ -946,12 +987,19 @@ export function CreateProjectModal({
             form,
             projectCoreForm(editProject, defaultCurrency),
           ),
-        );
+        });
         await projectsApi.applyProfile(editProjectId, buildSpec());
         return { id: editProjectId } as Project;
       }
 
       const project = await projectsApi.create(data);
+      if (company.entityId) {
+        try {
+          await legalEntitiesApi.assignProject(project.id, company.entityId, company.branchId);
+        } catch {
+          // The project exists; its company can be set from Project Settings.
+        }
+      }
       // Best-effort profile apply — a failure here must not lose the
       // already-created project; we surface a soft warning instead.
       try {
@@ -1165,7 +1213,7 @@ export function CreateProjectModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center"
+      className="fixed inset-0 z-modal flex items-center justify-center"
       onKeyDown={onKeyDownModal}
     >
       <div
@@ -1188,7 +1236,7 @@ export function CreateProjectModal({
               <FolderPlus size={20} className="text-oe-blue" />
             </div>
             <div>
-              <h2 id="cpw-title" className="text-lg font-semibold text-content-primary">
+              <h2 id="cpw-title" className="oe-section-title">
                 {isEdit
                   ? t('project_wizard.edit_setup_title', {
                       defaultValue: 'Edit project setup',
@@ -1216,7 +1264,7 @@ export function CreateProjectModal({
             aria-label={t('common.close', { defaultValue: 'Close' })}
             className="flex h-8 w-8 items-center justify-center rounded-lg text-content-tertiary hover:text-content-primary hover:bg-surface-secondary transition-colors"
           >
-            <X size={18} />
+            <X size={20} />
           </button>
         </div>
 
@@ -1236,7 +1284,7 @@ export function CreateProjectModal({
             >
               {Array.from({ length: STEP_COUNT }, (_, i) => i + 1).map((s) => {
                 const navigable = s <= maxStep && s !== step;
-                const dotCls = `flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-semibold ring-4 ring-surface-elevated transition-colors ${
+                const dotCls = `flex h-6 w-6 items-center justify-center rounded-full text-2xs font-semibold ring-4 ring-surface-elevated transition-colors ${
                   s < step
                     ? 'bg-oe-blue text-white'
                     : s === step
@@ -1252,18 +1300,18 @@ export function CreateProjectModal({
                         aria-label={STEP_TITLES[s - 1]}
                         className={dotCls + ' cursor-pointer hover:opacity-90'}
                       >
-                        {s < step ? <Check size={13} /> : s}
+                        {s < step ? <Check size={14} /> : s}
                       </button>
                     ) : (
                       <div
                         className={dotCls}
                         aria-current={s === step ? 'step' : undefined}
                       >
-                        {s < step ? <Check size={13} /> : s}
+                        {s < step ? <Check size={14} /> : s}
                       </div>
                     )}
                     <span
-                      className={`hidden sm:block text-[10px] leading-tight text-center truncate max-w-[88px] ${
+                      className={`hidden sm:block text-2xs leading-tight text-center truncate max-w-[88px] ${
                         s === step
                           ? 'text-content-secondary font-medium'
                           : 'text-content-quaternary'
@@ -1305,7 +1353,7 @@ export function CreateProjectModal({
               <button
                 type="button"
                 onClick={() => { setMode('classic'); setStep(1); }}
-                className="group w-full text-left rounded-xl border border-border-light hover:border-oe-blue hover:bg-oe-blue/5 transition-all p-4 flex items-start gap-3.5"
+                className="group w-full text-left rounded-xl border border-border-light hover:border-oe-blue hover:bg-oe-blue/5 transition-all p-4 flex items-start gap-3"
               >
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-oe-blue/10 text-oe-blue">
                   <Zap size={20} />
@@ -1326,7 +1374,7 @@ export function CreateProjectModal({
               <button
                 type="button"
                 onClick={() => { setMode('wizard'); setStep(1); setMaxStep(1); }}
-                className="group w-full text-left rounded-xl border border-border-light hover:border-oe-blue hover:bg-oe-blue/5 transition-all p-4 flex items-start gap-3.5"
+                className="group w-full text-left rounded-xl border border-border-light hover:border-oe-blue hover:bg-oe-blue/5 transition-all p-4 flex items-start gap-3"
               >
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-surface-secondary text-content-secondary">
                   <Wand2 size={20} />
@@ -1366,11 +1414,11 @@ export function CreateProjectModal({
                 <div>
                   <label
                     htmlFor="qc-name"
-                    className="text-sm font-medium text-content-primary block mb-1.5"
+                    className="oe-label"
                   >
                     {t('projects.project_name')}
-                    <span aria-hidden className="ml-0.5 text-red-600 dark:text-red-400">*</span>
-                    <span className="ml-1.5 rounded-full bg-red-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-red-600 dark:bg-red-900/30 dark:text-red-300">
+                    <span aria-hidden className="ml-0.5 text-semantic-error">*</span>
+                    <span className="ml-1.5 rounded-full bg-semantic-error-bg px-1.5 py-0.5 text-2xs font-semibold uppercase tracking-wide text-semantic-error">
                       {t('projects.create.required_badge', { defaultValue: 'Required' })}
                     </span>
                   </label>
@@ -1384,13 +1432,13 @@ export function CreateProjectModal({
                   />
                 </div>
                 {duplicateExists && (
-                  <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-900/20 dark:border-amber-800 px-3 py-2 -mt-2">
-                    <AlertTriangle size={16} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                  <div className="flex items-start gap-2 rounded-lg border border-semantic-warning/30 bg-semantic-warning-bg px-3 py-2 -mt-2">
+                    <AlertTriangle size={16} className="text-semantic-warning shrink-0 mt-0.5" />
                     <div className="text-xs">
-                      <p className="font-medium text-amber-900 dark:text-amber-200">
+                      <p className="font-medium text-semantic-warning">
                         {t('projects.duplicate_name_warning', { defaultValue: 'A project with this name already exists.' })}
                       </p>
-                      <p className="text-amber-800 dark:text-amber-300 mt-0.5">
+                      <p className="text-semantic-warning mt-0.5">
                         {duplicateConfirmed
                           ? t('projects.duplicate_name_confirm_again_create', { defaultValue: 'Click Create again to proceed anyway.' })
                           : t('projects.duplicate_name_confirm_hint_create', { defaultValue: 'Change the name, or click Create again to proceed anyway.' })}
@@ -1414,7 +1462,7 @@ export function CreateProjectModal({
                   <span className="text-xs font-semibold uppercase tracking-wide text-content-tertiary">
                     {t('projects.create.optional_section', { defaultValue: 'Optional details' })}
                   </span>
-                  <span className="flex items-center gap-1 text-[11px] font-medium text-content-tertiary">
+                  <span className="flex items-center gap-1 text-2xs font-medium text-content-tertiary">
                     {optionalOpen
                       ? t('projects.create.optional_hide', { defaultValue: 'Hide' })
                       : t('projects.create.optional_show', { defaultValue: 'Show' })}
@@ -1432,15 +1480,15 @@ export function CreateProjectModal({
                 >
                 {/* Description & notes */}
                 <div className="rounded-xl border border-border-light bg-surface-primary/40 p-4 space-y-3">
-                  <div className="flex items-center gap-2.5">
+                  <div className="flex items-center gap-2">
                     <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-oe-blue/10 text-oe-blue">
-                      <FileText size={15} />
+                      <FileText size={16} />
                     </span>
                     <div>
                       <p className="text-sm font-semibold text-content-primary">
                         {t('projects.create.grp_description_title', { defaultValue: 'Description & notes' })}
                       </p>
-                      <p className="text-[11px] text-content-tertiary">
+                      <p className="text-2xs text-content-tertiary">
                         {t('projects.create.grp_description_sub', { defaultValue: 'Scope, context - anything useful later. Optional.' })}
                       </p>
                     </div>
@@ -1451,26 +1499,27 @@ export function CreateProjectModal({
                     onChange={(e) => set('description', e.target.value)}
                     placeholder={t('projects.description_placeholder', { defaultValue: 'Project description, scope, notes...' })}
                     rows={2}
-                    className="w-full rounded-lg border border-border px-3 py-2.5 text-sm text-content-primary placeholder:text-content-tertiary bg-surface-primary focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent transition-all duration-fast ease-oe hover:border-content-tertiary resize-none"
+                    className="oe-textarea resize-none"
                   />
                 </div>
 
                 {/* Classification & localization */}
                 <div className="rounded-xl border border-border-light bg-surface-primary/40 p-4 space-y-3">
-                  <div className="flex items-center gap-2.5">
+                  <div className="flex items-center gap-2">
                     <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-oe-blue/10 text-oe-blue">
-                      <Globe size={15} />
+                      <Globe size={16} />
                     </span>
                     <div>
                       <p className="text-sm font-semibold text-content-primary">
                         {t('projects.create.grp_localization_title', { defaultValue: 'Classification & localization' })}
                       </p>
-                      <p className="text-[11px] text-content-tertiary">
+                      <p className="text-2xs text-content-tertiary">
                         {t('projects.create.grp_localization_sub', { defaultValue: 'Region, standard, currency and language. Optional - editable later.' })}
                       </p>
                     </div>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {!isEdit && <ProjectCompanyFields value={company} onChange={setCompany} prefill />}
                   <div>
                     <GroupedSelectField
                       label={t('projects.region', { defaultValue: 'Region' })}
@@ -1530,7 +1579,7 @@ export function CreateProjectModal({
                     )}
                     {effectiveCurrency
                       ? (
-                        <p className="mt-1 text-[11px] text-content-tertiary">
+                        <p className="mt-1 text-2xs text-content-tertiary">
                           {t('projects.currency_drives_totals', {
                             defaultValue: 'All amounts in this project use {{currency}}. You can change it here or later in Project Settings.',
                             currency: effectiveCurrency,
@@ -1538,7 +1587,7 @@ export function CreateProjectModal({
                         </p>
                       )
                       : (
-                        <p className="mt-1 text-[11px] text-content-tertiary">
+                        <p className="mt-1 text-2xs text-content-tertiary">
                           {t('projects.currency_pick_hint', {
                             defaultValue: 'Pick the currency for this project. Left blank, amounts have no currency until you set one.',
                           })}
@@ -1566,7 +1615,7 @@ export function CreateProjectModal({
                     aria-controls="qc-optional-more"
                     className="group flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-oe-blue/40 bg-oe-blue/5 px-4 py-3 text-sm font-medium text-oe-blue transition-colors hover:bg-oe-blue/10"
                   >
-                    <Plus size={15} />
+                    <Plus size={16} />
                     {t('projects.create.show_more', { defaultValue: 'Show all options' })}
                     <ChevronDown size={14} className="transition-transform group-hover:translate-y-0.5" />
                   </button>
@@ -1579,15 +1628,15 @@ export function CreateProjectModal({
                 >
                 {/* Identification */}
                 <div className="rounded-xl border border-border-light bg-surface-primary/40 p-4 space-y-3">
-                  <div className="flex items-center gap-2.5">
+                  <div className="flex items-center gap-2">
                     <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-oe-blue/10 text-oe-blue">
-                      <Hash size={15} />
+                      <Hash size={16} />
                     </span>
                     <div>
                       <p className="text-sm font-semibold text-content-primary">
                         {t('projects.create.grp_identification_title', { defaultValue: 'Identification' })}
                       </p>
-                      <p className="text-[11px] text-content-tertiary">
+                      <p className="text-2xs text-content-tertiary">
                         {t('projects.create.grp_identification_sub', { defaultValue: 'Code, type and client. Optional - auto-filled where possible.' })}
                       </p>
                     </div>
@@ -1606,7 +1655,7 @@ export function CreateProjectModal({
                       onChange={(e) => setProjectCode(e.target.value)}
                       maxLength={50}
                       placeholder={t('projects.project_code_placeholder', { defaultValue: 'Auto-generated if left blank' })}
-                      className="h-10 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm text-content-primary placeholder:text-content-tertiary focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent"
+                      className="oe-input oe-input-lg"
                     />
                   </div>
                   <div>
@@ -1622,7 +1671,7 @@ export function CreateProjectModal({
                       onChange={(e) => setProjectType(e.target.value)}
                       maxLength={50}
                       placeholder={t('projects.project_type_placeholder', { defaultValue: 'e.g. Residential, Infrastructure' })}
-                      className="h-10 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm text-content-primary placeholder:text-content-tertiary focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent"
+                      className="oe-input oe-input-lg"
                     />
                   </div>
                   <div className="sm:col-span-2">
@@ -1638,7 +1687,7 @@ export function CreateProjectModal({
                       onChange={(e) => setClientName(e.target.value)}
                       maxLength={36}
                       placeholder={t('projects.client_owner_placeholder', { defaultValue: 'Client or owner name' })}
-                      className="h-10 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm text-content-primary placeholder:text-content-tertiary focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent"
+                      className="oe-input oe-input-lg"
                     />
                   </div>
                   <div className="sm:col-span-2">
@@ -1649,15 +1698,15 @@ export function CreateProjectModal({
 
                 {/* Site address */}
                 <div className="rounded-xl border border-border-light bg-surface-primary/40 p-4 space-y-3">
-                  <div className="flex items-center gap-2.5">
+                  <div className="flex items-center gap-2">
                     <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-oe-blue/10 text-oe-blue">
-                      <MapPin size={15} />
+                      <MapPin size={16} />
                     </span>
                     <div>
                       <p className="text-sm font-semibold text-content-primary">
                         {t('projects.address', { defaultValue: 'Site address' })}
                       </p>
-                      <p className="text-[11px] text-content-tertiary">
+                      <p className="text-2xs text-content-tertiary">
                         {t('projects.address_hint', { defaultValue: 'Optional - enables the location map and weather forecast' })}
                       </p>
                     </div>
@@ -1667,15 +1716,22 @@ export function CreateProjectModal({
                       can still type/edit each part manually. */}
                   <AddressAutocomplete
                     value={addressSearchQuery}
-                    onChange={setAddressSearchQuery}
+                    onChange={onAddressSearchChange}
                     onSelect={applyAutocompleteSelection}
                     ariaLabel={t('projects.address_search', { defaultValue: 'Search address' })}
                   />
+                  <SiteSearchHint query={addressSearchQuery} />
+                <SitePinPicker
+                  pin={addressLat != null && addressLon != null ? { lat: addressLat, lng: addressLon } : null}
+                  onPin={onMapPin}
+                  onClear={onClearPin}
+                  defaultOpen={initialStep === 5}
+                />
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <input type="text" value={addressStreet} onChange={(e) => setAddressStreet(e.target.value)} aria-label={t('projects.address_street', { defaultValue: 'Street & number' })} placeholder={t('projects.address_street', { defaultValue: 'Street & number' })} className="h-10 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm text-content-primary placeholder:text-content-tertiary focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent" />
-                    <input type="text" value={addressCity} onChange={(e) => setAddressCity(e.target.value)} aria-label={t('projects.address_city', { defaultValue: 'City' })} placeholder={t('projects.address_city', { defaultValue: 'City' })} className="h-10 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm text-content-primary placeholder:text-content-tertiary focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent" />
-                    <input type="text" value={addressCountry} onChange={(e) => setAddressCountry(e.target.value)} aria-label={t('projects.address_country', { defaultValue: 'Country' })} placeholder={t('projects.address_country', { defaultValue: 'Country' })} className="h-10 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm text-content-primary placeholder:text-content-tertiary focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent" />
-                    <input type="text" value={addressPostal} onChange={(e) => setAddressPostal(e.target.value)} aria-label={t('projects.address_postal', { defaultValue: 'Postal code' })} placeholder={t('projects.address_postal', { defaultValue: 'Postal code' })} className="h-10 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm text-content-primary placeholder:text-content-tertiary focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent" />
+                    <input type="text" value={addressStreet} onChange={(e) => setAddressStreet(e.target.value)} aria-label={t('projects.address_street', { defaultValue: 'Street & number' })} placeholder={t('projects.address_street', { defaultValue: 'Street & number' })} className="oe-input oe-input-lg" />
+                    <input type="text" value={addressCity} onChange={(e) => setAddressCity(e.target.value)} aria-label={t('projects.address_city', { defaultValue: 'City' })} placeholder={t('projects.address_city', { defaultValue: 'City' })} className="oe-input oe-input-lg" />
+                    <input type="text" value={addressCountry} onChange={(e) => setAddressCountry(e.target.value)} aria-label={t('projects.address_country', { defaultValue: 'Country' })} placeholder={t('projects.address_country', { defaultValue: 'Country' })} className="oe-input oe-input-lg" />
+                    <input type="text" value={addressPostal} onChange={(e) => setAddressPostal(e.target.value)} aria-label={t('projects.address_postal', { defaultValue: 'Postal code' })} placeholder={t('projects.address_postal', { defaultValue: 'Postal code' })} className="oe-input oe-input-lg" />
                   </div>
                   <div className="flex items-center gap-4 pt-1 border-t border-border-light/60 mt-1">
                     <span className="text-xs text-content-tertiary">
@@ -1683,12 +1739,12 @@ export function CreateProjectModal({
                     </span>
                     <label className="inline-flex items-center gap-1.5 text-xs text-content-primary cursor-pointer">
                       <input type="checkbox" checked={mapEnabled} onChange={toggleMap} className="h-3.5 w-3.5 rounded border-border accent-oe-blue" />
-                      <MapIcon size={11} className="text-oe-blue" />
+                      <MapIcon size={12} className="text-oe-blue" />
                       {t('widget_settings.map', { defaultValue: 'Map' })}
                     </label>
                     <label className="inline-flex items-center gap-1.5 text-xs text-content-primary cursor-pointer">
                       <input type="checkbox" checked={weatherEnabled} onChange={toggleWeather} className="h-3.5 w-3.5 rounded border-border accent-oe-blue" />
-                      <CloudSun size={11} className="text-oe-blue" />
+                      <CloudSun size={12} className="text-oe-blue" />
                       {t('widget_settings.weather', { defaultValue: 'Weather' })}
                     </label>
                   </div>
@@ -1696,15 +1752,15 @@ export function CreateProjectModal({
 
                 {/* Schedule & budget */}
                 <div className="rounded-xl border border-border-light bg-surface-primary/40 p-4 space-y-3">
-                  <div className="flex items-center gap-2.5">
+                  <div className="flex items-center gap-2">
                     <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-oe-blue/10 text-oe-blue">
-                      <CalendarDays size={15} />
+                      <CalendarDays size={16} />
                     </span>
                     <div>
                       <p className="text-sm font-semibold text-content-primary">
                         {t('projects.create.grp_schedule_title', { defaultValue: 'Schedule & budget' })}
                       </p>
-                      <p className="text-[11px] text-content-tertiary">
+                      <p className="text-2xs text-content-tertiary">
                         {t('projects.create.grp_schedule_sub', { defaultValue: 'Dates, budget, contract value and the regional cost factor. Optional.' })}
                       </p>
                     </div>
@@ -1721,7 +1777,7 @@ export function CreateProjectModal({
                       type="date"
                       value={plannedStart}
                       onChange={(e) => setPlannedStart(e.target.value)}
-                      className="h-10 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent"
+                      className="oe-input oe-input-lg"
                     />
                   </div>
                   <div>
@@ -1736,7 +1792,7 @@ export function CreateProjectModal({
                       value={plannedEnd}
                       onChange={(e) => setPlannedEnd(e.target.value)}
                       min={plannedStart || undefined}
-                      className="h-10 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent"
+                      className="oe-input oe-input-lg"
                     />
                   </div>
                   <div>
@@ -1753,7 +1809,7 @@ export function CreateProjectModal({
                       onChange={(e) => setBudgetEstimate(e.target.value)}
                       maxLength={50}
                       placeholder={t('projects.budget_estimate_placeholder', { defaultValue: 'e.g. 1500000' })}
-                      className="h-10 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm text-content-primary tabular-nums placeholder:text-content-tertiary focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent"
+                      className="oe-input oe-input-lg tabular-nums"
                     />
                   </div>
                   <div>
@@ -1770,7 +1826,7 @@ export function CreateProjectModal({
                       onChange={(e) => setContractValue(e.target.value)}
                       maxLength={50}
                       placeholder={t('projects.contract_value_placeholder', { defaultValue: 'e.g. 1800000' })}
-                      className="h-10 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm text-content-primary tabular-nums placeholder:text-content-tertiary focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent"
+                      className="oe-input oe-input-lg tabular-nums"
                     />
                   </div>
                 </div>
@@ -1792,7 +1848,7 @@ export function CreateProjectModal({
                     onChange={(e) => setRegionalFactorStr(e.target.value)}
                     onBlur={() => setRegionalFactorStr(clampFactor(regionalFactorStr).toFixed(2))}
                     placeholder="1.00"
-                    className="h-10 w-full max-w-[200px] rounded-lg border border-border bg-surface-primary px-3 text-sm text-content-primary tabular-nums placeholder:text-content-tertiary focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent"
+                    className="oe-input oe-input-lg max-w-[200px] tabular-nums"
                   />
                   <p className="mt-1 text-xs text-content-tertiary">
                     {t('projects.regional_factor_hint', { defaultValue: 'Multiply all rates by this factor (e.g. 1.12 = +12% over base).' })}
@@ -1816,7 +1872,7 @@ export function CreateProjectModal({
                 </div>
               </div>
 
-              <p className="text-[11px] text-content-quaternary">
+              <p className="text-2xs text-content-quaternary">
                 {t('project_wizard.classic_defaults_note', {
                   defaultValue:
                     'Modules and lifecycle scope use the full-lifecycle default. Switch to the guided setup to tailor them, or change everything later in Project Settings.',
@@ -1838,13 +1894,13 @@ export function CreateProjectModal({
                 autoFocus
               />
               {duplicateExists && (
-                <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-900/20 dark:border-amber-800 px-3 py-2 -mt-2">
-                  <AlertTriangle size={16} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                <div className="flex items-start gap-2 rounded-lg border border-semantic-warning/30 bg-semantic-warning-bg px-3 py-2 -mt-2">
+                  <AlertTriangle size={16} className="text-semantic-warning shrink-0 mt-0.5" />
                   <div className="text-xs">
-                    <p className="font-medium text-amber-900 dark:text-amber-200">
+                    <p className="font-medium text-semantic-warning">
                       {t('projects.duplicate_name_warning', { defaultValue: 'A project with this name already exists.' })}
                     </p>
-                    <p className="text-amber-800 dark:text-amber-300 mt-0.5">
+                    <p className="text-semantic-warning mt-0.5">
                       {duplicateConfirmed
                         ? t('projects.duplicate_name_confirm_again', { defaultValue: 'Click Next again to proceed anyway.' })
                         : t('projects.duplicate_name_confirm_hint', { defaultValue: 'Change the name, or click Next again to proceed anyway.' })}
@@ -1853,7 +1909,7 @@ export function CreateProjectModal({
                 </div>
               )}
               <div>
-                <label className="text-sm font-medium text-content-primary block mb-1.5">
+                <label className="oe-label">
                   {t('projects.description', { defaultValue: 'Description' })}
                 </label>
                 <textarea
@@ -1861,7 +1917,7 @@ export function CreateProjectModal({
                   onChange={(e) => set('description', e.target.value)}
                   placeholder={t('projects.description_placeholder', { defaultValue: 'Project description, scope, notes...' })}
                   rows={3}
-                  className="w-full rounded-lg border border-border px-3 py-2.5 text-sm text-content-primary placeholder:text-content-tertiary bg-surface-primary focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent transition-all duration-fast ease-oe hover:border-content-tertiary resize-none"
+                  className="oe-textarea resize-none"
                 />
               </div>
             </div>
@@ -1872,6 +1928,7 @@ export function CreateProjectModal({
             <div className="space-y-4">
               <InfoHint text={t('projects.create_hint', { defaultValue: 'Region determines available cost databases and VAT rates. Classification standard defines the cost-structure schema for your BOQ. Currency sets all pricing in the BOQ.' })} />
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {!isEdit && <ProjectCompanyFields value={company} onChange={setCompany} prefill />}
                 <div>
                   <GroupedSelectField
                     label={t('projects.region', { defaultValue: 'Region' })}
@@ -1926,7 +1983,7 @@ export function CreateProjectModal({
                     />
                   )}
                   {effectiveCurrency && (
-                    <p className="mt-1 text-[11px] text-content-tertiary">
+                    <p className="mt-1 text-2xs text-content-tertiary">
                       {t('projects.currency_drives_totals', {
                         defaultValue: 'All amounts in this project use {{currency}}. You can change it here or later in Project Settings.',
                         currency: effectiveCurrency,
@@ -1942,7 +1999,7 @@ export function CreateProjectModal({
                 />
               </div>
               <div>
-                <label className="mb-1.5 block text-sm font-medium text-content-secondary">
+                <label className="oe-label">
                   {t('projects.regional_factor', { defaultValue: 'Regional Factor' })}
                 </label>
                 <input
@@ -1957,7 +2014,7 @@ export function CreateProjectModal({
                     setRegionalFactorStr(clampFactor(regionalFactorStr).toFixed(2))
                   }
                   placeholder="1.00"
-                  className="h-10 w-full max-w-[200px] rounded-lg border border-border bg-surface-primary px-3 text-sm text-content-primary tabular-nums placeholder:text-content-tertiary focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent"
+                  className="oe-input oe-input-lg max-w-[200px] tabular-nums"
                 />
                 <p className="mt-1 text-xs text-content-tertiary">
                   {t('projects.regional_factor_hint', { defaultValue: 'Multiply all rates by this factor (e.g. 1.12 = +12% over base).' })}
@@ -1971,7 +2028,7 @@ export function CreateProjectModal({
             <div className="space-y-3">
               <InfoHint text={t('project_wizard.type_hint', { defaultValue: 'Pick the closest match. This pre-selects the modules and route for your project - nothing is locked, you can refine on the next step.' })} />
               {presetsLoading && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {Array.from({ length: 6 }).map((_, i) => (
                     <div
                       key={i}
@@ -1985,15 +2042,15 @@ export function CreateProjectModal({
                 </div>
               )}
               {presetsError && !presetsLoading && (
-                <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-900/20 dark:border-amber-800 px-3 py-2 text-xs">
-                  <AlertTriangle size={15} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                  <span className="text-amber-800 dark:text-amber-300">
+                <div className="flex items-start gap-2 rounded-lg border border-semantic-warning/30 bg-semantic-warning-bg px-3 py-2 text-xs">
+                  <AlertTriangle size={16} className="text-semantic-warning shrink-0 mt-0.5" />
+                  <span className="text-semantic-warning">
                     {t('project_wizard.presets_error', { defaultValue: 'Couldn’t load project types. You can still continue with the default and refine modules later in Project Settings.' })}
                   </span>
                 </div>
               )}
               <div
-                className={`grid grid-cols-1 sm:grid-cols-2 gap-2.5 ${
+                className={`grid grid-cols-1 sm:grid-cols-2 gap-2 ${
                   presetsLoading || presetsError ? 'hidden' : ''
                 }`}
               >
@@ -2014,15 +2071,15 @@ export function CreateProjectModal({
                         <span className="text-sm font-semibold text-content-primary">
                           {t(p.label_key, { defaultValue: p.label_en })}
                         </span>
-                        {selected && <Check size={15} className="text-oe-blue shrink-0" />}
+                        {selected && <Check size={16} className="text-oe-blue shrink-0" />}
                       </div>
                       <p className="text-xs text-content-tertiary mt-1 leading-snug">
                         {t(`project_wizard.preset_blurb.${p.id}`, {
                           defaultValue: p.blurb_en,
                         })}
                       </p>
-                      <p className="text-[11px] text-content-quaternary mt-1.5 flex items-center gap-1">
-                        <Layers size={11} />
+                      <p className="text-2xs text-content-quaternary mt-1.5 flex items-center gap-1">
+                        <Layers size={12} />
                         {t('project_wizard.module_count', {
                           defaultValue: '{{n}} modules',
                           n: p.module_count,
@@ -2089,7 +2146,7 @@ export function CreateProjectModal({
                   ))}
                 </div>
               </div>
-              <label className="flex items-start gap-2.5 rounded-xl border border-border-light bg-surface-secondary/30 p-3 cursor-pointer">
+              <label className="flex items-start gap-2 rounded-xl border border-border-light bg-surface-secondary/30 p-3 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={focusMode}
@@ -2117,7 +2174,7 @@ export function CreateProjectModal({
                   <label className="text-sm font-semibold text-content-primary">
                     {t('projects.address', { defaultValue: 'Site address' })}
                   </label>
-                  <span className="text-[10px] text-content-quaternary">
+                  <span className="text-2xs text-content-quaternary">
                     {t('projects.address_hint', { defaultValue: 'Optional - enables the location map and weather forecast' })}
                   </span>
                 </div>
@@ -2125,15 +2182,22 @@ export function CreateProjectModal({
                     handler fills the structured inputs on pick. */}
                 <AddressAutocomplete
                   value={addressSearchQuery}
-                  onChange={setAddressSearchQuery}
+                  onChange={onAddressSearchChange}
                   onSelect={applyAutocompleteSelection}
                   ariaLabel={t('projects.address_search', { defaultValue: 'Search address' })}
                 />
+                <SiteSearchHint query={addressSearchQuery} />
+                <SitePinPicker
+                  pin={addressLat != null && addressLon != null ? { lat: addressLat, lng: addressLon } : null}
+                  onPin={onMapPin}
+                  onClear={onClearPin}
+                  defaultOpen={initialStep === 5}
+                />
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <input type="text" value={addressStreet} onChange={(e) => setAddressStreet(e.target.value)} placeholder={t('projects.address_street', { defaultValue: 'Street & number' })} className="h-10 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm text-content-primary placeholder:text-content-tertiary focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent" />
-                  <input type="text" value={addressCity} onChange={(e) => setAddressCity(e.target.value)} placeholder={t('projects.address_city', { defaultValue: 'City' })} className="h-10 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm text-content-primary placeholder:text-content-tertiary focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent" />
-                  <input type="text" value={addressCountry} onChange={(e) => setAddressCountry(e.target.value)} placeholder={t('projects.address_country', { defaultValue: 'Country' })} className="h-10 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm text-content-primary placeholder:text-content-tertiary focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent" />
-                  <input type="text" value={addressPostal} onChange={(e) => setAddressPostal(e.target.value)} placeholder={t('projects.address_postal', { defaultValue: 'Postal code' })} className="h-10 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm text-content-primary placeholder:text-content-tertiary focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent" />
+                  <input type="text" value={addressStreet} onChange={(e) => setAddressStreet(e.target.value)} placeholder={t('projects.address_street', { defaultValue: 'Street & number' })} className="oe-input oe-input-lg" />
+                  <input type="text" value={addressCity} onChange={(e) => setAddressCity(e.target.value)} placeholder={t('projects.address_city', { defaultValue: 'City' })} className="oe-input oe-input-lg" />
+                  <input type="text" value={addressCountry} onChange={(e) => setAddressCountry(e.target.value)} placeholder={t('projects.address_country', { defaultValue: 'Country' })} className="oe-input oe-input-lg" />
+                  <input type="text" value={addressPostal} onChange={(e) => setAddressPostal(e.target.value)} placeholder={t('projects.address_postal', { defaultValue: 'Postal code' })} className="oe-input oe-input-lg" />
                 </div>
                 <div className="flex items-center gap-4 pt-1 border-t border-border-light/60 mt-2">
                   <span className="text-xs text-content-tertiary">
@@ -2141,12 +2205,12 @@ export function CreateProjectModal({
                   </span>
                   <label className="inline-flex items-center gap-1.5 text-xs text-content-primary cursor-pointer">
                     <input type="checkbox" checked={mapEnabled} onChange={toggleMap} className="h-3.5 w-3.5 rounded border-border accent-oe-blue" />
-                    <MapIcon size={11} className="text-oe-blue" />
+                    <MapIcon size={12} className="text-oe-blue" />
                     {t('widget_settings.map', { defaultValue: 'Map' })}
                   </label>
                   <label className="inline-flex items-center gap-1.5 text-xs text-content-primary cursor-pointer">
                     <input type="checkbox" checked={weatherEnabled} onChange={toggleWeather} className="h-3.5 w-3.5 rounded border-border accent-oe-blue" />
-                    <CloudSun size={11} className="text-oe-blue" />
+                    <CloudSun size={12} className="text-oe-blue" />
                     {t('widget_settings.weather', { defaultValue: 'Weather' })}
                   </label>
                 </div>
@@ -2253,13 +2317,13 @@ export function CreateProjectModal({
               ? t('common.cancel')
               : (step === 1 && isEdit)
                 ? t('common.cancel')
-                : <span className="flex items-center gap-1"><ChevronLeft size={15} />{t('common.back', { defaultValue: 'Back' })}</span>}
+                : <span className="flex items-center gap-1"><ChevronLeft size={16} />{t('common.back', { defaultValue: 'Back' })}</span>}
           </Button>
           {mode === 'choose' ? null : mode === 'classic' || isLast ? (
             <div className="flex items-center gap-3 min-w-0">
               {!canSubmit && submitBlockReason && (
-                <span className="hidden sm:flex items-center gap-1 text-xs text-amber-700 dark:text-amber-300 min-w-0">
-                  <AlertTriangle size={13} className="shrink-0" />
+                <span className="hidden sm:flex items-center gap-1 text-xs text-semantic-warning min-w-0">
+                  <AlertTriangle size={14} className="shrink-0" />
                   <span className="truncate">{submitBlockReason}</span>
                 </span>
               )}
@@ -2300,7 +2364,7 @@ export function CreateProjectModal({
             >
               <span className="flex items-center gap-1">
                 {t('common.next', { defaultValue: 'Next' })}
-                <ChevronRight size={15} />
+                <ChevronRight size={16} />
               </span>
             </Button>
           )}
@@ -2317,8 +2381,8 @@ export function CreateProjectModal({
               aria-labelledby="cpw-discard-title"
               className="mx-6 max-w-sm rounded-xl border border-border-light bg-surface-elevated p-5 shadow-xl text-center"
             >
-              <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-amber-100 dark:bg-amber-900/30">
-                <AlertTriangle size={18} className="text-amber-600 dark:text-amber-400" />
+              <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-semantic-warning-bg">
+                <AlertTriangle size={20} className="text-semantic-warning" />
               </div>
               <p
                 id="cpw-discard-title"
@@ -2421,12 +2485,12 @@ function CustomValueInput({
         aria-invalid={invalid}
         className={`mt-2 h-10 w-full rounded-lg border bg-surface-primary px-3 text-sm text-content-primary placeholder:text-content-tertiary focus:outline-none focus:ring-2 focus:border-transparent ${
           invalid
-            ? 'border-amber-400 focus:ring-amber-400'
+            ? 'border-semantic-warning/60 focus:ring-semantic-warning/60'
             : 'border-border focus:ring-oe-blue'
         }`}
       />
       {invalid && (
-        <p className="mt-1 text-[11px] text-amber-700 dark:text-amber-400">
+        <p className="mt-1 text-2xs text-semantic-warning">
           {emptyHint}
         </p>
       )}
@@ -2448,10 +2512,10 @@ function OptionalLabel({
   return (
     <label
       htmlFor={htmlFor}
-      className="text-sm font-medium text-content-primary block mb-1.5"
+      className="oe-label"
     >
       {text}
-      <span className="ml-1.5 text-[11px] font-normal text-content-tertiary">
+      <span className="ml-1.5 text-2xs font-normal text-content-tertiary">
         ({optionalText})
       </span>
     </label>
@@ -2504,10 +2568,10 @@ function GroupedSelectField({
   const { t, i18n } = useTranslation();
   return (
     <div className="flex flex-col gap-1.5">
-      <label className="text-sm font-medium text-content-primary">
+      <label className="oe-label">
         {label}
         {optional && (
-          <span className="ml-1.5 text-[11px] font-normal text-content-tertiary">
+          <span className="ml-1.5 text-2xs font-normal text-content-tertiary">
             ({optionalText})
           </span>
         )}
@@ -2515,7 +2579,7 @@ function GroupedSelectField({
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="h-10 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm text-content-primary transition-all duration-fast ease-oe focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent hover:border-content-tertiary cursor-pointer appearance-none"
+        className="oe-select oe-input-lg cursor-pointer"
       >
         {placeholder && (
           <option value="" disabled>
@@ -2550,10 +2614,10 @@ function SelectField({
 }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <label className="text-sm font-medium text-content-primary">
+      <label className="oe-label">
         {label}
         {optional && (
-          <span className="ml-1.5 text-[11px] font-normal text-content-tertiary">
+          <span className="ml-1.5 text-2xs font-normal text-content-tertiary">
             ({optionalText})
           </span>
         )}
@@ -2561,7 +2625,7 @@ function SelectField({
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="h-10 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm text-content-primary transition-all duration-fast ease-oe focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent hover:border-content-tertiary cursor-pointer appearance-none"
+        className="oe-select oe-input-lg cursor-pointer"
       >
         {options.map((o) => (
           <option key={o.value} value={o.value}>
@@ -2571,4 +2635,33 @@ function SelectField({
       </select>
     </div>
   );
+}
+
+/** Says what the site search box will save when no suggestion is picked. */
+function SiteSearchHint({ query }: { query: string }) {
+  const { t } = useTranslation();
+  const q = query.trim();
+  if (!q) return null;
+  const pt = parseCoordinates(q);
+  if (pt) {
+    return (
+      <p className="text-xs text-semantic-success" role="status">
+        {t('projects.site_coords_recognised', {
+          defaultValue: 'Coordinates recognised: {{lat}}, {{lng}}. They are saved as the site pin.',
+          lat: pt.lat.toFixed(6),
+          lng: pt.lng.toFixed(6),
+        })}
+      </p>
+    );
+  }
+  if (isShortMapsLink(q)) {
+    return (
+      <p className="text-xs text-semantic-warning" role="status">
+        {t('projects.site_short_link', {
+          defaultValue: 'Short map links cannot be read. Open the link and copy the coordinates or the full address bar link.',
+        })}
+      </p>
+    );
+  }
+  return null;
 }

@@ -21,8 +21,16 @@ from typing import TYPE_CHECKING
 from fastapi import HTTPException, status
 from sqlalchemy import select
 
+from app.core.validation.gate import run_gate
 from app.modules.temporary_works import register
 from app.modules.temporary_works.models import TemporaryWorksItem, TemporaryWorksPermit
+from app.modules.temporary_works.validators import (
+    ITEM_FIELDS,
+    PERMIT_FIELDS,
+    TEMPORARY_WORKS_RULE_SET,
+    item_snapshot,
+    permit_snapshot,
+)
 
 if TYPE_CHECKING:
     from sqlalchemy.ext.asyncio import AsyncSession
@@ -84,6 +92,7 @@ class TemporaryWorksService:
 
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
+        self.findings: list[dict] = []
 
     # -- Items --------------------------------------------------------------
 
@@ -95,6 +104,7 @@ class TemporaryWorksService:
     ) -> TemporaryWorksItem:
         """Create a temporary-works item (409 if the reference is already used)."""
         await self._require_unique_reference(project_id, payload.reference)
+        self.findings = await run_gate(item_snapshot(payload), TEMPORARY_WORKS_RULE_SET, target_type="temporary_works")
         item = TemporaryWorksItem(
             project_id=project_id,
             reference=payload.reference,
@@ -172,6 +182,14 @@ class TemporaryWorksService:
         new_reference = data.get("reference")
         if new_reference is not None and new_reference != item.reference:
             await self._require_unique_reference(project_id, new_reference, exclude_item_id=item_id)
+        if data.keys() & set(ITEM_FIELDS):
+            self.findings = await run_gate(
+                item_snapshot(item, data),
+                TEMPORARY_WORKS_RULE_SET,
+                target_type="temporary_works",
+                target_id=str(item_id),
+                before=item_snapshot(item, {}),
+            )
         for key, value in data.items():
             setattr(item, key, value)
         await self.session.flush()
@@ -199,6 +217,9 @@ class TemporaryWorksService:
         can never straddle two projects.
         """
         await self._require_item_in_project(project_id, item_id)
+        self.findings = await run_gate(
+            permit_snapshot(payload), TEMPORARY_WORKS_RULE_SET, target_type="temporary_works_permit"
+        )
         permit = TemporaryWorksPermit(
             project_id=project_id,
             item_id=item_id,
@@ -270,6 +291,14 @@ class TemporaryWorksService:
         """Patch (or close) a permit; only provided fields are changed."""
         permit = await self.require_permit(project_id, permit_id)
         data = payload.model_dump(exclude_unset=True)
+        if data.keys() & set(PERMIT_FIELDS):
+            self.findings = await run_gate(
+                permit_snapshot(permit, data),
+                TEMPORARY_WORKS_RULE_SET,
+                target_type="temporary_works_permit",
+                target_id=str(permit_id),
+                before=permit_snapshot(permit, {}),
+            )
         for key, value in data.items():
             setattr(permit, key, value)
         await self.session.flush()

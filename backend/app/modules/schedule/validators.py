@@ -32,6 +32,7 @@ judged on the DEFAULT week, where the rule cannot fire and says nothing.
 from __future__ import annotations
 
 import logging
+from datetime import date
 from typing import Any
 
 from app.core.validation.engine import (
@@ -43,6 +44,7 @@ from app.core.validation.engine import (
     rule_registry,
 )
 from app.core.validation.messages import DEFAULT_LOCALE, translate
+from app.modules.schedule.constraints import DATED_CONSTRAINT_TYPES, normalize_constraint
 from app.modules.schedule.service import compute_duration, get_work_calendar
 
 logger = logging.getLogger(__name__)
@@ -284,6 +286,169 @@ class DatesMatchImportSource(ValidationRule):
         return results
 
 
+class DurationFollowsBillQuantity(ValidationRule):
+    """A BOQ-linked activity sized for a quantity the bill no longer holds.
+
+    Reads ``position_quantities`` (``{position_id: quantity}``) from the payload
+    and, per activity linked to exactly one position, the quantity its duration
+    was sized for (``metadata.quantity``). Fails where the two differ and the
+    duration is not pinned by hand (``metadata.duration_locked``): the dates no
+    longer follow the bill. Rows without a recorded quantity are not judged.
+    """
+
+    rule_id = "schedule_quality.duration_follows_bill_quantity"
+    name = "Duration follows the BOQ quantity"
+    standard = SCHEDULE_RULE_SET
+    severity = Severity.WARNING
+    category = RuleCategory.CONSISTENCY
+    description = "Flags a BOQ-linked activity whose duration was sized for a quantity the bill no longer holds."
+
+    async def validate(self, context: ValidationContext) -> list[RuleResult]:
+        from app.modules.schedule.boq_followup import DURATION_LOCKED_KEY, to_decimal
+
+        data = context.data
+        quantities = data.get("position_quantities") if isinstance(data, dict) else None
+        if not isinstance(quantities, dict) or not quantities:
+            return []
+        locale = _locale(context)
+        results: list[RuleResult] = []
+        for activity in _activities(context):
+            linked = activity.get("boq_position_ids") or []
+            meta = activity.get("metadata") if isinstance(activity.get("metadata"), dict) else {}
+            if len(linked) != 1 or meta.get(DURATION_LOCKED_KEY):
+                continue
+            sized_for = to_decimal(meta.get("quantity"))
+            current = to_decimal(quantities.get(str(linked[0])))
+            if sized_for is None or current is None:
+                continue
+            passed = sized_for == current
+            results.append(
+                RuleResult(
+                    rule_id=self.rule_id,
+                    rule_name=self.name,
+                    severity=self.severity,
+                    category=self.category,
+                    passed=passed,
+                    message=translate("common.ok", locale=locale)
+                    if passed
+                    else translate(
+                        f"{self.rule_id}.fail",
+                        locale=locale,
+                        activity=_label(activity),
+                        planned=str(sized_for),
+                        current=str(current),
+                    ),
+                    element_ref=str(activity.get("id")) if activity.get("id") else None,
+                    details={"planned_quantity": str(sized_for), "bill_quantity": str(current)},
+                    suggestion=None if passed else translate(f"{self.rule_id}.suggestion", locale=locale),
+                )
+            )
+        return results
+
+
+class ConstraintDateMissing(ValidationRule):
+    """A dated constraint (start no earlier, must finish on ...) without a date.
+
+    The scheduler cannot honour it and ignores it, so the plan silently
+    differs from what the constraint says. Rows with no constraint, or with
+    ``as_soon_as_possible`` / ``as_late_as_possible``, are not judged.
+    """
+
+    rule_id = "schedule_quality.constraint_date_missing"
+    name = "Dated constraint has a date"
+    standard = SCHEDULE_RULE_SET
+    severity = Severity.ERROR
+    category = RuleCategory.CONSISTENCY
+    description = "Flags an activity whose date constraint carries no readable constraint date."
+
+    async def validate(self, context: ValidationContext) -> list[RuleResult]:
+        locale = _locale(context)
+        results: list[RuleResult] = []
+        for activity in _activities(context):
+            c_type = normalize_constraint(activity.get("constraint_type"))
+            if c_type not in DATED_CONSTRAINT_TYPES:
+                continue
+            passed = _day(activity.get("constraint_date")) is not None
+            results.append(
+                RuleResult(
+                    rule_id=self.rule_id,
+                    rule_name=self.name,
+                    severity=self.severity,
+                    category=self.category,
+                    passed=passed,
+                    message=translate("common.ok", locale=locale)
+                    if passed
+                    else translate(f"{self.rule_id}.fail", locale=locale, activity=_label(activity), constraint=c_type),
+                    element_ref=str(activity.get("id")) if activity.get("id") else None,
+                    details={"constraint_type": c_type},
+                    suggestion=None if passed else translate(f"{self.rule_id}.suggestion", locale=locale),
+                )
+            )
+        return results
+
+
+class ConstraintConflictsWithLogic(ValidationRule):
+    """A ``must_*`` date earlier than the date the predecessors allow.
+
+    Reads ``early_start_date`` / ``early_finish_date`` (the network-driven
+    dates, ISO) from each row and warns where a mandatory start or finish falls
+    before them: the constraint overrides the logic and the schedule shows
+    negative float. Rows that carry no network-driven dates are not judged.
+    """
+
+    rule_id = "schedule_quality.constraint_conflict"
+    name = "Mandatory constraint agrees with the logic"
+    standard = SCHEDULE_RULE_SET
+    severity = Severity.WARNING
+    category = RuleCategory.CONSISTENCY
+    description = "Flags a must-start-on or must-finish-on date that precedes what the predecessors allow."
+
+    async def validate(self, context: ValidationContext) -> list[RuleResult]:
+        locale = _locale(context)
+        results: list[RuleResult] = []
+        for activity in _activities(context):
+            c_type = normalize_constraint(activity.get("constraint_type"))
+            if c_type not in ("must_start_on", "must_finish_on"):
+                continue
+            wanted = _day(activity.get("constraint_date"))
+            earliest = _day(activity.get("early_start_date" if c_type == "must_start_on" else "early_finish_date"))
+            if wanted is None or earliest is None:
+                continue
+            days = (earliest - wanted).days
+            passed = days <= 0
+            results.append(
+                RuleResult(
+                    rule_id=self.rule_id,
+                    rule_name=self.name,
+                    severity=self.severity,
+                    category=self.category,
+                    passed=passed,
+                    message=translate("common.ok", locale=locale)
+                    if passed
+                    else translate(
+                        f"{self.rule_id}.fail",
+                        locale=locale,
+                        activity=_label(activity),
+                        constraint=c_type,
+                        date=wanted.isoformat(),
+                        days=days,
+                    ),
+                    element_ref=str(activity.get("id")) if activity.get("id") else None,
+                    details={"late_by_days": max(days, 0)},
+                    suggestion=None if passed else translate(f"{self.rule_id}.suggestion", locale=locale),
+                )
+            )
+        return results
+
+
+def _day(value: Any) -> date | None:
+    """An ISO date from a row value, or None."""
+    try:
+        return date.fromisoformat(str(value).strip()[:10])
+    except ValueError:
+        return None
+
+
 # ── Progress sheet rules ────────────────────────────────────────────────────
 # An uploaded progress sheet is validated through the engine before anything
 # is applied. Payload ``{"rows": [...]}``, one dict per sheet row (built in
@@ -441,15 +606,341 @@ class ProgressSheetPlausibility(_SheetRule):
         return out
 
 
+class SnapshotCostCoverage(ValidationRule):
+    """Warns when the 4D cost-at-date view can place too little of the budget on model elements."""
+
+    rule_id = "schedule.4d.cost_coverage_low"
+    name = "4D cost coverage"
+    standard = SCHEDULE_RULE_SET
+    severity = Severity.WARNING
+    category = RuleCategory.COMPLETENESS
+    description = (
+        "Budget that no linked element carries cannot be shown next to the model. "
+        "Below 80% the cost-at-date view under-represents the programme."
+    )
+
+    async def validate(self, context: ValidationContext) -> list[RuleResult]:
+        """One finding when ``data['cost_snapshot']`` reports cost data with coverage under the threshold."""
+        from app.modules.schedule.snapshot_cost import COVERAGE_LOW_PCT
+
+        data = context.data if isinstance(context.data, dict) else {}
+        block = data.get("cost_snapshot")
+        if not isinstance(block, dict) or not block.get("has_cost_data"):
+            return []
+        try:
+            coverage = float(block.get("coverage_pct"))
+        except (TypeError, ValueError):
+            return []
+        if coverage >= COVERAGE_LOW_PCT:
+            return []
+        locale = _locale(context)
+        return [
+            RuleResult(
+                rule_id=self.rule_id,
+                rule_name=self.name,
+                severity=self.severity,
+                category=self.category,
+                passed=False,
+                message=translate(
+                    f"{self.rule_id}.fail", locale=locale, coverage=f"{coverage:.0f}", limit=f"{COVERAGE_LOW_PCT:.0f}"
+                ),
+                details={"coverage_pct": coverage, "unlinked_cost": block.get("unlinked_cost")},
+                suggestion=translate(f"{self.rule_id}.suggestion", locale=locale),
+            )
+        ]
+
+
+# ── Programme baselines ─────────────────────────────────────────────────────
+
+#: Rule set for the baselines of a schedule. Payload: ``{"baselines": [{"id",
+#: "name", "schedule_id", "is_active"}, ...]}``.
+BASELINE_RULE_SET = "schedule_baseline"
+
+
+class SingleApprovedBaselinePerSchedule(ValidationRule):
+    """At most one approved (active) baseline per schedule.
+
+    The printed Gantt, the overlay and EVM read "the" baseline of a schedule;
+    with two approved ones the answer depends on sort order. Approving through
+    the API keeps one; rows from the older free-form form can still hold two.
+    """
+
+    rule_id = "schedule_baseline.single_approved"
+    name = "One approved baseline per schedule"
+    standard = BASELINE_RULE_SET
+    severity = Severity.ERROR
+    category = RuleCategory.CONSISTENCY
+    description = "A schedule with more than one approved baseline has no unambiguous plan to compare against."
+
+    async def validate(self, context: ValidationContext) -> list[RuleResult]:
+        data = context.data if isinstance(context.data, dict) else {}
+        rows = [b for b in data.get("baselines") or [] if isinstance(b, dict) and b.get("schedule_id")]
+        locale = _locale(context)
+        by_schedule: dict[str, list[str]] = {}
+        for row in rows:
+            names = by_schedule.setdefault(str(row["schedule_id"]), [])
+            if row.get("is_active"):
+                names.append(str(row.get("name") or row.get("id")))
+        results: list[RuleResult] = []
+        for schedule_id, names in by_schedule.items():
+            passed = len(names) <= 1
+            results.append(
+                RuleResult(
+                    rule_id=self.rule_id,
+                    rule_name=self.name,
+                    severity=self.severity,
+                    category=self.category,
+                    passed=passed,
+                    message=translate("common.ok", locale=locale)
+                    if passed
+                    else translate(f"{self.rule_id}.fail", locale=locale, baselines=", ".join(sorted(names))),
+                    element_ref=schedule_id,
+                    details={"baselines": sorted(names)},
+                    suggestion=None if passed else translate(f"{self.rule_id}.suggestion", locale=locale),
+                )
+            )
+        return results
+
+
+# ── MS Project XML import ───────────────────────────────────────────────────
+
+#: Rule set for an uploaded MSPDI file before it is applied. Payload
+#: ``{"issues": [{"code", "ref", "name", ...params}]}`` from
+#: :meth:`MspdiDocument.validation_payload`; one failing result per issue whose
+#: ``element_ref`` is the task UID (or ``calendar:<uid>``).
+MSPDI_IMPORT_RULE_SET = "schedule_mspdi_import"
+
+
+class _MspdiIssueRule(ValidationRule):
+    standard = MSPDI_IMPORT_RULE_SET
+    category = RuleCategory.CONSISTENCY
+    codes: frozenset[str] = frozenset()
+
+    async def validate(self, context: ValidationContext) -> list[RuleResult]:
+        data = context.data if isinstance(context.data, dict) else {}
+        locale = _locale(context)
+        results: list[RuleResult] = []
+        for issue in data.get("issues") or []:
+            if not isinstance(issue, dict) or issue.get("code") not in self.codes:
+                continue
+            params = {k: str(v) for k, v in issue.items() if k not in ("code", "severity")}
+            params.setdefault("name", "")
+            results.append(
+                RuleResult(
+                    rule_id=self.rule_id,
+                    rule_name=self.name,
+                    severity=self.severity,
+                    category=self.category,
+                    passed=False,
+                    message=translate(f"{self.rule_id}.{issue['code']}", locale=locale, **params),
+                    element_ref=str(issue.get("ref") or ""),
+                    details={"code": issue["code"], **params},
+                    suggestion=translate(f"{self.rule_id}.suggestion", locale=locale),
+                )
+            )
+        if not results:
+            results.append(
+                RuleResult(
+                    rule_id=self.rule_id,
+                    rule_name=self.name,
+                    severity=self.severity,
+                    category=self.category,
+                    passed=True,
+                    message=translate("common.ok", locale=locale),
+                )
+            )
+        return results
+
+
+class MspdiTaskDates(_MspdiIssueRule):
+    """Every task states a start and a finish, in order. Missing dates are never invented."""
+
+    rule_id = "schedule_mspdi_import.task_dates"
+    name = "Imported tasks have valid dates"
+    severity = Severity.ERROR
+    description = "A task without a start or finish, or with the finish before the start."
+    codes = frozenset({"missing_dates", "finish_before_start"})
+
+
+class MspdiUniqueIds(_MspdiIssueRule):
+    """Task UIDs are unique, so links and re-exports point at one task."""
+
+    rule_id = "schedule_mspdi_import.unique_ids"
+    name = "Imported task IDs are unique"
+    severity = Severity.ERROR
+    description = "Two tasks in the file share one UID."
+    codes = frozenset({"duplicate_uid"})
+
+
+class MspdiLinksResolve(_MspdiIssueRule):
+    """Every predecessor link points at another task of the file with a known type."""
+
+    rule_id = "schedule_mspdi_import.links_resolve"
+    name = "Imported links resolve"
+    severity = Severity.WARNING
+    description = "A link to a task that is not in the file, a task linked to itself, or an unknown link type."
+    codes = frozenset({"dangling_link", "duplicate_link", "self_link", "unknown_link_type"})
+
+
+class MspdiValuesInRange(_MspdiIssueRule):
+    """Percent complete within 0..100 and an outline without skipped levels."""
+
+    rule_id = "schedule_mspdi_import.values_in_range"
+    name = "Imported values are in range"
+    severity = Severity.WARNING
+    description = "Percent complete outside 0-100, or an outline level that skips a level."
+    codes = frozenset({"percent_out_of_range", "outline_gap"})
+
+
+class MspdiCalendarWorkDays(_MspdiIssueRule):
+    """Each imported calendar has at least one working weekday."""
+
+    rule_id = "schedule_mspdi_import.calendar_work_days"
+    name = "Imported calendars have working days"
+    severity = Severity.WARNING
+    description = "A calendar in the file has no working weekday."
+    codes = frozenset({"calendar_no_work_days"})
+
+
+# ── Schedule PDF import rules ───────────────────────────────────────────────
+# Run on the preview of a printed schedule PDF before anything is written.
+# Payload ``{"issues": [...]}``: the preview's issues (``TabularPreview.issues``
+# as dicts, each with ``code``, ``row`` and ``params``); one failing result per
+# matching issue, ``element_ref`` the 1-based row of the table.
+
+PDF_IMPORT_RULE_SET = "schedule_pdf_import"
+
+
+class _PdfIssueRule(ValidationRule):
+    standard = PDF_IMPORT_RULE_SET
+    category = RuleCategory.CONSISTENCY
+    codes: frozenset[str] = frozenset()
+
+    async def validate(self, context: ValidationContext) -> list[RuleResult]:
+        data = context.data if isinstance(context.data, dict) else {}
+        locale = _locale(context)
+        results: list[RuleResult] = []
+        for issue in data.get("issues") or []:
+            if not isinstance(issue, dict) or issue.get("code") not in self.codes:
+                continue
+            row = issue.get("row")
+            results.append(
+                RuleResult(
+                    rule_id=self.rule_id,
+                    rule_name=self.name,
+                    severity=self.severity,
+                    category=self.category,
+                    passed=False,
+                    message=translate(f"{self.rule_id}.fail", locale=locale, row=row if row is not None else "-"),
+                    element_ref=str(row) if row is not None else None,
+                    details={"code": issue["code"], "row": row},
+                    suggestion=translate(f"{self.rule_id}.suggestion", locale=locale),
+                )
+            )
+        return results or [
+            RuleResult(
+                rule_id=self.rule_id,
+                rule_name=self.name,
+                severity=self.severity,
+                category=self.category,
+                passed=True,
+                message=translate("common.ok", locale=locale),
+            )
+        ]
+
+
+class PdfImportNoTextLayer(_PdfIssueRule):
+    """The PDF carries text; a scan is refused and the other imports are named."""
+
+    rule_id = "schedule_pdf_import.no_text_layer"
+    name = "PDF has a text layer"
+    severity = Severity.ERROR
+    description = "The PDF is a scan or an image, so its table cannot be read without guessing."
+    codes = frozenset({"pdf_no_text_layer"})
+
+
+class PdfImportDatesParsed(_PdfIssueRule):
+    """Every start and finish in the table reads as a date."""
+
+    rule_id = "schedule_pdf_import.dates_parsed"
+    name = "PDF dates are readable"
+    severity = Severity.ERROR
+    description = "A start or finish in the table that is not a date, or a row without any date."
+    codes = frozenset({"date_invalid", "dates_missing"})
+
+
+class PdfImportFinishBeforeStart(_PdfIssueRule):
+    """Each row finishes on or after its start."""
+
+    rule_id = "schedule_pdf_import.finish_before_start"
+    name = "Finish is not before start"
+    severity = Severity.ERROR
+    description = "A row of the table finishes before it starts."
+    codes = frozenset({"finish_before_start"})
+
+
+class PdfImportDurationMismatch(_PdfIssueRule):
+    """The printed duration agrees with the dates on the project's working week."""
+
+    rule_id = "schedule_pdf_import.duration_mismatch"
+    name = "Duration agrees with the dates"
+    severity = Severity.WARNING
+    description = "The printed duration differs from the working days between start and finish."
+    codes = frozenset({"duration_mismatch"})
+
+
+class PdfImportUniqueIds(_PdfIssueRule):
+    """Activity IDs in the table are unique."""
+
+    rule_id = "schedule_pdf_import.unique_ids"
+    name = "Activity IDs are unique"
+    severity = Severity.ERROR
+    description = "Two rows of the table share one activity ID."
+    codes = frozenset({"duplicate_id"})
+
+
+class PdfImportLinksResolve(_PdfIssueRule):
+    """Every predecessor names an activity of the table."""
+
+    rule_id = "schedule_pdf_import.links_resolve"
+    name = "Predecessors resolve"
+    severity = Severity.WARNING
+    description = "A predecessor that is not an activity of the table, or that cannot be read."
+    codes = frozenset({"predecessor_unknown", "predecessor_invalid", "self_dependency"})
+
+
 # ── Registration ────────────────────────────────────────────────────────────
 
-_SCHEDULE_RULES: tuple[ValidationRule, ...] = (DurationCountedOnProjectWeek(), DatesMatchImportSource())
+_SCHEDULE_RULES: tuple[ValidationRule, ...] = (
+    DurationCountedOnProjectWeek(),
+    DatesMatchImportSource(),
+    DurationFollowsBillQuantity(),
+    ConstraintDateMissing(),
+    ConstraintConflictsWithLogic(),
+    SnapshotCostCoverage(),
+)
 _PROGRESS_SHEET_RULES: tuple[ValidationRule, ...] = (
     ProgressSheetKnownActivity(),
     ProgressSheetValuesInRange(),
     ProgressSheetDateLogic(),
     ProgressSheetUnchangedSinceExport(),
     ProgressSheetPlausibility(),
+)
+_BASELINE_RULES: tuple[ValidationRule, ...] = (SingleApprovedBaselinePerSchedule(),)
+_MSPDI_IMPORT_RULES: tuple[ValidationRule, ...] = (
+    MspdiTaskDates(),
+    MspdiUniqueIds(),
+    MspdiLinksResolve(),
+    MspdiValuesInRange(),
+    MspdiCalendarWorkDays(),
+)
+_PDF_IMPORT_RULES: tuple[ValidationRule, ...] = (
+    PdfImportNoTextLayer(),
+    PdfImportDatesParsed(),
+    PdfImportFinishBeforeStart(),
+    PdfImportDurationMismatch(),
+    PdfImportUniqueIds(),
+    PdfImportLinksResolve(),
 )
 
 
@@ -465,6 +956,12 @@ def register_schedule_rules() -> None:
         rule_registry.register(rule, [SCHEDULE_RULE_SET])
     for rule in _PROGRESS_SHEET_RULES:
         rule_registry.register(rule, [PROGRESS_SHEET_RULE_SET])
+    for rule in _BASELINE_RULES:
+        rule_registry.register(rule, [BASELINE_RULE_SET])
+    for rule in _MSPDI_IMPORT_RULES:
+        rule_registry.register(rule, [MSPDI_IMPORT_RULE_SET])
+    for rule in _PDF_IMPORT_RULES:
+        rule_registry.register(rule, [PDF_IMPORT_RULE_SET])
     logger.debug("Registered %d schedule validation rules", len(_SCHEDULE_RULES) + len(_PROGRESS_SHEET_RULES))
 
 

@@ -7,12 +7,14 @@ v3 §10 - money fields are Decimal-as-string in JSON.
 """
 
 import re
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator
+
+from app.core.decimal_types import FiniteDecimal
 
 # Pragmatic email regex - RFC 5322 is impractical to validate at the
 # schema layer, so we apply the same shape check the frontend ``type=email``
@@ -35,6 +37,21 @@ def _serialise_money(v: Decimal | None) -> str | None:
     if not v.is_finite():
         return "0"
     return format(v, "f")
+
+
+def _finite_total(v: str | None) -> str | None:
+    if v is None:
+        return None
+    v = v.strip()
+    if not v:
+        return "0"
+    try:
+        d = Decimal(v)
+    except (InvalidOperation, ValueError) as exc:
+        raise ValueError("total_amount must be a number") from exc
+    if not d.is_finite() or d < 0 or d.adjusted() > 24:
+        raise ValueError("total_amount must be a finite non-negative number")
+    return v
 
 
 # ── Package schemas ──────────────────────────────────────────────────────────
@@ -66,6 +83,50 @@ class PackageUpdate(BaseModel):
     )
     deadline: str | None = None
     metadata: dict[str, Any] | None = None
+    # A budget entered by hand; null clears it and the computed sum applies.
+    budget_override: FiniteDecimal | None = None
+    resource_scope: "ResourceScopeIn | None" = None
+
+    @field_validator("budget_override")
+    @classmethod
+    def _check_override(cls, v: Decimal | None) -> Decimal | None:
+        if v is not None and v < 0:
+            raise ValueError("budget_override must not be negative")
+        return v
+
+
+class ResourceScopeIn(BaseModel):
+    """Which cost components of its lines a package covers.
+
+    ``kinds`` are the cost kinds in the package (labor, material, machinery,
+    equipment, subcontractor, other); ``excluded`` takes single components out
+    line by line (position id to component keys), for rows the owner supplies.
+    All kinds and no exclusions is the whole line, the default.
+    """
+
+    kinds: list[Literal["labor", "material", "machinery", "equipment", "subcontractor", "other"]] = Field(
+        ..., min_length=1, max_length=6
+    )
+    excluded: dict[str, list[str]] = Field(default_factory=dict, max_length=50000)
+
+    @field_validator("excluded")
+    @classmethod
+    def _check_excluded(cls, v: dict[str, list[str]]) -> dict[str, list[str]]:
+        for keys in v.values():
+            if len(keys) > 500 or any(len(k) > 64 for k in keys):
+                raise ValueError("too many or too long component keys on one line")
+        return v
+
+
+PackageUpdate.model_rebuild()
+
+
+class PackageCancel(BaseModel):
+    """Cancel a tender that already went out: it is closed and kept, not deleted."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    reason: str = Field(default="", max_length=2000)
 
 
 class PackageResponse(BaseModel):
@@ -94,6 +155,9 @@ class PackageResponse(BaseModel):
     # "informal" | "sealed"; ``sealed`` carries the opening state of a sealed package.
     submission_mode: str = "informal"
     sealed: "SealedInfo | None" = None
+    #: The company the package is bought for; ``None`` means the project's company.
+    legal_entity_id: UUID | None = None
+    trade: str | None = None
 
 
 class PackageWithBidsResponse(PackageResponse):
@@ -116,9 +180,9 @@ class BidLineItem(BaseModel):
     position_id: str | None = None
     description: str = ""
     unit: str = ""
-    quantity: float = 0.0
-    unit_rate: Decimal = Decimal("0")
-    total: float = 0.0
+    quantity: float = Field(default=0.0, allow_inf_nan=False)
+    unit_rate: Decimal = Field(default=Decimal("0"), allow_inf_nan=False, max_digits=24)
+    total: float = Field(default=0.0, allow_inf_nan=False)
 
     @field_serializer("unit_rate", when_used="json")
     def _ser_unit_rate(self, v: Decimal) -> str | None:
@@ -136,9 +200,14 @@ class BidCreate(BaseModel):
     currency: str = Field(default="EUR", max_length=10)
     submitted_at: str | None = Field(default=None, max_length=20)
     status: str = Field(default="pending", pattern=r"^(pending|submitted|accepted|rejected)$")
-    notes: str = ""
-    line_items: list[BidLineItem] = Field(default_factory=list)
+    notes: str = Field(default="", max_length=10000)
+    line_items: list[BidLineItem] = Field(default_factory=list, max_length=50000)
     metadata: dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("total_amount")
+    @classmethod
+    def _check_total(cls, v: str) -> str:
+        return _finite_total(v) or "0"
 
     @field_validator("contact_email")
     @classmethod
@@ -158,13 +227,18 @@ class BidUpdate(BaseModel):
 
     company_name: str | None = Field(default=None, min_length=1, max_length=255)
     contact_email: str | None = None
-    total_amount: str | None = None
+    total_amount: str | None = Field(default=None, max_length=50)
     currency: str | None = None
     submitted_at: str | None = None
     status: str | None = Field(default=None, pattern=r"^(pending|submitted|accepted|rejected)$")
-    notes: str | None = None
-    line_items: list[BidLineItem] | None = None
+    notes: str | None = Field(default=None, max_length=10000)
+    line_items: list[BidLineItem] | None = Field(default=None, max_length=50000)
     metadata: dict[str, Any] | None = None
+
+    @field_validator("total_amount")
+    @classmethod
+    def _check_total(cls, v: str | None) -> str | None:
+        return _finite_total(v)
 
     @field_validator("contact_email")
     @classmethod
@@ -281,12 +355,15 @@ class BidComparisonRow(BaseModel):
     description: str = ""
     unit: str = ""
     budget_quantity: float = 0.0
-    budget_rate: Decimal = Decimal("0")
-    budget_total: Decimal = Decimal("0")
+    budget_rate: FiniteDecimal = Decimal("0")
+    budget_total: FiniteDecimal = Decimal("0")
     # One entry per bid. ``priced`` is False when the bid has no rate for this
     # line, so a reader can tell a missing price from one quoted at zero (an
     # unpriced entry carries ``unit_rate`` and ``total`` null, not 0).
     bids: list[dict[str, Any]] = Field(default_factory=list)
+    # GAEB ``Provis`` flag of the bill line (``WithoutTotal`` / ``WithTotal``),
+    # empty for a normal item. A ``WithoutTotal`` line is not in any total.
+    provis: str = ""
 
     @field_serializer("budget_rate", "budget_total", when_used="json")
     def _ser_money(self, v: Decimal) -> str | None:
@@ -304,6 +381,13 @@ class BidComparisonResponse(BaseModel):
     bid_count: int = 0
     bid_companies: list[str] = Field(default_factory=list)
     budget_total: Decimal = Decimal("0")
+    # ``budget_total`` is the budget in force: the buyer's override when one is
+    # set. The sum of the package's lines stays readable beside it.
+    budget_computed: Decimal = Decimal("0")
+    budget_override: Decimal | None = None
+    # Budget of the Bedarfspositionen ohne Gesamtbetrag, shown apart from
+    # ``budget_total`` which never includes them.
+    budget_provis_total: Decimal = Decimal("0")
     rows: list[BidComparisonRow] = Field(default_factory=list)
     bid_totals: list[dict[str, Any]] = Field(default_factory=list)
     # Tender BOQ revision bidders must price and the number of published addenda;
@@ -311,8 +395,8 @@ class BidComparisonResponse(BaseModel):
     current_boq_revision: int = 0
     published_addenda: int = 0
 
-    @field_serializer("budget_total", when_used="json")
-    def _ser_budget_total(self, v: Decimal) -> str | None:
+    @field_serializer("budget_total", "budget_computed", "budget_override", "budget_provis_total", when_used="json")
+    def _ser_budget_total(self, v: Decimal | None) -> str | None:
         return _serialise_money(v)
 
 
@@ -423,6 +507,100 @@ class PackageScopeResponse(BaseModel):
     sections: list[PackageScopeSection] = Field(default_factory=list)
 
 
+# ── Package preview (what goes out, before it does) ─────────────────────────
+
+
+class PackagePreviewComponent(BaseModel):
+    """One cost component of a line: per line unit, in or out of the package."""
+
+    key: str
+    name: str
+    code: str | None = None
+    kind: str
+    unit: str = ""
+    quantity: FiniteDecimal = Decimal("0")
+    unit_cost: FiniteDecimal = Decimal("0")
+    included: bool = True
+
+    @field_serializer("quantity", "unit_cost", when_used="json")
+    def _ser(self, v: Decimal) -> str | None:
+        return _serialise_money(v)
+
+
+class PackagePreviewLine(BaseModel):
+    """A row as the bidder sees it, with the buyer's budget beside it."""
+
+    id: str
+    kind: str  # "section" | "item"
+    ordinal: str = ""
+    short_text: str = ""
+    long_text: str = ""
+    unit: str = ""
+    quantity: str = ""
+    depth: int = 0
+    supplied_by_others: list[str] = Field(default_factory=list)
+    budget_rate: FiniteDecimal | None = None
+    budget_total: FiniteDecimal | None = None
+    # The scope left part of this line's components with the owner.
+    split: bool = False
+    # The scope names cost kinds but this line has no priced components.
+    unsplittable: bool = False
+    components: list[PackagePreviewComponent] = Field(default_factory=list)
+
+    @field_serializer("budget_rate", "budget_total", when_used="json")
+    def _ser(self, v: Decimal | None) -> str | None:
+        return _serialise_money(v)
+
+
+class PackagePreviewRecipient(BaseModel):
+    """A firm on the distribution list."""
+
+    company_name: str
+    email: str
+    status: str
+    # State of its newest bidder link, None when it has none.
+    link_status: str | None = None
+
+
+class PackagePreviewDocument(BaseModel):
+    """A document an addendum issues or replaces."""
+
+    addendum_revision: int
+    addendum_title: str
+    published: bool = False
+    title: str = ""
+    drawing_number: str = ""
+    revision: str = ""
+    document_id: str | None = None
+
+
+class PackagePreviewResponse(BaseModel):
+    """The whole content of a package as it goes out."""
+
+    package_id: UUID
+    name: str
+    description: str = ""
+    status: str
+    deadline: str | None = None
+    currency: str = ""
+    lines: list[PackagePreviewLine] = Field(default_factory=list)
+    item_count: int = 0
+    budget_computed: Decimal = Decimal("0")
+    budget_override: Decimal | None = None
+    budget_total: Decimal = Decimal("0")
+    scope_kinds: list[str] = Field(default_factory=list)
+    scope_active: bool = False
+    recipients: list[PackagePreviewRecipient] = Field(default_factory=list)
+    documents: list[PackagePreviewDocument] = Field(default_factory=list)
+    bid_count: int = 0
+    # Results of the ``tendering_contents`` rule set.
+    validation: list[dict[str, Any]] = Field(default_factory=list)
+
+    @field_serializer("budget_computed", "budget_override", "budget_total", when_used="json")
+    def _ser(self, v: Decimal | None) -> str | None:
+        return _serialise_money(v)
+
+
 # ── Distribution (issue the package to subcontractors) ───────────────────────
 # Recipients live in the package ``metadata_`` JSON store under the
 # ``recipients`` key - the same extensible-per-package pattern used for addenda
@@ -499,6 +677,8 @@ class RecipientImportResult(BaseModel):
     skipped: list[RecipientImportRow]
     contacts_created: int = 0
     contacts_linked: int = 0
+    # Firms the subcontractor directory blocks; left off the list (award.bidder_blocked).
+    blocked: list[str] = Field(default_factory=list)
 
 
 class DistributeRequest(BaseModel):
@@ -848,7 +1028,7 @@ class LevelingMatrixCell(BaseModel):
     leveled_total: float = 0.0
     status: str = ""  # "" | "matched" | "scaled" | "imputed"
     # v3 §10 - the bidder's unit price is money (Decimal-as-string in JSON).
-    unit_rate: Decimal = Decimal("0")
+    unit_rate: FiniteDecimal = Decimal("0")
 
     @field_serializer("unit_rate", when_used="json")
     def _ser_money(self, v: Decimal) -> str | None:
@@ -939,13 +1119,17 @@ class BidInvitationResponse(BaseModel):
     recipient_id: str
     company_name: str
     email: str
-    # not_opened | opened | submitted | expired | revoked
+    # not_opened | opened | submitted | declined | expired | revoked
     status: str
     expires_at: datetime
     opened_at: datetime | None = None
     draft_saved_at: datetime | None = None
     submitted_at: datetime | None = None
     revoked_at: datetime | None = None
+    declined_at: datetime | None = None
+    decline_reason: str | None = None
+    # Files the firm uploaded through its link (X84, offer PDF, attachments).
+    file_count: int = 0
     bid_id: UUID | None = None
     created_at: datetime
     # Directory party of this bidder; ``contact_name`` is its display name.
@@ -984,6 +1168,8 @@ class BidPortalLine(BaseModel):
     # Decimal as a string; empty for a section heading.
     quantity: str = ""
     depth: int = 0
+    # Components of the line another party supplies (owner-supplied materials).
+    supplied_by_others: list[str] = Field(default_factory=list)
 
 
 class BidPortalDraft(BaseModel):
@@ -992,12 +1178,37 @@ class BidPortalDraft(BaseModel):
     unit_prices: dict[str, str] = Field(default_factory=dict)
     notes: str = ""
     saved_at: datetime | None = None
+    # unit_price: the bid is the priced lines; lump_sum: one figure for the package.
+    pricing_mode: str = "unit_price"
+    lump_sum: str | None = None
+
+
+class BidPortalFile(BaseModel):
+    """A file the bidder uploaded, as shown back to the bidder and to the buyer."""
+
+    id: UUID
+    # x84 | offer_pdf | attachment
+    kind: str
+    file_name: str
+    file_size: int = 0
+    sha256: str = ""
+    uploaded_at: datetime
+
+
+class BidPortalDocument(BaseModel):
+    """A document the buyer sent out with the package; downloaded through the link."""
+
+    id: UUID
+    name: str
+    file_size: int = 0
+    mime_type: str = ""
+    revision_code: str | None = None
 
 
 class BidPortalView(BaseModel):
     """Everything the public bid page needs, and nothing else."""
 
-    # open | submitted | closed
+    # open | submitted | declined | closed
     state: str
     package_name: str
     package_description: str = ""
@@ -1005,6 +1216,8 @@ class BidPortalView(BaseModel):
     currency: str = ""
     project_name: str = ""
     buyer_name: str = ""
+    # The issuing company has a document logo; the page loads it from ``logo/``.
+    buyer_logo: bool = False
     bidder_company: str = ""
     expires_at: datetime
     lines: list[BidPortalLine] = Field(default_factory=list)
@@ -1018,6 +1231,69 @@ class BidPortalView(BaseModel):
     received_at: datetime | None = None
     item_count: int = 0
     unpriced_count: int = 0
+    declined_at: datetime | None = None
+    decline_reason: str | None = None
+    files: list[BidPortalFile] = Field(default_factory=list)
+    documents: list[BidPortalDocument] = Field(default_factory=list)
+
+
+class BidPortalDeclineRequest(BaseModel):
+    """A firm that will not bid says so, with a reason the buyer reads."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    reason: str = Field(..., min_length=1, max_length=2000)
+
+
+class BidFileResponse(BidPortalFile):
+    """A bidder file as staff see it, with the firm and the Documents row it is filed as."""
+
+    invitation_id: UUID | None = None
+    recipient_id: str = ""
+    company_name: str = ""
+    bid_id: UUID | None = None
+    mime_type: str = ""
+    document_id: UUID | None = None
+
+
+class PackageDocumentsAttach(BaseModel):
+    """Project documents to send out with a package."""
+
+    document_ids: list[UUID] = Field(..., min_length=1, max_length=200)
+
+
+class PackageDocumentResponse(BaseModel):
+    """A project document attached to a package."""
+
+    id: UUID
+    document_id: UUID
+    name: str
+    file_size: int = 0
+    mime_type: str = ""
+    category: str = ""
+    revision_code: str | None = None
+    added_at: datetime
+
+
+class BillDifference(BaseModel):
+    """One way the bill moved away from the file it was imported from."""
+
+    ordinal: str = ""
+    # ordinal | unit | quantity | text | removed | added
+    field: str
+    was: str = ""
+    now: str = ""
+
+
+class BillSourceState(BaseModel):
+    """The imported file behind a package's bill and whether the bill still matches it."""
+
+    source: dict[str, Any] | None = None
+    changed: bool = False
+    differences: list[BillDifference] = Field(default_factory=list)
+    # The awarded bid an award export (X86) is written from by default.
+    awarded_bid_id: UUID | None = None
+    rule_results: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class BidPortalPricesRequest(BaseModel):
@@ -1035,9 +1311,20 @@ class BidPortalPricesRequest(BaseModel):
     unit_prices: dict[str, Any] = Field(default_factory=dict, max_length=50_000)
     notes: str = Field(default="", max_length=2000)
     currency: str | None = Field(default=None, max_length=10)
+    # ``lump_sum`` offers one figure for the whole package; unit prices, when
+    # given as well, are its breakdown and the contract keeps them on the lines.
+    pricing_mode: Literal["unit_price", "lump_sum"] = "unit_price"
+    lump_sum: Any = None
 
 
 # -- GAEB X84 bid return --------------------------------------------------------
+
+
+class BuyerPricesRequest(BaseModel):
+    """Unit prices the buyer enters for a bid, per line id, as decimal strings."""
+
+    unit_prices: dict[str, str] = Field(default_factory=dict, max_length=50000)
+    notes: str | None = Field(default=None, max_length=10000)
 
 
 class X84LineCheck(BaseModel):
@@ -1069,12 +1356,144 @@ class X84ImportPreview(BaseModel):
     missing_ordinals: list[str] = Field(default_factory=list)
     total_amount: str = "0.00"
     blocking: bool = False
+    # GAEB phase rules run on the file itself (gaeb.phase_x84_structure_valid ...).
+    rule_results: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class ClarificationListResponse(BaseModel):
     """Page of ClarificationResponse."""
 
     items: list[ClarificationResponse]
+    total: int
+    offset: int = 0
+    limit: int = 50
+
+
+# ── Package header, issuing company, rejections and filing ──────────────────
+
+
+class PackageHeaderUpdate(BaseModel):
+    """What a buyer sets on the package header. Only the fields sent are changed."""
+
+    legal_entity_id: UUID | None = None
+    trade: str | None = Field(default=None, max_length=120)
+    cost_line_id: UUID | None = None
+    issue_date: date | None = None
+    questions_until: date | None = None
+    bids_due: date | None = None
+    award_planned: date | None = None
+    buyer_id: str | None = Field(default=None, max_length=36)
+    estimator_id: str | None = Field(default=None, max_length=36)
+    site_manager_id: str | None = Field(default=None, max_length=36)
+    approver_id: str | None = Field(default=None, max_length=36)
+
+    @field_validator("trade", mode="after")
+    @classmethod
+    def _strip_trade(cls, v: str | None) -> str | None:
+        return (v or "").strip() or None
+
+
+class IssuingEntity(BaseModel):
+    """The company letters and the contract are issued in, and why it is that one."""
+
+    id: UUID
+    code: str
+    name: str
+    #: ``package`` when the package names it, ``project`` when it comes from the project.
+    source: Literal["package", "project"]
+
+
+class HeaderCostLine(BaseModel):
+    id: UUID
+    code: str
+    description: str = ""
+    #: Budget on the cost line, Decimal as string in the project currency.
+    budget: str = "0"
+
+
+class PackageHeaderResponse(BaseModel):
+    package_id: UUID
+    legal_entity_id: UUID | None = None
+    trade: str | None = None
+    cost_line_id: UUID | None = None
+    issue_date: date | None = None
+    questions_until: date | None = None
+    bids_due: date | None = None
+    award_planned: date | None = None
+    buyer_id: str | None = None
+    estimator_id: str | None = None
+    site_manager_id: str | None = None
+    approver_id: str | None = None
+    issuing_entity: IssuingEntity | None = None
+    cost_line: HeaderCostLine | None = None
+    #: Package budget (bill sum or the hand-entered override), Decimal as string.
+    budget: str = "0"
+    currency: str = ""
+    #: How many active companies the group has; the company picker shows from two.
+    active_entity_count: int = 0
+    #: Date order problems, e.g. ``questions_after_bids_due``.
+    warnings: list[str] = Field(default_factory=list)
+
+
+class RejectionRow(BaseModel):
+    bid_id: UUID
+    company_name: str
+    email: str = ""
+    notified_at: str | None = None
+    #: ``pending``, ``sent``, ``failed`` or ``no_email``.
+    state: str = "pending"
+    last_error: str | None = None
+
+
+class RejectionsPreview(BaseModel):
+    package_id: UUID
+    awarded: bool
+    issuing_entity: IssuingEntity | None = None
+    rows: list[RejectionRow] = Field(default_factory=list)
+    #: Rejected bidders not told yet who can be sent a letter.
+    pending: int = 0
+
+
+class RejectionsSendRequest(BaseModel):
+    #: Bids to send to; empty means every pending rejected bid.
+    bid_ids: list[UUID] = Field(default_factory=list, max_length=500)
+
+
+class RejectionsSendResponse(RejectionsPreview):
+    sent: int = 0
+    failed: int = 0
+    filed: int = 0
+    backend: str = ""
+    smtp_configured: bool = False
+
+
+class FiledDocument(BaseModel):
+    kind: Literal["contract", "award_record", "award_letter", "rejection_letter"]
+    document_id: UUID | None = None
+    name: str
+    #: ``filed``, ``already_filed`` or ``skipped``.
+    state: str
+    reason: str | None = None
+
+
+class AwardFilingResponse(BaseModel):
+    package_id: UUID
+    documents: list[FiledDocument] = Field(default_factory=list)
+
+
+class BidFileListResponse(BaseModel):
+    """Files bidders uploaded through their links."""
+
+    items: list[BidFileResponse]
+    total: int
+    offset: int = 0
+    limit: int = 50
+
+
+class PackageDocumentListResponse(BaseModel):
+    """Project documents sent out with a package."""
+
+    items: list[PackageDocumentResponse]
     total: int
     offset: int = 0
     limit: int = 50

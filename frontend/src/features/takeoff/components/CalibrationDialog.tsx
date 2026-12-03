@@ -142,7 +142,7 @@ export function CalibrationDialog({
             onKeyDown={(e) => {
               if (e.key === 'Enter' && isValid) handleConfirm();
             }}
-            className="rounded border border-border bg-surface-secondary px-2 py-1.5 text-sm text-content-primary"
+            className="oe-input"
             min={0}
             step={0.01}
             aria-label={t('takeoff_viewer.calibrate_length', {
@@ -153,7 +153,7 @@ export function CalibrationDialog({
           <select
             value={unit}
             onChange={(e) => setUnit(e.target.value as CalibrationUnit)}
-            className="rounded border border-border bg-surface-secondary px-2 py-1.5 text-sm text-content-primary"
+            className="oe-select"
             aria-label={t('takeoff_viewer.calibrate_unit', { defaultValue: 'Unit' })}
             data-testid="calibration-unit-select"
           >
@@ -166,7 +166,7 @@ export function CalibrationDialog({
         </div>
         {isValid && unit !== 'm' && (
           <p
-            className="text-[10px] text-purple-500/90 mb-2 tabular-nums"
+            className="text-2xs text-purple-500/90 mb-2 tabular-nums"
             data-testid="calibration-metric-note"
           >
             {t('takeoff_viewer.calibrate_metric_note', {
@@ -181,7 +181,7 @@ export function CalibrationDialog({
             })}
           </p>
         )}
-        <p className="text-[10px] text-content-tertiary">
+        <p className="text-2xs text-content-tertiary">
           {t('takeoff_viewer.calibrate_hint', {
             defaultValue:
               'Tip: pick two points along a known dimension (door, wall, grid line).',

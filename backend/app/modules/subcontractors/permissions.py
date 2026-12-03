@@ -29,5 +29,11 @@ def register_subcontractors_permissions() -> None:
             "subcontractors.block": Role.MANAGER,
             # Paying despite lapsed mandatory insurance, with a recorded reason.
             "subcontractors.override_insurance": Role.MANAGER,
+            # Approving a subcontract change moves the agreement value and the commitment.
+            "subcontractors.approve_change": Role.MANAGER,
+            # Which documents every subcontract needs on file, and whether a gap blocks.
+            "subcontractors.configure_documents": Role.MANAGER,
+            # The company levy catalogue (names, bases, default rates).
+            "subcontractors.configure_levies": Role.MANAGER,
         },
     )

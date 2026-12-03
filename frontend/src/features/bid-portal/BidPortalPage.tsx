@@ -23,7 +23,7 @@ import { sortLanguagesByName } from '@/shared/lib/languageOrder';
 import { Button, ConfirmDialog } from '@/shared/ui';
 import { useConfirm } from '@/shared/hooks/useConfirm';
 import { formatCurrency } from '@/shared/lib/money';
-import { formatDateValue } from '@/shared/lib/formatters';
+import { fmtList, formatDateValue } from '@/shared/lib/formatters';
 import { localizedUnitCode } from '@/shared/lib/unitLabels';
 import { parseMoneyInput, toDecimalPayloadString } from '@/shared/lib/parseDecimal';
 import { copyToClipboard } from '@/shared/lib/browser';
@@ -31,14 +31,17 @@ import { useNumberLocale } from '@/stores/usePreferencesStore';
 
 import {
   BidPortalError,
+  bidPortalLogoUrl,
   fetchBidPortal,
   saveBidDraft,
   submitBid,
   type BidPortalErrorCode,
+  type BidPricingMode,
   type BidPortalLine,
   type BidPortalView,
 } from './api';
 import { TenderInfoSection } from './TenderInfoSection';
+import { BidExchangeSection } from './BidExchangeSection';
 
 type PageState =
   | { kind: 'loading' }
@@ -74,6 +77,8 @@ export function BidPortalPage() {
   const [state, setState] = useState<PageState>({ kind: 'loading' });
   const [inputs, setInputs] = useState<Record<string, string>>({});
   const [notes, setNotes] = useState('');
+  const [pricingMode, setPricingMode] = useState<BidPricingMode>('unit_price');
+  const [lumpSum, setLumpSum] = useState('');
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState<'save' | 'submit' | null>(null);
   const [actionError, setActionError] = useState<BidPortalErrorCode | null>(null);
@@ -84,6 +89,8 @@ export function BidPortalPage() {
     setState({ kind: 'ready', view });
     setInputs({ ...view.draft.unit_prices });
     setNotes(view.draft.notes || '');
+    setPricingMode(view.draft.pricing_mode === 'lump_sum' ? 'lump_sum' : 'unit_price');
+    setLumpSum(view.draft.lump_sum ?? '');
     setDirty(false);
     setServerLineErrors({});
   }, []);
@@ -132,7 +139,11 @@ export function BidPortalPage() {
   const pricedCount = items.filter((l) => parsed[l.id]?.value !== null && parsed[l.id]?.value !== undefined).length;
   const invalidCount = items.filter((l) => parsed[l.id]?.invalid).length;
   const unpricedCount = items.length - pricedCount - invalidCount;
-  const sum = items.reduce((acc, l) => acc + (parsed[l.id]?.value ?? 0) * quantityOf(l), 0);
+  const linesSum = items.reduce((acc, l) => acc + (parsed[l.id]?.value ?? 0) * quantityOf(l), 0);
+  const parsedLump = parsePrice(lumpSum);
+  const isLump = pricingMode === 'lump_sum';
+  const lumpReady = isLump && parsedLump.value !== null && !parsedLump.invalid;
+  const sum = isLump ? (parsedLump.value ?? 0) : linesSum;
 
   // A field the bidder edits keeps the canonical form they typed or the
   // server stored; once the bid is in and the field is only read, the price
@@ -153,7 +164,14 @@ export function BidPortalPage() {
       const raw = (inputs[line.id] ?? '').trim();
       if (raw) unit_prices[line.id] = toDecimalPayloadString(raw, '');
     }
-    return { unit_prices, notes, currency };
+    const lump = lumpSum.trim();
+    return {
+      unit_prices,
+      notes,
+      currency,
+      pricing_mode: pricingMode,
+      lump_sum: isLump && lump ? toDecimalPayloadString(lump, '') : null,
+    };
   };
 
   const handleFailure = (err: unknown) => {
@@ -234,7 +252,7 @@ export function BidPortalPage() {
   const deadlineText = v.deadline ? formatDateValue(v.deadline, { dateStyle: 'medium' }) : '';
 
   return (
-    <Shell>
+    <Shell logoUrl={v.buyer_logo ? bidPortalLogoUrl(token) : undefined} buyerName={v.buyer_name}>
       <section className="space-y-1">
         {(v.buyer_name || v.project_name) && (
           <p className="flex flex-wrap gap-x-3 text-xs uppercase tracking-wide text-content-tertiary">
@@ -266,6 +284,8 @@ export function BidPortalPage() {
 
       <TenderInfoSection token={token} />
 
+      <BidExchangeSection token={token} view={v} onView={adopt} />
+
       {v.state === 'submitted' && (
         <div
           className="mt-4 flex items-start gap-3 rounded-lg border border-semantic-success/40 bg-semantic-success-bg p-4"
@@ -290,7 +310,7 @@ export function BidPortalPage() {
                   <code className="break-all font-mono text-xs">{v.receipt_sha256}</code>
                   <button
                     type="button"
-                    className="inline-flex items-center gap-1 rounded border border-border-light px-2 py-0.5 text-xs hover:bg-surface-secondary"
+                    className="inline-flex items-center gap-1 rounded-lg border border-border-light px-2 py-0.5 text-xs hover:bg-surface-secondary"
                     onClick={() => void copyToClipboard(v.receipt_sha256 ?? '')}
                   >
                     <Copy size={12} aria-hidden />
@@ -336,25 +356,25 @@ export function BidPortalPage() {
       )}
 
       <div className="mt-4 overflow-x-auto rounded-lg border border-border-light bg-surface-primary">
-        <table className="w-full min-w-[720px] text-sm" data-testid="bid-portal-table">
-          <thead className="bg-surface-secondary text-left text-xs font-medium text-content-tertiary">
+        <table className="oe-table w-full min-w-[720px]" data-testid="bid-portal-table">
+          <thead className="text-left">
             <tr>
-              <th scope="col" className="px-3 py-2 w-24">
+              <th scope="col" className="w-24">
                 {t('bid_portal.col.ordinal', { defaultValue: 'Item no.' })}
               </th>
-              <th scope="col" className="px-3 py-2">
+              <th scope="col">
                 {t('bid_portal.col.description', { defaultValue: 'Description' })}
               </th>
-              <th scope="col" className="px-3 py-2 w-16">
+              <th scope="col" className="w-16">
                 {t('bid_portal.col.unit', { defaultValue: 'Unit' })}
               </th>
-              <th scope="col" className="px-3 py-2 w-24 text-right">
+              <th scope="col" className="w-24 text-right">
                 {t('bid_portal.col.quantity', { defaultValue: 'Quantity' })}
               </th>
-              <th scope="col" className="px-3 py-2 w-36 text-right">
+              <th scope="col" className="w-36 text-right">
                 {t('bid_portal.col.unit_price', { defaultValue: 'Unit price' })}
               </th>
-              <th scope="col" className="px-3 py-2 w-32 text-right">
+              <th scope="col" className="w-32 text-right">
                 {t('bid_portal.col.line_sum', { defaultValue: 'Line sum' })}
               </th>
             </tr>
@@ -363,9 +383,9 @@ export function BidPortalPage() {
             {v.lines.map((line) => {
               if (line.kind === 'section') {
                 return (
-                  <tr key={line.id} className="border-t border-border-light bg-surface-secondary/60">
-                    <td className="px-3 py-2 font-mono text-xs text-content-secondary">{line.ordinal}</td>
-                    <td colSpan={5} className="px-3 py-2 font-semibold text-content-primary">
+                  <tr key={line.id}>
+                    <td className="font-mono text-content-secondary">{line.ordinal}</td>
+                    <td colSpan={5} className="font-semibold">
                       {line.short_text}
                     </td>
                   </tr>
@@ -377,12 +397,20 @@ export function BidPortalPage() {
               const isOpen = !!expanded[line.id];
               const inputId = `bid-price-${line.id}`;
               return (
-                <tr key={line.id} className="border-t border-border-light align-top">
-                  <td className="px-3 py-2 font-mono text-xs text-content-secondary">{line.ordinal}</td>
-                  <td className="px-3 py-2 text-content-primary">
+                <tr key={line.id} className="align-top">
+                  <td className="font-mono text-content-secondary">{line.ordinal}</td>
+                  <td>
                     <label htmlFor={inputId} className="block">
                       {line.short_text}
                     </label>
+                    {(line.supplied_by_others?.length ?? 0) > 0 && (
+                      <p className="mt-0.5 text-xs text-content-tertiary" data-testid={`bid-portal-supplied-${line.id}`}>
+                        {t('bid_portal.supplied_by_others', {
+                          defaultValue: 'Supplied by others, not to be priced: {{items}}',
+                          items: fmtList(line.supplied_by_others ?? []),
+                        })}
+                      </p>
+                    )}
                     {line.long_text && (
                       <>
                         <button
@@ -402,11 +430,11 @@ export function BidPortalPage() {
                       </>
                     )}
                   </td>
-                  <td className="px-3 py-2 text-content-secondary">{localizedUnitCode(line.unit, i18n.language)}</td>
-                  <td className="px-3 py-2 text-right tabular-nums text-content-secondary">
+                  <td className="text-content-secondary">{localizedUnitCode(line.unit, i18n.language)}</td>
+                  <td className="text-right tabular-nums text-content-secondary">
                     {qtyFormat.format(quantityOf(line))}
                   </td>
-                  <td className="px-3 py-1.5 text-right">
+                  <td className="text-right">
                     <input
                       id={inputId}
                       type="text"
@@ -426,7 +454,7 @@ export function BidPortalPage() {
                       aria-invalid={p?.invalid || !!serverReason}
                       data-testid={`bid-price-input-${line.ordinal}`}
                       className={
-                        'min-h-11 w-full rounded border px-2 text-right tabular-nums bg-surface-primary ' +
+                        'min-h-11 w-full rounded-lg border px-2 text-right tabular-nums bg-surface-primary ' +
                         'focus:outline-none focus:ring-2 focus:ring-oe-blue disabled:bg-surface-secondary ' +
                         (p?.invalid || serverReason ? 'border-semantic-error' : 'border-border-light')
                       }
@@ -437,7 +465,7 @@ export function BidPortalPage() {
                       </span>
                     )}
                   </td>
-                  <td className="px-3 py-2 text-right tabular-nums text-content-primary">
+                  <td className="text-right tabular-nums">
                     {lineSum === null ? (
                       <span className="text-content-quaternary">{t('bid_portal.not_priced', { defaultValue: 'not priced' })}</span>
                     ) : (
@@ -451,8 +479,60 @@ export function BidPortalPage() {
         </table>
       </div>
 
+      <fieldset className="mt-4 rounded-lg border border-border-light p-3" data-testid="bid-portal-pricing-mode">
+        <legend className="px-1 text-sm font-medium text-content-primary">
+          {t('bid_portal.pricing_mode', { defaultValue: 'How do you price this offer?' })}
+        </legend>
+        <div className="flex flex-wrap gap-4">
+          {(['unit_price', 'lump_sum'] as const).map((mode) => (
+            <label key={mode} className="flex items-center gap-2 text-sm">
+              <input
+                type="radio"
+                name="bid-portal-pricing-mode"
+                value={mode}
+                checked={pricingMode === mode}
+                disabled={readOnly}
+                onChange={() => {
+                  setPricingMode(mode);
+                  setDirty(true);
+                }}
+              />
+              {mode === 'unit_price'
+                ? t('bid_portal.mode_unit_price', { defaultValue: 'Unit prices: the bid is the sum of the priced lines' })
+                : t('bid_portal.mode_lump_sum', { defaultValue: 'Lump sum: one price for the whole package' })}
+            </label>
+          ))}
+        </div>
+        {isLump && (
+          <div className="mt-3">
+            <label htmlFor="bid-portal-lump-sum" className="oe-label">
+              {t('bid_portal.lump_sum', { defaultValue: 'Lump sum ({{currency}})', currency })}
+            </label>
+            <input
+              id="bid-portal-lump-sum"
+              inputMode="decimal"
+              value={lumpSum}
+              disabled={readOnly}
+              onChange={(e) => {
+                setLumpSum(e.target.value);
+                setDirty(true);
+              }}
+              aria-invalid={parsedLump.invalid || undefined}
+              className="oe-input mt-1 w-48 text-right tabular-nums"
+              data-testid="bid-portal-lump-sum"
+            />
+            <p className="mt-1 text-xs text-content-tertiary">
+              {t('bid_portal.lump_sum_hint', {
+                defaultValue: 'Unit prices you enter above stay as the breakdown of the lump sum. Lines sum: {{amount}}',
+                amount: money(linesSum),
+              })}
+            </p>
+          </div>
+        )}
+      </fieldset>
+
       <div className="mt-4">
-        <label htmlFor="bid-portal-notes" className="block text-sm font-medium text-content-primary">
+        <label htmlFor="bid-portal-notes" className="oe-label">
           {t('bid_portal.notes', { defaultValue: 'Notes for the buyer (optional)' })}
         </label>
         <textarea
@@ -465,7 +545,7 @@ export function BidPortalPage() {
             setNotes(e.target.value);
             setDirty(true);
           }}
-          className="mt-1 w-full rounded border border-border-light bg-surface-primary p-2 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue disabled:bg-surface-secondary"
+          className="oe-textarea mt-1 w-full"
         />
       </div>
 
@@ -504,7 +584,7 @@ export function BidPortalPage() {
                 variant="primary"
                 onClick={onSubmit}
                 loading={busy === 'submit'}
-                disabled={busy !== null || pricedCount === 0 || invalidCount > 0}
+                disabled={busy !== null || (isLump ? !lumpReady : pricedCount === 0) || invalidCount > 0}
                 data-testid="bid-portal-submit"
               >
                 {t('bid_portal.submit', { defaultValue: 'Submit bid' })}
@@ -534,6 +614,9 @@ function ActionErrorText({ code }: { code: BidPortalErrorCode }) {
       return <>{t('bid_portal.error.invalid_prices', { defaultValue: 'Some prices could not be accepted. Check the marked lines.' })}</>;
     case 'nothing_priced':
       return <>{t('bid_portal.error.nothing_priced', { defaultValue: 'Enter at least one price before submitting.' })}</>;
+    case 'lump_sum_required':
+    case 'lump_sum_invalid':
+      return <>{t('bid_portal.error.lump_sum', { defaultValue: 'Enter the lump sum as a number of 0 or more.' })}</>;
     case 'already_submitted':
       return <>{t('bid_portal.error.already_submitted', { defaultValue: 'This bid was already submitted.' })}</>;
     case 'closed':
@@ -580,8 +663,17 @@ function LinkProblem({ code }: { code: BidPortalErrorCode }) {
   );
 }
 
-function Shell({ children }: { children: React.ReactNode }) {
+function Shell({
+  children,
+  logoUrl,
+  buyerName,
+}: {
+  children: React.ReactNode;
+  logoUrl?: string;
+  buyerName?: string;
+}) {
   const { t, i18n } = useTranslation();
+  const [logoFailed, setLogoFailed] = useState(false);
   const currentLang =
     SUPPORTED_LANGUAGES.find((l) => i18n.language === l.code)?.code ??
     SUPPORTED_LANGUAGES.find((l) => i18n.language.startsWith(l.code))?.code ??
@@ -590,7 +682,16 @@ function Shell({ children }: { children: React.ReactNode }) {
     <div className="min-h-screen bg-surface-secondary">
       <header className="w-full border-b border-border-light bg-surface-primary">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <span className="text-sm font-medium text-content-primary">
+          <span className="flex items-center gap-3 text-sm font-medium text-content-primary">
+            {logoUrl && !logoFailed && (
+              <img
+                src={logoUrl}
+                alt={buyerName || t('bid_portal.logo_alt', { defaultValue: 'Company logo' })}
+                className="h-10 max-w-[180px] object-contain"
+                onError={() => setLogoFailed(true)}
+                data-testid="bid-portal-logo"
+              />
+            )}
             {t('bid_portal.brand', { defaultValue: 'Price entry' })}
           </span>
           <label className="flex items-center gap-2 text-xs text-content-secondary">
@@ -598,7 +699,7 @@ function Shell({ children }: { children: React.ReactNode }) {
             <select
               value={currentLang}
               onChange={(e) => void i18n.changeLanguage(e.target.value)}
-              className="min-h-11 rounded border border-border-light bg-surface-primary px-2 py-1 text-xs font-medium text-content-secondary focus:outline-none focus:ring-2 focus:ring-oe-blue"
+              className="oe-select-sm min-h-11"
               data-testid="bid-portal-locale"
             >
               {sortLanguagesByName(SUPPORTED_LANGUAGES).map((loc) => (

@@ -10,7 +10,7 @@
  * valid permit to load (a compliance breach), shown in red at the top.
  */
 
-import { useState, useMemo, useCallback, useEffect, type ReactNode } from 'react';
+import { useState, useMemo, useCallback, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useParams } from 'react-router-dom';
@@ -19,7 +19,6 @@ import {
   ShieldAlert,
   ShieldCheck,
   Plus,
-  X,
   ChevronRight,
   Pencil,
   Trash2,
@@ -30,7 +29,7 @@ import {
   Search,
   HardHat,
 } from 'lucide-react';
-import { Button, Card, Badge, EmptyState, ConfirmDialog, SkeletonTable } from '@/shared/ui';
+import { Button, Card, Badge, EmptyState, ConfirmDialog, SkeletonTable, WideModal } from '@/shared/ui';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { DateDisplay } from '@/shared/ui/DateDisplay';
 import { RequiresProject } from '@/shared/auth/RequiresProject';
@@ -201,7 +200,7 @@ const fieldBase =
   'h-9 rounded-lg border border-border bg-surface-primary px-3 text-sm text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue';
 const inputCls = clsx(fieldBase, 'w-full');
 const textareaCls =
-  'w-full rounded-lg border border-border bg-surface-primary px-3 py-2 text-sm text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue resize-none';
+  'oe-textarea resize-none';
 const labelCls = 'block text-xs font-medium text-content-secondary mb-1';
 
 function LabeledText({
@@ -343,39 +342,10 @@ function ModalShell({
   children: ReactNode;
   footer: ReactNode;
 }) {
-  const { t } = useTranslation();
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', handler);
-    return () => document.removeEventListener('keydown', handler);
-  }, [onClose]);
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-lg animate-fade-in">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-xl border border-border bg-surface-elevated shadow-xl animate-card-in"
-      >
-        <div className="flex items-center justify-between border-b border-border-light px-6 py-4">
-          <h2 className="text-lg font-semibold text-content-primary">{title}</h2>
-          <button
-            onClick={onClose}
-            aria-label={t('temporary_works.close', { defaultValue: 'Close' })}
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-content-tertiary transition-colors hover:bg-surface-secondary hover:text-content-primary"
-          >
-            <X size={18} />
-          </button>
-        </div>
-        <div className="px-6 py-4">{children}</div>
-        <div className="flex items-center justify-end gap-3 border-t border-border-light px-6 py-4">
-          {footer}
-        </div>
-      </div>
-    </div>
+    <WideModal open onClose={onClose} title={title} size="md" footer={footer}>
+      {children}
+    </WideModal>
   );
 }
 
@@ -770,7 +740,7 @@ function ComplianceBanner({ loadStatus }: { loadStatus?: LoadStatus }) {
       <div className="flex items-center gap-3 rounded-xl border border-semantic-success/50 bg-semantic-success-bg/50 p-4">
         <ShieldCheck size={20} className="shrink-0 text-semantic-success" />
         <div>
-          <h2 className="text-sm font-semibold text-content-primary">
+          <h2 className="oe-card-title">
             {t('temporary_works.compliant_title', { defaultValue: 'All temporary works compliant' })}
           </h2>
           <p className="text-xs text-content-tertiary">
@@ -787,7 +757,7 @@ function ComplianceBanner({ loadStatus }: { loadStatus?: LoadStatus }) {
     <div className="rounded-xl border-2 border-semantic-error bg-semantic-error-bg/50 p-4">
       <div className="flex items-center gap-2">
         <ShieldAlert size={20} className="shrink-0 text-semantic-error" />
-        <h2 className="text-base font-semibold text-semantic-error">
+        <h2 className="oe-section-title text-semantic-error">
           {t('temporary_works.breach_banner_title', {
             defaultValue: 'Compliance breach: temporary works bearing load with no valid permit to load',
           })}
@@ -903,7 +873,7 @@ function PrereqDot({ ok, label }: { ok: boolean; label: string }) {
         ok ? 'text-semantic-success' : 'text-content-tertiary',
       )}
     >
-      {ok ? <CheckCircle2 size={11} /> : <CircleSlash size={11} />}
+      {ok ? <CheckCircle2 size={12} /> : <CircleSlash size={12} />}
       {label}
     </span>
   );
@@ -1035,9 +1005,9 @@ function ItemRow({
           }
         >
           {clearedLoad ? (
-            <CheckCircle2 size={15} className="text-semantic-success" />
+            <CheckCircle2 size={16} className="text-semantic-success" />
           ) : (
-            <CircleSlash size={15} className={breaching ? 'text-semantic-error' : 'text-content-tertiary'} />
+            <CircleSlash size={16} className={breaching ? 'text-semantic-error' : 'text-content-tertiary'} />
           )}
         </span>
       </div>
@@ -1135,10 +1105,10 @@ function ItemRow({
 
           {/* Item actions */}
           <div className="flex items-center gap-2 pt-1">
-            <Button variant="secondary" size="sm" onClick={() => onEdit(item)} icon={<Pencil size={13} />}>
+            <Button variant="secondary" size="sm" onClick={() => onEdit(item)} icon={<Pencil size={14} />}>
               {t('temporary_works.edit', { defaultValue: 'Edit' })}
             </Button>
-            <Button variant="ghost" size="sm" onClick={() => onDelete(item)} icon={<Trash2 size={13} />}>
+            <Button variant="ghost" size="sm" onClick={() => onDelete(item)} icon={<Trash2 size={14} />}>
               {t('temporary_works.delete', { defaultValue: 'Delete' })}
             </Button>
           </div>
@@ -1198,7 +1168,7 @@ export function TemporaryWorksPage() {
   // Module Insights - toggleable charts built client-side from the items already
   // loaded; an empty project leaves the panel with nothing to draw. Declared
   // here, above the page's first return, so the hook order stays stable.
-  const insights = useModuleInsights('temporary-works', { defaultOpen: true });
+  const insights = useModuleInsights('temporary-works');
   const { datasets: insightDatasets, builtins: insightBuiltins } = useMemo(
     () => buildTemporaryWorksInsights(items, '', t),
     [items, t],

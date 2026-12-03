@@ -33,6 +33,7 @@ import clsx from 'clsx';
 import { Button } from '@/shared/ui';
 import { API_BASE, getAuthToken } from '@/shared/lib/api';
 import { useToastStore } from '@/stores/useToastStore';
+import { getLocationAtPoint } from '@/features/locations/api';
 import { pinPunchToSheet, type PunchDrawing, type PunchItem, type PunchPriority } from './api';
 
 const ZOOM_LEVELS = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
@@ -209,13 +210,29 @@ export function PunchPinBoard({
         location_x: x,
         location_y: y,
       }),
-    onSuccess: () => {
+    onSuccess: (pinned, vars) => {
       onPinned();
       setPlacing(false);
       addToast({
         type: 'success',
         title: t('punch.pin_placed', { defaultValue: 'Pin placed on the drawing' }),
       });
+      // The server fills an empty location from the zone under the pin; tell the user which one.
+      const hadLocation = items.find((it) => it.id === vars.id)?.location_id;
+      if (pinned.location_id && !hadLocation) {
+        getLocationAtPoint(pinned.project_id, selectedDocId, currentPage, vars.x, vars.y)
+          .then((r) => {
+            if (r.location)
+              addToast({
+                type: 'info',
+                title: t('punch.pin_location_set', {
+                  defaultValue: 'Location set from the pin: {{path}}',
+                  path: r.location.path || r.location.code,
+                }),
+              });
+          })
+          .catch(() => undefined);
+      }
     },
     onError: (e: Error) =>
       addToast({
@@ -273,7 +290,7 @@ export function PunchPinBoard({
               setPlacing(false);
             }}
             aria-label={t('punch.select_drawing', { defaultValue: 'Select drawing' })}
-            className="h-9 max-w-[240px] flex-1 rounded-lg border border-border bg-surface-primary px-2 text-sm focus:border-oe-blue focus:outline-none focus:ring-2 focus:ring-oe-blue/30"
+            className="oe-select max-w-[240px] flex-1"
           >
             {!hasDrawings && (
               <option value="">{t('punch.no_drawings', { defaultValue: 'No drawings' })}</option>
@@ -335,7 +352,7 @@ export function PunchPinBoard({
 
           {placing && (
             <span className="ml-auto inline-flex items-center gap-1.5 rounded-md bg-oe-blue/10 px-2 py-1 text-xs font-medium text-oe-blue">
-              <Crosshair size={13} />
+              <Crosshair size={14} />
               {t('punch.click_to_place', { defaultValue: 'Click the drawing to drop the pin' })}
               <button
                 type="button"
@@ -343,14 +360,14 @@ export function PunchPinBoard({
                 aria-label={t('common.cancel', { defaultValue: 'Cancel' })}
                 className="ml-1 rounded hover:bg-oe-blue/20"
               >
-                <X size={13} />
+                <X size={14} />
               </button>
             </span>
           )}
         </div>
 
         {/* Canvas area */}
-        <div className="relative max-h-[65vh] overflow-auto bg-neutral-100 p-3 dark:bg-neutral-900">
+        <div className="relative max-h-[65vh] overflow-auto bg-surface-secondary p-3">
           {isLoading ? (
             <div className="flex items-center justify-center py-20">
               <Loader2 size={28} className="animate-spin text-oe-blue" />
@@ -389,7 +406,7 @@ export function PunchPinBoard({
                       backgroundColor: color,
                     }}
                     className={clsx(
-                      'absolute z-10 flex h-6 w-6 -translate-x-1/2 -translate-y-full items-center justify-center rounded-full rounded-bl-none border-2 border-white text-2xs font-bold text-white shadow-md',
+                      'absolute z-10 flex h-6 w-6 -translate-x-1/2 -translate-y-full items-center justify-center rounded-full rounded-bl-none border-2 border-white text-2xs font-semibold text-white shadow-md',
                       placing ? 'pointer-events-none opacity-70' : 'hover:scale-110',
                     )}
                   >
@@ -422,7 +439,7 @@ export function PunchPinBoard({
             value={placingItemId}
             onChange={(e) => setPlacingItemId(e.target.value)}
             aria-label={t('punch.select_item_to_place', { defaultValue: 'Select an item to place' })}
-            className="mb-2 h-9 w-full rounded-lg border border-border bg-surface-primary px-2 text-sm focus:border-oe-blue focus:outline-none focus:ring-2 focus:ring-oe-blue/30"
+            className="oe-select mb-2"
           >
             <option value="">
               {t('punch.choose_item', { defaultValue: 'Choose an item...' })}
@@ -468,14 +485,14 @@ export function PunchPinBoard({
                   >
                     <span
                       style={{ backgroundColor: PIN_COLOR[pin.priority] }}
-                      className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-2xs font-bold text-white"
+                      className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-2xs font-semibold text-white"
                     >
                       {idx + 1}
                     </span>
                     <span className="min-w-0 flex-1 truncate text-content-secondary">
                       {pin.title}
                     </span>
-                    <MapPin size={13} className="shrink-0 text-content-quaternary" />
+                    <MapPin size={14} className="shrink-0 text-content-quaternary" />
                   </button>
                 </li>
               ))}

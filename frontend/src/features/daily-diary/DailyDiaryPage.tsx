@@ -1,9 +1,10 @@
 // DDC-CWICR-OE: DataDrivenConstruction · OpenConstructionERP​‌‍⁠​‌‍⁠​‌‍⁠​‌‍⁠
 // Copyright (c) 2026 Artem Boiko / DataDrivenConstruction
+import { PhotoStrip } from '@/features/photos/components/PhotoStrip';
 import { useState, useMemo, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import clsx from 'clsx';
 import {
   Calendar,
@@ -58,6 +59,7 @@ import { useDisplayQuantity } from '@/shared/hooks/useDisplayQuantity';
 import { RequiresProject } from '@/shared/auth/RequiresProject';
 import { DateDisplay } from '@/shared/ui/DateDisplay';
 import { PageHeader } from '@/shared/ui/PageHeader';
+import { TabBar } from '@/shared/ui/TabBar';
 import { RecordPdfButton } from '@/shared/ui/RegisterExport';
 import { DIARY_DOCUMENT_LOCALES } from '@/shared/lib/documentExport';
 import { useToastStore } from '@/stores/useToastStore';
@@ -73,6 +75,7 @@ import { TruncationNotice } from '@/shared/ui/TruncationNotice';
 import { todayLocalISO, isoDateFromLocal, nowLocalISO } from '@/shared/lib/dates';
 import { useWeekStartsOn } from '@/shared/lib/weekStart';
 import { projectsApi } from '@/features/projects/api';
+import { RaiseNoticeButton } from '@/features/variations/RaiseNoticeButton';
 import {
   listDiaries,
   getDiary,
@@ -115,8 +118,8 @@ import {
 } from './api';
 import { dailyDiaryGuide } from './dailyDiaryGuide';
 import { VoiceEntry, getField } from '@/features/voice';
-import { Panorama360Viewer } from './Panorama360Viewer';
-import { is360Photo, panoramaImageUrl } from './panorama360';
+import { Panorama360Viewer } from '@/shared/ui/panorama/Panorama360Viewer';
+import { is360Photo, panoramaImageUrl } from '@/shared/ui/panorama/panorama360';
 import { getNumberLocale, usePreferencesStore } from '@/stores/usePreferencesStore';
 // Real file upload + "choose from already-uploaded" picker reuse the
 // documents/photo APIs. A diary photo only stores a URL, so we upload the
@@ -136,6 +139,8 @@ import { InsightsPanel, InsightsToggleButton, useModuleInsights } from '@/featur
 import { buildDailyDiaryInsights } from './dailyDiaryInsights';
 import { fmtList } from '@/shared/lib/formatters';
 import { matchesSearch } from '@/shared/lib/highlightMatch';
+import { VideoHint } from '@/features/videos/VideoHint';
+import { RunAgentButton } from '@/features/ai-agents/components/RunAgentButton';
 
 type Tab = 'diaries' | 'today' | 'archive';
 
@@ -182,6 +187,19 @@ function entryTypeLabel(t: TFn, type: EntryType): string {
   });
 }
 
+// Entries written by other modules carry title_key + params so they read in
+// the user's language; the stored English title is the fallback.
+function entryTitle(
+  t: TFn,
+  e: { title: string; metadata?: Record<string, unknown> | null },
+): string {
+  const meta = e.metadata ?? {};
+  const key = typeof meta.title_key === 'string' ? meta.title_key : '';
+  if (!key) return e.title;
+  const params = meta.params && typeof meta.params === 'object' ? (meta.params as Record<string, unknown>) : {};
+  return t(key, { ...params, defaultValue: e.title });
+}
+
 const SIGNER_ROLE_LABEL_EN: Record<SignerRole, string> = {
   owner: 'Owner',
   supervisor: 'Site supervisor',
@@ -196,7 +214,7 @@ function signerRoleLabel(t: TFn, role: SignerRole): string {
 }
 
 const inputCls =
-  'h-9 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue';
+  'w-full';
 
 /* ── helpers ─────────────────────────────────────────────────────────── */
 
@@ -249,13 +267,15 @@ function formatSha(sha: string): string {
 export function DailyDiaryPage() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
-  const [tab, setTab] = useState<Tab>('diaries');
+  const [searchParams] = useSearchParams();
+  const [tab, setTab] = useState<Tab>(() => (searchParams.get('diary') ? 'today' : 'diaries'));
   const activeProjectId = useActiveProjectId();
   const [projectId, setProjectId] = useState<string>('');
   const today = new Date();
   const [year, setYear] = useState(today.getFullYear());
   const [month, setMonth] = useState(today.getMonth());
-  const [activeDiaryId, setActiveDiaryId] = useState<string>('');
+  // ?diary=<id> opens one diary, e.g. from a survey record's links.
+  const [activeDiaryId, setActiveDiaryId] = useState<string>(() => searchParams.get('diary') ?? '');
   const [createOpen, setCreateOpen] = useState(false);
   // Date the create flow should be prefilled with. Set when a user clicks an
   // empty calendar day so the new diary defaults to THAT day rather than
@@ -279,8 +299,9 @@ export function DailyDiaryPage() {
   useEffect(() => {
     if (activeProjectId) {
       if (activeProjectId !== projectId) {
+        // The first project pick keeps a diary opened by a deep link.
+        if (projectId) setActiveDiaryId('');
         setProjectId(activeProjectId);
-        setActiveDiaryId('');
       }
       return;
     }
@@ -371,7 +392,7 @@ export function DailyDiaryPage() {
   // rows to fill it. Open state and any user-built charts persist per module
   // via useModuleInsights. Declared among the top-level hooks (this component
   // has no early return) so the hook order stays stable.
-  const insights = useModuleInsights('daily-diary', { defaultOpen: true });
+  const insights = useModuleInsights('daily-diary');
   const { datasets: insightDatasets, builtins: insightBuiltins } = useMemo(
     () => buildDailyDiaryInsights(diariesQ.data?.items ?? [], '', t),
     [diariesQ.data, t],
@@ -408,6 +429,7 @@ export function DailyDiaryPage() {
             {/* Insights toggle - shows or hides this module's visualization
                 panel. Leads the cluster so charts are one obvious click away. */}
             <InsightsToggleButton open={insights.open} onClick={insights.toggle} />
+            <RunAgentButton agent="daily_reporter" inputs={{ date: new Date().toISOString().slice(0, 10) }} />
             <ModuleGuideButton content={dailyDiaryGuide} />
             <Button
               variant="secondary"
@@ -433,6 +455,7 @@ export function DailyDiaryPage() {
                 {t('geo_hub.view_on_map', { defaultValue: 'View on map' })}
               </Button>
             )}
+            <VideoHint topic="daily-diary" className="self-center" />
             <Button
               variant="primary"
               size="sm"
@@ -490,43 +513,24 @@ export function DailyDiaryPage() {
         })}
       </DismissibleInfo>
 
-      <div className="border-b border-border-light">
-        <nav className="flex gap-1 -mb-px">
-          {(
-            [
-              { id: 'diaries', label: t('daily_diary.tab_diaries', { defaultValue: 'Diaries' }), icon: Calendar },
-              { id: 'today', label: t('daily_diary.tab_today', { defaultValue: 'Today' }), icon: BookOpen },
-              { id: 'archive', label: t('daily_diary.tab_archive', { defaultValue: 'Archive' }), icon: Archive },
-            ] as { id: Tab; label: string; icon: React.ElementType }[]
-          ).map((it) => {
-            const Icon = it.icon;
-            return (
-              <button
-                key={it.id}
-                type="button"
-                onClick={() => {
-                  // Clicking the "Today" tab itself always means *today's*
-                  // diary - drop any diary selected from the calendar.
-                  if (it.id === 'today') setActiveDiaryId('');
-                  setTab(it.id);
-                }}
-                className={clsx(
-                  'flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap',
-                  tab === it.id
-                    ? 'border-oe-blue text-oe-blue'
-                    : 'border-transparent text-content-secondary hover:text-content-primary',
-                )}
-              >
-                <Icon size={14} />
-                {it.label}
-              </button>
-            );
-          })}
-        </nav>
-      </div>
+      <TabBar
+        ariaLabel={t('daily_diary.title', { defaultValue: 'Daily Site Diary' })}
+        idPrefix="daily-diary"
+        activeId={tab}
+        onChange={(id) => {
+          // The "Today" tab always means today's diary: drop any diary picked from the calendar.
+          if (id === 'today') setActiveDiaryId('');
+          setTab(id);
+        }}
+        tabs={[
+          { id: 'diaries', label: t('daily_diary.tab_diaries', { defaultValue: 'Diaries' }), icon: <Calendar size={14} /> },
+          { id: 'today', label: t('daily_diary.tab_today', { defaultValue: 'Today' }), icon: <BookOpen size={14} /> },
+          { id: 'archive', label: t('daily_diary.tab_archive', { defaultValue: 'Archive' }), icon: <Archive size={14} /> },
+        ]}
+      />
 
       {projectsQ.isError ? (
-        <Card className="py-12">
+        <Card padding="none">
           <EmptyState
             icon={<AlertTriangle size={22} />}
             title={t('common.error', { defaultValue: 'Error' })}
@@ -554,7 +558,7 @@ export function DailyDiaryPage() {
         </Card>
       ) : tab === 'diaries' ? (
         diariesQ.isError ? (
-          <Card className="py-12">
+          <Card padding="none">
             <EmptyState
               icon={<AlertTriangle size={22} />}
               title={t('common.error', { defaultValue: 'Error' })}
@@ -585,7 +589,7 @@ export function DailyDiaryPage() {
         )
       ) : tab === 'today' ? (
         activeError ? (
-          <Card className="py-12">
+          <Card padding="none">
             <EmptyState
               icon={<AlertTriangle size={22} />}
               title={t('common.error', { defaultValue: 'Error' })}
@@ -618,7 +622,7 @@ export function DailyDiaryPage() {
           />
         )
       ) : archiveQ.isError ? (
-        <Card className="py-12">
+        <Card padding="none">
           <EmptyState
             icon={<AlertTriangle size={22} />}
             title={t('common.error', { defaultValue: 'Error' })}
@@ -669,7 +673,7 @@ export function DailyDiaryPage() {
         onClick={() => openCreate()}
         disabled={!projectId}
         aria-label={t('daily_diary.new_diary', { defaultValue: 'New Diary' })}
-        className="fixed bottom-5 right-5 z-40 inline-flex h-14 w-14 min-h-[44px] min-w-[44px] items-center justify-center rounded-full bg-oe-blue text-white shadow-lg ring-1 ring-black/5 transition-transform hover:scale-105 active:scale-95 disabled:opacity-50 disabled:hover:scale-100 sm:hidden"
+        className="fixed bottom-5 right-5 z-dropdown inline-flex h-14 w-14 min-h-[44px] min-w-[44px] items-center justify-center rounded-full bg-oe-blue text-white shadow-lg ring-1 ring-black/5 transition-transform hover:scale-105 active:scale-95 disabled:opacity-50 disabled:hover:scale-100 sm:hidden"
       >
         <Plus size={22} />
       </button>
@@ -820,7 +824,7 @@ function DiariesCalendar({
         >
           <ChevronLeft size={16} />
         </button>
-        <h3 className="text-base font-semibold" aria-live="polite">
+        <h3 className="oe-section-title" aria-live="polite">
           {fmtMonth(year, month, locale)}
         </h3>
         <div className="flex items-center gap-1">
@@ -861,7 +865,7 @@ function DiariesCalendar({
             {weekdays.map((w) => (
               <div
                 key={w}
-                className="px-1 py-1 text-center text-2xs font-medium uppercase tracking-wide text-content-tertiary"
+                className="oe-overline px-1 py-1 text-center"
               >
                 {t(`daily_diary.weekday_${w.toLowerCase()}`, { defaultValue: w })}
               </div>
@@ -1266,7 +1270,7 @@ function TodayTab({
       {/* Header bar with sealed status */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <h2 className="text-lg font-semibold">
+          <h2 className="oe-section-title">
             <DateDisplay value={diary.diary_date} />
           </h2>
           <Badge variant={STATUS_VARIANT[diary.status]} dot>
@@ -1282,7 +1286,14 @@ function TodayTab({
             <CompletenessChip data={completenessQ.data} />
           )}
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <RaiseNoticeButton
+            projectId={projectId}
+            sourceType="daily_diary"
+            sourceId={diary.id}
+            sourceRef={diary.diary_date}
+            title={`${t('daily_diary.title', { defaultValue: 'Daily Site Diary' })} ${diary.diary_date}`}
+          />
           {/* The diary in the reader's language by default, or another one
               it is printed in: the site keeps it in one language and the
               employer's representative may read another. */}
@@ -1298,14 +1309,21 @@ function TodayTab({
             size="sm"
             icon={<Send size={14} />}
             onClick={() => setPublishOpen(true)}
+            disabled={diary.status === 'open'}
             data-testid="daily-diary-publish"
             aria-label={t('record_publishing.publish_action', {
               defaultValue: 'Publish and distribute',
             })}
-            title={t('daily_diary.publish_hint', {
-              defaultValue:
-                'Publish this diary as a signed PDF and send it to named recipients who acknowledge receipt, in one step.',
-            })}
+            title={
+              diary.status === 'open'
+                ? t('daily_diary.publish_open_hint', {
+                    defaultValue: 'Close the diary before publishing it as a record.',
+                  })
+                : t('daily_diary.publish_hint', {
+                    defaultValue:
+                      'Publish this diary as a signed PDF and send it to named recipients who acknowledge receipt, in one step.',
+                  })
+            }
           >
             {t('record_publishing.publish_action', {
               defaultValue: 'Publish and distribute',
@@ -1421,7 +1439,7 @@ function TodayTab({
       {sealed && latestSignature && (
         <Card padding="md" className="border-semantic-success/30 bg-semantic-success-bg/30">
           <div className="flex items-start gap-3">
-            <Lock size={18} className="text-semantic-success mt-0.5" />
+            <Lock size={20} className="text-semantic-success mt-0.5" />
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold">
                 {t('daily_diary.signed_at', { defaultValue: 'Signed' })}{' '}
@@ -1463,7 +1481,7 @@ function TodayTab({
                 })}
                 data-testid="daily-diary-workforce-payroll"
               >
-                <Wallet size={11} />
+                <Wallet size={12} />
                 {t('daily_diary.view_in_payroll', { defaultValue: 'Payroll' })}
               </button>
             </div>
@@ -1529,6 +1547,7 @@ function TodayTab({
         onUpload={() => setPhotoOpen(true)}
       />
       {photosQ.data && <TruncationNotice page={photosQ.data} className="-mt-2" />}
+      <PhotoStrip projectId={projectId} kind="diary" targetId={diary.id} hideSource="daily_diary" canUpload={false} />
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <DroneSection
@@ -1689,7 +1708,7 @@ function EditDiaryModal({
             min={0}
             value={labour}
             onChange={(e) => setLabour(Number(e.target.value) || 0)}
-            className={inputCls}
+            className={`oe-input ${inputCls}`}
           />
         </WideModalField>
         <WideModalField label={t('daily_diary.equipment', { defaultValue: 'Equipment' })}>
@@ -1698,7 +1717,7 @@ function EditDiaryModal({
             min={0}
             value={equipment}
             onChange={(e) => setEquipment(Number(e.target.value) || 0)}
-            className={inputCls}
+            className={`oe-input ${inputCls}`}
           />
         </WideModalField>
         <WideModalField label={t('common.notes')} span={2}>
@@ -1706,7 +1725,7 @@ function EditDiaryModal({
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             rows={3}
-            className={clsx(inputCls, 'h-auto py-2')}
+            className={clsx('oe-textarea', inputCls, 'h-auto')}
           />
         </WideModalField>
       </WideModalSection>
@@ -1790,7 +1809,7 @@ function WeatherCard({
             <Button
               variant="ghost"
               size="sm"
-              icon={<CloudDownload size={13} />}
+              icon={<CloudDownload size={14} />}
               onClick={onFetch}
               loading={fetching}
               data-testid="daily-diary-fetch-weather"
@@ -1804,7 +1823,7 @@ function WeatherCard({
             <Button
               variant="ghost"
               size="sm"
-              icon={<Plus size={13} />}
+              icon={<Plus size={14} />}
               onClick={onAddManual}
               data-testid="daily-diary-add-weather"
               title={t('daily_diary.add_weather_hint', {
@@ -1963,11 +1982,19 @@ function EntriesTimeline({
   // Open the upstream record a source-linked entry was raised from.
   // Inspections already consume ?highlight (scroll + flash); Safety lands on
   // the incidents tab today and will consume ?highlight once its batch ships.
-  const openSource = (mod: string, ref: string) => {
-    if (mod === 'inspections') {
+  const openSource = (mod: string, ref: string, meta?: Record<string, unknown>) => {
+    if (mod === 'survey_core') {
+      navigate(`/survey/points?${meta?.kind === 'point_set' ? 'set' : 'traverse'}=${ref}`);
+    } else if (mod === 'inspections') {
       navigate(`/inspections?highlight=${ref}`);
     } else if (mod === 'safety' || mod === 'hse') {
       navigate(`/safety?highlight=${ref}`);
+    } else if (mod === 'fieldreports') {
+      navigate(`/field-reports?report=${ref}`);
+    } else if (mod === 'schedule_advanced') {
+      navigate('/schedule');
+    } else if (mod === 'site_sensors') {
+      navigate('/site-sensors');
     }
   };
 
@@ -2093,7 +2120,7 @@ function EntriesTimeline({
                 // we never persist an inspection id under an incident entry.
                 setSourceRef('');
               }}
-              className={inputCls}
+              className={`oe-select ${inputCls}`}
             >
               {(
                 [
@@ -2117,7 +2144,7 @@ function EntriesTimeline({
               placeholder={t('daily_diary.entry_title', { defaultValue: 'Title' })}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className={clsx(inputCls, 'sm:col-span-2')}
+              className={clsx('oe-input', inputCls, 'sm:col-span-2')}
             />
             <Button
               variant="primary"
@@ -2135,11 +2162,11 @@ function EntriesTimeline({
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             rows={2}
-            className={clsx(inputCls, 'h-auto py-2')}
+            className={clsx('oe-textarea', inputCls, 'h-auto')}
           />
           {sourceModule && (
             <div>
-              <label className="mb-1 block text-xs font-medium text-content-secondary">
+              <label className="oe-label">
                 {sourceModule === 'safety'
                   ? t('daily_diary.link_incident', { defaultValue: 'Link a safety incident (optional)' })
                   : t('daily_diary.link_inspection', { defaultValue: 'Link a quality inspection (optional)' })}
@@ -2147,7 +2174,7 @@ function EntriesTimeline({
               <select
                 value={sourceRef}
                 onChange={(e) => setSourceRef(e.target.value)}
-                className={inputCls}
+                className={`oe-select ${inputCls}`}
                 data-testid="daily-diary-entry-source"
               >
                 <option value="">
@@ -2187,7 +2214,7 @@ function EntriesTimeline({
           {entries.map((e) => (
             <li
               key={e.id}
-              className="rounded-md border border-border-light bg-surface-secondary/40 p-2.5 text-sm"
+              className="rounded-md border border-border-light bg-surface-secondary/40 p-3 text-sm"
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
@@ -2195,7 +2222,7 @@ function EntriesTimeline({
                     <Badge variant="neutral" size="sm">
                       {entryTypeLabel(t, e.entry_type)}
                     </Badge>
-                    <span className="font-medium truncate">{e.title || '—'}</span>
+                    <span className="font-medium truncate">{entryTitle(t, e) || '—'}</span>
                     <SavedOnDeviceBadge flag={e._offline} />
                   </div>
                   {e.description && (
@@ -2206,22 +2233,38 @@ function EntriesTimeline({
                   {e.source_module && e.source_ref && (
                     <button
                       type="button"
-                      onClick={() => openSource(e.source_module as string, e.source_ref as string)}
+                      onClick={() => openSource(e.source_module as string, e.source_ref as string, e.metadata)}
                       className="mt-1.5 inline-flex items-center gap-1 rounded-md border border-border-light bg-surface-primary px-2 py-1 text-2xs font-medium text-oe-blue hover:bg-oe-blue-subtle/10"
                       data-testid="daily-diary-entry-view-source"
                     >
-                      <ExternalLink size={11} />
+                      <ExternalLink size={12} />
                       {e.source_module === 'inspections'
                         ? t('daily_diary.view_inspection', { defaultValue: 'View inspection' })
                         : e.source_module === 'safety' || e.source_module === 'hse'
                           ? t('daily_diary.view_incident', { defaultValue: 'View incident' })
-                          : t('daily_diary.view_source', { defaultValue: 'View source' })}
+                          : e.source_module === 'survey_core'
+                            ? t('daily_diary.view_survey', { defaultValue: 'View survey' })
+                            : e.source_module === 'fieldreports'
+                              ? t('daily_diary.view_field_report', { defaultValue: 'View field report' })
+                              : t('daily_diary.view_source', { defaultValue: 'View source' })}
                     </button>
                   )}
                   <p className="mt-1 text-2xs text-content-tertiary">
                     <DateDisplay value={e.entry_time} />
                   </p>
                 </div>
+                <div className="flex shrink-0 items-start gap-1">
+                {!e._offline && (
+                  <RaiseNoticeButton
+                    projectId={projectId}
+                    sourceType="daily_diary_entry"
+                    sourceId={e.id}
+                    sourceRef={e.title}
+                    title={e.title}
+                    description={e.description ?? undefined}
+                    compact
+                  />
+                )}
                 {!sealed && (
                   <button
                     type="button"
@@ -2233,6 +2276,7 @@ function EntriesTimeline({
                     <Trash2 size={14} />
                   </button>
                 )}
+                </div>
               </div>
             </li>
           ))}
@@ -2304,7 +2348,7 @@ function PhotoGrid({
           <Button
             variant="ghost"
             size="sm"
-            icon={<Upload size={13} />}
+            icon={<Upload size={14} />}
             onClick={onUpload}
             data-testid="daily-diary-upload-photo"
           >
@@ -2414,7 +2458,7 @@ function DroneSection({
           <Button
             variant="ghost"
             size="sm"
-            icon={<Plus size={13} />}
+            icon={<Plus size={14} />}
             onClick={onAttach}
             data-testid="daily-diary-attach-drone"
           >
@@ -2495,7 +2539,7 @@ function RealitySection({
           <Button
             variant="ghost"
             size="sm"
-            icon={<Plus size={13} />}
+            icon={<Plus size={14} />}
             onClick={onAttach}
             data-testid="daily-diary-attach-reality"
           >
@@ -2570,30 +2614,30 @@ function ArchiveTab({
   return (
     <Card padding="none">
       <div className="overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead className="bg-surface-secondary text-content-tertiary text-xs uppercase tracking-wide">
+        <table className="oe-table w-full">
+          <thead>
             <tr>
-              <th className="px-4 py-2.5 text-left">{t('daily_diary.date', { defaultValue: 'Date' })}</th>
-              <th className="px-4 py-2.5 text-left">{t('common.status')}</th>
-              <th className="px-4 py-2.5 text-left">{t('daily_diary.signed_at', { defaultValue: 'Signed' })}</th>
-              <th className="px-4 py-2.5 text-left">{t('daily_diary.signature_ref', { defaultValue: 'Fingerprint' })}</th>
+              <th>{t('daily_diary.date', { defaultValue: 'Date' })}</th>
+              <th>{t('common.status')}</th>
+              <th>{t('daily_diary.signed_at', { defaultValue: 'Signed' })}</th>
+              <th>{t('daily_diary.signature_ref', { defaultValue: 'Fingerprint' })}</th>
             </tr>
           </thead>
           <tbody>
             {diaries.map((d) => (
-              <tr key={d.id} className="border-t border-border-light hover:bg-surface-secondary">
-                <td className="px-4 py-2 font-medium">
+              <tr key={d.id}>
+                <td className="font-medium">
                   <DateDisplay value={d.diary_date} />
                 </td>
-                <td className="px-4 py-2">
+                <td>
                   <Badge variant={STATUS_VARIANT[d.status]} dot>
                     {statusLabel(t, d.status)}
                   </Badge>
                 </td>
-                <td className="px-4 py-2 text-xs text-content-secondary">
+                <td className="text-content-secondary">
                   {d.closed_at ? <DateDisplay value={d.closed_at} /> : '—'}
                 </td>
-                <td className="px-4 py-2">
+                <td>
                   <span className="font-mono text-xs text-content-secondary">
                     {d.owner_signature_ref || d.supervisor_signature_ref
                       ? formatSha(d.owner_signature_ref || d.supervisor_signature_ref || '')
@@ -2726,7 +2770,7 @@ function CreateDiaryModal({
             value={diaryDate}
             max={maxIso}
             onChange={(e) => setDiaryDate(e.target.value)}
-            className={inputCls}
+            className={`oe-input ${inputCls}`}
           />
         </WideModalField>
         <WideModalField label={t('daily_diary.labour', { defaultValue: 'Labour' })}>
@@ -2735,7 +2779,7 @@ function CreateDiaryModal({
             min={0}
             value={labour}
             onChange={(e) => setLabour(Number(e.target.value) || 0)}
-            className={inputCls}
+            className={`oe-input ${inputCls}`}
           />
         </WideModalField>
         <WideModalField label={t('daily_diary.equipment', { defaultValue: 'Equipment' })}>
@@ -2744,7 +2788,7 @@ function CreateDiaryModal({
             min={0}
             value={equipment}
             onChange={(e) => setEquipment(Number(e.target.value) || 0)}
-            className={inputCls}
+            className={`oe-input ${inputCls}`}
           />
         </WideModalField>
         <WideModalField label={t('common.notes')} span={2}>
@@ -2752,7 +2796,7 @@ function CreateDiaryModal({
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             rows={3}
-            className={clsx(inputCls, 'h-auto py-2')}
+            className={clsx('oe-textarea', inputCls, 'h-auto')}
           />
         </WideModalField>
       </WideModalSection>
@@ -2842,7 +2886,7 @@ function SignDiaryModal({
           <select
             value={role}
             onChange={(e) => setRole(e.target.value as SignerRole)}
-            className={inputCls}
+            className={`oe-select ${inputCls}`}
           >
             {(['owner', 'supervisor', 'inspector', 'client'] as SignerRole[]).map((r) => (
               <option key={r} value={r}>
@@ -2857,7 +2901,7 @@ function SignDiaryModal({
           <input
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className={inputCls}
+            className={`oe-input ${inputCls}`}
           />
         </WideModalField>
       </WideModalSection>
@@ -3081,7 +3125,7 @@ function PhotoUploadModal({
               placeholder={t('daily_diary.photo_location_ph', {
                 defaultValue: 'e.g. East elevation, Level 3',
               })}
-              className={inputCls}
+              className={`oe-input ${inputCls}`}
             />
           </WideModalField>
           <WideModalField label={t('common.notes')}>
@@ -3089,7 +3133,7 @@ function PhotoUploadModal({
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               rows={2}
-              className={clsx(inputCls, 'h-auto py-2')}
+              className={clsx('oe-textarea', inputCls, 'h-auto')}
             />
           </WideModalField>
         </WideModalSection>
@@ -3126,7 +3170,7 @@ function PhotoUploadModal({
                     defaultValue: 'Click to choose an image from this device',
                   })}
             </span>
-            <span className="text-2xs text-content-quaternary">
+            <span className="text-2xs text-content-tertiary">
               {t('daily_diary.photo_supported', {
                 defaultValue: 'JPEG, PNG, WebP, HEIC, TIFF. Saved as a site photo.',
               })}
@@ -3158,7 +3202,7 @@ function PhotoUploadModal({
               value={fileUrl}
               onChange={(e) => setFileUrl(e.target.value)}
               placeholder="/files/site/2026-06-04/east-elevation.jpg"
-              className={inputCls}
+              className={`oe-input ${inputCls}`}
             />
           </WideModalField>
         </WideModalSection>
@@ -3287,7 +3331,7 @@ function ExistingFilePicker({
           placeholder={t('daily_diary.photo_search_files', {
             defaultValue: 'Search uploaded files...',
           })}
-          className={clsx(inputCls, 'pl-9')}
+          className={clsx('oe-input', inputCls, 'pl-9')}
         />
       </div>
 
@@ -3439,7 +3483,7 @@ function ManualWeatherModal({
             value={temperature}
             onChange={(e) => setTemperature(e.target.value)}
             placeholder={isImperial ? '°F' : '°C'}
-            className={inputCls}
+            className={`oe-input ${inputCls}`}
           />
         </WideModalField>
         <WideModalField label={t('daily_diary.humidity', { defaultValue: 'Humidity' })}>
@@ -3450,7 +3494,7 @@ function ManualWeatherModal({
             value={humidity}
             onChange={(e) => setHumidity(e.target.value)}
             placeholder="%"
-            className={inputCls}
+            className={`oe-input ${inputCls}`}
           />
         </WideModalField>
         <WideModalField label={t('daily_diary.wind', { defaultValue: 'Wind' })}>
@@ -3461,7 +3505,7 @@ function ManualWeatherModal({
             value={wind}
             onChange={(e) => setWind(e.target.value)}
             placeholder={isImperial ? 'mph' : 'km/h'}
-            className={inputCls}
+            className={`oe-input ${inputCls}`}
           />
         </WideModalField>
         <WideModalField label={t('daily_diary.precip', { defaultValue: 'Precipitation' })}>
@@ -3472,7 +3516,7 @@ function ManualWeatherModal({
             value={precip}
             onChange={(e) => setPrecip(e.target.value)}
             placeholder={isImperial ? 'in' : 'mm'}
-            className={inputCls}
+            className={`oe-input ${inputCls}`}
           />
         </WideModalField>
         <WideModalField label={t('daily_diary.conditions', { defaultValue: 'Conditions' })} span={2}>
@@ -3483,7 +3527,7 @@ function ManualWeatherModal({
             placeholder={t('daily_diary.conditions_ph', {
               defaultValue: 'e.g. Overcast with light rain',
             })}
-            className={inputCls}
+            className={`oe-input ${inputCls}`}
           />
         </WideModalField>
       </WideModalSection>
@@ -3561,7 +3605,7 @@ function DroneSurveyModal({
             value={droneModel}
             onChange={(e) => setDroneModel(e.target.value)}
             placeholder="e.g. DJI Mavic 3 Enterprise"
-            className={inputCls}
+            className={`oe-input ${inputCls}`}
           />
         </WideModalField>
         <WideModalField label={t('daily_diary.pilot_name', { defaultValue: 'Pilot' })}>
@@ -3569,7 +3613,7 @@ function DroneSurveyModal({
             type="text"
             value={pilotName}
             onChange={(e) => setPilotName(e.target.value)}
-            className={inputCls}
+            className={`oe-input ${inputCls}`}
           />
         </WideModalField>
         <WideModalField label={t('daily_diary.area_m2', { defaultValue: 'Covered area (m²)' })}>
@@ -3579,7 +3623,7 @@ function DroneSurveyModal({
             step="0.1"
             value={areaM2}
             onChange={(e) => setAreaM2(e.target.value)}
-            className={inputCls}
+            className={`oe-input ${inputCls}`}
           />
         </WideModalField>
         <WideModalField
@@ -3592,7 +3636,7 @@ function DroneSurveyModal({
             type="text"
             value={orthoUrl}
             onChange={(e) => setOrthoUrl(e.target.value)}
-            className={inputCls}
+            className={`oe-input ${inputCls}`}
           />
         </WideModalField>
         <WideModalField label={t('common.notes')} span={2}>
@@ -3600,7 +3644,7 @@ function DroneSurveyModal({
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             rows={2}
-            className={clsx(inputCls, 'h-auto py-2')}
+            className={clsx('oe-textarea', inputCls, 'h-auto')}
           />
         </WideModalField>
       </WideModalSection>
@@ -3688,7 +3732,7 @@ function RealityCaptureModal({
           <select
             value={captureType}
             onChange={(e) => setCaptureType(e.target.value as CaptureType)}
-            className={inputCls}
+            className={`oe-select ${inputCls}`}
           >
             {(['laser_scan', 'photogrammetry', 'mobile_scan'] as CaptureType[]).map((ct) => (
               <option key={ct} value={ct}>
@@ -3709,7 +3753,7 @@ function RealityCaptureModal({
             value={fileUrl}
             onChange={(e) => setFileUrl(e.target.value)}
             placeholder="/files/scans/2026-06-04/level-3.e57"
-            className={inputCls}
+            className={`oe-input ${inputCls}`}
           />
         </WideModalField>
         <WideModalField
@@ -3720,7 +3764,7 @@ function RealityCaptureModal({
             min={0}
             value={pointCount}
             onChange={(e) => setPointCount(e.target.value)}
-            className={inputCls}
+            className={`oe-input ${inputCls}`}
           />
         </WideModalField>
         <WideModalField label={t('common.notes')}>
@@ -3728,7 +3772,7 @@ function RealityCaptureModal({
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             rows={2}
-            className={clsx(inputCls, 'h-auto py-2')}
+            className={clsx('oe-textarea', inputCls, 'h-auto')}
           />
         </WideModalField>
       </WideModalSection>
@@ -3818,7 +3862,7 @@ function SclBundleModal({
             value={dateFrom}
             max={dateTo}
             onChange={(e) => setDateFrom(e.target.value)}
-            className={inputCls}
+            className={`oe-input ${inputCls}`}
           />
         </WideModalField>
         <WideModalField label={t('daily_diary.scl_to', { defaultValue: 'To' })} required>
@@ -3827,7 +3871,7 @@ function SclBundleModal({
             value={dateTo}
             min={dateFrom}
             onChange={(e) => setDateTo(e.target.value)}
-            className={inputCls}
+            className={`oe-input ${inputCls}`}
           />
         </WideModalField>
       </WideModalSection>

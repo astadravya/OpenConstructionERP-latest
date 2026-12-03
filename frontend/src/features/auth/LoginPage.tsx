@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { Button, Input, Logo, LogoWithText, CountryFlag } from '@/shared/ui';
 import { readRememberChoice, saveRememberChoice, useAuthStore } from '@/stores/useAuthStore';
-import { useBrandingStore } from '@/stores/useBrandingStore';
+import { logoForTheme, useBrandingStore } from '@/stores/useBrandingStore';
 import { BrandingEditorModal } from '@/app/layout/CustomBranding';
 import { extractErrorMessageFromBody } from '@/shared/lib/api';
 import { isTauri } from '@/shared/lib/desktop';
@@ -17,6 +17,7 @@ import { APP_VERSION } from '@/shared/lib/version';
 import { loginFailureKindFromResponse } from './loginError';
 import { AuthBackground } from './AuthBackground';
 import { AuthBrandPanel } from './AuthBrandPanel';
+import { ClassicAuthAside, ClassicAuthFooter } from './ClassicAuth';
 import {
   shouldAttemptDesktopBootstrap,
   shouldQueryFirstRun,
@@ -27,6 +28,7 @@ import { SUPPORTED_LANGUAGES } from '@/app/i18n';
 import { sortLanguagesByName } from '@/shared/lib/languageOrder';
 import { useThemeStore } from '@/stores/useThemeStore';
 import { beginOidcLogin } from './oidcPkce';
+import { useDismiss } from '@/shared/hooks/useDismiss';
 
 /* Segmented theme switch (Light / Dark / System) for the login page. */
 function ThemeSwitch() {
@@ -77,8 +79,11 @@ export function LoginPage() {
   // White-label brand (same localStorage store the in-app sidebar editor
   // writes to). When a tenant has set a logo / company name we show it
   // on the login card instead of the default OpenConstructionERP wordmark.
-  const { mode: brandMode, logoDataUrl: brandLogo, companyName: brandName } =
+  const { mode: brandMode, logoDataUrl: lightBrandLogo, companyName: brandName } =
     useBrandingStore();
+  const darkBrandLogo = useBrandingStore((s) => s.options.logoDarkDataUrl);
+  const isDarkTheme = useThemeStore((s) => s.resolved) === 'dark';
+  const brandLogo = logoForTheme(lightBrandLogo, darkBrandLogo, isDarkTheme);
   const showLogoEdit = useBrandingStore((s) => s.options.showLogoEdit);
   const brandCustomised = brandMode === 'logo' || brandMode === 'text';
   // Pull the workspace brand from the server so an invited user sees it on this
@@ -253,6 +258,16 @@ export function LoginPage() {
       })
       .catch(() => {});
   }, []);
+  // SAML identity providers offered as extra sign-in buttons.
+  const [samlIdps, setSamlIdps] = useState<{ slug: string; display_name: string }[]>([]);
+  useEffect(() => {
+    fetch('/api/v1/saml/status/')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { available?: boolean; idps?: { slug: string; display_name: string }[] } | null) => {
+        if (d?.available && Array.isArray(d.idps)) setSamlIdps(d.idps);
+      })
+      .catch(() => {});
+  }, []);
   useEffect(() => {
     fetch('/api/v1/users/auth/oidc/config/')
       .then((r) => r.json())
@@ -357,6 +372,7 @@ export function LoginPage() {
 
   // Desktop first-run: clean centered pending state while we silently sign in
   // to the local workspace. Falls back to the form on any failure (see effect).
+  const dismiss = useDismiss({ onClose: () => setShowInfo(false), enabled: showInfo });
   if (bootstrapping) {
     return (
       <div className="relative flex h-screen flex-col items-center justify-center bg-surface-secondary overflow-hidden">
@@ -392,8 +408,9 @@ export function LoginPage() {
   }
 
   return (
-    <div className="relative grid h-screen grid-cols-1 lg:grid-cols-2 bg-surface-secondary overflow-hidden">
+    <div className="oe-auth relative grid h-screen grid-cols-1 lg:grid-cols-2 bg-surface-secondary overflow-hidden">
       <AuthBackground />
+      <ClassicAuthAside />
 
       {/* Local style block - premium glass variant + drifting orb keyframes
           scoped to the login page. Pattern mirrors LoginPageNext.tsx. */}
@@ -461,13 +478,13 @@ export function LoginPage() {
           column so the headline / stats sit on a near-white field.
           Dark mode keeps the original richer blob set for depth. */}
       <div className="absolute inset-y-0 start-0 end-1/2 z-0 pointer-events-none overflow-hidden hidden lg:block">
-        <div className="absolute top-[-12%] left-[-6%] w-[520px] h-[520px] rounded-full bg-sky-300/10 dark:bg-oe-blue/35 blur-[120px] animate-blob-slow-1 mix-blend-screen" />
+        <div className="absolute top-[-12%] left-[-6%] w-[520px] h-[520px] rounded-full bg-semantic-info/10 dark:bg-oe-blue/35 blur-[120px] animate-blob-slow-1 mix-blend-screen" />
         <div className="absolute bottom-[-18%] right-[2%] w-[400px] h-[400px] rounded-full bg-cyan-200/10 dark:bg-violet-500/35 blur-[110px] animate-blob-slow-4 mix-blend-screen hidden dark:block" />
       </div>
 
       {/* Mobile-only ambient blobs (single column layout) */}
       <div className="absolute inset-0 z-0 pointer-events-none overflow-hidden lg:hidden">
-        <div className="absolute top-[-12%] left-[-6%] w-[520px] h-[520px] rounded-full bg-sky-300/10 dark:bg-oe-blue/35 blur-[110px] animate-blob-slow-1 mix-blend-screen" />
+        <div className="absolute top-[-12%] left-[-6%] w-[520px] h-[520px] rounded-full bg-semantic-info/10 dark:bg-oe-blue/35 blur-[110px] animate-blob-slow-1 mix-blend-screen" />
       </div>
 
       {/* Theme + Language - top right (enlarged for /login so discoverable). */}
@@ -492,7 +509,7 @@ export function LoginPage() {
                 <button
                   key={lang.code}
                   onClick={() => { i18n.changeLanguage(lang.code); setLangOpen(false); }}
-                  className={`flex w-full items-center gap-2.5 px-3 py-2 text-sm transition-colors ${isActive ? 'bg-oe-blue/10 text-oe-blue font-medium' : 'text-content-primary hover:bg-surface-secondary'}`}
+                  className={`flex w-full items-center gap-2 px-3 py-2 text-sm transition-colors ${isActive ? 'bg-oe-blue/10 text-oe-blue font-medium' : 'text-content-primary hover:bg-surface-secondary'}`}
                 >
                   <CountryFlag code={lang.country} size={18} />
                   <span className="truncate">
@@ -512,7 +529,7 @@ export function LoginPage() {
       {/* ── Right column on lg+: marketing & benefits.
           Order swap (lg:order-2) puts the form on the left so it's the
           first thing the eye lands on - primary action priority. */}
-      <div className="hidden lg:flex relative z-10 lg:order-2 flex-col justify-center pl-14 xl:pl-20 pr-12 xl:pr-16 py-6 overflow-hidden">
+      <div className="oe-auth-standard-only hidden lg:flex relative z-10 lg:order-2 flex-col justify-center pl-14 xl:pl-20 pr-12 xl:pr-16 py-6 overflow-hidden">
         {/* Marketing column showcase - color lives here. Sky/cyan mesh +
             slow-drifting orbs + faint noise grain. The form column on the
             left stays a clean white field; this column carries the visual
@@ -535,7 +552,7 @@ export function LoginPage() {
                 'radial-gradient(ellipse 70% 60% at 30% 90%, rgba(139,92,246,0.18), transparent 60%)',
             }}
           />
-          <div className="absolute top-[8%] right-[8%] w-[420px] h-[420px] rounded-full bg-sky-300/45 dark:bg-sky-500/35 blur-[100px] login-orb-a" />
+          <div className="absolute top-[8%] right-[8%] w-[420px] h-[420px] rounded-full bg-semantic-info/45 blur-[100px] login-orb-a" />
           <div className="absolute bottom-[6%] left-[10%] w-[360px] h-[360px] rounded-full bg-cyan-200/40 dark:bg-violet-500/30 blur-[100px] login-orb-b" />
           <div className="absolute top-[42%] right-[34%] w-[280px] h-[280px] rounded-full bg-white/55 dark:bg-white/0 blur-[80px] login-orb-c" />
           <div
@@ -553,7 +570,7 @@ export function LoginPage() {
 
         {/* Footer */}
         <div className="mt-4 space-y-1 animate-stagger-in" style={{ animationDelay: '380ms' }}>
-          <div className="flex items-center gap-2 text-[11px] text-content-quaternary/60">
+          <div className="flex items-center gap-2 text-2xs text-content-quaternary/60">
             <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" className="opacity-40"><path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/></svg>
             <a href="/api/source" target="_blank" rel="noopener noreferrer" className="hover:text-content-tertiary transition-colors">AGPL-3.0</a>
             <span className="opacity-30">&middot;</span>
@@ -565,7 +582,7 @@ export function LoginPage() {
       {/* Center column removed - tags moved to left panel footer */}
 
       {/* ── Left column on lg+: logo + form (primary action). ── */}
-      <div className="relative flex items-center justify-center p-4 sm:p-6 z-10 lg:order-1 overflow-hidden">
+      <div className="oe-auth-form-col relative flex items-center justify-center p-4 sm:p-6 z-10 lg:order-1 overflow-hidden">
         {/* Form column backdrop - clean near-white field on lg+ so the
             glass card reads against a calm canvas. The decorative show
             (orbs / mesh) lives on the marketing column on the right. */}
@@ -577,7 +594,7 @@ export function LoginPage() {
           <div className="absolute inset-0 bg-gradient-to-l from-white/0 via-white/60 to-white dark:from-[#070912]/0 dark:via-[#070912]/60 dark:to-[#070912]" />
           {/* Tiny far-corner sky tint just to soften the edge - the glass
               still has something to lift off, but the field reads white. */}
-          <div className="absolute -top-24 -left-24 w-[420px] h-[420px] rounded-full bg-sky-100/55 dark:bg-sky-500/10 blur-[110px]" />
+          <div className="absolute -top-24 -left-24 w-[420px] h-[420px] rounded-full bg-semantic-info-bg blur-[110px]" />
         </div>
         <div className="w-full max-w-[380px] relative z-10">
           {/* Logo - tenant white-label (logo / company name) when set via
@@ -600,7 +617,7 @@ export function LoginPage() {
                     />
                   ) : (
                     <span
-                      className="block max-w-full truncate text-center text-3xl font-extrabold text-content-primary leading-none"
+                      className="block max-w-full truncate text-center text-3xl font-semibold text-content-primary leading-none"
                       style={{ fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif", letterSpacing: '-0.02em' }}
                       title={brandName}
                     >
@@ -636,7 +653,7 @@ export function LoginPage() {
                 aria-label={t('login.brand_edit', { defaultValue: 'Customize logo' })}
                 title={t('login.brand_edit', { defaultValue: 'Customize logo' })}
               >
-                <Pencil size={13} strokeWidth={2.25} />
+                <Pencil size={14} strokeWidth={2.25} />
               </button>
               )}
             </div>
@@ -679,25 +696,25 @@ export function LoginPage() {
             {/* Visually hidden h1 for screen readers + a11y tools - visible text uses h2 below */}
             <h1 className="sr-only">{t('auth.login', 'Sign in')}</h1>
             <div className="animate-stagger-in" style={{ animationDelay: '200ms' }}>
-              <h2 className="text-base font-semibold text-content-primary mb-0.5">{t('auth.login', 'Sign in')}</h2>
+              <h2 className="oe-section-title mb-0.5">{t('auth.login', 'Sign in')}</h2>
               <p className="text-xs text-content-secondary mb-4">{t('auth.login_subtitle', 'Enter your credentials to access your workspace')}</p>
             </div>
 
             <form onSubmit={handleSubmit} className="space-y-3" aria-label={t('auth.login', 'Sign in')}>
               <div className="animate-stagger-in" style={{ animationDelay: '280ms' }}>
-                <Input id="login-email" name="email" label={t('auth.email', 'Email')} type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" autoComplete="email" required aria-required="true" autoFocus icon={<Mail size={15} />} />
+                <Input id="login-email" name="email" label={t('auth.email', 'Email')} type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" autoComplete="email" required aria-required="true" autoFocus icon={<Mail size={16} />} />
               </div>
 
               <div className="flex flex-col gap-1 animate-stagger-in" style={{ animationDelay: '340ms' }}>
                 <div className="flex items-center justify-between">
-                  <label htmlFor="login-password" className="text-sm font-medium text-content-primary">{t('auth.password', 'Password')}</label>
+                  <label htmlFor="login-password" className="oe-label">{t('auth.password', 'Password')}</label>
                   <Link to="/forgot-password" className="text-2xs font-medium text-oe-blue hover:text-oe-blue-hover transition-colors">{t('auth.forgot_password', 'Forgot password?')}</Link>
                 </div>
                 <div className="relative">
-                  <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-content-tertiary"><Lock size={15} /></div>
-                  <input id="login-password" name="password" type={showPassword ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t('auth.password_placeholder', 'Enter your password')} autoComplete="current-password" required aria-required="true" minLength={8} className="h-9 w-full rounded-lg border border-border bg-surface-primary pl-9 pr-9 text-sm text-content-primary placeholder:text-content-tertiary transition-all duration-fast ease-oe focus:outline-none focus:ring-2 focus:ring-oe-blue focus:border-transparent hover:border-content-tertiary" />
+                  <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-content-tertiary"><Lock size={16} /></div>
+                  <input id="login-password" name="password" type={showPassword ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t('auth.password_placeholder', 'Enter your password')} autoComplete="current-password" required aria-required="true" minLength={8} className="oe-input w-full pl-9 pr-9" />
                   <button type="button" onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? t('auth.hide_password', 'Hide password') : t('auth.show_password', 'Show password')} className="absolute inset-y-0 right-0 flex items-center pr-3 text-content-tertiary hover:text-content-secondary transition-colors" tabIndex={-1}>
-                    {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                    {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                   </button>
                 </div>
               </div>
@@ -758,6 +775,33 @@ export function LoginPage() {
               </div>
             )}
 
+            {samlIdps.length > 0 && (
+              <div className="mt-3 space-y-2" data-testid="saml-login-buttons">
+                {!oidcConfig?.enabled && (
+                  <div className="flex items-center gap-2">
+                    <div className="flex-1 border-t border-border-light" />
+                    <span className="text-2xs text-content-tertiary">{t('auth.or', { defaultValue: 'or' })}</span>
+                    <div className="flex-1 border-t border-border-light" />
+                  </div>
+                )}
+                {samlIdps.map((idp) => (
+                  <Button
+                    key={idp.slug}
+                    variant="secondary"
+                    size="lg"
+                    className="w-full"
+                    icon={<ShieldCheck size={16} />}
+                    onClick={() => {
+                      const next = safeNextPath(location.search);
+                      window.location.href = `/api/v1/saml/${encodeURIComponent(idp.slug)}/login/?next=${encodeURIComponent(next)}`;
+                    }}
+                  >
+                    {t('saml.sign_in_with', { defaultValue: 'Sign in with {{name}}', name: idp.display_name })}
+                  </Button>
+                ))}
+              </div>
+            )}
+
             {registrationOpen && (
               <div className="mt-4 border-t border-border-light pt-3.5 animate-stagger-in" style={{ animationDelay: '460ms' }}>
                 <p className="text-center text-xs text-content-secondary">
@@ -805,7 +849,7 @@ export function LoginPage() {
                       disabled={demoLoading !== null}
                       className="flex w-full items-center gap-3 rounded-xl border border-border-light/50 dark:border-white/10 bg-surface-secondary/50 dark:bg-white/[0.06] px-3.5 py-2.5 text-left transition-all hover:border-oe-blue/40 hover:bg-oe-blue/[0.05] dark:hover:bg-oe-blue/[0.14] hover:shadow-sm disabled:opacity-50 group"
                     >
-                      <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${acct.color} text-white text-sm font-bold shadow-sm`}>
+                      <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${acct.color} text-white text-sm font-semibold shadow-sm`}>
                         {demoLoading === acct.email ? (
                           <svg className="animate-spin h-4 w-4" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" /><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" /></svg>
                         ) : (
@@ -813,10 +857,10 @@ export function LoginPage() {
                         )}
                       </div>
                       <div className="flex-1 min-w-0">
-                        <div className="text-[13px] font-semibold text-content-primary">{acct.name}</div>
-                        <div className="text-[11px] text-content-tertiary dark:text-content-secondary truncate">{acct.email} · {acct.role}</div>
+                        <div className="text-sm font-semibold text-content-primary">{acct.name}</div>
+                        <div className="text-2xs text-content-tertiary dark:text-content-secondary truncate">{acct.email} · {acct.role}</div>
                       </div>
-                      <ChevronDown size={15} className="text-content-quaternary -rotate-90 group-hover:text-oe-blue transition-colors shrink-0" />
+                      <ChevronDown size={16} className="text-content-quaternary -rotate-90 group-hover:text-oe-blue transition-colors shrink-0" />
                     </button>
                   ))}
                 </div>
@@ -855,8 +899,9 @@ export function LoginPage() {
               link). Premium two-line cards with a tinted icon badge:
               graphite for the source repo, oe-blue gradient for the
               community hub. Mirrors the page's login-glass-pro language. */}
+          <ClassicAuthFooter />
           {BRAND.showUpstreamCommunity && (
-          <div className="mt-4 grid grid-cols-2 gap-3 animate-stagger-in" style={{ animationDelay: '520ms' }}>
+          <div className="oe-auth-standard-only mt-4 grid grid-cols-2 gap-3 animate-stagger-in" style={{ animationDelay: '520ms' }}>
             <a
               href="https://github.com/datadrivenconstruction/OpenConstructionERP"
               target="_blank"
@@ -868,15 +913,15 @@ export function LoginPage() {
                 <Github size={17} strokeWidth={1.9} />
               </span>
               <span className="min-w-0 flex-1 leading-tight">
-                <span className="block text-[13px] font-semibold text-content-primary">
+                <span className="block text-sm font-semibold text-content-primary">
                   {t('login.github', { defaultValue: 'GitHub' })}
                 </span>
-                <span className="block truncate text-[11px] text-content-tertiary dark:text-content-secondary">
+                <span className="block truncate text-2xs text-content-tertiary dark:text-content-secondary">
                   {t('login.github_sub', { defaultValue: 'Source code' })}
                 </span>
               </span>
               <ArrowUpRight
-                size={15}
+                size={16}
                 className="shrink-0 text-content-quaternary dark:text-content-tertiary transition-all duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-content-secondary"
               />
             </a>
@@ -891,15 +936,15 @@ export function LoginPage() {
                 <Users size={17} strokeWidth={1.9} />
               </span>
               <span className="min-w-0 flex-1 leading-tight">
-                <span className="block text-[13px] font-semibold text-content-primary">
+                <span className="block text-sm font-semibold text-content-primary">
                   {t('login.community', { defaultValue: 'Community' })}
                 </span>
-                <span className="block truncate text-[11px] text-content-tertiary dark:text-content-secondary">
+                <span className="block truncate text-2xs text-content-tertiary dark:text-content-secondary">
                   {t('login.community_sub', { defaultValue: 'Get help & discuss' })}
                 </span>
               </span>
               <ArrowUpRight
-                size={15}
+                size={16}
                 className="shrink-0 text-content-quaternary dark:text-content-tertiary transition-all duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-content-secondary"
               />
             </a>
@@ -926,7 +971,7 @@ export function LoginPage() {
 
       {/* ── About modal ── */}
       {showInfo && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div {...dismiss} className="fixed inset-0 z-modal flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-black/70 backdrop-blur-lg" onClick={() => setShowInfo(false)} />
 
           <div className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl border border-border-light bg-surface-elevated shadow-2xl">
@@ -934,35 +979,35 @@ export function LoginPage() {
               onClick={() => setShowInfo(false)}
               className="sticky top-0 float-right m-3 p-1.5 rounded-lg text-content-tertiary hover:text-content-primary hover:bg-surface-secondary transition-colors z-10 bg-surface-elevated/80 backdrop-blur-sm"
             >
-              <X size={18} />
+              <X size={20} />
             </button>
 
             {/* Header */}
             <div className="px-6 pt-5 pb-4 border-b border-border-light clear-both">
               <LogoWithText size="sm" className="mb-3" />
-              <h3 className="text-base font-bold text-content-primary mb-2">
+              <h3 className="oe-section-title mb-2">
                 {t('about.title', 'Professional construction cost estimation - free and open source')}
               </h3>
-              <p className="text-[13px] text-content-secondary leading-relaxed">
+              <p className="text-sm text-content-secondary leading-relaxed">
                 {t('about.intro', 'OpenConstructionERP is a modern platform for construction cost management. It covers the full estimation workflow - from creating a bill of quantities to tendering and bid comparison. Designed for professionals worldwide, it supports international standards and works in 24 languages.')}
               </p>
-              <p className="mt-2 text-[13px] text-content-secondary leading-relaxed">
+              <p className="mt-2 text-sm text-content-secondary leading-relaxed">
                 {t('about.intro2', 'Unlike traditional commercial solutions, OpenConstructionERP runs entirely on your computer. Your project data never leaves your machine - you have full ownership and control. The source code is open and auditable, so you always know exactly what the software does.')}
               </p>
             </div>
 
             {/* What you can do */}
             <div className="px-6 py-4">
-              <h3 className="text-sm font-semibold text-content-primary mb-3">
+              <h3 className="oe-card-title mb-3">
                 {t('about.capabilities_title', 'What you can do')}
               </h3>
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-2 gap-2">
                 {[
-                  { icon: FileSpreadsheet, color: 'text-emerald-500 bg-emerald-500/10', title: t('about.cap.boq', 'Bill of Quantities'), desc: t('about.cap.boq_desc', 'Create detailed BOQ with hierarchical sections, positions, assemblies, markups (overhead, profit, VAT), and automatic totals. Works with regional classification systems or your own custom schema.') },
+                  { icon: FileSpreadsheet, color: 'text-semantic-success bg-semantic-success/10', title: t('about.cap.boq', 'Bill of Quantities'), desc: t('about.cap.boq_desc', 'Create detailed BOQ with hierarchical sections, positions, assemblies, markups (overhead, profit, VAT), and automatic totals. Works with regional classification systems or your own custom schema.') },
                   { icon: Database, color: 'text-blue-500 bg-blue-500/10', title: t('about.cap.costs', 'Cost Databases'), desc: t('about.cap.costs_desc', '55,000+ cost items across 48 regional databases worldwide. Add your own rates, import from Excel, or build a custom database from scratch.') },
-                  { icon: CalendarClock, color: 'text-amber-500 bg-amber-500/10', title: t('about.cap.schedule', '4D Scheduling'), desc: t('about.cap.schedule_desc', 'Create project schedules with CPM critical path calculation, interactive Gantt charts, Monte Carlo risk analysis, resource assignment, and auto-generation of activities from your BOQ.') },
+                  { icon: CalendarClock, color: 'text-semantic-warning bg-semantic-warning/10', title: t('about.cap.schedule', '4D Scheduling'), desc: t('about.cap.schedule_desc', 'Create project schedules with CPM critical path calculation, interactive Gantt charts, Monte Carlo risk analysis, resource assignment, and auto-generation of activities from your BOQ.') },
                   { icon: TrendingUp, color: 'text-violet-500 bg-violet-500/10', title: t('about.cap.costmodel', '5D Cost Model'), desc: t('about.cap.costmodel_desc', 'Track budgets over time with Earned Value Management (SPI, CPI), S-curve visualization, cash flow projections, cost snapshots, and what-if scenario modeling for informed decision-making.') },
-                  { icon: Boxes, color: 'text-rose-500 bg-rose-500/10', title: t('about.cap.catalog', 'Resource Catalog'), desc: t('about.cap.catalog_desc', '7,000+ resources - materials, equipment, labor, operators, and utilities. Build reusable assemblies (composite rates) from catalog items and apply them directly to BOQ positions.') },
+                  { icon: Boxes, color: 'text-semantic-error bg-semantic-error/10', title: t('about.cap.catalog', 'Resource Catalog'), desc: t('about.cap.catalog_desc', '7,000+ resources - materials, equipment, labor, operators, and utilities. Build reusable assemblies (composite rates) from catalog items and apply them directly to BOQ positions.') },
                   { icon: BarChart3, color: 'text-cyan-500 bg-cyan-500/10', title: t('about.cap.tendering', 'Tendering & Bids'), desc: t('about.cap.tendering_desc', 'Create tender packages with scope and positions, distribute to subcontractors, collect and compare bids side-by-side in a price mirror, and make award decisions based on data.') },
                   { icon: Upload, color: 'text-orange-500 bg-orange-500/10', title: t('about.cap.import', 'Import & Export'), desc: t('about.cap.import_desc', 'Full support for GAEB XML (X83), Excel, and CSV import/export. Generate professional PDF reports. Seamlessly integrate with your existing tools and workflows.') },
                   { icon: FileCheck, color: 'text-teal-500 bg-teal-500/10', title: t('about.cap.validation', 'Quality Validation'), desc: t('about.cap.validation_desc', 'Built-in quality engine automatically checks for missing quantities, zero prices, duplicate positions, classification compliance, and rate anomalies - with a traffic-light dashboard.') },
@@ -985,10 +1030,10 @@ export function LoginPage() {
 
             {/* Why open source */}
             <div className="px-6 py-4 border-t border-border-light">
-              <h3 className="text-sm font-semibold text-content-primary mb-2">
+              <h3 className="oe-card-title mb-2">
                 {t('about.why_title', 'Why open source matters')}
               </h3>
-              <div className="space-y-2 text-[13px] text-content-secondary leading-relaxed">
+              <div className="space-y-2 text-sm text-content-secondary leading-relaxed">
                 <p>{t('about.why_1', 'Construction cost data is one of the most valuable assets a company owns. With proprietary software, your data is often locked inside formats you cannot control. If the vendor raises prices, changes terms, or discontinues the product - you may lose access to years of work.')}</p>
                 <p>{t('about.why_2', 'OpenConstructionERP takes a different approach. Your data is stored in open formats (SQLite, JSON, CSV) on your own hardware. You can export everything at any time. The source code is publicly auditable under AGPL-3.0, so there are no hidden data transfers, no telemetry, and no surprises.')}</p>
                 <p>{t('about.why_3', 'The platform is modular - install only what you need. Community modules extend functionality without bloating the core. And because it runs locally, it works offline and performs fast even with large projects.')}</p>
@@ -997,10 +1042,10 @@ export function LoginPage() {
 
             {/* Who is it for */}
             <div className="px-6 py-4 border-t border-border-light">
-              <h3 className="text-sm font-semibold text-content-primary mb-2">
+              <h3 className="oe-card-title mb-2">
                 {t('about.who_title', 'Who is it for')}
               </h3>
-              <p className="text-[13px] text-content-secondary leading-relaxed mb-3">
+              <p className="text-sm text-content-secondary leading-relaxed mb-3">
                 {t('about.who_desc', 'OpenConstructionERP is designed for anyone involved in construction cost management - whether you work on residential projects or large-scale infrastructure, in-house or as a consultant.')}
               </p>
               <div className="flex flex-wrap gap-1.5">
@@ -1025,7 +1070,7 @@ export function LoginPage() {
 
             {/* Key facts */}
             <div className="px-6 py-4 border-t border-border-light">
-              <h3 className="text-sm font-semibold text-content-primary mb-3">
+              <h3 className="oe-card-title mb-3">
                 {t('about.numbers_title', 'Platform in numbers')}
               </h3>
               <div className="grid grid-cols-4 gap-3 text-center">
@@ -1036,7 +1081,7 @@ export function LoginPage() {
                   { value: '100%', label: t('about.stat.free', 'Free & open source') },
                 ].map((stat) => (
                   <div key={stat.label} className="rounded-lg bg-surface-secondary/50 py-2.5">
-                    <div className="text-lg font-bold text-oe-blue">{stat.value}</div>
+                    <div className="text-lg font-semibold text-oe-blue">{stat.value}</div>
                     <div className="text-2xs text-content-tertiary">{stat.label}</div>
                   </div>
                 ))}
@@ -1045,10 +1090,10 @@ export function LoginPage() {
 
             {/* AI note */}
             <div className="px-6 py-4 border-t border-border-light">
-              <h3 className="text-sm font-semibold text-content-primary mb-2">
+              <h3 className="oe-card-title mb-2">
                 {t('about.ai_title', 'About AI features')}
               </h3>
-              <p className="text-[13px] text-content-secondary leading-relaxed">
+              <p className="text-sm text-content-secondary leading-relaxed">
                 {t('about.ai_desc', 'OpenConstructionERP includes optional AI-powered tools - quick estimation from text descriptions, smart cost suggestions, and BOQ chat assistant. These features require an API key from a provider of your choice (Anthropic, OpenAI, Google). AI is always opt-in: it only activates when you configure it, and you decide what data to send. Without an API key, all other features work fully offline.')}
               </p>
             </div>

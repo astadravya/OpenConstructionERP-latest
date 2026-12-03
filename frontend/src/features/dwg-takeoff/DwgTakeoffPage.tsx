@@ -17,6 +17,7 @@ import {
   useCallback,
   useRef,
   useEffect,
+  useLayoutEffect,
   type ReactNode,
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
@@ -71,7 +72,7 @@ import {
   Hash,
   FolderOpen,
 } from 'lucide-react';
-import { Badge, ConfirmDialog, DismissibleInfo, ElementInfoPopover, ModuleGuideButton, ProjectFilePicker, pickedProjectFileToFile, type DWGElementPayload, type PickedProjectFile } from '@/shared/ui';
+import { Badge, Button, ConfirmDialog, DismissibleInfo, ElementInfoPopover, ModuleGuideButton, PageHeader, ProjectFilePicker, pickedProjectFileToFile, type DWGElementPayload, type PickedProjectFile } from '@/shared/ui';
 import { DWG_TAKEOFF_FORMATS } from '@/shared/lib/projectFileFormats';
 import type { FileKind } from '@/features/file-manager/types';
 import { formatDuration } from '@/shared/lib/duration';
@@ -107,6 +108,7 @@ import {
   uploadDrawingRevision,
   USER_MARKUP_LAYER,
 } from './api';
+import { AnnotationLinkedBadge } from './AnnotationLinkedBadge';
 import { Undo2, Redo2, Target, Search, ChevronUp, ChevronDown, PanelRightOpen, PanelRightClose } from 'lucide-react';
 import type {
   DxfEntity,
@@ -124,7 +126,7 @@ import {
 import { aggregateEntities } from './lib/group-aggregation';
 import { getNumberLocale } from '@/stores/usePreferencesStore';
 import { effectiveLayout, layoutNames, sceneEntities } from './lib/dxf-renderer';
-import { groupBlockDefinitions } from './lib/blocks';
+import { expandBlockReferences, groupBlockDefinitions } from './lib/blocks';
 import { findTextMatches, type DwgTextMatch } from './lib/dwg-textsearch';
 import {
   quantifyByLayer,
@@ -134,13 +136,13 @@ import {
   type QuantifyMeasure,
 } from './lib/auto-quantify';
 import { exportQuantifyToExcel } from './lib/dwg-quantify-export';
-import { annotationRealValue, annotationTotals, quantifyTotals } from './lib/takeoff-totals';
+import { annotationRealValue, annotationTotals, exportUnitLabel, quantifyTotals } from './lib/takeoff-totals';
 import { conversionErrorText } from './lib/conversion-error';
 import { ConverterReleaseNotice } from '@/shared/ui/ConverterReleaseNotice';
 import { ConversionStages } from '@/shared/ui/ConversionStages';
 import { DWG_STAGES, stageFromServer, type ConversionStageId } from '@/shared/lib/conversionStages';
 import { exportCanvasToPdf } from './lib/pdf-export';
-import { ToolPalette, type DwgTool } from './components/ToolPalette';
+import { ToolPalette, dwgToolLabel, type DwgTool } from './components/ToolPalette';
 import { CalibrationDialog, type CalibrationStep } from './components/CalibrationDialog';
 import { SheetStrip } from './components/SheetStrip';
 import {
@@ -174,7 +176,7 @@ import { LayerPanel } from './components/LayerPanel';
 import { EntityNameFilter, entityDisplayName } from './components/EntityNameFilter';
 import { TextDisplayControl } from './components/TextDisplayControl';
 import type { TextDisplayState } from './lib/text-display-store';
-import { loadTextDisplay, saveTextDisplay } from './lib/text-display-store';
+import { loadLineWeights, loadTextDisplay, saveLineWeights, saveTextDisplay } from './lib/text-display-store';
 import CreateTaskFromDwgModal from './CreateTaskFromDwgModal';
 import LinkDocumentToDwgModal from './LinkDocumentToDwgModal';
 import LinkActivityToDwgModal from './LinkActivityToDwgModal';
@@ -182,6 +184,7 @@ import LinkRequirementToDwgModal from './LinkRequirementToDwgModal';
 import { fmtFixed, fmtList, fmtPrecision, formatFileSize } from '@/shared/lib/formatters';
 import { computeExtents, isImplausibleSpan } from './lib/viewport';
 import { compareNames } from '@/shared/lib/collator';
+import { DesignOffer } from '@/modules/design/DesignOffer';
 // boqApi / Position import removed - BOQ picker now handled via ElementInfoPopover callback
 
 /** The stores "Open from project files" reads in this module. The documents
@@ -199,49 +202,6 @@ const DWG_PICKER_KINDS: readonly FileKind[] = ['dwg_drawing'];
  *  reproduce. If the backend pin moves, move this with it. */
 const DWG_CONVERTER_MANUAL_URL =
   'https://github.com/datadrivenconstruction/cad2data-Revit-IFC-DWG/releases/tag/v2026.10.0';
-
-/* ── GridBackground ──────────────────────────────────────────────────── */
-
-/**
- * CAD-style drafting grid background.
- *
- * Renders two overlaid grids (minor 24px, major 120px - classic 1:5 ratio)
- * plus a radial vignette that darkens the corners so content in the middle
- * reads as the focal point. Meant to sit absolutely behind landing / empty
- * state content of the DWG Takeoff page. Pointer-events disabled so it
- * never interferes with the upload card or buttons on top.
- *
- * Dark mode uses faint white lines on the dark canvas; light mode uses
- * faint black lines. Opacities are intentionally low - the grid should
- * whisper, not shout.
- */
-function GridBackground({ className = '' }: { className?: string }) {
-  return (
-    <div className={clsx('absolute inset-0 pointer-events-none overflow-hidden', className)}>
-      {/* Grid lines - minor (24px) + major (120px), 1:5 CAD-style ratio */}
-      <div
-        className="absolute inset-0"
-        style={{
-          backgroundImage: `
-            linear-gradient(to right, var(--oe-dwg-grid-major) 1px, transparent 1px),
-            linear-gradient(to bottom, var(--oe-dwg-grid-major) 1px, transparent 1px),
-            linear-gradient(to right, var(--oe-dwg-grid-minor) 1px, transparent 1px),
-            linear-gradient(to bottom, var(--oe-dwg-grid-minor) 1px, transparent 1px)
-          `,
-          backgroundSize: '120px 120px, 120px 120px, 24px 24px, 24px 24px',
-        }}
-      />
-      {/* Vignette - darker at corners, transparent in the middle */}
-      <div
-        className="absolute inset-0"
-        style={{
-          background:
-            'radial-gradient(ellipse at center, transparent 0%, transparent 45%, var(--oe-dwg-vignette) 100%)',
-        }}
-      />
-    </div>
-  );
-}
 
 /* ── Helpers ─────────────────────────────────────────────────────────── */
 
@@ -454,10 +414,13 @@ function extractEntityMeasurement(
 function OfflineReadyBadge({
   readiness,
   isLoading,
+  placement = 'down',
   'data-testid': testId,
 }: {
   readiness: DwgOfflineReadiness | undefined;
   isLoading: boolean;
+  /** Where the hint opens; 'up' for the status bar at the bottom edge. */
+  placement?: 'down' | 'up';
   'data-testid'?: string;
 }) {
   const { t } = useTranslation();
@@ -521,10 +484,10 @@ function OfflineReadyBadge({
   if (isLoading) {
     return (
       <div
-        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-secondary border border-border-light text-[11px] text-content-tertiary"
+        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-surface-secondary border border-border-light text-2xs text-content-tertiary"
         data-testid={testId}
       >
-        <Loader2 size={11} className="animate-spin" />
+        <Loader2 size={12} className="animate-spin" />
         {t('dwg_takeoff.offline_checking', { defaultValue: 'Checking...' })}
       </div>
     );
@@ -553,10 +516,10 @@ function OfflineReadyBadge({
         type="button"
         onClick={() => setShowHint((v) => !v)}
         className={clsx(
-          'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[11px] font-medium transition-colors',
+          'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-2xs font-medium transition-colors',
           ready
-            ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/15'
-            : 'bg-amber-500/10 border-amber-500/30 text-amber-300 hover:bg-amber-500/15',
+            ? 'bg-semantic-success/10 border-semantic-success/30 text-semantic-success hover:bg-semantic-success/15'
+            : 'bg-semantic-warning/10 border-semantic-warning/30 text-semantic-warning hover:bg-semantic-warning/15',
         )}
         title={
           ready
@@ -572,18 +535,18 @@ function OfflineReadyBadge({
             : t('dwg_takeoff.offline_install', { defaultValue: 'Install converter' })
         }
       >
-        {ready ? <Wifi size={11} /> : <WifiOff size={11} />}
+        {ready ? <Wifi size={12} /> : <WifiOff size={12} />}
         <span className="relative flex h-1.5 w-1.5">
           <span
             className={clsx(
               'absolute inline-flex h-full w-full rounded-full opacity-75',
-              ready ? 'bg-emerald-400 animate-ping' : 'bg-amber-400',
+              ready ? 'bg-semantic-success animate-ping' : 'bg-semantic-warning',
             )}
           />
           <span
             className={clsx(
               'relative inline-flex h-1.5 w-1.5 rounded-full',
-              ready ? 'bg-emerald-400' : 'bg-amber-400',
+              ready ? 'bg-semantic-success' : 'bg-semantic-warning',
             )}
           />
         </span>
@@ -594,7 +557,10 @@ function OfflineReadyBadge({
 
       {showHint && (
         <div
-          className="absolute top-full right-0 mt-1.5 z-30 w-72 rounded-lg border border-border-light bg-surface-elevated shadow-xl p-3 text-[11px]"
+          className={clsx(
+            'absolute right-0 z-dropdown w-72 rounded-xl border border-border-light bg-surface-elevated shadow-md p-3 text-2xs',
+            placement === 'up' ? 'bottom-full mb-1.5' : 'top-full mt-1.5',
+          )}
           data-testid="dwg-offline-hint"
         >
           <div className="flex items-start justify-between gap-2 mb-1.5">
@@ -618,7 +584,7 @@ function OfflineReadyBadge({
           </p>
           {converterMissing && (
             <>
-              <div className="mt-2 rounded-md bg-amber-500/10 border border-amber-500/20 px-2 py-1.5 text-[10px] text-amber-300">
+              <div className="mt-2 rounded-md bg-semantic-warning/10 border border-semantic-warning/20 px-2 py-1.5 text-2xs text-semantic-warning">
                 {t('dwg_takeoff.offline_install_hint', {
                   defaultValue:
                     'Upload DXF files to continue without the converter, or install it to enable .dwg support.',
@@ -629,7 +595,7 @@ function OfflineReadyBadge({
                 onClick={() => installMutation.mutate()}
                 disabled={installMutation.isPending}
                 data-testid="dwg-converter-install-btn"
-                className="mt-2 w-full inline-flex items-center justify-center gap-1.5 rounded-md bg-oe-blue text-white text-[11px] font-semibold px-2.5 py-2 hover:bg-oe-blue-dark disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
+                className="mt-2 w-full inline-flex items-center justify-center gap-1.5 rounded-md bg-oe-blue text-white text-2xs font-semibold px-2.5 py-2 hover:bg-oe-blue-dark disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
               >
                 {installMutation.isPending ? (
                   <>
@@ -659,7 +625,7 @@ function OfflineReadyBadge({
                 href={DWG_CONVERTER_MANUAL_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="mt-1.5 block text-center text-[10px] text-content-tertiary hover:text-content-secondary underline"
+                className="mt-1.5 block text-center text-2xs text-content-tertiary hover:text-content-secondary underline"
               >
                 {t('dwg_takeoff.converter_install_manual', {
                   defaultValue: 'Manual install instructions',
@@ -786,6 +752,35 @@ export function DwgTakeoffPage() {
     }
   }, [snapModes]);
   const [snapMenuOpen, setSnapMenuOpen] = useState(false);
+  const snapToggleRef = useRef<HTMLButtonElement>(null);
+  const [snapMenuPos, setSnapMenuPos] = useState<{ top: number; left: number } | null>(null);
+  useLayoutEffect(() => {
+    if (!snapMenuOpen || !snapToggleRef.current) return;
+    const r = snapToggleRef.current.getBoundingClientRect();
+    setSnapMenuPos({ top: r.bottom + 4, left: Math.max(8, Math.min(r.left, window.innerWidth - 232)) });
+  }, [snapMenuOpen]);
+  // The workspace fills the viewport below wherever the page starts, so
+  // banners above it (demo, trial) never push the drawing list off screen.
+  const pageRootRef = useRef<HTMLDivElement>(null);
+  const [pageHeight, setPageHeight] = useState<string>('calc(100vh - 56px)');
+  useLayoutEffect(() => {
+    const measure = () => {
+      const el = pageRootRef.current;
+      if (!el) return;
+      const top = el.getBoundingClientRect().top + window.scrollY;
+      // Below md the app shows a fixed bottom navigation bar.
+      const bottomNav = window.innerWidth < 768 ? 64 : 0;
+      setPageHeight(`${Math.max(420, window.innerHeight - top - bottomNav)}px`);
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    ro?.observe(document.body);
+    return () => {
+      window.removeEventListener('resize', measure);
+      ro?.disconnect();
+    };
+  }, []);
 
   /* ── Text display ──────────────────────────────────────────────────
    * Hide every label on the sheet, or draw them smaller / larger than the
@@ -794,6 +789,10 @@ export function DwgTakeoffPage() {
    * the file. Display only - the entity list the viewer measures, hit-tests
    * and quantifies is the same list either way. */
   const [textDisplay, setTextDisplay] = useState<TextDisplayState>(() => loadTextDisplay());
+  const [showLineWeights, setShowLineWeights] = useState<boolean>(() => loadLineWeights());
+  useEffect(() => {
+    saveLineWeights(showLineWeights);
+  }, [showLineWeights]);
   useEffect(() => {
     saveTextDisplay(textDisplay);
   }, [textDisplay]);
@@ -1955,9 +1954,13 @@ export function DwgTakeoffPage() {
 
   const textMatches = useMemo<DwgTextMatch[]>(() => {
     if (!findOpen || !findQuery.trim()) return [];
-    const searchable = viewerEntities.filter((e) => visibleLayers.has(e.layer));
-    return findTextMatches(searchable, findQuery);
-  }, [findOpen, findQuery, viewerEntities, visibleLayers]);
+    const searchable = viewerEntities.filter((e) => !e.block && visibleLayers.has(e.layer));
+    // Text inside blocks (room tags, title blocks, dimension values) is found
+    // where its INSERT or dimension places it, not at block-local coordinates.
+    const placedText =
+      blockDefs.size > 0 ? expandBlockReferences(searchable, blockDefs).filter((e) => e.type === 'TEXT') : [];
+    return findTextMatches(placedText.length > 0 ? searchable.concat(placedText) : searchable, findQuery);
+  }, [findOpen, findQuery, viewerEntities, visibleLayers, blockDefs]);
 
   // Reset to the first hit (and zoom to it) whenever the query changes.
   useEffect(() => {
@@ -2293,7 +2296,7 @@ export function DwgTakeoffPage() {
           type: a.type,
           text: a.text ?? '',
           value: annotationRealValue(a, effectiveScale, calibrationScale),
-          unit: a.type === 'count' ? 'nr' : (a.measurement_unit ?? ''),
+          unit: a.type === 'count' ? 'nr' : exportUnitLabel(a.measurement_unit),
         }))
         .filter((r): r is { type: DwgAnnotation['type']; text: string; value: number; unit: string } => r.value != null),
     [annotations, effectiveScale, calibrationScale],
@@ -3280,13 +3283,241 @@ export function DwgTakeoffPage() {
   // surface absorbs the whole viewport; adding a banner row would crop the
   // canvas. Surface beta status via the page header chip instead.
 
-  return (
-    <div className="flex flex-col -mx-4 sm:-mx-7 -mt-6 -mb-4 overflow-hidden" style={{ height: 'calc(100vh - 56px)' }}>
-      {/* Top filter bar removed - ToolPalette now floats inside the viewer
-          in the top-left corner so the drawing gets maximum vertical space
-          and the tools live where the cursor already is while drawing. */}
+  const isViewerReady =
+    !!selectedDrawingId && !isNeedsConversion && !isConverting && !isErrorStatus && !isEmptyStatus && !loadingEntities;
+  const activeSnapLabels = [
+    snapModes.endpoint ? t('dwg_takeoff.snap_endpoint', { defaultValue: 'Endpoint snap' }) : null,
+    snapModes.midpoint ? t('dwg_takeoff.snap_midpoint', { defaultValue: 'Midpoint snap' }) : null,
+  ].filter(Boolean);
 
-      <div className="flex flex-1 overflow-hidden">
+  return (
+    <div
+      ref={pageRootRef}
+      className="flex flex-col -mx-4 sm:-mx-7 -mt-6 -mb-4 md:-mb-24 overflow-hidden animate-fade-in"
+      style={{ height: pageHeight }}
+    >
+      {/* Header band: the shared PageHeader on a full-bleed viewer page. The
+          workspace below takes every remaining pixel of the viewport. */}
+      <div className="shrink-0 border-b border-border-light bg-surface-primary px-4 py-3 sm:px-7">
+        <PageHeader
+          srTitle={t('nav.dwg_takeoff', { defaultValue: 'DWG Takeoff' })}
+          subtitle={t('dwg_takeoff.intro_title', { defaultValue: 'Measure straight off the 2D drawing' })}
+          actions={
+            <>
+              <Button
+                variant="primary"
+                icon={<Upload size={16} />}
+                onClick={() => setShowUpload(true)}
+                data-testid="dwg-header-upload"
+              >
+                {t('dwg_takeoff.upload_drawing', { defaultValue: 'Upload drawing' })}
+              </Button>
+              <ModuleGuideButton content={dwgTakeoffGuide} />
+            </>
+          }
+        />
+      </div>
+      <input
+        ref={revisionInputRef}
+        type="file"
+        accept=".dwg,.dxf"
+        className="hidden"
+        data-testid="dwg-upload-revision-input"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file && selectedDrawingId) {
+            revisionUploadMutation.mutate({ drawingId: selectedDrawingId, file });
+          }
+          e.target.value = '';
+        }}
+      />
+
+      {/* Drawing toolbar: tools in labelled groups, then history, snap, text
+          and find. Docked above canvas and inspector so it never covers the
+          drawing. */}
+      {isViewerReady && (
+        <div
+          role="toolbar"
+          aria-label={t('dwg_takeoff.toolbar_label', { defaultValue: 'Drawing tools' })}
+          className="flex h-12 shrink-0 items-center gap-1.5 overflow-x-auto border-b border-border-light bg-surface-primary px-2 sm:px-3"
+          data-testid="dwg-toolbar"
+        >
+          <ToolPalette
+            activeTool={activeTool}
+            onToolChange={setActiveTool}
+            activeColor={activeColor}
+            onColorChange={setActiveColor}
+          />
+          <div className="min-w-2 flex-1" />
+          <div className="flex shrink-0 items-center gap-0.5" data-testid="dwg-history-bar">
+            <button
+              type="button"
+              onClick={handleUndo}
+              disabled={!canUndoFn(undoState)}
+              data-testid="dwg-undo"
+              title={t('dwg_takeoff.undo', { defaultValue: 'Undo (Ctrl+Z)' })}
+              aria-label={t('dwg_takeoff.undo_aria', { defaultValue: 'Undo' })}
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-content-secondary transition-colors hover:bg-surface-secondary hover:text-content-primary disabled:pointer-events-none disabled:opacity-40"
+            >
+              <Undo2 size={16} />
+            </button>
+            <button
+              type="button"
+              onClick={handleRedo}
+              disabled={!canRedoFn(undoState)}
+              data-testid="dwg-redo"
+              title={t('dwg_takeoff.redo', {
+                defaultValue: 'Redo (Ctrl+Y / Ctrl+Shift+Z)',
+              })}
+              aria-label={t('dwg_takeoff.redo_aria', { defaultValue: 'Redo' })}
+              className="flex h-8 w-8 items-center justify-center rounded-lg text-content-secondary transition-colors hover:bg-surface-secondary hover:text-content-primary disabled:pointer-events-none disabled:opacity-40"
+            >
+              <Redo2 size={16} />
+            </button>
+          </div>
+          <div className="mx-0.5 h-5 w-px shrink-0 bg-border-light" />
+          <button
+            type="button"
+            ref={snapToggleRef}
+            onClick={() => setSnapMenuOpen((o) => !o)}
+            data-testid="dwg-snap-menu-toggle"
+            title={t('dwg_takeoff.snap_menu', {
+              defaultValue: 'Snap modes',
+            })}
+            aria-label={t('dwg_takeoff.snap_menu', {
+              defaultValue: 'Snap modes',
+            })}
+            aria-haspopup="menu"
+            aria-expanded={snapMenuOpen}
+            className={clsx(
+              'flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2 text-sm font-medium transition-colors',
+              snapModes.endpoint || snapModes.midpoint || snapModes.intersection
+                ? 'text-oe-blue hover:bg-oe-blue/10'
+                : 'text-content-secondary hover:bg-surface-secondary hover:text-content-primary',
+            )}
+          >
+            <Target size={16} />
+            <span className="hidden xl:inline">{t('dwg_takeoff.snap_label', { defaultValue: 'Snap' })}</span>
+            <ChevronDown size={14} className="text-content-tertiary" />
+          </button>
+          {/* Text display: reached mid-measurement with a tool still active, so
+              it lives in the toolbar rather than in a side tab. */}
+          <TextDisplayControl
+            value={textDisplay}
+            onChange={setTextDisplay}
+            lineWeights={showLineWeights}
+            onLineWeightsChange={setShowLineWeights}
+          />
+          <button
+            type="button"
+            onClick={() => setFindOpen((o) => !o)}
+            aria-pressed={findOpen}
+            className={clsx(
+              'flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2 text-sm font-medium transition-colors',
+              findOpen
+                ? 'bg-oe-blue/10 text-oe-blue'
+                : 'text-content-secondary hover:bg-surface-secondary hover:text-content-primary',
+            )}
+            title={t('dwg_takeoff.find_text_title', {
+              defaultValue: 'Find text on the drawing (Ctrl+F)',
+            })}
+            data-testid="dwg-find-toggle"
+          >
+            <Search size={16} />
+            <span className="hidden 2xl:inline">{t('dwg_takeoff.find_text', { defaultValue: 'Find' })}</span>
+          </button>
+          <div className="mx-0.5 h-5 w-px shrink-0 bg-border-light" />
+          <button
+            type="button"
+            onClick={() => setShowCompare(true)}
+            title={t('dwg_compare.compare_revisions', {
+              defaultValue: 'Compare revisions with cost delta',
+            })}
+            className="flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-content-secondary transition-colors hover:bg-surface-secondary hover:text-content-primary disabled:pointer-events-none disabled:opacity-40"
+            data-testid="dwg-compare-button"
+          >
+            <GitCompare size={16} />
+            <span className="hidden 2xl:inline">{t('dwg_compare.compare_short', { defaultValue: 'Compare' })}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => revisionInputRef.current?.click()}
+            disabled={revisionUploadMutation.isPending}
+            title={t('dwg_takeoff.upload_revision_title', {
+              defaultValue: 'Upload a new revision of this drawing (adds a version)',
+            })}
+            className="flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-content-secondary transition-colors hover:bg-surface-secondary hover:text-content-primary disabled:pointer-events-none disabled:opacity-40"
+            data-testid="dwg-upload-revision"
+          >
+            {revisionUploadMutation.isPending ? <Loader2 size={16} className="animate-spin" /> : <FileStack size={16} />}
+            <span className="hidden 2xl:inline">{t('dwg_takeoff.upload_revision_short', { defaultValue: 'New revision' })}</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleDownloadCanvasPdf}
+            title={t('dwg_takeoff.download_pdf', {
+              defaultValue: 'Download current viewport as PDF',
+            })}
+            className="flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-content-secondary transition-colors hover:bg-surface-secondary hover:text-content-primary disabled:pointer-events-none disabled:opacity-40"
+            data-testid="dwg-download-pdf"
+          >
+            <FileDown size={16} />
+            <span className="hidden 2xl:inline">{t('dwg_takeoff.download_pdf_short', { defaultValue: 'PDF' })}</span>
+          </button>
+        </div>
+      )}
+      {/* Snap menu: fixed to the toggle so the scrolling toolbar cannot clip it. */}
+      {isViewerReady && snapMenuOpen && snapMenuPos && (
+        <div
+          data-testid="dwg-snap-menu"
+          role="menu"
+          className="fixed z-dropdown w-56 rounded-xl border border-border-light bg-surface-elevated p-1 shadow-md"
+          style={{ top: snapMenuPos.top, left: snapMenuPos.left }}
+          onMouseLeave={() => setSnapMenuOpen(false)}
+        >
+          <label className="flex h-8 cursor-pointer items-center gap-2 rounded-lg px-2 text-sm text-content-primary hover:bg-surface-secondary">
+            <input
+              type="checkbox"
+              data-testid="dwg-snap-endpoint"
+              checked={!!snapModes.endpoint}
+              onChange={(e) =>
+                setSnapModes((m) => ({ ...m, endpoint: e.target.checked }))
+              }
+              className="accent-oe-blue"
+            />
+            {t('dwg_takeoff.snap_endpoint', {
+              defaultValue: 'Endpoint snap',
+            })}
+          </label>
+          <label className="flex h-8 cursor-pointer items-center gap-2 rounded-lg px-2 text-sm text-content-primary hover:bg-surface-secondary">
+            <input
+              type="checkbox"
+              data-testid="dwg-snap-midpoint"
+              checked={!!snapModes.midpoint}
+              onChange={(e) =>
+                setSnapModes((m) => ({ ...m, midpoint: e.target.checked }))
+              }
+              className="accent-oe-blue"
+            />
+            {t('dwg_takeoff.snap_midpoint', {
+              defaultValue: 'Midpoint snap',
+            })}
+          </label>
+          <label className="flex h-8 cursor-not-allowed items-center gap-2 rounded-lg px-2 text-sm text-content-quaternary">
+            <input
+              type="checkbox"
+              data-testid="dwg-snap-intersection"
+              checked={!!snapModes.intersection}
+              disabled
+            />
+            {t('dwg_takeoff.snap_intersection', {
+              defaultValue: 'Intersection snap (soon)',
+            })}
+          </label>
+        </div>
+      )}
+
+      <div className="flex min-h-0 flex-1 overflow-hidden">
         {/* ── Center: DXF Viewer ──────────────────────────────────── */}
         <div className="flex flex-1 flex-col min-h-0 min-w-0">
           {importingDocId && !selectedDrawingId ? (
@@ -3294,24 +3525,26 @@ export function DwgTakeoffPage() {
             // running. Show an honest progress card instead of the upload
             // hero so the page is never blank while the drawing is created
             // server-side (the BIM page's graceful-open analogue).
-            <div
-              className="oe-dwg-canvas relative flex flex-1 items-center justify-center overflow-hidden"
-              style={{ background: '#3f3f3f' }}
-            >
-              <GridBackground className="z-0" />
-              <div className="relative z-10 flex flex-col items-center gap-4 rounded-2xl bg-[#22252b]/90 backdrop-blur-sm border border-[#333842] shadow-2xl shadow-black/30 px-10 py-9 text-center">
-                <Loader2 size={36} className="text-blue-400 animate-spin" />
-                <div>
-                  <p className="text-base font-semibold text-gray-200">
+            <div className="flex flex-1 items-center justify-center overflow-y-auto bg-surface-secondary p-4 sm:p-6">
+              <div
+                className="flex w-full max-w-md items-start gap-3 rounded-xl border border-border-light bg-surface-primary p-5"
+                role="status"
+                aria-live="polite"
+              >
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-oe-blue/10 text-oe-blue">
+                  <Loader2 size={18} className="animate-spin" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-base font-semibold text-content-primary">
                     {t('dwg_takeoff.opening_document', { defaultValue: 'Opening document…' })}
                   </p>
-                  <p className="text-sm text-gray-500 mt-1.5 max-w-xs">
+                  <p className="mt-1 text-sm text-content-secondary">
                     {t('dwg_takeoff.opening_document_hint', {
                       defaultValue: 'Preparing this drawing for takeoff. This can take a few minutes for large DWG files.',
                     })}
                   </p>
                   {deepLinkDocName && (
-                    <p className="text-xs font-mono text-gray-600 mt-3 truncate max-w-xs">
+                    <p className="mt-2 truncate font-mono text-xs text-content-tertiary">
                       {decodeURIComponent(deepLinkDocName)}
                     </p>
                   )}
@@ -3319,30 +3552,10 @@ export function DwgTakeoffPage() {
               </div>
             </div>
           ) : !selectedDrawingId ? (
-            <div
-              className="oe-dwg-canvas relative flex flex-1 overflow-hidden overflow-y-auto"
-              style={{ background: '#3f3f3f' }}
-            >
-              {/* CAD-style drafting grid + vignette */}
-              <GridBackground className="z-0" />
-              {/* Subtle blue center glow retains the "laser-focused drawing" feel */}
-              <div
-                className="absolute inset-0 pointer-events-none z-0"
-                style={{
-                  background:
-                    'radial-gradient(ellipse 60% 50% at 50% 40%, rgba(59,130,246,0.06) 0%, transparent 70%)',
-                }}
-              />
-              {/* Crosshair at center (CAD UCS marker) */}
-              <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none opacity-20 z-0">
-                <div className="w-px h-8 bg-blue-400 absolute left-1/2 -translate-x-1/2 -top-4" />
-                <div className="h-px w-8 bg-blue-400 absolute top-1/2 -translate-y-1/2 -left-4" />
-              </div>
-
-              <div className="relative z-10 max-w-7xl mx-auto pt-20 pb-4 w-full">
+            <div className="flex-1 overflow-y-auto bg-surface-secondary">
+              <div className="space-y-4 px-4 py-5 sm:px-7">
                 <DismissibleInfo
                   storageKey="dwg-takeoff"
-                  className="mb-6 !bg-neutral-900/90 [&_.text-content-primary]:!text-gray-100 [&_.text-content-secondary]:!text-gray-300 [&_.text-content-tertiary]:!text-gray-400"
                   title={t('dwg_takeoff.intro_title', { defaultValue: 'Measure straight off the 2D drawing' })}
                   links={[
                     { label: t('dwg_takeoff.intro_link_boq', { defaultValue: 'Open BOQ' }), onClick: () => navigate('/boq') },
@@ -3354,112 +3567,106 @@ export function DwgTakeoffPage() {
                       'Upload DWG or DXF drawings to view their entities, toggle layers, and measure areas, lengths and counts directly on the plan. Link measurements to BOQ positions so the quantities flow into your cost estimate alongside BIM and the canonical model.',
                   })}
                 </DismissibleInfo>
-                <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-8 items-stretch">
-                  {/* LEFT · Upload card (gets the larger half) */}
-                  <div className="flex flex-col">
-                    <div className="rounded-2xl bg-[#22252b]/90 backdrop-blur-sm border border-[#333842] shadow-2xl shadow-black/30 p-3 flex flex-col h-full">
-                      <button
-                        type="button"
-                        aria-label={t('dwg_takeoff.upload_aria', { defaultValue: 'Upload DWG or DXF file' })}
-                        data-testid="dwg-hero-drop-zone"
-                        onDrop={(e) => {
-                          e.preventDefault();
-                          setIsDragActive(false);
-                          const f = e.dataTransfer.files?.[0];
-                          if (f) { setUploadFile(f); setUploadName(f.name.replace(/\.[^.]+$/, '')); setShowUpload(true); }
-                        }}
-                        onDragOver={(e) => { e.preventDefault(); setIsDragActive(true); }}
-                        onDragEnter={(e) => { e.preventDefault(); setIsDragActive(true); }}
-                        onDragLeave={() => setIsDragActive(false)}
-                        className={clsx(
-                          'group/drop flex flex-col items-center justify-center gap-7 rounded-xl p-20 text-center cursor-pointer transition-all flex-1 border-2 border-dashed focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 focus-visible:ring-offset-[#22252b]',
-                          isDragActive
-                            ? 'border-blue-400 bg-blue-500/15 shadow-[0_0_40px_rgba(59,130,246,0.2)] scale-[1.01]'
-                            : 'border-[#444c5a] bg-[#1a1d23]/60 hover:border-blue-500/50 hover:bg-blue-500/5 hover:shadow-[0_0_30px_rgba(59,130,246,0.1)]',
-                        )}
-                        onClick={() => setShowUpload(true)}
-                      >
-                        <div className="w-20 h-20 rounded-2xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center group-hover/drop:scale-110 group-hover/drop:shadow-[0_0_20px_rgba(59,130,246,0.2)] transition-all">
-                          <Upload size={36} className="text-blue-400" />
-                        </div>
-                        <div>
-                          <p className="text-base font-semibold text-gray-200">{t('dwg_takeoff.drop_here', { defaultValue: 'Drop your drawing here' })}</p>
-                          <p className="text-sm text-gray-500 mt-1.5">{t('dwg_takeoff.drop_hint', { defaultValue: 'or click to browse files' })}</p>
-                        </div>
-                        <div className="flex items-center gap-2.5">
-                          <span className="text-xs font-mono px-2.5 py-1 rounded-md bg-orange-500/10 text-orange-400 border border-orange-500/20 font-semibold">.dwg</span>
-                          <span className="text-xs font-mono px-2.5 py-1 rounded-md bg-orange-500/10 text-orange-400 border border-orange-500/20 font-semibold">.dxf</span>
-                        </div>
-                        {dwgRange && (
-                          <p className="text-[11px] text-gray-600 leading-relaxed mt-1 text-center">
-                            {dwgRange}
-                          </p>
-                        )}
-                      </button>
-                    </div>
-                  </div>
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+                  {/* Drop zone: the one obvious first step. */}
+                  <button
+                    type="button"
+                    aria-label={t('dwg_takeoff.upload_aria', { defaultValue: 'Upload DWG or DXF file' })}
+                    data-testid="dwg-hero-drop-zone"
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      setIsDragActive(false);
+                      const f = e.dataTransfer.files?.[0];
+                      if (f) { setUploadFile(f); setUploadName(f.name.replace(/\.[^.]+$/, '')); setShowUpload(true); }
+                    }}
+                    onDragOver={(e) => { e.preventDefault(); setIsDragActive(true); }}
+                    onDragEnter={(e) => { e.preventDefault(); setIsDragActive(true); }}
+                    onDragLeave={() => setIsDragActive(false)}
+                    className={clsx(
+                      'group/drop flex min-h-[200px] flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed p-6 text-center transition-colors lg:min-h-[260px] lg:p-8',
+                      isDragActive
+                        ? 'border-oe-blue bg-oe-blue/10'
+                        : 'border-border bg-surface-primary hover:border-oe-blue hover:bg-oe-blue/5',
+                    )}
+                    onClick={() => setShowUpload(true)}
+                  >
+                    <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-oe-blue/10 text-oe-blue transition-transform group-hover/drop:scale-105">
+                      <Upload size={22} />
+                    </span>
+                    <span className="text-base font-semibold text-content-primary">
+                      {t('dwg_takeoff.drop_here', { defaultValue: 'Drop your drawing here' })}
+                    </span>
+                    <span className="-mt-2 text-sm text-content-tertiary">
+                      {t('dwg_takeoff.drop_hint', { defaultValue: 'or click to browse files' })}
+                    </span>
+                    <span className="mt-1 flex items-center gap-1.5">
+                      <span className="rounded-full bg-surface-secondary px-2.5 py-0.5 font-mono text-2xs font-medium text-content-secondary">.dwg</span>
+                      <span className="rounded-full bg-surface-secondary px-2.5 py-0.5 font-mono text-2xs font-medium text-content-secondary">.dxf</span>
+                    </span>
+                    {dwgRange && (
+                      <span className="max-w-sm text-2xs leading-relaxed text-content-tertiary">
+                        {dwgRange}
+                      </span>
+                    )}
+                  </button>
 
-                  {/* RIGHT · Hero text + feature cards + local-processing badge */}
-                  <div className="flex flex-col justify-center gap-4">
-                    <div>
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <h1 className="text-2xl font-bold text-gray-100 tracking-tight leading-tight">
-                          {t('dwg_takeoff.hero_title', { defaultValue: 'DWG Takeoff' })}
-                        </h1>
-                        <OfflineReadyBadge
-                          readiness={offlineReadiness}
-                          isLoading={loadingOfflineReadiness}
-                          data-testid="dwg-offline-badge"
-                        />
-                        <ModuleGuideButton content={dwgTakeoffGuide} />
-                      </div>
-                      <p className="text-base text-gray-400 mt-3 leading-relaxed">
-                        {t('dwg_takeoff.hero_subtitle', { defaultValue: 'Open DWG/DXF drawings, measure areas and lengths, annotate directly on the drawing, and link measurements to your BOQ positions.' })}
-                      </p>
-                      {dwgRange && (
-                        <p className="text-xs text-gray-600 mt-3 leading-relaxed">
-                          {dwgRange}
-                        </p>
-                      )}
-                    </div>
-                    <div className="grid grid-cols-2 gap-3 mt-2">
+                  {/* What the module does, the second way in, and where files go. */}
+                  <div className="flex flex-col justify-center gap-4 rounded-xl border border-border-light bg-surface-primary p-5">
+                    <p className="text-sm leading-relaxed text-content-secondary">
+                      {t('dwg_takeoff.hero_subtitle', { defaultValue: 'Open DWG/DXF drawings, measure areas and lengths, annotate directly on the drawing, and link measurements to your BOQ positions.' })}
+                    </p>
+                    <ul className="space-y-3">
                       {[
                         { icon: Layers, title: t('dwg_takeoff.feat_layers', { defaultValue: 'Layer Control' }), desc: t('dwg_takeoff.feat_layers_desc', { defaultValue: 'Toggle layers on/off, filter by entity type' }) },
-                        { icon: FileUp, title: t('dwg_takeoff.feat_measure', { defaultValue: 'Measurements' }), desc: t('dwg_takeoff.feat_measure_desc', { defaultValue: 'Area, length, perimeter · link to BOQ' }) },
+                        { icon: Ruler, title: t('dwg_takeoff.feat_measure', { defaultValue: 'Measurements' }), desc: t('dwg_takeoff.feat_measure_desc', { defaultValue: 'Area, length, perimeter · link to BOQ' }) },
                       ].map((f, i) => (
-                        <div key={i} className="flex items-start gap-3 rounded-xl p-4 bg-[#22252b]/80 backdrop-blur-sm border border-[#333842] hover:border-blue-500/30 hover:shadow-[0_0_15px_rgba(59,130,246,0.06)] transition-all">
-                          <div className="w-8 h-8 rounded-lg bg-orange-500/10 border border-orange-500/20 flex items-center justify-center shrink-0"><f.icon size={15} className="text-orange-400" /></div>
-                          <div className="min-w-0">
-                            <h3 className="text-xs font-semibold text-gray-200 leading-tight">{f.title}</h3>
-                            <p className="text-[11px] text-gray-500 leading-snug mt-1">{f.desc}</p>
-                          </div>
-                        </div>
+                        <li key={i} className="flex items-start gap-3">
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-oe-blue/10 text-oe-blue">
+                            <f.icon size={16} />
+                          </span>
+                          <span className="min-w-0">
+                            <span className="block text-sm font-medium text-content-primary">{f.title}</span>
+                            <span className="block text-xs text-content-tertiary">{f.desc}</span>
+                          </span>
+                        </li>
                       ))}
+                    </ul>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        variant="secondary"
+                        icon={<FolderOpen size={16} />}
+                        onClick={() => { setShowUpload(true); setShowProjectFilePicker(true); }}
+                        disabled={!projectId}
+                        data-testid="dwg-hero-open-from-project-files"
+                      >
+                        {t('project_files.open_from_project', { defaultValue: 'Open from project files' })}
+                      </Button>
+                      <OfflineReadyBadge
+                        readiness={offlineReadiness}
+                        isLoading={loadingOfflineReadiness}
+                        data-testid="dwg-offline-badge"
+                      />
                     </div>
-
-                    {/* Local processing badge - sits under the feature cards.
-                        The strong "files never leave your computer" claim is
-                        shown ONLY when the backend reports local_only (browser
-                        + server on the same machine). On the hosted demo we
-                        show honest "processed on your own server" copy. */}
-                    <div className="mt-3 flex items-center justify-start">
-                      <div className="inline-flex flex-wrap items-center gap-2 px-4 py-2 rounded-full bg-emerald-500/10 border border-emerald-500/20">
-                        <ShieldCheck size={14} className="text-emerald-400 shrink-0" />
-                        <span className="text-xs text-emerald-300/90 font-medium">
+                    {/* The strong "files never leave your computer" claim is shown
+                        ONLY when the backend reports local_only; on a hosted
+                        server the copy says processed on your own server. */}
+                    <div className="space-y-1 border-t border-border-light pt-3">
+                      <p className="flex items-start gap-1.5 text-xs text-content-tertiary">
+                        <ShieldCheck size={14} className="mt-px shrink-0 text-semantic-success" />
+                        <span>
                           {offlineReadiness?.local_only
                             ? t('common.local_processing', { defaultValue: '100% Local Processing · Your files never leave your computer' })
                             : t('dwg_takeoff.processed_on_your_server', { defaultValue: 'Processed on your OpenConstructionERP server · never sent to third parties' })}
                         </span>
-                        <span className="text-[10px] text-emerald-500/30">|</span>
-                        <a
-                          href="https://github.com/datadrivenconstruction/cad2data-Revit-IFC-DWG-DGN-pipeline-with-conversion-validation-qto"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-[10px] text-emerald-400/70 hover:text-emerald-300 hover:underline whitespace-nowrap"
-                        >
-                          {t('common.powered_by_cad2data', { defaultValue: 'Powered by DDC Converters 2.0' })}
-                        </a>
-                      </div>
+                      </p>
+                      <a
+                        href="https://github.com/datadrivenconstruction/cad2data-Revit-IFC-DWG-DGN-pipeline-with-conversion-validation-qto"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="ms-5 inline-block text-2xs text-content-quaternary hover:text-content-secondary hover:underline"
+                      >
+                        {t('common.powered_by_cad2data', { defaultValue: 'Powered by DDC Converters 2.0' })}
+                      </a>
                     </div>
                   </div>
                 </div>
@@ -3471,11 +3678,10 @@ export function DwgTakeoffPage() {
               filename={selectedDrawingFromList?.filename || ''}
               converterAvailable={!!offlineReadiness?.converter_available}
               onConverted={() => {
-                // The converter just installed. Re-upload semantics match the
-                // error card: the backend has no in-place reconvert endpoint,
-                // so the user re-picks the file (or a fresh one) and the new
-                // upload runs through the now-present converter.
-                if (selectedDrawingId) deleteMutation.mutate(selectedDrawingId);
+                // The converter just installed. The backend has no in-place
+                // reconvert endpoint, so the user re-picks the file. The old
+                // row is kept: deleting it would also delete every earlier
+                // version of the drawing, which only the confirmed Delete may do.
                 setShowUpload(true);
               }}
               onUploadAnother={() => setShowUpload(true)}
@@ -3498,11 +3704,9 @@ export function DwgTakeoffPage() {
               errorCode={drawingErrorCode}
               converterError={drawingConverterError}
               onRetry={() => {
-                // Backend has no reconvert endpoint; "retry" means
-                // delete the failed row and reopen the upload modal
-                // so the user can pick the file again (or pick a
-                // different one).
-                if (selectedDrawingId) deleteMutation.mutate(selectedDrawingId);
+                // Backend has no reconvert endpoint; "retry" reopens the upload
+                // modal. The failed row is kept: deleting it would also delete
+                // every earlier version of the drawing without asking.
                 setShowUpload(true);
               }}
               onDelete={() => setConfirmDeleteId(selectedDrawingId)}
@@ -3515,10 +3719,10 @@ export function DwgTakeoffPage() {
               onUploadAnother={() => setShowUpload(true)}
             />
           ) : loadingEntities ? (
-            <div className="flex flex-1 items-center justify-center">
-              <div className="flex flex-col items-center gap-4 max-w-sm w-full px-6">
-                <Loader2 size={32} className="animate-spin text-muted-foreground" />
-                <p className="text-xs text-content-tertiary">
+            <div className="flex flex-1 items-center justify-center bg-surface-secondary" role="status" aria-live="polite">
+              <div className="flex flex-col items-center gap-3 max-w-sm w-full px-6">
+                <Loader2 size={24} className="animate-spin text-oe-blue" />
+                <p className="text-sm text-content-secondary">
                   {t('dwg_takeoff.loading_drawing', { defaultValue: 'Loading drawing…' })}
                 </p>
                 <UploadProgressInline />
@@ -3529,7 +3733,7 @@ export function DwgTakeoffPage() {
             <div className="relative flex-1 min-h-0" data-dwg-viewer-root>
               {unresolvedXrefs.length > 0 && (
                 <div
-                  className="absolute inset-x-3 top-3 z-20 rounded-md border border-amber-500/40 bg-amber-50/95 px-3 py-2 text-[11px] text-amber-900 shadow dark:bg-amber-950/90 dark:text-amber-100"
+                  className="absolute inset-x-3 top-3 z-20 rounded-md border border-semantic-warning/40 bg-semantic-warning-bg px-3 py-2 text-2xs text-semantic-warning shadow"
                   role="status"
                   data-testid="dwg-xref-notice"
                 >
@@ -3592,6 +3796,7 @@ export function DwgTakeoffPage() {
                 activeSearchBox={activeMatch ? activeMatch.box : null}
                 focusTarget={findFocusTarget}
                 textDisplay={textDisplay}
+                showLineWeights={showLineWeights}
               />
 
               {/* Onion-skin overlay (Item 17) - a dim wash over the current
@@ -3618,279 +3823,6 @@ export function DwgTakeoffPage() {
                 onCancel={handleCalibrationCancel}
               />
 
-              {/* One row across the top of the viewer: the drawing tools at the
-                  left end, the page-level actions at the right end.
-                  These were two independent absolutely-positioned strips, and
-                  the left one was allowed to grow to the full width. On a viewer
-                  narrower than the two of them together, that put the text-size
-                  control straight under the "How it works" and "Cases" pills,
-                  which is what a tester hit on a real sheet. Sharing one flex row
-                  makes the collision impossible rather than unlikely: the left
-                  group can only grow into space the right group is not using, and
-                  wraps within its own share instead of crossing over.
-                  pointer-events-none on the row, auto on each group. The row now
-                  spans the full width, so its empty middle would otherwise
-                  swallow clicks meant for the drawing underneath - and the right
-                  group needs the opt-in explicitly, because it did not sit under
-                  a pointer-events-none parent before. */}
-              <div className="pointer-events-none absolute inset-x-3 top-3 z-10 flex items-start justify-between gap-3">
-                {/* Floating ToolPalette. Lives here rather than in a fixed header
-                    bar so the drawing gets the full viewport height and the tools
-                    stay visually attached to the thing they act on. Each group
-                    inside re-enables pointer events for itself: with three groups
-                    the row wraps on a narrow viewer, and an empty transparent box
-                    beside the second row would swallow clicks. */}
-                <div className="pointer-events-none flex min-w-0 flex-wrap items-start gap-2">
-                  <div className="pointer-events-auto rounded-lg border border-white/60 bg-white/85 dark:bg-white/90 backdrop-blur-md shadow-xl shadow-black/30 ring-1 ring-black/5">
-                    <ToolPalette
-                      activeTool={activeTool}
-                      onToolChange={setActiveTool}
-                      activeColor={activeColor}
-                      onColorChange={setActiveColor}
-                    />
-                  </div>
-
-                  {/* Q1 UX #2 + #4: Undo / redo + snap-mode menu. Sit next
-                      to the tool palette so tool + history + snap controls
-                      are all reachable without leaving the top-left. */}
-                  <div
-                    className="pointer-events-auto flex items-center gap-1 rounded-lg border border-white/60 bg-white/85 dark:bg-white/90 backdrop-blur-md px-1.5 py-1 shadow-xl shadow-black/30 ring-1 ring-black/5"
-                    data-testid="dwg-history-bar"
-                  >
-                    <button
-                      type="button"
-                      onClick={handleUndo}
-                      disabled={!canUndoFn(undoState)}
-                      data-testid="dwg-undo"
-                      title={t('dwg_takeoff.undo', { defaultValue: 'Undo (Ctrl+Z)' })}
-                      aria-label={t('dwg_takeoff.undo_aria', { defaultValue: 'Undo' })}
-                      className={clsx(
-                        'flex h-7 w-7 items-center justify-center rounded-md transition-colors',
-                        canUndoFn(undoState)
-                          ? 'text-slate-800 hover:bg-slate-100'
-                          : 'text-slate-300 cursor-not-allowed',
-                      )}
-                    >
-                      <Undo2 size={14} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleRedo}
-                      disabled={!canRedoFn(undoState)}
-                      data-testid="dwg-redo"
-                      title={t('dwg_takeoff.redo', {
-                        defaultValue: 'Redo (Ctrl+Y / Ctrl+Shift+Z)',
-                      })}
-                      aria-label={t('dwg_takeoff.redo_aria', { defaultValue: 'Redo' })}
-                      className={clsx(
-                        'flex h-7 w-7 items-center justify-center rounded-md transition-colors',
-                        canRedoFn(undoState)
-                          ? 'text-slate-800 hover:bg-slate-100'
-                          : 'text-slate-300 cursor-not-allowed',
-                      )}
-                    >
-                      <Redo2 size={14} />
-                    </button>
-
-                    <div className="mx-1 h-5 w-px bg-slate-300" />
-
-                    <div className="relative">
-                      <button
-                        type="button"
-                        onClick={() => setSnapMenuOpen((o) => !o)}
-                        data-testid="dwg-snap-menu-toggle"
-                        title={t('dwg_takeoff.snap_menu', {
-                          defaultValue: 'Snap modes',
-                        })}
-                        aria-label={t('dwg_takeoff.snap_menu', {
-                          defaultValue: 'Snap modes',
-                        })}
-                        className={clsx(
-                          'flex h-7 items-center gap-1 rounded-md px-2 text-xs transition-colors',
-                          snapModes.endpoint || snapModes.midpoint || snapModes.intersection
-                            ? 'bg-emerald-500/20 text-emerald-700'
-                            : 'text-slate-700 hover:bg-slate-100',
-                        )}
-                      >
-                        <Target size={13} />
-                        <span className="font-semibold">
-                          {t('dwg_takeoff.snap_label', { defaultValue: 'Snap' })}
-                        </span>
-                      </button>
-                      {snapMenuOpen && (
-                        <div
-                          data-testid="dwg-snap-menu"
-                          className="absolute left-0 top-full mt-1 w-48 rounded-lg border border-slate-200 bg-white p-2 shadow-xl"
-                          onMouseLeave={() => setSnapMenuOpen(false)}
-                        >
-                          <label className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-xs text-slate-700 hover:bg-slate-100">
-                            <input
-                              type="checkbox"
-                              data-testid="dwg-snap-endpoint"
-                              checked={!!snapModes.endpoint}
-                              onChange={(e) =>
-                                setSnapModes((m) => ({ ...m, endpoint: e.target.checked }))
-                              }
-                            />
-                            {t('dwg_takeoff.snap_endpoint', {
-                              defaultValue: 'Endpoint snap',
-                            })}
-                          </label>
-                          <label className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-xs text-slate-700 hover:bg-slate-100">
-                            <input
-                              type="checkbox"
-                              data-testid="dwg-snap-midpoint"
-                              checked={!!snapModes.midpoint}
-                              onChange={(e) =>
-                                setSnapModes((m) => ({ ...m, midpoint: e.target.checked }))
-                              }
-                            />
-                            {t('dwg_takeoff.snap_midpoint', {
-                              defaultValue: 'Midpoint snap',
-                            })}
-                          </label>
-                          <label className="flex cursor-not-allowed items-center gap-2 rounded-md px-2 py-1.5 text-xs text-slate-400">
-                            <input
-                              type="checkbox"
-                              data-testid="dwg-snap-intersection"
-                              checked={!!snapModes.intersection}
-                              disabled
-                            />
-                            {t('dwg_takeoff.snap_intersection', {
-                              defaultValue: 'Intersection snap (soon)',
-                            })}
-                          </label>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Text display. Sits with the tools rather than in the
-                      layer panel because it is reached mid-measurement, with
-                      a drawing tool still selected, and a trip to a side tab
-                      to unbury the wall you are tracing is a trip too far. */}
-                  <div className="pointer-events-auto">
-                    <TextDisplayControl value={textDisplay} onChange={setTextDisplay} />
-                  </div>
-                </div>
-
-                {/* Floating Offline Ready badge + PDF export - top-right corner
-                    of the viewer (opposite the ToolPalette). Download PDF is
-                    paired with the badge so estimators discover it while
-                    glancing at converter status without stealing real estate
-                    from the drawing. */}
-                  <div className="pointer-events-auto flex shrink-0 flex-wrap items-center justify-end gap-2">
-                  <ModuleGuideButton content={dwgTakeoffGuide} />
-                  <button
-                    type="button"
-                    onClick={() => setFindOpen((o) => !o)}
-                    disabled={!selectedDrawingId}
-                    className={clsx(
-                      'inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold',
-                      'border border-white/60 backdrop-blur-md',
-                      'shadow-xl shadow-black/30 ring-1 ring-black/5 transition-colors',
-                      !selectedDrawingId
-                        ? 'bg-white/85 dark:bg-white/90 text-slate-400 cursor-not-allowed'
-                        : findOpen
-                          ? 'bg-oe-blue text-white hover:bg-oe-blue-dark'
-                          : 'bg-white/85 dark:bg-white/90 text-slate-800 hover:bg-white',
-                    )}
-                    title={t('dwg_takeoff.find_text_title', {
-                      defaultValue: 'Find text on the drawing (Ctrl+F)',
-                    })}
-                    data-testid="dwg-find-toggle"
-                  >
-                    <Search size={14} />
-                    <span>{t('dwg_takeoff.find_text', { defaultValue: 'Find' })}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowCompare(true)}
-                    disabled={!selectedDrawingId}
-                    className={clsx(
-                      'inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold',
-                      'border border-white/60 bg-white/85 dark:bg-white/90 backdrop-blur-md',
-                      'shadow-xl shadow-black/30 ring-1 ring-black/5 transition-colors',
-                      selectedDrawingId
-                        ? 'text-slate-800 hover:bg-white'
-                        : 'text-slate-400 cursor-not-allowed',
-                    )}
-                    title={t('dwg_compare.compare_revisions', {
-                      defaultValue: 'Compare revisions with cost delta',
-                    })}
-                    data-testid="dwg-compare-button"
-                  >
-                    <GitCompare size={14} />
-                    <span>{t('dwg_compare.compare_short', { defaultValue: 'Compare' })}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => revisionInputRef.current?.click()}
-                    disabled={!selectedDrawingId || revisionUploadMutation.isPending}
-                    className={clsx(
-                      'inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold',
-                      'border border-white/60 bg-white/85 dark:bg-white/90 backdrop-blur-md',
-                      'shadow-xl shadow-black/30 ring-1 ring-black/5 transition-colors',
-                      selectedDrawingId
-                        ? 'text-slate-800 hover:bg-white'
-                        : 'text-slate-400 cursor-not-allowed',
-                    )}
-                    title={t('dwg_takeoff.upload_revision_title', {
-                      defaultValue: 'Upload a new revision of this drawing (adds a version)',
-                    })}
-                    data-testid="dwg-upload-revision"
-                  >
-                    {revisionUploadMutation.isPending ? (
-                      <Loader2 size={14} className="animate-spin" />
-                    ) : (
-                      <FileStack size={14} />
-                    )}
-                    <span>
-                      {t('dwg_takeoff.upload_revision_short', { defaultValue: 'New revision' })}
-                    </span>
-                  </button>
-                  <input
-                    ref={revisionInputRef}
-                    type="file"
-                    accept=".dwg,.dxf"
-                    className="hidden"
-                    data-testid="dwg-upload-revision-input"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (file && selectedDrawingId) {
-                        revisionUploadMutation.mutate({ drawingId: selectedDrawingId, file });
-                      }
-                      e.target.value = '';
-                    }}
-                  />
-                  <button
-                    type="button"
-                    onClick={handleDownloadCanvasPdf}
-                    disabled={!selectedDrawingId}
-                    className={clsx(
-                      'inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold',
-                      'border border-white/60 bg-white/85 dark:bg-white/90 backdrop-blur-md',
-                      'shadow-xl shadow-black/30 ring-1 ring-black/5 transition-colors',
-                      selectedDrawingId
-                        ? 'text-slate-800 hover:bg-white'
-                        : 'text-slate-400 cursor-not-allowed',
-                    )}
-                    title={t('dwg_takeoff.download_pdf', {
-                      defaultValue: 'Download current viewport as PDF',
-                    })}
-                    data-testid="dwg-download-pdf"
-                  >
-                    <FileDown size={14} />
-                    <span>{t('dwg_takeoff.download_pdf_short', { defaultValue: 'PDF' })}</span>
-                  </button>
-                  <OfflineReadyBadge
-                    readiness={offlineReadiness}
-                    isLoading={loadingOfflineReadiness}
-                    data-testid="dwg-offline-badge"
-                  />
-                </div>
-              </div>
-
               {/* Find-text bar - top-center overlay, parity with the PDF
                   takeoff "find on sheet". Highlights every TEXT/MTEXT hit and
                   zooms to the active one; the result list jumps on click. */}
@@ -3899,21 +3831,21 @@ export function DwgTakeoffPage() {
                   className="absolute top-3 left-1/2 z-20 flex -translate-x-1/2 flex-col items-stretch gap-1"
                   data-testid="dwg-find-bar"
                 >
-                  <div className="flex items-center gap-1 rounded-lg border border-white/60 bg-white/90 px-2 py-1.5 shadow-xl shadow-black/30 ring-1 ring-black/5 backdrop-blur-md dark:bg-slate-800/95">
-                    <Search size={14} className="shrink-0 text-slate-500 dark:text-slate-300" />
+                  <div className="flex h-9 items-center gap-1 rounded-xl border border-border-light bg-surface-elevated pe-1 ps-2.5 shadow-md">
+                    <Search size={14} className="shrink-0 text-content-tertiary" />
                     <input
                       ref={findInputRef}
                       value={findQuery}
                       onChange={(e) => setFindQuery(e.target.value)}
                       onKeyDown={handleFindKeyDown}
                       placeholder={t('dwg_takeoff.find_placeholder', { defaultValue: 'Find text…' })}
-                      className="w-44 bg-transparent text-xs text-slate-800 outline-none placeholder:text-slate-400 dark:text-slate-100"
+                      className="h-7 w-44 bg-transparent px-1 text-sm text-content-primary outline-none placeholder:text-content-quaternary"
                       data-testid="dwg-find-input"
                       spellCheck={false}
                       autoComplete="off"
                     />
                     <span
-                      className="min-w-[52px] text-center text-[11px] tabular-nums text-slate-500 dark:text-slate-300"
+                      className="min-w-[52px] text-center text-xs tabular-nums text-content-tertiary"
                       data-testid="dwg-find-count"
                     >
                       {textMatches.length > 0
@@ -3926,7 +3858,7 @@ export function DwgTakeoffPage() {
                       type="button"
                       onClick={prevMatch}
                       disabled={textMatches.length === 0}
-                      className="rounded p-1 text-slate-600 hover:bg-black/5 disabled:opacity-40 dark:text-slate-300 dark:hover:bg-white/10"
+                      className="flex h-7 w-7 items-center justify-center rounded-lg text-content-secondary hover:bg-surface-secondary disabled:opacity-40"
                       title={t('dwg_takeoff.find_prev', { defaultValue: 'Previous (Shift+Enter)' })}
                       data-testid="dwg-find-prev"
                     >
@@ -3936,7 +3868,7 @@ export function DwgTakeoffPage() {
                       type="button"
                       onClick={nextMatch}
                       disabled={textMatches.length === 0}
-                      className="rounded p-1 text-slate-600 hover:bg-black/5 disabled:opacity-40 dark:text-slate-300 dark:hover:bg-white/10"
+                      className="flex h-7 w-7 items-center justify-center rounded-lg text-content-secondary hover:bg-surface-secondary disabled:opacity-40"
                       title={t('dwg_takeoff.find_next', { defaultValue: 'Next (Enter)' })}
                       data-testid="dwg-find-next"
                     >
@@ -3948,7 +3880,7 @@ export function DwgTakeoffPage() {
                         setFindOpen(false);
                         setFindQuery('');
                       }}
-                      className="rounded p-1 text-slate-600 hover:bg-black/5 dark:text-slate-300 dark:hover:bg-white/10"
+                      className="flex h-7 w-7 items-center justify-center rounded-lg text-content-secondary hover:bg-surface-secondary"
                       title={t('common.close', { defaultValue: 'Close' })}
                       data-testid="dwg-find-close"
                     >
@@ -3957,7 +3889,7 @@ export function DwgTakeoffPage() {
                   </div>
                   {textMatches.length > 0 && (
                     <div
-                      className="max-h-44 w-full overflow-y-auto rounded-lg border border-white/60 bg-white/95 py-1 shadow-xl ring-1 ring-black/5 backdrop-blur-md dark:bg-slate-800/95"
+                      className="max-h-44 w-full overflow-y-auto rounded-xl border border-border-light bg-surface-elevated p-1 shadow-md"
                       data-testid="dwg-find-results"
                     >
                       {textMatches.map((m, i) => (
@@ -3966,10 +3898,10 @@ export function DwgTakeoffPage() {
                           type="button"
                           onClick={() => gotoMatch(i)}
                           className={clsx(
-                            'block w-full truncate px-2.5 py-1 text-left text-[11px]',
+                            'block w-full truncate rounded-lg px-2 py-1 text-left text-xs',
                             i === safeMatchIdx
-                              ? 'bg-oe-blue/15 font-semibold text-oe-blue'
-                              : 'text-slate-700 hover:bg-black/5 dark:text-slate-200 dark:hover:bg-white/10',
+                              ? 'bg-oe-blue/10 font-medium text-oe-blue'
+                              : 'text-content-secondary hover:bg-surface-secondary',
                           )}
                           data-testid="dwg-find-result-row"
                         >
@@ -4093,11 +4025,11 @@ export function DwgTakeoffPage() {
                     && a.linked_boq_position_id,
                 );
                 return (
-                  <div className="absolute top-3 right-3 z-20 flex flex-col w-80 max-h-[calc(100%-1.5rem)] rounded-lg border border-[#3a3a3a] bg-[#2f2f2f] text-slate-100 shadow-2xl">
+                  <div className="absolute top-3 right-3 z-20 flex flex-col w-80 max-h-[calc(100%-1.5rem)] rounded-xl border border-border-light bg-surface-elevated text-content-secondary shadow-md">
                     {/* Header */}
-                    <div className="flex items-center justify-between px-3 py-2 border-b border-[#3a3a3a]">
-                      <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-100">
-                        <Link2 size={13} className="text-blue-400" />
+                    <div className="flex items-center justify-between px-3 py-2 border-b border-border-light">
+                      <div className="flex items-center gap-1.5 text-xs font-semibold text-content-secondary">
+                        <Link2 size={14} className="text-oe-blue" />
                         {alreadyLinked
                           ? t('dwg_takeoff.relink_title', { defaultValue: 'Linked - pick new' })
                           : t('dwg_takeoff.link_to_boq_title', { defaultValue: 'Link to BOQ position' })}
@@ -4106,7 +4038,7 @@ export function DwgTakeoffPage() {
                         onClick={() => setLinkingEntityId(null)}
                         aria-label={t('common.close', { defaultValue: 'Close' })}
                         title={t('common.close', { defaultValue: 'Close' })}
-                        className="text-slate-400 hover:text-slate-100 transition-colors"
+                        className="text-content-secondary hover:text-content-primary transition-colors"
                       >
                         <X size={14} />
                       </button>
@@ -4115,34 +4047,34 @@ export function DwgTakeoffPage() {
                     <div className="flex-1 overflow-y-auto p-3 space-y-2">
                       {/* Already-linked badge */}
                       {alreadyLinked && (
-                        <div className="flex items-center gap-1.5 rounded-sm bg-emerald-950/40 border border-emerald-800/40 px-2 py-1 text-[11px]">
-                          <Link2 size={11} className="text-emerald-400 shrink-0" />
-                          <span className="text-emerald-300 truncate">
+                        <div className="flex items-center gap-1.5 rounded-sm bg-semantic-success/40 border border-semantic-success/40 px-2 py-1 text-2xs">
+                          <Link2 size={12} className="text-semantic-success shrink-0" />
+                          <span className="text-semantic-success truncate">
                             {t('dwg_takeoff.already_linked', { defaultValue: 'Already linked to a BOQ position' })}
                           </span>
                         </div>
                       )}
 
                       {/* Entity summary */}
-                      <div className="rounded-sm bg-[#262626] border border-[#3a3a3a] p-2 text-[11px] space-y-0.5">
+                      <div className="rounded-sm bg-surface-secondary border border-border-light p-2 text-2xs space-y-0.5">
                         <div className="flex justify-between">
-                          <span className="text-slate-400">{t('dwg_takeoff.prop_type', 'Type')}</span>
-                          <span className="font-mono text-slate-100">{selectedEntity.type}</span>
+                          <span className="text-content-secondary">{t('dwg_takeoff.prop_type', 'Type')}</span>
+                          <span className="font-mono text-content-secondary">{selectedEntity.type}</span>
                         </div>
                         <div className="flex justify-between">
-                          <span className="text-slate-400">{t('dwg_takeoff.prop_layer', 'Layer')}</span>
-                          <span className="font-mono text-slate-100 truncate ml-2">{selectedEntity.layer}</span>
+                          <span className="text-content-secondary">{t('dwg_takeoff.prop_layer', 'Layer')}</span>
+                          <span className="font-mono text-content-secondary truncate ml-2">{selectedEntity.layer}</span>
                         </div>
                         {measurement && (
                           <div className="flex justify-between">
-                            <span className="text-slate-400">
+                            <span className="text-content-secondary">
                               {measurement.kind === 'area'
                                 ? t('dwg_takeoff.area', 'Area')
                                 : measurement.kind === 'radius'
                                   ? t('dwg_takeoff.prop_radius', 'Radius')
                                   : t('dwg_takeoff.length', { defaultValue: 'Length' })}
                             </span>
-                            <span className="font-mono font-semibold text-blue-300">
+                            <span className="font-mono font-semibold text-oe-blue">
                               {measurement.value} {measurement.unit}
                             </span>
                           </div>
@@ -4154,7 +4086,7 @@ export function DwgTakeoffPage() {
                         <select
                           value={linkPickerProjectId}
                           onChange={(e) => handlePickerProjectChange(e.target.value)}
-                          className="text-[11px] rounded-sm border border-[#3a3a3a] bg-[#262626] px-1.5 py-1 text-slate-100"
+                          className="oe-select-sm"
                         >
                           <option value="">
                             {t('dwg_takeoff.pick_project', { defaultValue: '- project -' })}
@@ -4167,7 +4099,7 @@ export function DwgTakeoffPage() {
                           value={linkPickerBoqId}
                           onChange={(e) => handlePickerBoqChange(e.target.value)}
                           disabled={!linkPickerProjectId || linkBoqsLoading}
-                          className="text-[11px] rounded-sm border border-[#3a3a3a] bg-[#262626] px-1.5 py-1 text-slate-100 disabled:opacity-60"
+                          className="oe-select-sm"
                         >
                           <option value="">
                             {linkBoqsLoading
@@ -4181,7 +4113,7 @@ export function DwgTakeoffPage() {
                       </div>
 
                       {/* Mode switch */}
-                      <div className="flex gap-1 text-[11px]">
+                      <div className="flex gap-1 text-2xs">
                         <button
                           type="button"
                           onClick={() => setLinkPickerMode('pick')}
@@ -4189,7 +4121,7 @@ export function DwgTakeoffPage() {
                             'flex-1 px-2 py-1 rounded-sm font-medium transition-colors',
                             linkPickerMode === 'pick'
                               ? 'bg-oe-blue text-white'
-                              : 'bg-[#363636] text-slate-300 hover:bg-[#404040]',
+                              : 'bg-surface-tertiary text-content-secondary hover:bg-surface-secondary',
                           )}
                         >
                           {t('dwg_takeoff.mode_pick', { defaultValue: 'Pick existing' })}
@@ -4202,7 +4134,7 @@ export function DwgTakeoffPage() {
                             'flex-1 px-2 py-1 rounded-sm font-medium transition-colors disabled:opacity-50',
                             linkPickerMode === 'create'
                               ? 'bg-oe-blue text-white'
-                              : 'bg-[#363636] text-slate-300 hover:bg-[#404040]',
+                              : 'bg-surface-tertiary text-content-secondary hover:bg-surface-secondary',
                           )}
                         >
                           {t('dwg_takeoff.mode_create', { defaultValue: '+ Create new' })}
@@ -4211,20 +4143,20 @@ export function DwgTakeoffPage() {
 
                       {linkPickerMode === 'pick' ? (
                         !linkPickerBoqId ? (
-                          <p className="text-[11px] text-slate-400 py-2 text-center">
+                          <p className="text-2xs text-content-secondary py-2 text-center">
                             {t('dwg_takeoff.link_need_project_boq', {
                               defaultValue: 'Pick a project and BOQ above.',
                             })}
                           </p>
                         ) : linkPositionsLoading ? (
                           <div className="flex items-center justify-center gap-1.5 py-3">
-                            <Loader2 size={12} className="animate-spin text-blue-400" />
-                            <span className="text-[11px] text-slate-400">
+                            <Loader2 size={12} className="animate-spin text-oe-blue" />
+                            <span className="text-2xs text-content-secondary">
                               {t('common.loading', 'Loading...')}
                             </span>
                           </div>
                         ) : linkBoqPositions.filter((p) => p.unit).length === 0 ? (
-                          <p className="text-[11px] text-slate-400 py-2 text-center">
+                          <p className="text-2xs text-content-secondary py-2 text-center">
                             {t('dwg_takeoff.link_boq_empty', {
                               defaultValue: 'BOQ is empty - switch to "Create new".',
                             })}
@@ -4238,7 +4170,7 @@ export function DwgTakeoffPage() {
                               placeholder={t('dwg_takeoff.link_search_placeholder', {
                                 defaultValue: 'Search ordinal or description...',
                               })}
-                              className="w-full text-[11px] rounded-sm border border-[#3a3a3a] bg-[#262626] px-2 py-1 text-slate-100 placeholder:text-slate-500"
+                              className="oe-input-sm w-full"
                             />
                             <div className="max-h-56 overflow-y-auto space-y-0.5">
                               {linkBoqPositions
@@ -4264,15 +4196,15 @@ export function DwgTakeoffPage() {
                                       }
                                     }}
                                     disabled={linkingInProgress}
-                                    className="w-full text-left px-2 py-1 rounded-sm text-[11px] hover:bg-blue-900/40 transition-colors flex items-center gap-1.5 disabled:opacity-50"
+                                    className="w-full text-left px-2 py-1 rounded-sm text-2xs hover:bg-oe-blue/10 transition-colors flex items-center gap-1.5 disabled:opacity-50"
                                   >
-                                    <span className="font-mono text-blue-300 shrink-0">
+                                    <span className="font-mono text-oe-blue shrink-0">
                                       {pos.ordinal}
                                     </span>
-                                    <span className="text-slate-100 truncate flex-1">
+                                    <span className="text-content-secondary truncate flex-1">
                                       {pos.description}
                                     </span>
-                                    <span className="text-slate-400 shrink-0 text-[10px]">
+                                    <span className="text-content-secondary shrink-0 text-2xs">
                                       {pos.unit}
                                     </span>
                                   </button>
@@ -4282,21 +4214,21 @@ export function DwgTakeoffPage() {
                         )
                       ) : (
                         /* Create new position */
-                        <div className="rounded-sm bg-[#262626] border border-[#3a3a3a] p-2 space-y-1.5">
-                          <div className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-[11px]">
-                            <span className="text-slate-400">
+                        <div className="rounded-sm bg-surface-secondary border border-border-light p-2 space-y-1.5">
+                          <div className="grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-2xs">
+                            <span className="text-content-secondary">
                               {t('dwg_takeoff.description', { defaultValue: 'Description' })}:
                             </span>
-                            <span className="text-slate-100 truncate">
+                            <span className="text-content-secondary truncate">
                               {t('dwg_takeoff.position_default_desc', {
                                 defaultValue: 'From DWG: {{layer}}',
                                 layer: selectedEntity.layer,
                               })}
                             </span>
-                            <span className="text-slate-400">
+                            <span className="text-content-secondary">
                               {t('dwg_takeoff.quantity', { defaultValue: 'Quantity' })}:
                             </span>
-                            <span className="text-slate-100 font-mono">
+                            <span className="text-content-secondary font-mono">
                               {measurement
                                 ? `${measurement.value} ${measurement.unit}`
                                 : `0 ${normalizeUnit('pcs')}`}
@@ -4306,9 +4238,9 @@ export function DwgTakeoffPage() {
                             type="button"
                             onClick={() => handleCreateAndLink(selectedEntity.id)}
                             disabled={linkingInProgress || !linkPickerBoqId}
-                            className="w-full flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-sm text-[11px] font-semibold bg-oe-blue text-white hover:bg-oe-blue-hover disabled:opacity-50 transition-colors"
+                            className="w-full flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-sm text-2xs font-semibold bg-oe-blue text-white hover:bg-oe-blue-hover disabled:opacity-50 transition-colors"
                           >
-                            {linkingInProgress && <Loader2 size={11} className="animate-spin" />}
+                            {linkingInProgress && <Loader2 size={12} className="animate-spin" />}
                             {t('dwg_takeoff.create_and_link', {
                               defaultValue: 'Create position & link',
                             })}
@@ -4335,17 +4267,6 @@ export function DwgTakeoffPage() {
             />
             </>
           )}
-
-          {/* ── Bottom Filmstrip: Drawing List (always visible) ──── */}
-          <DrawingFilmstrip
-            drawings={drawings}
-            isLoading={loadingDrawings}
-            activeDrawingId={selectedDrawingId}
-            entities={entities}
-            onSelectDrawing={handleSelectDrawing}
-            onDeleteDrawing={(id) => setConfirmDeleteId(id)}
-            onUpload={() => setShowUpload(true)}
-          />
         </div>
 
         {/* ── Right Panel: Layers / Annotations / Properties ───── */}
@@ -4353,7 +4274,7 @@ export function DwgTakeoffPage() {
           <button
             type="button"
             onClick={() => setMobilePanelOpen(true)}
-            className="md:hidden fixed bottom-24 right-3 z-30 flex items-center gap-1.5 rounded-full border border-border-light bg-surface-elevated px-3 py-2 text-xs font-medium text-content-primary shadow-lg"
+            className="md:hidden fixed bottom-24 right-3 z-dropdown flex items-center gap-1.5 rounded-full border border-border-light bg-surface-elevated px-3 py-2 text-xs font-medium text-content-primary shadow-lg"
             aria-label={t('dwg_takeoff.open_side_panel', { defaultValue: 'Layers and details' })}
           >
             <PanelRightOpen size={14} />
@@ -4363,9 +4284,9 @@ export function DwgTakeoffPage() {
         {selectedDrawingId && (
           <div
             className={clsx(
-              'w-72 flex-shrink-0 flex-col border-l border-border-light bg-surface-primary text-content-primary shadow-xl shadow-black/30',
+              'w-72 lg:w-80 flex-shrink-0 flex-col border-l border-border-light bg-surface-primary text-content-primary',
               mobilePanelOpen
-                ? 'flex fixed inset-y-0 right-0 z-40 w-[85vw] max-w-xs md:static md:z-auto md:w-72'
+                ? 'flex fixed inset-y-0 right-0 z-drawer w-[85vw] max-w-xs md:static md:z-auto md:w-72'
                 : 'hidden md:flex',
             )}
           >
@@ -4383,16 +4304,16 @@ export function DwgTakeoffPage() {
             {/* Group aggregation panel (RFC 11 §4.5) - visible when 2+ entities selected */}
             {selectedEntityIds.size > 1 && (
               <div
-                className="border-b border-border-light px-3 py-2.5 bg-amber-950/20"
+                className="border-b border-border-light px-3 py-2.5 bg-semantic-warning/20"
                 data-testid="dwg-group-panel"
               >
                 <div className="flex items-center justify-between mb-1.5">
                   <div className="flex items-center gap-1.5">
-                    <Sigma size={13} className="text-amber-400" />
-                    <span className="text-[11px] font-semibold text-content-primary">
+                    <Sigma size={14} className="text-semantic-warning" />
+                    <span className="text-2xs font-semibold text-content-primary">
                       {t('dwg_takeoff.group_selection', { defaultValue: 'Group selection' })}
                     </span>
-                    <span className="text-[10px] text-content-tertiary tabular-nums">
+                    <span className="text-2xs text-content-tertiary tabular-nums">
                       ({selectedEntityIds.size})
                     </span>
                   </div>
@@ -4405,7 +4326,7 @@ export function DwgTakeoffPage() {
                   </button>
                 </div>
                 <div
-                  className="grid grid-cols-3 gap-1.5 text-[11px]"
+                  className="grid grid-cols-3 gap-1.5 text-2xs"
                   data-testid="dwg-group-aggregate"
                 >
                   <div>
@@ -4416,7 +4337,7 @@ export function DwgTakeoffPage() {
                       {selectionAggregate.area > 0
                         ? fmtFixed(q.convert(selectionAggregate.area, 'm²').value, 2) : '—'}
                     </div>
-                    <div className="text-content-tertiary text-[9px] uppercase">
+                    <div className="text-content-tertiary text-2xs uppercase">
                       {t('dwg_takeoff.area', 'Area')} {q.unitFor('m²')}
                     </div>
                   </div>
@@ -4428,7 +4349,7 @@ export function DwgTakeoffPage() {
                       {selectionAggregate.perimeter > 0
                         ? fmtFixed(q.convert(selectionAggregate.perimeter, 'm').value, 2) : '—'}
                     </div>
-                    <div className="text-content-tertiary text-[9px] uppercase">
+                    <div className="text-content-tertiary text-2xs uppercase">
                       {t('dwg_takeoff.perimeter', 'Perimeter')} {q.unitFor('m')}
                     </div>
                   </div>
@@ -4440,7 +4361,7 @@ export function DwgTakeoffPage() {
                       {selectionAggregate.length > 0
                         ? fmtFixed(q.convert(selectionAggregate.length, 'm').value, 2) : '—'}
                     </div>
-                    <div className="text-content-tertiary text-[9px] uppercase">
+                    <div className="text-content-tertiary text-2xs uppercase">
                       {t('dwg_takeoff.length', 'Length')} {q.unitFor('m')}
                     </div>
                   </div>
@@ -4449,13 +4370,13 @@ export function DwgTakeoffPage() {
                   <button
                     onClick={handleCreateBoqFromGroup}
                     disabled={linkingInProgress}
-                    className="flex-1 flex items-center justify-center gap-1 rounded-md bg-oe-blue text-white text-[11px] font-semibold px-2 py-1 hover:bg-oe-blue-dark transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="flex-1 flex items-center justify-center gap-1 rounded-md bg-oe-blue text-white text-2xs font-semibold px-2 py-1 hover:bg-oe-blue-dark transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                     data-testid="dwg-group-create-boq"
                     title={t('dwg_takeoff.group_to_boq_title', {
                       defaultValue: 'Book the group total as one BOQ position',
                     })}
                   >
-                    <Link2 size={11} />
+                    <Link2 size={12} />
                     {t('dwg_takeoff.add_n_to_boq', {
                       defaultValue: 'Add {{count}} to BOQ',
                       count: selectedEntityIds.size,
@@ -4463,11 +4384,11 @@ export function DwgTakeoffPage() {
                   </button>
                   <button
                     onClick={handleSaveSelectionAsGroup}
-                    className="flex items-center justify-center rounded-md border border-border-medium bg-surface-secondary text-content-primary text-[11px] px-2 py-1 hover:bg-surface-tertiary transition-colors"
+                    className="flex items-center justify-center rounded-md border border-border-medium bg-surface-secondary text-content-primary text-2xs px-2 py-1 hover:bg-surface-tertiary transition-colors"
                     title={t('dwg_takeoff.save_as_group', { defaultValue: 'Save as group' })}
                     data-testid="dwg-group-save"
                   >
-                    <FolderPlus size={11} />
+                    <FolderPlus size={12} />
                   </button>
                 </div>
               </div>
@@ -4476,8 +4397,8 @@ export function DwgTakeoffPage() {
             {/* Hidden-entities toolbar */}
             {hiddenEntityIds.size > 0 && (
               <div className="flex items-center justify-between border-b border-border-light bg-surface-secondary/60 px-3 py-1.5">
-                <span className="text-[10px] text-content-tertiary flex items-center gap-1">
-                  <EyeOff size={11} />
+                <span className="text-2xs text-content-tertiary flex items-center gap-1">
+                  <EyeOff size={12} />
                   {t('dwg_takeoff.hidden_count', {
                     defaultValue: '{{count}} hidden',
                     count: hiddenEntityIds.size,
@@ -4485,9 +4406,9 @@ export function DwgTakeoffPage() {
                 </span>
                 <button
                   onClick={handleShowAllEntities}
-                  className="text-[10px] font-medium text-oe-blue hover:text-oe-blue/80 flex items-center gap-0.5"
+                  className="text-2xs font-medium text-oe-blue hover:text-oe-blue/80 flex items-center gap-0.5"
                 >
-                  <Eye size={11} />
+                  <Eye size={12} />
                   {t('dwg_takeoff.show_all', { defaultValue: 'Show all' })}
                 </button>
               </div>
@@ -4509,7 +4430,7 @@ export function DwgTakeoffPage() {
                       a.type,
                       JSON.stringify(a.text ?? ''),
                       scaled,
-                      a.measurement_unit ?? '',
+                      exportUnitLabel(a.measurement_unit),
                       a.linked_boq_position_id ?? '',
                     ].join(',');
                   }),
@@ -4526,30 +4447,30 @@ export function DwgTakeoffPage() {
               return (
                 <div className="border-b border-border-light px-3 py-2 bg-surface-secondary/40">
                   <div className="flex items-center justify-between mb-1.5">
-                    <span className="text-[10px] font-semibold uppercase tracking-wider text-content-tertiary">
+                    <span className="oe-overline">
                       {t('dwg_takeoff.summary', 'Summary')}
                     </span>
                     <button
                       onClick={handleExportCsv}
                       disabled={annotations.length === 0}
-                      className="text-[10px] font-medium text-oe-blue hover:text-oe-blue/80 disabled:text-content-quaternary disabled:cursor-not-allowed"
+                      className="text-2xs font-medium text-oe-blue hover:text-oe-blue/80 disabled:text-content-quaternary disabled:cursor-not-allowed"
                       title={t('dwg_takeoff.export_csv', 'Export measurements as CSV')}
                     >
                       {t('dwg_takeoff.export_csv_short', 'Export CSV')}
                     </button>
                   </div>
-                  <div className="grid grid-cols-3 gap-1.5 text-[11px]">
+                  <div className="grid grid-cols-3 gap-1.5 text-2xs">
                     <div>
                       <div className="font-semibold text-content-primary tabular-nums">{entities.length}</div>
-                      <div className="text-content-tertiary text-[9px] uppercase">{t('dwg_takeoff.entities', 'Entities')}</div>
+                      <div className="text-content-tertiary text-2xs uppercase">{t('dwg_takeoff.entities', 'Entities')}</div>
                     </div>
                     <div>
                       <div className="font-semibold text-content-primary tabular-nums">{areaSum > 0 ? fmtFixed(q.convert(areaSum, 'm²').value, 1) : '—'}</div>
-                      <div className="text-content-tertiary text-[9px] uppercase">{q.unitFor('m²')}</div>
+                      <div className="text-content-tertiary text-2xs uppercase">{q.unitFor('m²')}</div>
                     </div>
                     <div>
                       <div className="font-semibold text-content-primary tabular-nums">{distSum > 0 ? fmtFixed(q.convert(distSum, 'm').value, 1) : '—'}</div>
-                      <div className="text-content-tertiary text-[9px] uppercase">{q.unitFor('m')}</div>
+                      <div className="text-content-tertiary text-2xs uppercase">{q.unitFor('m')}</div>
                     </div>
                   </div>
                 </div>
@@ -4559,7 +4480,7 @@ export function DwgTakeoffPage() {
             {/* Tab bar - stacked icon + label so five tabs fit cleanly in
                 a narrow side panel without the text overlapping the icon.
                 Short labels + tooltips keep it readable at ~320-360 px. */}
-            <div className="flex border-b border-border">
+            <div className="flex border-b border-border-light px-1" role="tablist" aria-label={t('dwg_takeoff.inspector', { defaultValue: 'Inspector' })}>
               {(
                 [
                   { id: 'layers' as const, icon: Layers, labelKey: 'dwg_takeoff.tab_layers_short', fallback: 'Layers', titleKey: 'dwg_takeoff.layers', titleFallback: 'Layers', count: visibleLayers.size > 0 ? visibleLayers.size : layers.length },
@@ -4571,13 +4492,17 @@ export function DwgTakeoffPage() {
               ).map(({ id, icon: Icon, labelKey, fallback, titleKey, titleFallback, count }) => (
                 <button
                   key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={rightTab === id}
                   onClick={() => setRightTab(id)}
                   title={t(titleKey, titleFallback)}
                   className={clsx(
-                    'flex flex-1 min-w-0 flex-col items-center justify-center gap-0.5 py-1.5 px-1 text-[10px] font-medium leading-none transition-colors',
+                    'relative flex flex-1 min-w-0 flex-col items-center justify-center gap-1 py-2 px-1 text-2xs font-medium leading-none transition-colors',
+                    "after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full after:content-['']",
                     rightTab === id
-                      ? 'border-b-2 border-oe-blue text-oe-blue'
-                      : 'text-muted-foreground hover:text-foreground',
+                      ? 'text-oe-blue after:bg-oe-blue'
+                      : 'text-content-tertiary hover:text-content-primary',
                   )}
                   data-testid={`dwg-right-tab-${id}`}
                 >
@@ -4585,7 +4510,7 @@ export function DwgTakeoffPage() {
                   <span className="flex items-center gap-0.5 truncate">
                     <span className="truncate">{t(labelKey, fallback)}</span>
                     {count > 0 && (
-                      <span className="text-[9px] tabular-nums opacity-60">
+                      <span className="text-2xs tabular-nums opacity-60">
                         ({count})
                       </span>
                     )}
@@ -4616,7 +4541,7 @@ export function DwgTakeoffPage() {
 
               {rightTab === 'annotations' && (
                 <div className="flex flex-col gap-2">
-                  <h3 className="text-sm font-semibold text-foreground">
+                  <h3 className="oe-card-title text-foreground">
                     {t('dwg_takeoff.annotations', 'Annotations')}
                     {annotations.length > 0 && (
                       <Badge variant="neutral" className="ml-2">
@@ -4625,16 +4550,25 @@ export function DwgTakeoffPage() {
                     )}
                   </h3>
                   {annotations.length === 0 ? (
-                    <p className="text-xs text-muted-foreground py-4 text-center">
+                    <p className="text-xs text-content-tertiary py-4 text-center">
                       {t('dwg_takeoff.no_annotations', 'No annotations yet. Use the toolbar to add measurements.')}
                     </p>
                   ) : (
                     annotations.map((ann) => (
-                      <button
+                      <div
                         key={ann.id}
+                        role="button"
+                        tabIndex={0}
                         onClick={() => setSelectedAnnotationId(ann.id)}
+                        onKeyDown={(e) => {
+                          if (e.target !== e.currentTarget) return;
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setSelectedAnnotationId(ann.id);
+                          }
+                        }}
                         className={clsx(
-                          'flex items-center gap-2 rounded px-2 py-1.5 text-xs text-left transition-colors',
+                          'flex items-center gap-2 rounded px-2 py-1.5 text-xs text-left transition-colors cursor-pointer',
                           selectedAnnotationId === ann.id
                             ? 'bg-oe-blue/10 text-oe-blue'
                             : 'text-foreground hover:bg-surface-secondary',
@@ -4646,7 +4580,7 @@ export function DwgTakeoffPage() {
                         />
                         <div className="flex-1 truncate">
                           <span className="font-medium capitalize">{ann.type.replace('_', ' ')}</span>
-                          {ann.text && <span className="ml-1 text-muted-foreground">- {ann.text}</span>}
+                          {ann.text && <span className="ml-1 text-content-tertiary">- {ann.text}</span>}
                           {ann.measurement_value != null && (() => {
                             // The real-world value the canvas label shows,
                             // restated in the user's measurement system.
@@ -4654,12 +4588,13 @@ export function DwgTakeoffPage() {
                             if (real == null) return null;
                             const dq = q.convert(real, ann.measurement_unit ?? 'm');
                             return (
-                              <span className="ml-1 text-muted-foreground">
+                              <span className="ml-1 text-content-tertiary">
                                 ({fmtFixed(dq.value, 2)} {dq.unit})
                               </span>
                             );
                           })()}
                         </div>
+                        <AnnotationLinkedBadge linkedBoqPositionId={ann.linked_boq_position_id} />
                         <button
                           onClick={async (e) => {
                             e.stopPropagation();
@@ -4678,11 +4613,11 @@ export function DwgTakeoffPage() {
                           }}
                           aria-label={t('dwg_takeoff.delete_annotation', { defaultValue: 'Delete annotation' })}
                           title={t('dwg_takeoff.delete_annotation', { defaultValue: 'Delete annotation' })}
-                          className="text-muted-foreground hover:text-red-500"
+                          className="text-content-tertiary hover:text-semantic-error"
                         >
                           <Trash2 size={12} />
                         </button>
-                      </button>
+                      </div>
                     ))
                   )}
                 </div>
@@ -4690,7 +4625,7 @@ export function DwgTakeoffPage() {
 
               {rightTab === 'properties' && (
                 <div className="flex flex-col gap-2">
-                  <h3 className="text-sm font-semibold text-foreground">
+                  <h3 className="oe-card-title text-foreground">
                     {t('dwg_takeoff.properties', 'Properties')}
                   </h3>
                   {selectedEntity ? (
@@ -4729,7 +4664,7 @@ export function DwgTakeoffPage() {
                           <button
                             type="button"
                             onClick={() => handleOpenLinkToBoq(selectedEntity.id)}
-                            className="w-full flex items-center gap-2 rounded-md border border-border bg-surface-secondary px-2 py-1.5 text-left text-[11px] text-content-primary hover:bg-surface-tertiary transition-colors"
+                            className="w-full flex items-center gap-2 rounded-md border border-border bg-surface-secondary px-2 py-1.5 text-left text-2xs text-content-primary hover:bg-surface-tertiary transition-colors"
                             data-testid="dwg-attach-boq"
                           >
                             <Link2 size={12} className="text-oe-blue shrink-0" />
@@ -4746,10 +4681,10 @@ export function DwgTakeoffPage() {
                                 entityLabel: `${selectedEntity.type} · ${selectedEntity.layer}`,
                               })
                             }
-                            className="w-full flex items-center gap-2 rounded-md border border-border bg-surface-secondary px-2 py-1.5 text-left text-[11px] text-content-primary hover:bg-surface-tertiary transition-colors"
+                            className="w-full flex items-center gap-2 rounded-md border border-border bg-surface-secondary px-2 py-1.5 text-left text-2xs text-content-primary hover:bg-surface-tertiary transition-colors"
                             data-testid="dwg-attach-task"
                           >
-                            <ListChecks size={12} className="text-amber-500 shrink-0" />
+                            <ListChecks size={12} className="text-semantic-warning shrink-0" />
                             <span className="flex-1">
                               {t('dwg_takeoff.attach_task', { defaultValue: '+ New task' })}
                             </span>
@@ -4763,7 +4698,7 @@ export function DwgTakeoffPage() {
                                 entityLabel: `${selectedEntity.type} · ${selectedEntity.layer}`,
                               })
                             }
-                            className="w-full flex items-center gap-2 rounded-md border border-border bg-surface-secondary px-2 py-1.5 text-left text-[11px] text-content-primary hover:bg-surface-tertiary transition-colors"
+                            className="w-full flex items-center gap-2 rounded-md border border-border bg-surface-secondary px-2 py-1.5 text-left text-2xs text-content-primary hover:bg-surface-tertiary transition-colors"
                             data-testid="dwg-attach-document"
                           >
                             <FileText size={12} className="text-violet-500 shrink-0" />
@@ -4780,10 +4715,10 @@ export function DwgTakeoffPage() {
                                 entityLabel: `${selectedEntity.type} · ${selectedEntity.layer}`,
                               })
                             }
-                            className="w-full flex items-center gap-2 rounded-md border border-border bg-surface-secondary px-2 py-1.5 text-left text-[11px] text-content-primary hover:bg-surface-tertiary transition-colors"
+                            className="w-full flex items-center gap-2 rounded-md border border-border bg-surface-secondary px-2 py-1.5 text-left text-2xs text-content-primary hover:bg-surface-tertiary transition-colors"
                             data-testid="dwg-attach-activity"
                           >
-                            <CalendarDays size={12} className="text-emerald-500 shrink-0" />
+                            <CalendarDays size={12} className="text-semantic-success shrink-0" />
                             <span className="flex-1">
                               {t('dwg_takeoff.attach_activity', { defaultValue: '+ Link activity' })}
                             </span>
@@ -4797,7 +4732,7 @@ export function DwgTakeoffPage() {
                                 entityLabel: `${selectedEntity.type} · ${selectedEntity.layer}`,
                               })
                             }
-                            className="w-full flex items-center gap-2 rounded-md border border-border bg-surface-secondary px-2 py-1.5 text-left text-[11px] text-content-primary hover:bg-surface-tertiary transition-colors"
+                            className="w-full flex items-center gap-2 rounded-md border border-border bg-surface-secondary px-2 py-1.5 text-left text-2xs text-content-primary hover:bg-surface-tertiary transition-colors"
                             data-testid="dwg-attach-requirement"
                           >
                             <ClipboardCheck size={12} className="text-violet-500 shrink-0" />
@@ -4824,11 +4759,11 @@ export function DwgTakeoffPage() {
                           matchQuantities[isArea ? 'area_m2' : 'length_m'] = matchMeasurement.value;
                         }
                         return (
-                          <div className="mt-2 pt-2 border-t border-[#3a3a3a]">
-                            <p className="text-[10px] font-bold uppercase tracking-widest text-blue-300 mb-1.5">
+                          <div className="mt-2 pt-2 border-t border-border-light">
+                            <p className="oe-overline text-oe-blue mb-1.5">
                               {t('match.apply_section_title', { defaultValue: 'Find a cost position' })}
                             </p>
-                            <div className="h-96 rounded-sm border border-[#3a3a3a] overflow-hidden bg-surface-primary">
+                            <div className="h-96 rounded-lg border border-border-light overflow-hidden bg-surface-primary">
                               <ElementCostMatchPanel
                                 key={selectedEntity.id}
                                 source="dwg"
@@ -4886,26 +4821,26 @@ export function DwgTakeoffPage() {
                             <div className="font-semibold text-xs text-foreground border-b border-border pb-1">
                               {t('dwg_takeoff.measurements', 'Measurements')}
                             </div>
-                            <div className="flex items-center justify-between rounded-md bg-emerald-950/30 px-2.5 py-1.5 border border-emerald-800/40">
-                              <span className="text-emerald-400 font-medium">
+                            <div className="flex items-center justify-between rounded-md bg-semantic-success/30 px-2.5 py-1.5 border border-semantic-success/40">
+                              <span className="text-semantic-success font-medium">
                                 {t('dwg_takeoff.perimeter', 'Perimeter')}
                               </span>
-                              <span className="font-mono font-bold text-emerald-300">
+                              <span className="font-mono font-semibold text-semantic-success">
                                 {formatMeasurement(perimeter, 'm')}
                               </span>
                             </div>
                             {closed && area > 0 && !areaDegenerate && (
-                              <div className="flex items-center justify-between rounded-md bg-blue-950/30 px-2.5 py-1.5 border border-blue-800/40">
-                                <span className="text-blue-400 font-medium">
+                              <div className="flex items-center justify-between rounded-lg bg-oe-blue/5 px-2.5 py-1.5 border border-oe-blue/20">
+                                <span className="text-oe-blue font-medium">
                                   {t('dwg_takeoff.area', 'Area')}
                                 </span>
-                                <span className="font-mono font-bold text-blue-300">
+                                <span className="font-mono font-semibold text-oe-blue">
                                   {formatMeasurement(area, 'm\u00B2')}
                                 </span>
                               </div>
                             )}
                             {closed && areaDegenerate && (
-                              <div className="rounded-md bg-amber-950/30 px-2.5 py-1.5 border border-amber-800/40 text-amber-300 text-2xs">
+                              <div className="rounded-md bg-semantic-warning/30 px-2.5 py-1.5 border border-semantic-warning/40 text-semantic-warning text-2xs">
                                 {areaDegenerate === 'self_intersecting'
                                   ? t('dwg_takeoff.area_self_intersecting', {
                                       defaultValue:
@@ -4928,7 +4863,7 @@ export function DwgTakeoffPage() {
                                 : t('common.no', 'No')}
                             />
                             <div className="mt-2">
-                              <div className="font-medium text-[10px] text-muted-foreground uppercase tracking-wider mb-1">
+                              <div className="oe-overline text-content-tertiary mb-1">
                                 {t('dwg_takeoff.segments', 'Segments')} ({segLengths.length})
                               </div>
                               <div className="space-y-0.5 max-h-48 overflow-y-auto">
@@ -4937,10 +4872,10 @@ export function DwgTakeoffPage() {
                                     key={i}
                                     className="flex items-center justify-between rounded px-2 py-1 bg-surface-secondary hover:bg-surface-tertiary transition-colors"
                                   >
-                                    <span className="text-muted-foreground font-mono text-[10px]">
+                                    <span className="text-content-tertiary font-mono text-2xs">
                                       #{i + 1}
                                     </span>
-                                    <span className="font-mono font-medium text-[11px]">
+                                    <span className="font-mono font-medium text-2xs">
                                       {formatMeasurement(len * effectiveScale, 'm')}
                                     </span>
                                   </div>
@@ -4952,7 +4887,7 @@ export function DwgTakeoffPage() {
                       })()}
                     </div>
                   ) : (
-                    <p className="text-xs text-muted-foreground py-4 text-center">
+                    <p className="text-xs text-content-tertiary py-4 text-center">
                       {t('dwg_takeoff.select_entity', 'Click an entity in the viewer to see its properties.')}
                     </p>
                   )}
@@ -4994,10 +4929,75 @@ export function DwgTakeoffPage() {
         )}
       </div>
 
+      {/* Status bar: what is open and how it is being measured. */}
+      {isViewerReady && (
+        <div
+          className="flex h-8 shrink-0 items-center gap-3 border-t border-border-light bg-surface-secondary ps-3 pe-14 text-2xs text-content-tertiary"
+          aria-label={t('dwg_takeoff.status_bar', { defaultValue: 'Drawing status' })}
+          data-testid="dwg-status-bar"
+        >
+          <div className="flex min-w-0 flex-1 items-center gap-4 overflow-x-auto whitespace-nowrap font-mono">
+            <span className="max-w-[18rem] truncate text-content-secondary" title={selectedDrawingFromList?.name || selectedDrawingFromList?.filename}>
+              {selectedDrawingFromList?.name || selectedDrawingFromList?.filename}
+            </span>
+            {liveDrawing?.latest_version?.version_number != null && (
+              <span>
+                {t('dwg_takeoff.status_version', {
+                  defaultValue: 'v{{version}}',
+                  version: liveDrawing.latest_version.version_number,
+                })}
+              </span>
+            )}
+            {selectedLayout && <span>{selectedLayout}</span>}
+            <span>
+              {t('dwg_takeoff.dxf_units', { defaultValue: 'DXF units' })}{' '}
+              <span className="text-content-secondary">{knownUnits || '—'}</span>
+            </span>
+            <span>
+              {t('dwg_takeoff.entities', { defaultValue: 'Entities' })}{' '}
+              <span className="tabular-nums text-content-secondary">{entities.length}</span>
+            </span>
+            <span>
+              {t('dwg_takeoff.layers', { defaultValue: 'Layers' })}{' '}
+              <span className="tabular-nums text-content-secondary">{layers.length}</span>
+            </span>
+            <span className="ms-auto inline-flex items-center gap-1">
+              <Target size={12} />
+              {activeSnapLabels.length > 0 ? activeSnapLabels.join(' · ') : '—'}
+            </span>
+            <span>
+              {t('dwg_takeoff.status_tool', {
+                defaultValue: 'Tool: {{tool}}',
+                tool: dwgToolLabel(t, activeTool),
+              })}
+            </span>
+          </div>
+          <OfflineReadyBadge
+            readiness={offlineReadiness}
+            isLoading={loadingOfflineReadiness}
+            placement="up"
+            data-testid="dwg-offline-badge"
+          />
+        </div>
+      )}
+
+      {/* ── Drawing list: every drawing in the project ──────────────── */}
+      {(loadingDrawings || drawings.length > 0 || !!selectedDrawingId) && (
+        <DrawingFilmstrip
+          drawings={drawings}
+          isLoading={loadingDrawings}
+          activeDrawingId={selectedDrawingId}
+          entities={entities}
+          onSelectDrawing={handleSelectDrawing}
+          onDeleteDrawing={(id) => setConfirmDeleteId(id)}
+          onUpload={() => setShowUpload(true)}
+        />
+      )}
+
       {/* Upload form modal overlay */}
       {showUpload && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-sm"
+          className="fixed inset-0 z-modal flex items-center justify-center bg-black/30 backdrop-blur-sm"
           onClick={closeUploadModal}
           onKeyDown={(e) => { if (e.key === 'Escape') closeUploadModal(); }}
           role="dialog"
@@ -5005,20 +5005,20 @@ export function DwgTakeoffPage() {
           aria-label={t('dwg_takeoff.upload_drawing', 'Upload drawing')}
         >
           <div
-            className="w-[420px] rounded-2xl border border-border-light bg-surface-primary shadow-2xl p-6 space-y-5"
+            className="w-full max-w-md rounded-2xl border border-border-light bg-surface-primary shadow-xl p-6 space-y-5"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-50 to-blue-100 dark:from-blue-950/30 dark:to-blue-900/20 border border-blue-200/50 dark:border-blue-800/30 flex items-center justify-center">
+                <div className="w-10 h-10 rounded-xl bg-oe-blue/10 text-oe-blue flex items-center justify-center">
                   <FileUp size={20} className="text-oe-blue" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-content-primary">
+                  <h3 className="oe-card-title">
                     {t('dwg_takeoff.upload_drawing', 'Upload drawing')}
                   </h3>
-                  <p className="text-[11px] text-content-tertiary">
+                  <p className="text-2xs text-content-tertiary">
                     {t('dwg_takeoff.upload_hint', 'DWG or DXF files')}
                   </p>
                 </div>
@@ -5079,28 +5079,28 @@ export function DwgTakeoffPage() {
                 'w-full flex flex-col items-center gap-2 border-2 border-dashed rounded-xl p-6 text-center cursor-pointer transition-all',
                 isDragActive && !uploadFile && 'border-oe-blue bg-oe-blue/10 scale-[1.01] shadow-md',
                 uploadFile && !isDragActive && 'border-oe-blue bg-oe-blue/5',
-                !uploadFile && !isDragActive && 'border-border-medium hover:border-oe-blue hover:bg-blue-50/50 dark:hover:bg-blue-950/20',
+                !uploadFile && !isDragActive && 'border-border-medium hover:border-oe-blue hover:bg-oe-blue/5',
               )}
             >
               {uploadFile ? (
                 <>
                   <div className="w-10 h-10 rounded-lg bg-oe-blue/10 flex items-center justify-center">
-                    <FileText size={18} className="text-oe-blue" />
+                    <FileText size={20} className="text-oe-blue" />
                   </div>
                   <p className="text-sm font-semibold text-content-primary">{uploadFile.name}</p>
-                  <p className="text-[11px] text-content-quaternary">
+                  <p className="text-2xs text-content-quaternary">
                     {formatFileSize(uploadFile.size)}
                   </p>
                 </>
               ) : (
                 <>
                   <div className="w-10 h-10 rounded-lg bg-surface-secondary flex items-center justify-center">
-                    <Upload size={18} className="text-content-tertiary" />
+                    <Upload size={20} className="text-content-tertiary" />
                   </div>
                   <p className="text-sm font-medium text-content-primary">
                     {t('dwg_takeoff.click_or_drop', 'Click or drag a file here')}
                   </p>
-                  <p className="text-[11px] text-content-quaternary">.dwg, .dxf</p>
+                  <p className="text-2xs text-content-quaternary">.dwg, .dxf</p>
                 </>
               )}
             </button>
@@ -5124,6 +5124,8 @@ export function DwgTakeoffPage() {
               })}
             </button>
 
+            <DesignOffer variant="drawings" />
+
             {/* Auto-install of the local DWG converter (background, no click).
                 Shown when the user picks a .dwg and the converter is missing;
                 DXF uploads bypass it entirely. The notice renders only while
@@ -5132,7 +5134,7 @@ export function DwgTakeoffPage() {
                 OfflineReadyBadge CTA + the error-state link in the notice). */}
             {uploadNeedsDwgConverter && (
               <div className="space-y-1.5" data-testid="dwg-upload-install-hint">
-                <p className="flex items-start gap-1.5 text-[10px] text-content-tertiary leading-relaxed">
+                <p className="flex items-start gap-1.5 text-2xs text-content-tertiary leading-relaxed">
                   <WifiOff size={12} className="shrink-0 mt-0.5" />
                   <span>
                     {t('dwg_takeoff.auto_install_dxf_note', {
@@ -5157,17 +5159,17 @@ export function DwgTakeoffPage() {
                 empty-state CTA that takes the user to /projects/new instead
                 of leaving them stuck. */}
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-content-secondary">
+              <label className="oe-label">
                 {t('dwg_takeoff.project_label', { defaultValue: 'Project' })}
               </label>
               {noProjects ? (
-                <div className="flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-[12px] text-amber-700 dark:text-amber-300">
+                <div className="flex items-start gap-2 rounded-xl border border-semantic-warning/30 bg-semantic-warning/10 px-3 py-2.5 text-xs text-semantic-warning">
                   <Info size={14} className="shrink-0 mt-0.5" />
                   <div className="flex-1 space-y-1.5">
                     <p className="font-semibold">
                       {t('dwg_takeoff.no_project_title', { defaultValue: 'Create a project first' })}
                     </p>
-                    <p className="leading-relaxed text-amber-700/85 dark:text-amber-200/85">
+                    <p className="leading-relaxed text-semantic-warning">
                       {t('dwg_takeoff.no_project_body', {
                         defaultValue:
                           'Drawings have to live inside a project. Create one and you can come back to upload your DWG.',
@@ -5179,7 +5181,7 @@ export function DwgTakeoffPage() {
                         closeUploadModal();
                         navigate('/projects/new');
                       }}
-                      className="inline-flex items-center gap-1.5 rounded-md bg-amber-500/90 hover:bg-amber-600 text-white px-2.5 py-1 text-[11px] font-semibold transition-colors"
+                      className="inline-flex items-center gap-1.5 rounded-md bg-semantic-warning/90 hover:bg-semantic-warning text-white px-2.5 py-1 text-2xs font-semibold transition-colors"
                     >
                       <Plus size={12} />
                       {t('dwg_takeoff.create_project_cta', { defaultValue: 'Create project' })}
@@ -5194,7 +5196,7 @@ export function DwgTakeoffPage() {
                     if (picked) setActiveProject(picked.id, picked.name);
                   }}
                   disabled={projectsLoading || projects.length === 0}
-                  className="w-full rounded-xl border border-border-light bg-surface-secondary px-3.5 py-2.5 text-sm text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue transition-all disabled:opacity-60"
+                  className="oe-select-lg w-full"
                 >
                   {projectsLoading && (
                     <option value="">{t('common.loading', { defaultValue: 'Loading…' })}</option>
@@ -5210,7 +5212,7 @@ export function DwgTakeoffPage() {
 
             {/* Drawing name */}
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-content-secondary">
+              <label className="oe-label">
                 {t('dwg_takeoff.drawing_name', 'Drawing name')}
               </label>
               <input
@@ -5218,19 +5220,19 @@ export function DwgTakeoffPage() {
                 value={uploadName}
                 onChange={(e) => setUploadName(e.target.value)}
                 placeholder={t('dwg_takeoff.drawing_name_placeholder', 'e.g. Floor Plan Level 1')}
-                className="w-full rounded-xl border border-border-light bg-surface-secondary px-3.5 py-2.5 text-sm text-content-primary placeholder:text-content-quaternary focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue transition-all"
+                className="oe-input-lg w-full"
               />
             </div>
 
             {/* Discipline */}
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-content-secondary">
+              <label className="oe-label">
                 {t('dwg_takeoff.discipline_label', 'Discipline')}
               </label>
               <select
                 value={uploadDiscipline}
                 onChange={(e) => setUploadDiscipline(e.target.value)}
-                className="w-full rounded-xl border border-border-light bg-surface-secondary px-3.5 py-2.5 text-sm text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue transition-all"
+                className="oe-select-lg w-full"
               >
                 <option value="architectural">{t('dwg_takeoff.discipline_arch', 'Architectural')}</option>
                 <option value="structural">{t('dwg_takeoff.discipline_struct', 'Structural')}</option>
@@ -5283,13 +5285,13 @@ export function DwgTakeoffPage() {
                       });
                       closeUploadModal();
                     }}
-                    className="w-full flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed bg-oe-blue text-white hover:bg-oe-blue-dark active:scale-[0.98] shadow-md hover:shadow-lg"
+                    className="w-full flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-semibold transition-all disabled:opacity-50 disabled:cursor-not-allowed bg-oe-blue text-white hover:bg-oe-blue-dark active:scale-[0.98] shadow-md hover:shadow-lg"
                   >
                     <Upload size={16} />
                     {t('dwg_takeoff.upload_and_process', 'Upload & Process')}
                   </button>
                   {blocker && (
-                    <p className="text-[11px] text-content-tertiary text-center">
+                    <p className="text-2xs text-content-tertiary text-center">
                       {blocker}
                     </p>
                   )}
@@ -5438,22 +5440,25 @@ function DrawingFilmstrip({
 
   return (
     <div
-      className="shrink-0 border-t border-[#2a2a2a] bg-[#2f2f2f] text-slate-200"
+      className="shrink-0 border-t border-border-light bg-surface-primary"
       data-testid="dwg-filmstrip"
     >
-      {/* Header -- always visible, no longer acts as a collapse toggle. */}
-      <div className="flex items-center w-full px-3 py-1">
-        <Layers size={12} className="text-slate-300 mr-1.5 shrink-0" />
-        <span className="text-[11px] font-semibold text-slate-100">
+      <div className="flex items-center gap-1.5 px-3 pt-2 sm:px-4">
+        <Layers size={14} className="shrink-0 text-content-tertiary" />
+        <span className="text-xs font-semibold text-content-secondary">
           {t('dwg_takeoff.drawings', 'Drawings')}
         </span>
-        <span className="text-[10px] text-slate-400 ml-1">({drawings.length})</span>
+        <span className="rounded-full bg-surface-secondary px-1.5 text-2xs tabular-nums text-content-tertiary">
+          {drawings.length}
+        </span>
       </div>
 
-      {/* Drawing cards - always visible, horizontally scrolling if needed. */}
-      <div className="flex items-center gap-1.5 px-3 pb-2 pt-0.5 overflow-x-auto">
+      {/* Drawing cards, horizontally scrolling when the project has many. */}
+      <div className="flex items-stretch gap-2 overflow-x-auto px-3 pb-2.5 pt-1.5 sm:px-4">
         {isLoading ? (
-          <Loader2 size={12} className="animate-spin text-slate-400" />
+          [0, 1, 2].map((i) => (
+            <div key={i} className="h-14 w-52 shrink-0 animate-pulse rounded-xl bg-surface-secondary" />
+          ))
         ) : drawings.length > 0 ? (
           drawings.map((d) => {
             // Prefer date-fns' formatDistanceToNow for the upload label;
@@ -5494,34 +5499,34 @@ function DrawingFilmstrip({
                     onSelectDrawing(d.id);
                   }
                 }}
+                aria-current={activeDrawingId === d.id ? 'true' : undefined}
                 className={clsx(
-                  'group relative shrink-0 w-36 h-[72px] text-start rounded-md border overflow-hidden flex flex-col cursor-pointer focus:outline-none focus:ring-2 focus:ring-oe-blue/50',
-                  'transition-all duration-150',
+                  'group relative flex h-14 w-52 shrink-0 cursor-pointer items-center gap-2.5 rounded-xl border ps-2 pe-7 text-start transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-oe-blue/50',
                   activeDrawingId === d.id
-                    ? 'border-blue-500/80 bg-blue-500/10 shadow shadow-blue-500/20'
-                    : 'border-[#3a3a3a] bg-[#363636] hover:bg-[#3d3d3d] hover:border-[#4a4a4a]',
+                    ? 'border-oe-blue bg-oe-blue/5'
+                    : 'border-border-light bg-surface-primary hover:border-border hover:bg-surface-secondary',
                 )}
                 data-testid="dwg-filmstrip-card"
               >
-                <div className="px-2 py-1.5 flex flex-col gap-0.5">
-                  <div className="flex items-center gap-1">
-                    <FileText
-                      size={10}
-                      className={clsx(
-                        'shrink-0',
-                        activeDrawingId === d.id ? 'text-blue-400' : 'text-slate-400',
-                      )}
-                    />
-                    <span
-                      className={clsx(
-                        'text-[10px] font-semibold truncate',
-                        activeDrawingId === d.id ? 'text-blue-300' : 'text-slate-100',
-                      )}
-                    >
-                      {d.name}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1 text-[9px] text-slate-400">
+                <span
+                  className={clsx(
+                    'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg',
+                    activeDrawingId === d.id ? 'bg-oe-blue/10 text-oe-blue' : 'bg-surface-secondary text-content-tertiary',
+                  )}
+                >
+                  <FileText size={16} />
+                </span>
+                <div className="flex min-w-0 flex-col">
+                  <span
+                    className={clsx(
+                      'truncate text-xs font-semibold',
+                      activeDrawingId === d.id ? 'text-oe-blue' : 'text-content-primary',
+                    )}
+                    title={d.name}
+                  >
+                    {d.name}
+                  </span>
+                  <div className="flex items-center gap-1 text-2xs text-content-tertiary">
                     <span className="capitalize truncate">{d.discipline}</span>
                     <span>&middot;</span>
                     <span className="tabular-nums">
@@ -5532,7 +5537,7 @@ function DrawingFilmstrip({
                   </div>
                   {uploadedLabel && (
                     <div
-                      className="text-[9px] text-slate-500 truncate"
+                      className="text-2xs text-content-quaternary truncate"
                       title={uploadedLabel}
                     >
                       {uploadedLabel}
@@ -5548,28 +5553,27 @@ function DrawingFilmstrip({
                   }}
                   aria-label={t('dwg_takeoff.delete_drawing', { defaultValue: 'Delete drawing' })}
                   title={t('dwg_takeoff.delete_drawing', { defaultValue: 'Delete drawing' })}
-                  className="absolute top-0.5 right-0.5 h-4 w-4 rounded flex items-center justify-center
-                             text-transparent group-hover:text-slate-400 hover:!text-red-400 hover:bg-red-500/20
-                             transition-all"
+                  className="absolute end-1 top-1 flex h-6 w-6 items-center justify-center rounded-lg text-content-tertiary opacity-0 transition-opacity hover:bg-semantic-error-bg hover:text-semantic-error focus-visible:opacity-100 group-hover:opacity-100"
                 >
-                  <Trash2 size={9} />
+                  <Trash2 size={14} />
                 </button>
               </div>
             );
           })
         ) : (
-          <span className="text-[10px] text-slate-400">
+          <span className="self-center text-xs text-content-tertiary">
             {t('dwg_takeoff.no_drawings', 'No drawings uploaded yet')}
           </span>
         )}
-        {/* Upload button - compact to match the new card dimensions. */}
         <button
+          type="button"
           onClick={onUpload}
-          className="flex items-center justify-center shrink-0 w-9 h-9 rounded-md border-2 border-dashed
-                     border-[#4a4a4a] hover:border-blue-400/60 hover:bg-blue-500/10 transition-all group"
+          className="flex h-14 shrink-0 items-center gap-1.5 rounded-xl border border-dashed border-border px-4 text-xs font-medium text-content-secondary transition-colors hover:border-oe-blue hover:bg-oe-blue/5 hover:text-oe-blue"
           title={t('dwg_takeoff.upload_drawing', 'Upload drawing')}
+          data-testid="dwg-filmstrip-upload"
         >
-          <Plus size={14} className="text-slate-400 group-hover:text-blue-300 transition-colors" />
+          <Plus size={16} />
+          <span className="hidden sm:inline">{t('dwg_takeoff.upload_drawing', 'Upload drawing')}</span>
         </button>
       </div>
     </div>
@@ -5581,7 +5585,7 @@ function DrawingFilmstrip({
 function PropertyRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex justify-between">
-      <span className="text-muted-foreground">{label}</span>
+      <span className="text-content-tertiary">{label}</span>
       <span className="font-mono text-foreground">{value}</span>
     </div>
   );
@@ -5599,9 +5603,9 @@ interface SummaryKpiCardProps {
 /** One KPI tile in the Summary tab - count, area, perimeter, length. */
 function SummaryKpiCard({ label, value, unit, accent }: SummaryKpiCardProps) {
   const accentMap: Record<SummaryKpiCardProps['accent'], string> = {
-    blue: 'text-blue-400 bg-blue-500/10 border-blue-500/20',
-    emerald: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/20',
-    amber: 'text-amber-400 bg-amber-500/10 border-amber-500/20',
+    blue: 'text-oe-blue bg-oe-blue/10 border-oe-blue/20',
+    emerald: 'text-semantic-success bg-semantic-success/10 border-semantic-success/20',
+    amber: 'text-semantic-warning bg-semantic-warning/10 border-semantic-warning/20',
     violet: 'text-violet-400 bg-violet-500/10 border-violet-500/20',
   };
   return (
@@ -5612,13 +5616,13 @@ function SummaryKpiCard({ label, value, unit, accent }: SummaryKpiCardProps) {
       )}
       data-testid="dwg-summary-kpi"
     >
-      <div className="text-[9px] uppercase tracking-wider opacity-80 truncate">
+      <div className="text-2xs uppercase tracking-wider opacity-80 truncate">
         {label}
       </div>
-      <div className="text-lg font-bold tabular-nums leading-tight truncate">
+      <div className="text-lg font-semibold tabular-nums leading-tight truncate">
         {value}
         {unit && (
-          <span className="text-[10px] font-medium ml-1 opacity-70">{unit}</span>
+          <span className="text-2xs font-medium ml-1 opacity-70">{unit}</span>
         )}
       </div>
     </div>
@@ -5740,7 +5744,7 @@ function ScaleTab({
         type="button"
         onClick={() => onModeChange(id)}
         className={clsx(
-          'flex-1 flex flex-col items-start gap-0.5 rounded-md border px-2.5 py-1.5 text-left text-[11px] transition-colors',
+          'flex-1 flex flex-col items-start gap-0.5 rounded-md border px-2.5 py-1.5 text-left text-2xs transition-colors',
           active
             ? 'border-oe-blue bg-oe-blue/10 text-oe-blue'
             : 'border-border bg-surface-secondary text-content-primary hover:bg-surface-tertiary',
@@ -5749,7 +5753,7 @@ function ScaleTab({
         aria-pressed={active}
       >
         <span className="font-semibold">{label}</span>
-        <span className={clsx('text-[10px] leading-tight', active ? 'text-oe-blue/80' : 'text-content-tertiary')}>
+        <span className={clsx('text-2xs leading-tight', active ? 'text-oe-blue/80' : 'text-content-tertiary')}>
           {hint}
         </span>
       </button>
@@ -5763,7 +5767,7 @@ function ScaleTab({
     <div className="flex flex-col gap-4" data-testid="dwg-scale-tab">
       <div className="flex items-center gap-1.5">
         <Ruler size={14} className="text-oe-blue" />
-        <h3 className="text-sm font-semibold text-foreground">
+        <h3 className="oe-card-title text-foreground">
           {t('dwg_takeoff.scale_title', { defaultValue: 'Drawing scale' })}
         </h3>
       </div>
@@ -5773,10 +5777,10 @@ function ScaleTab({
           to be in metres (historical default). */}
       <div
         className={clsx(
-          'flex items-center justify-between rounded-md border px-2.5 py-1.5 text-[11px]',
+          'flex items-center justify-between rounded-md border px-2.5 py-1.5 text-2xs',
           unitKnown
-            ? 'border-emerald-500/30 bg-emerald-500/5 text-emerald-700 dark:text-emerald-300'
-            : 'border-amber-500/30 bg-amber-500/5 text-amber-700 dark:text-amber-300',
+            ? 'border-semantic-success/30 bg-semantic-success/5 text-semantic-success'
+            : 'border-semantic-warning/30 bg-semantic-warning/5 text-semantic-warning',
         )}
         data-testid="dwg-scale-unit-info"
       >
@@ -5790,7 +5794,7 @@ function ScaleTab({
       </div>
 
       {spanMetres && (
-        <div className="flex flex-col gap-1 text-[11px]" data-testid="dwg-scale-span">
+        <div className="flex flex-col gap-1 text-2xs" data-testid="dwg-scale-span">
           <span className="text-content-secondary">
             {t('dwg_takeoff.drawing_span', {
               defaultValue: 'Drawing size at this scale: {{w}} m x {{h}} m',
@@ -5800,7 +5804,7 @@ function ScaleTab({
           </span>
           {isImplausibleSpan(spanMetres) && (
             <span
-              className="rounded-md border border-amber-500/30 bg-amber-500/5 px-2.5 py-1.5 text-amber-700 dark:text-amber-300"
+              className="rounded-md border border-semantic-warning/30 bg-semantic-warning/5 px-2.5 py-1.5 text-semantic-warning"
               data-testid="dwg-scale-span-warning"
             >
               {t('dwg_takeoff.drawing_span_implausible', {
@@ -5814,7 +5818,7 @@ function ScaleTab({
 
       {/* Mode picker - 3 strategies */}
       <div className="flex flex-col gap-1.5">
-        <span className="text-[9px] font-semibold uppercase tracking-wider text-content-tertiary">
+        <span className="oe-overline">
           {t('dwg_takeoff.scale_mode_label', { defaultValue: 'Scale mode' })}
         </span>
         <div className="flex gap-1.5">
@@ -5839,7 +5843,7 @@ function ScaleTab({
       {/* ── Mode: Preset ──────────────────────────────────────────────── */}
       {mode === 'preset' && (
         <>
-          <p className="text-[11px] text-muted-foreground leading-relaxed">
+          <p className="text-2xs text-content-tertiary leading-relaxed">
             {t('dwg_takeoff.scale_explainer_units', {
               defaultValue:
                 'Drawing units come from the file header ({{units}}) and every measurement is converted to metres. Keep 1:1 for a drawing made at full size. For a drawing made at paper size, pick its ratio: 1:50 multiplies every measurement by 50.',
@@ -5900,7 +5904,7 @@ function ScaleTab({
                   step={1}
                   value={customInput}
                   onChange={(e) => handleCustomChange(e.target.value)}
-                  className="w-20 ml-auto px-1.5 py-0.5 text-xs font-mono rounded border border-border bg-surface-primary text-foreground focus:outline-none focus:ring-1 focus:ring-oe-blue"
+                  className="oe-input-sm w-20 ml-auto font-mono text-foreground"
                   data-testid="dwg-scale-custom-input"
                   aria-label={t('dwg_takeoff.scale_input_aria', {
                     defaultValue: 'Drawing scale denominator',
@@ -5910,7 +5914,7 @@ function ScaleTab({
             </label>
           </div>
 
-          <div className="rounded-md border border-border bg-surface-secondary px-2.5 py-2 text-[11px] text-muted-foreground leading-relaxed">
+          <div className="rounded-md border border-border bg-surface-secondary px-2.5 py-2 text-2xs text-content-tertiary leading-relaxed">
             {t('dwg_takeoff.scale_example', {
               defaultValue:
                 'Example: if the drawing shows a 10 m wall at 1:100, set scale to 1:100 and the wall will report as 10 m on the canvas.',
@@ -5922,16 +5926,16 @@ function ScaleTab({
       {/* ── Mode: Calibrate ───────────────────────────────────────────── */}
       {mode === 'calibrated' && (
         <div className="flex flex-col gap-3">
-          <p className="text-[11px] text-muted-foreground leading-relaxed">
+          <p className="text-2xs text-content-tertiary leading-relaxed">
             {t('dwg_takeoff.scale_calibrate_explainer', {
               defaultValue:
                 'Click a Distance measurement on the drawing between two points whose real length you know. Type the real length below, then press Apply - the scale is computed automatically.',
             })}
           </p>
 
-          <div className="rounded-md border border-border bg-surface-secondary px-3 py-2.5 text-[11px] flex flex-col gap-2">
+          <div className="rounded-md border border-border bg-surface-secondary px-3 py-2.5 text-2xs flex flex-col gap-2">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-content-tertiary uppercase tracking-wider text-[9px] font-semibold">
+              <span className="oe-overline">
                 {t('dwg_takeoff.scale_calibrate_measured', { defaultValue: 'Measured (raw)' })}
               </span>
               <span className="font-mono font-semibold text-content-primary tabular-nums">
@@ -5944,9 +5948,9 @@ function ScaleTab({
               <button
                 type="button"
                 onClick={onStartCalibration}
-                className="inline-flex items-center justify-center gap-1.5 h-7 rounded-md text-[11px] font-semibold text-white bg-oe-blue hover:bg-oe-blue-dark transition-colors"
+                className="inline-flex items-center justify-center gap-1.5 h-7 rounded-md text-2xs font-semibold text-white bg-oe-blue hover:bg-oe-blue-dark transition-colors"
               >
-                <Ruler size={11} />
+                <Ruler size={12} />
                 {calibrationPixels !== null
                   ? t('dwg_takeoff.scale_calibrate_repick', { defaultValue: 'Pick two points again' })
                   : t('dwg_takeoff.scale_calibrate_pick', { defaultValue: 'Pick two points on drawing' })}
@@ -5955,7 +5959,7 @@ function ScaleTab({
               <button
                 type="button"
                 onClick={onCancelCalibration}
-                className="inline-flex items-center justify-center gap-1.5 h-7 rounded-md text-[11px] font-semibold text-content-primary bg-surface-tertiary hover:bg-surface-primary transition-colors"
+                className="inline-flex items-center justify-center gap-1.5 h-7 rounded-md text-2xs font-semibold text-content-primary bg-surface-tertiary hover:bg-surface-primary transition-colors"
               >
                 {t('dwg_takeoff.scale_calibrate_cancel', { defaultValue: 'Cancel - click two points on the drawing' })}
               </button>
@@ -5963,7 +5967,7 @@ function ScaleTab({
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <span className="text-[9px] font-semibold uppercase tracking-wider text-content-tertiary">
+            <span className="oe-overline">
               {t('dwg_takeoff.scale_calibrate_real_label', { defaultValue: 'Real-world distance' })}
             </span>
             <div className="flex items-center gap-2">
@@ -5974,13 +5978,13 @@ function ScaleTab({
                 value={realDistance}
                 onChange={(e) => setRealDistance(e.target.value)}
                 placeholder="5.00"
-                className="flex-1 px-2 py-1 text-xs font-mono rounded border border-border bg-surface-primary text-foreground focus:outline-none focus:ring-1 focus:ring-oe-blue"
+                className="oe-input-sm flex-1 font-mono text-foreground"
                 data-testid="dwg-scale-calibrate-distance"
               />
               <select
                 value={realUnit}
                 onChange={(e) => setRealUnit(e.target.value as typeof realUnit)}
-                className="px-2 py-1 text-xs rounded border border-border bg-surface-primary text-foreground focus:outline-none focus:ring-1 focus:ring-oe-blue"
+                className="oe-select-sm text-foreground"
                 data-testid="dwg-scale-calibrate-unit"
               >
                 <option value="m">m</option>
@@ -5992,7 +5996,7 @@ function ScaleTab({
               type="button"
               onClick={applyCalibration}
               disabled={!calibrationPixels || !Number(realDistance)}
-              className="mt-1 inline-flex items-center justify-center gap-1.5 h-8 rounded-md text-[11px] font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              className="mt-1 inline-flex items-center justify-center gap-1.5 h-8 rounded-md text-2xs font-semibold text-white bg-semantic-success hover:bg-semantic-success disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               data-testid="dwg-scale-calibrate-apply"
             >
               {t('dwg_takeoff.scale_calibrate_apply', { defaultValue: 'Apply calibration' })}
@@ -6004,14 +6008,14 @@ function ScaleTab({
       {/* ── Mode: Per-annotation ──────────────────────────────────────── */}
       {mode === 'per_annotation' && (
         <div className="flex flex-col gap-3">
-          <p className="text-[11px] text-muted-foreground leading-relaxed">
+          <p className="text-2xs text-content-tertiary leading-relaxed">
             {t('dwg_takeoff.scale_per_annotation_explainer', {
               defaultValue:
                 'Use when one sheet mixes scales (e.g. a 1:100 plan with a 1:20 detail window). Every new annotation you draw carries the scale below until you change it - older annotations keep their own stored scale.',
             })}
           </p>
 
-          <label className="flex items-center gap-2 rounded-md border border-oe-blue/40 bg-oe-blue/5 px-3 py-2 text-[11px]">
+          <label className="flex items-center gap-2 rounded-md border border-oe-blue/40 bg-oe-blue/5 px-3 py-2 text-2xs">
             <span className="font-mono font-semibold shrink-0 text-oe-blue">
               {t('dwg_takeoff.scale_active_override', { defaultValue: 'New annotation scale 1:' })}
             </span>
@@ -6021,12 +6025,12 @@ function ScaleTab({
               step={1}
               value={customInput || String(drawingScale)}
               onChange={(e) => handleCustomChange(e.target.value)}
-              className="w-24 ml-auto px-1.5 py-0.5 text-xs font-mono rounded border border-border bg-surface-primary text-foreground focus:outline-none focus:ring-1 focus:ring-oe-blue"
+              className="oe-input-sm w-24 ml-auto font-mono text-foreground"
               data-testid="dwg-scale-per-annotation-input"
             />
           </label>
 
-          <div className="rounded-md border border-border bg-surface-secondary px-2.5 py-2 text-[11px] text-muted-foreground leading-relaxed">
+          <div className="rounded-md border border-border bg-surface-secondary px-2.5 py-2 text-2xs text-content-tertiary leading-relaxed">
             {t('dwg_takeoff.scale_per_annotation_note', {
               defaultValue:
                 'Tip: switch back to Preset mode once the detail takeoff is done so the default scale applies to the rest of the sheet again.',
@@ -6035,7 +6039,7 @@ function ScaleTab({
         </div>
       )}
 
-      <div className="text-[10px] text-content-tertiary tabular-nums">
+      <div className="text-2xs text-content-tertiary tabular-nums">
         {t('dwg_takeoff.scale_current', {
           defaultValue: 'Current: 1:{{n}}',
           n: drawingScale,
@@ -6107,7 +6111,7 @@ function SummaryTab({
 
   if (entityCount === 0) {
     return (
-      <p className="text-xs text-muted-foreground py-4 text-center">
+      <p className="text-xs text-content-tertiary py-4 text-center">
         {t('dwg_takeoff.summary_empty', {
           defaultValue: 'No entities to summarize. Upload a drawing to see totals.',
         })}
@@ -6121,7 +6125,7 @@ function SummaryTab({
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-1.5 pt-0.5">
           <BarChart3 size={14} className="text-oe-blue shrink-0" />
-          <h3 className="text-sm font-semibold text-foreground">
+          <h3 className="oe-card-title text-foreground">
             {t('dwg_takeoff.summary_title', { defaultValue: 'Measurements Summary' })}
           </h3>
         </div>
@@ -6130,37 +6134,37 @@ function SummaryTab({
           <button
             type="button"
             onClick={onExportExcel}
-            className="inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 text-[10px] font-semibold text-emerald-600 dark:text-emerald-300 hover:bg-emerald-500/20 transition-colors"
+            className="inline-flex items-center gap-1 rounded-md border border-semantic-success/30 bg-semantic-success/10 px-2 py-1 text-2xs font-semibold text-semantic-success hover:bg-semantic-success/20 transition-colors"
             data-testid="dwg-summary-export-excel"
             title={t('dwg_takeoff.export_excel', {
               defaultValue: 'Export quantities as Excel (.xlsx)',
             })}
           >
-            <Download size={11} />
+            <Upload size={12} />
             {t('dwg_takeoff.export_excel_short', { defaultValue: 'Excel' })}
           </button>
           <button
             type="button"
             onClick={onExportCsv}
-            className="inline-flex items-center gap-1 rounded-md border border-border bg-surface-secondary px-2 py-1 text-[10px] font-medium text-content-secondary hover:text-content-primary hover:bg-surface-tertiary transition-colors"
+            className="inline-flex items-center gap-1 rounded-md border border-border bg-surface-secondary px-2 py-1 text-2xs font-medium text-content-secondary hover:text-content-primary hover:bg-surface-tertiary transition-colors"
             data-testid="dwg-summary-export"
             title={t('dwg_takeoff.export_csv', {
               defaultValue: 'Export measurements as CSV',
             })}
           >
-            <Download size={11} />
+            <Upload size={12} />
             {t('dwg_takeoff.export_csv_short', { defaultValue: 'CSV' })}
           </button>
           <button
             type="button"
             onClick={onExportPdf}
-            className="inline-flex items-center gap-1 rounded-md border border-border bg-surface-secondary px-2 py-1 text-[10px] font-medium text-content-secondary hover:text-content-primary hover:bg-surface-tertiary transition-colors"
+            className="inline-flex items-center gap-1 rounded-md border border-border bg-surface-secondary px-2 py-1 text-2xs font-medium text-content-secondary hover:text-content-primary hover:bg-surface-tertiary transition-colors"
             data-testid="dwg-summary-export-pdf"
             title={t('dwg_takeoff.export_pdf', {
               defaultValue: 'Export current viewport as PDF',
             })}
           >
-            <Download size={11} />
+            <Upload size={12} />
             {t('dwg_takeoff.export_pdf_short', { defaultValue: 'PDF' })}
           </button>
         </div>
@@ -6203,11 +6207,11 @@ function SummaryTab({
       >
         <div className="flex items-center gap-1.5">
           <Hash size={12} className="text-content-tertiary" />
-          <span className="text-[11px] font-medium text-content-secondary">
+          <span className="text-2xs font-medium text-content-secondary">
             {t('dwg_takeoff.summary_count_items', { defaultValue: 'Count items' })}
           </span>
         </div>
-        <span className="text-sm font-bold tabular-nums text-content-primary">
+        <span className="text-sm font-semibold tabular-nums text-content-primary">
           {countTotal.toLocaleString(getNumberLocale())}
         </span>
       </div>
@@ -6215,7 +6219,7 @@ function SummaryTab({
       {/* Manual Distance / Area totals, the values the canvas labels show */}
       {(manualTotals.area > 0 || manualTotals.length > 0) && (
         <div
-          className="flex items-center justify-between gap-2 rounded-lg border border-border-light bg-surface-secondary/50 px-2.5 py-2 text-[11px]"
+          className="flex items-center justify-between gap-2 rounded-lg border border-border-light bg-surface-secondary/50 px-2.5 py-2 text-2xs"
           data-testid="dwg-summary-manual-totals"
         >
           <span className="font-medium text-content-secondary">
@@ -6243,15 +6247,15 @@ function SummaryTab({
           can override per layer. */}
       <div data-testid="dwg-summary-by-layer">
         <div className="flex items-center gap-1.5 mb-0.5">
-          <Zap size={12} className="text-amber-400" />
-          <h4 className="text-[10px] font-semibold uppercase tracking-wider text-content-secondary">
+          <Zap size={12} className="text-semantic-warning" />
+          <h4 className="oe-overline">
             {t('dwg_takeoff.quantify_title', { defaultValue: 'Auto-quantify by layer' })}
           </h4>
-          <span className="text-[10px] text-content-quaternary tabular-nums">
+          <span className="text-2xs text-content-quaternary tabular-nums">
             ({layerQuantities.length})
           </span>
         </div>
-        <p className="text-[10px] text-content-tertiary mb-1.5 leading-snug">
+        <p className="text-2xs text-content-tertiary mb-1.5 leading-snug">
           {t('dwg_takeoff.quantify_subtitle', {
             defaultValue: 'Measured straight from the drawing vectors - no manual tracing.',
           })}
@@ -6259,35 +6263,35 @@ function SummaryTab({
 
         {/* Grand totals strip */}
         <div className="grid grid-cols-3 gap-1 mb-2" data-testid="dwg-quantify-totals">
-          <div className="rounded-md bg-emerald-500/10 border border-emerald-500/20 px-2 py-1.5">
-            <div className="text-[9px] uppercase tracking-wide text-emerald-500/80">
+          <div className="rounded-md bg-semantic-success/10 border border-semantic-success/20 px-2 py-1.5">
+            <div className="text-2xs uppercase tracking-wide text-semantic-success">
               {t('dwg_takeoff.area', 'Area')}
             </div>
-            <div className="text-[11px] font-bold tabular-nums text-emerald-300">
+            <div className="text-2xs font-semibold tabular-nums text-semantic-success">
               {quantifyTotals.area > 0
                 ? q.convert(quantifyTotals.area, 'm²').value.toLocaleString(getNumberLocale(), { maximumFractionDigits: 2 })
                 : '-'}
-              <span className="text-[9px] font-medium opacity-70"> {q.unitFor('m²')}</span>
+              <span className="text-2xs font-medium opacity-70"> {q.unitFor('m²')}</span>
             </div>
           </div>
           <div className="rounded-md bg-violet-500/10 border border-violet-500/20 px-2 py-1.5">
-            <div className="text-[9px] uppercase tracking-wide text-violet-400/80">
+            <div className="text-2xs uppercase tracking-wide text-violet-400/80">
               {t('dwg_takeoff.length', 'Length')}
             </div>
-            <div className="text-[11px] font-bold tabular-nums text-violet-300">
+            <div className="text-2xs font-semibold tabular-nums text-violet-300">
               {quantifyTotals.length > 0
                 ? q.convert(quantifyTotals.length, 'm').value.toLocaleString(getNumberLocale(), { maximumFractionDigits: 2 })
                 : '-'}
-              <span className="text-[9px] font-medium opacity-70"> {q.unitFor('m')}</span>
+              <span className="text-2xs font-medium opacity-70"> {q.unitFor('m')}</span>
             </div>
           </div>
-          <div className="rounded-md bg-sky-500/10 border border-sky-500/20 px-2 py-1.5">
-            <div className="text-[9px] uppercase tracking-wide text-sky-400/80">
+          <div className="rounded-md bg-semantic-info/10 border border-semantic-info/20 px-2 py-1.5">
+            <div className="text-2xs uppercase tracking-wide text-semantic-info">
               {t('dwg_takeoff.count', 'Count')}
             </div>
-            <div className="text-[11px] font-bold tabular-nums text-sky-300">
+            <div className="text-2xs font-semibold tabular-nums text-semantic-info">
               {quantifyTotals.count.toLocaleString(getNumberLocale())}
-              <span className="text-[9px] font-medium opacity-70"> nr</span>
+              <span className="text-2xs font-medium opacity-70"> nr</span>
             </div>
           </div>
         </div>
@@ -6319,12 +6323,12 @@ function SummaryTab({
               >
                 <div className="flex items-center justify-between gap-2 mb-1">
                   <span
-                    className="font-mono text-[11px] text-content-primary truncate"
+                    className="font-mono text-2xs text-content-primary truncate"
                     title={row.layer}
                   >
                     {row.layer}
                   </span>
-                  <span className="text-[9px] tabular-nums text-content-tertiary shrink-0">
+                  <span className="text-2xs tabular-nums text-content-tertiary shrink-0">
                     {row.count} {t('dwg_takeoff.quantify_entities_short', { defaultValue: 'ent.' })}
                   </span>
                 </div>
@@ -6336,13 +6340,13 @@ function SummaryTab({
                 </div>
                 <div className="flex items-center justify-between gap-2">
                   <span
-                    className="text-[13px] font-bold tabular-nums text-content-primary"
+                    className="text-sm font-semibold tabular-nums text-content-primary"
                     data-testid="dwg-quantify-value"
                   >
                     {display.value.toLocaleString(getNumberLocale(), {
                       maximumFractionDigits: measure === 'count' ? 0 : 2,
                     })}
-                    <span className="text-[10px] font-medium text-content-tertiary"> {display.unit}</span>
+                    <span className="text-2xs font-medium text-content-tertiary"> {display.unit}</span>
                   </span>
                   {/* Measure toggle - only the measures this layer actually has. */}
                   {row.available.length > 1 && (
@@ -6355,7 +6359,7 @@ function SummaryTab({
                             setLayerMeasure((prev) => ({ ...prev, [row.layer]: m }))
                           }
                           className={clsx(
-                            'px-1.5 py-0.5 rounded text-[9px] font-semibold transition-colors',
+                            'px-1.5 py-0.5 rounded text-2xs font-semibold transition-colors',
                             measure === m
                               ? 'bg-surface-primary text-content-primary shadow-xs'
                               : 'text-content-tertiary hover:text-content-primary',
@@ -6375,7 +6379,7 @@ function SummaryTab({
             );
           })}
           {layerQuantities.length > 30 && (
-            <p className="text-[10px] text-content-tertiary text-center py-1">
+            <p className="text-2xs text-content-tertiary text-center py-1">
               {t('dwg_takeoff.summary_layers_more', {
                 defaultValue: '+{{count}} more',
                 count: layerQuantities.length - 30,
@@ -6388,11 +6392,11 @@ function SummaryTab({
       {/* By Type */}
       <div data-testid="dwg-summary-by-type">
         <div className="flex items-center gap-1.5 mb-1.5">
-          <Sigma size={11} className="text-content-tertiary" />
-          <h4 className="text-[10px] font-semibold uppercase tracking-wider text-content-tertiary">
+          <Sigma size={12} className="text-content-tertiary" />
+          <h4 className="oe-overline">
             {t('dwg_takeoff.summary_by_type', { defaultValue: 'By entity type' })}
           </h4>
-          <span className="text-[10px] text-content-quaternary tabular-nums">
+          <span className="text-2xs text-content-quaternary tabular-nums">
             ({byType.length})
           </span>
         </div>
@@ -6400,7 +6404,7 @@ function SummaryTab({
           {byType.map((row) => (
             <div
               key={row.type}
-              className="flex items-center justify-between rounded-md border border-border-light bg-surface-secondary/50 px-2 py-1 text-[10px]"
+              className="flex items-center justify-between rounded-md border border-border-light bg-surface-secondary/50 px-2 py-1 text-2xs"
             >
               <span className="font-mono text-content-primary truncate">
                 {row.type}
@@ -6418,11 +6422,11 @@ function SummaryTab({
       {byBlock.length > 0 && (
         <div data-testid="dwg-summary-by-block">
           <div className="flex items-center gap-1.5 mb-1.5">
-            <Hash size={11} className="text-content-tertiary" />
-            <h4 className="text-[10px] font-semibold uppercase tracking-wider text-content-tertiary">
+            <Hash size={12} className="text-content-tertiary" />
+            <h4 className="oe-overline">
               {t('dwg_takeoff.summary_by_block', { defaultValue: 'Count by block' })}
             </h4>
-            <span className="text-[10px] text-content-quaternary tabular-nums">
+            <span className="text-2xs text-content-quaternary tabular-nums">
               ({byBlock.length})
             </span>
           </div>
@@ -6430,7 +6434,7 @@ function SummaryTab({
             {byBlock.map((row) => (
               <div
                 key={row.name}
-                className="flex items-center justify-between rounded-md border border-border-light bg-surface-secondary/50 px-2 py-1 text-[10px]"
+                className="flex items-center justify-between rounded-md border border-border-light bg-surface-secondary/50 px-2 py-1 text-2xs"
               >
                 <span className="font-mono text-content-primary truncate">
                   {row.name}
@@ -6489,7 +6493,7 @@ function DwgContextMenu({
     <div
       id="dwg-context-menu"
       data-testid="dwg-context-menu"
-      className="absolute z-40 min-w-[180px] rounded-lg border border-white/15 bg-[#1e1e38]/95 shadow-2xl backdrop-blur-md py-1"
+      className="absolute z-dropdown min-w-[180px] rounded-xl border border-border-light bg-surface-elevated shadow-md p-1"
       style={{ left: screenX, top: screenY }}
       onMouseDown={(e) => e.stopPropagation()}
     >
@@ -6545,7 +6549,7 @@ function MenuItem({
     <button
       type="button"
       onClick={onClick}
-      className="flex items-center gap-2 w-full px-3 py-1.5 text-left text-[11px] text-white/85 hover:bg-white/10 transition-colors"
+      className="flex items-center gap-2 w-full px-3 py-1.5 text-left text-2xs text-white/85 hover:bg-white/10 transition-colors"
     >
       {icon}
       <span>{label}</span>
@@ -6578,11 +6582,11 @@ function UploadProgressInline() {
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2 min-w-0">
           <Upload size={12} className="text-oe-blue shrink-0" />
-          <span className="text-[11px] font-semibold text-content-primary truncate">
+          <span className="text-2xs font-semibold text-content-primary truncate">
             {active.fileName}
           </span>
         </div>
-        <span className="text-[11px] font-semibold text-oe-blue tabular-nums shrink-0">
+        <span className="text-2xs font-semibold text-oe-blue tabular-nums shrink-0">
           {active.progress}%
         </span>
       </div>
@@ -6592,7 +6596,7 @@ function UploadProgressInline() {
           style={{ width: `${active.progress}%` }}
         />
       </div>
-      <p className="text-[10px] text-content-tertiary">
+      <p className="text-2xs text-content-tertiary">
         {t(active.stage, { defaultValue: 'Processing upload…' })}
       </p>
     </div>
@@ -6669,10 +6673,10 @@ function ConversionProgressCard({
   });
 
   return (
-    <div className="flex flex-1 items-center justify-center overflow-y-auto p-6">
+    <div className="flex flex-1 items-center justify-center overflow-y-auto bg-surface-secondary p-4 sm:p-6">
       <div
         data-testid="dwg-conversion-progress-card"
-        className="w-full max-w-xl rounded-2xl border border-border-light bg-surface-elevated p-6 shadow-xl"
+        className="w-full max-w-xl rounded-xl border border-border-light bg-surface-primary p-5"
         role="status"
         aria-live="polite"
       >
@@ -6682,7 +6686,7 @@ function ConversionProgressCard({
             <Loader2 size={20} className="text-oe-blue animate-spin" />
           </div>
           <div className="min-w-0 flex-1">
-            <h2 className="text-base font-semibold text-content-primary leading-tight">
+            <h2 className="oe-section-title">
               {t('dwg_takeoff.conv_title', { defaultValue: 'Converting your drawing…' })}
             </h2>
             <p className="text-xs text-content-tertiary mt-1 truncate" title={filename}>
@@ -6690,7 +6694,7 @@ function ConversionProgressCard({
             </p>
           </div>
           <span
-            className="text-[11px] font-semibold tabular-nums text-content-secondary bg-surface-secondary px-2 py-1 rounded-md shrink-0"
+            className="text-2xs font-semibold tabular-nums text-content-secondary bg-surface-secondary px-2 py-1 rounded-md shrink-0"
             aria-label={t('dwg_takeoff.conv_elapsed', { defaultValue: 'Elapsed time' })}
           >
             {elapsedLabel}
@@ -6717,7 +6721,7 @@ function ConversionProgressCard({
               type="button"
               onClick={onCancel}
               data-testid="dwg-conversion-cancel"
-              className="text-[11px] font-medium text-content-tertiary hover:text-red-500 transition-colors underline-offset-2 hover:underline"
+              className="text-2xs font-medium text-content-tertiary hover:text-semantic-error transition-colors underline-offset-2 hover:underline"
             >
               {t('dwg_takeoff.conv_cancel', {
                 defaultValue: 'Cancel - remove this drawing',
@@ -6790,11 +6794,11 @@ function InstallDwgConverterCTA({
 
   if (unsupportedMessage) {
     return (
-      <div className="mt-4 rounded-md border border-amber-500/30 bg-amber-500/10 p-3 text-[11px] text-amber-700 dark:text-amber-200">
+      <div className="mt-4 rounded-md border border-semantic-warning/30 bg-semantic-warning/10 p-3 text-2xs text-semantic-warning">
         <p>{unsupportedMessage}</p>
         <a
           href="/settings?tab=converters"
-          className="mt-2 inline-flex items-center gap-1 text-amber-700 dark:text-amber-200 underline hover:no-underline"
+          className="mt-2 inline-flex items-center gap-1 text-semantic-warning underline hover:no-underline"
         >
           {t('dwg_takeoff.conv_open_settings', {
             defaultValue: 'Open Converters settings →',
@@ -6822,14 +6826,14 @@ function InstallDwgConverterCTA({
         type="button"
         onClick={() => installMutation.mutate()}
         data-testid="dwg-install-converter-cta"
-        className="inline-flex items-center gap-1.5 rounded-md bg-emerald-600 text-white text-[11px] font-semibold px-3 py-1.5 hover:bg-emerald-700 transition-colors"
+        className="inline-flex items-center gap-1.5 rounded-md bg-semantic-success text-white text-2xs font-semibold px-3 py-1.5 hover:bg-semantic-success transition-colors"
       >
         <Download size={12} />
         {t('dwg_takeoff.conv_install_cta', {
           defaultValue: 'Install DWG converter (1 click)',
         })}
       </button>
-      <p className="mt-1.5 text-[10px] text-content-tertiary">
+      <p className="mt-1.5 text-2xs text-content-tertiary">
         {t('dwg_takeoff.conv_install_hint', {
           defaultValue:
             'Downloads 15-30 MB to ~/.openestimator/converters/ on Windows, Linux or macOS. Takes under a minute.',
@@ -6866,19 +6870,19 @@ function ConversionErrorCard({
     errorCode === 'converter_missing' || (!!message && message.includes('DDC DWG converter'));
   const shownMessage = conversionErrorText(errorCode, message, t);
   return (
-    <div className="flex flex-1 items-center justify-center p-6">
+    <div className="flex flex-1 items-center justify-center overflow-y-auto bg-surface-secondary p-4 sm:p-6">
       <div
         data-testid="dwg-conversion-error-card"
-        className="w-full max-w-xl rounded-2xl border border-red-500/30 bg-red-500/5 p-6 shadow-xl"
+        className="w-full max-w-xl rounded-xl border border-semantic-error/30 bg-surface-primary p-5"
         role="alert"
         aria-live="assertive"
       >
         <div className="flex items-start gap-3">
-          <div className="w-10 h-10 rounded-xl bg-red-500/15 border border-red-500/30 flex items-center justify-center shrink-0">
-            <X size={20} className="text-red-500" />
+          <div className="w-10 h-10 rounded-xl bg-semantic-error/15 border border-semantic-error/30 flex items-center justify-center shrink-0">
+            <X size={20} className="text-semantic-error" />
           </div>
           <div className="min-w-0 flex-1">
-            <h2 className="text-base font-semibold text-content-primary leading-tight">
+            <h2 className="oe-section-title">
               {isMissingConverter
                 ? t('dwg_takeoff.conv_missing_title', {
                     defaultValue: 'DWG converter not installed',
@@ -6901,10 +6905,18 @@ function ConversionErrorCard({
                   })}
             </p>
             {!isMissingConverter && converterError?.code && (
-              <p className="text-[11px] text-content-tertiary mt-2 leading-relaxed" data-testid="dwg-converter-error">
+              <p className="text-2xs text-content-tertiary mt-2 leading-relaxed" data-testid="dwg-converter-error">
                 {t('dwg_takeoff.conv_converter_said', { defaultValue: 'Converter report' })}:{' '}
                 <span className="font-mono">{converterError.code}</span>
                 {converterSays ? ` - ${converterSays}` : ''}
+              </p>
+            )}
+            {isMissingConverter && (
+              <p className="text-2xs text-content-secondary mt-2 leading-relaxed" data-testid="dwg-dxf-alternative">
+                {t('dwg_takeoff.conv_missing_dxf_hint', {
+                  defaultValue:
+                    'No time to install? Save the drawing as DXF in your CAD application and upload that instead. DXF opens without the converter.',
+                })}
               </p>
             )}
             {isMissingConverter && <InstallDwgConverterCTA onInstalled={onRetry} />}
@@ -6915,7 +6927,7 @@ function ConversionErrorCard({
                     type="button"
                     onClick={onRetry}
                     data-testid="dwg-conversion-retry"
-                    className="inline-flex items-center gap-1.5 rounded-md bg-oe-blue text-white text-[11px] font-semibold px-3 py-1.5 hover:bg-oe-blue-dark transition-colors"
+                    className="inline-flex items-center gap-1.5 rounded-md bg-oe-blue text-white text-2xs font-semibold px-3 py-1.5 hover:bg-oe-blue-dark transition-colors"
                   >
                     <RotateCcw size={12} />
                     {isMissingConverter
@@ -6932,7 +6944,7 @@ function ConversionErrorCard({
                     type="button"
                     onClick={onDelete}
                     data-testid="dwg-conversion-error-delete"
-                    className="inline-flex items-center gap-1.5 rounded-md border border-red-500/30 text-red-500 text-[11px] font-medium px-3 py-1.5 hover:bg-red-500/10 transition-colors"
+                    className="inline-flex items-center gap-1.5 rounded-md border border-semantic-error/30 text-semantic-error text-2xs font-medium px-3 py-1.5 hover:bg-semantic-error/10 transition-colors"
                   >
                     <Trash2 size={12} />
                     {t('dwg_takeoff.conv_delete', {
@@ -6962,19 +6974,19 @@ function ConversionEmptyCard({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="flex flex-1 items-center justify-center p-6">
+    <div className="flex flex-1 items-center justify-center overflow-y-auto bg-surface-secondary p-4 sm:p-6">
       <div
         data-testid="dwg-conversion-empty-card"
-        className="w-full max-w-xl rounded-2xl border border-amber-500/30 bg-amber-500/5 p-6 shadow-xl"
+        className="w-full max-w-xl rounded-xl border border-semantic-warning/30 bg-surface-primary p-5"
         role="status"
         aria-live="polite"
       >
         <div className="flex items-start gap-3">
-          <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center shrink-0">
-            <Info size={20} className="text-amber-500" />
+          <div className="w-10 h-10 rounded-xl bg-semantic-warning/15 border border-semantic-warning/30 flex items-center justify-center shrink-0">
+            <Info size={20} className="text-semantic-warning" />
           </div>
           <div className="min-w-0 flex-1">
-            <h2 className="text-base font-semibold text-content-primary leading-tight">
+            <h2 className="oe-section-title">
               {t('dwg_takeoff.conv_empty_title', { defaultValue: 'No entities found' })}
             </h2>
             <p className="text-xs text-content-tertiary mt-1 truncate" title={drawingName}>
@@ -6994,7 +7006,7 @@ function ConversionEmptyCard({
                     type="button"
                     onClick={onUploadAnother}
                     data-testid="dwg-conversion-empty-upload"
-                    className="inline-flex items-center gap-1.5 rounded-md bg-oe-blue text-white text-[11px] font-semibold px-3 py-1.5 hover:bg-oe-blue-dark transition-colors"
+                    className="inline-flex items-center gap-1.5 rounded-md bg-oe-blue text-white text-2xs font-semibold px-3 py-1.5 hover:bg-oe-blue-dark transition-colors"
                   >
                     <Upload size={12} />
                     {t('dwg_takeoff.conv_upload_another', {
@@ -7007,7 +7019,7 @@ function ConversionEmptyCard({
                     type="button"
                     onClick={onDelete}
                     data-testid="dwg-conversion-empty-delete"
-                    className="inline-flex items-center gap-1.5 rounded-md border border-amber-500/30 text-amber-700 dark:text-amber-300 text-[11px] font-medium px-3 py-1.5 hover:bg-amber-500/10 transition-colors"
+                    className="inline-flex items-center gap-1.5 rounded-md border border-semantic-warning/30 text-semantic-warning text-2xs font-medium px-3 py-1.5 hover:bg-semantic-warning/10 transition-colors"
                   >
                     <Trash2 size={12} />
                     {t('dwg_takeoff.conv_delete', {
@@ -7054,10 +7066,10 @@ function NeedsConversionCard({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="flex flex-1 items-center justify-center p-6">
+    <div className="flex flex-1 items-center justify-center overflow-y-auto bg-surface-secondary p-4 sm:p-6">
       <div
         data-testid="dwg-needs-conversion-card"
-        className="w-full max-w-xl rounded-2xl border border-oe-blue/30 bg-oe-blue/5 p-6 shadow-xl"
+        className="w-full max-w-xl rounded-xl border border-oe-blue/30 bg-surface-primary p-5"
         role="status"
         aria-live="polite"
       >
@@ -7066,7 +7078,7 @@ function NeedsConversionCard({
             <FileUp size={20} className="text-oe-blue" />
           </div>
           <div className="min-w-0 flex-1">
-            <h2 className="text-base font-semibold text-content-primary leading-tight">
+            <h2 className="oe-section-title">
               {t('dwg_takeoff.needs_conv_title', {
                 defaultValue: 'This drawing needs conversion',
               })}
@@ -7089,7 +7101,7 @@ function NeedsConversionCard({
                   type="button"
                   onClick={onUploadAnother}
                   data-testid="dwg-needs-conversion-upload"
-                  className="inline-flex items-center gap-1.5 rounded-md bg-oe-blue text-white text-[11px] font-semibold px-3 py-1.5 hover:bg-oe-blue-dark transition-colors"
+                  className="inline-flex items-center gap-1.5 rounded-md bg-oe-blue text-white text-2xs font-semibold px-3 py-1.5 hover:bg-oe-blue-dark transition-colors"
                 >
                   <Upload size={12} />
                   {t('dwg_takeoff.needs_conv_reupload', {
@@ -7102,7 +7114,7 @@ function NeedsConversionCard({
                   type="button"
                   onClick={onUploadAnother}
                   data-testid="dwg-needs-conversion-upload-dxf"
-                  className="inline-flex items-center gap-1.5 rounded-md border border-oe-blue/30 text-oe-blue text-[11px] font-medium px-3 py-1.5 hover:bg-oe-blue/10 transition-colors"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-oe-blue/30 text-oe-blue text-2xs font-medium px-3 py-1.5 hover:bg-oe-blue/10 transition-colors"
                 >
                   <FileText size={12} />
                   {t('dwg_takeoff.needs_conv_upload_dxf', {
@@ -7115,7 +7127,7 @@ function NeedsConversionCard({
                   type="button"
                   onClick={onDelete}
                   data-testid="dwg-needs-conversion-delete"
-                  className="inline-flex items-center gap-1.5 rounded-md border border-border-light text-content-tertiary text-[11px] font-medium px-3 py-1.5 hover:bg-surface-secondary transition-colors"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-border-light text-content-tertiary text-2xs font-medium px-3 py-1.5 hover:bg-surface-secondary transition-colors"
                 >
                   <Trash2 size={12} />
                   {t('dwg_takeoff.conv_delete', {

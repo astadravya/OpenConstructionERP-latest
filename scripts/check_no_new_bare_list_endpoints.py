@@ -75,6 +75,40 @@ MIN_FILES_SCANNED = 500
 # towards zero rather than towards the size of this list.
 CANNOT_TRUNCATE: frozenset[str] = frozenset(
     {
+        # Cost code catalogues the bundle's markets contribute, read from the
+        # shipped country data; a code cut from the picker could not be chosen.
+        "central_purchasing/router.py::catalogues",
+        # Every award document a project team is owed from a bundle; a missing
+        # share would read as an award nobody made.
+        "central_purchasing/router.py::my_shares",
+        # Pay application forms eligible for the project's country, computed in
+        # memory from a static registry; the picker must offer each one.
+        "contracts/router.py::list_payment_forms",
+        # The static feed registry filtered by role; a hidden feed would read as
+        # one the caller may not use.
+        "bi_feed/router.py::list_feeds",
+        # API key scopes generated from the permission registry; a scope cut from
+        # the picker could not be granted.
+        "users/router.py::list_api_key_scopes",
+        # The fixed event catalogue from the event bus names; a subscriber has to
+        # see every name to subscribe to it.
+        "integrations/router.py::list_webhook_events",
+        # The shape codes of the data file shape_codes.json, a fixed table per
+        # standard compiled into the release; the picker must offer every code.
+        "rebar_schedule/router.py::list_shape_codes",
+        # Every measurable BOQ position with its cumulative quantities: the
+        # running bill and the over-measure rule read the whole set, and a
+        # position missing from the answer would read as never measured.
+        "measurement_book/router.py::list_positions",
+        # The entries behind a position's cumulative quantity, shown beside that
+        # total; a partial list would not add up to the figure it explains.
+        "measurement_book/router.py::list_entries",
+        # Every quantity link of one bill with its health: the grid marks each line
+        # and section that left elements out, so a missing link hides a warning.
+        "boq/router.py::list_boq_quantity_links",
+        # The saved-view picker of one scope. The user chooses among every view
+        # they may use, so a short answer would hide a view that exists.
+        "list_views/router.py::list_views",
         # A fixed taxonomy, not a register. WORKING_TIME_REGIMES in
         # field_time/working_time.py is a frozen tuple of statutes compiled into
         # the source, today just MiLoG (German minimum wage act) section 17 (1);
@@ -166,6 +200,45 @@ CANNOT_TRUNCATE: frozenset[str] = frozenset(
         # is built under exactly one of them, so a short answer would hide the
         # statute a worker's pay has to follow, a correctness bug.
         "payroll/period_router.py::rule_profiles",
+        # Plant rate import layouts: the built-in "own" layout plus the one each
+        # active country pack ships, read from pack configs with no query. A
+        # hidden layout could not be chosen for an import.
+        "equipment/rate_router.py::list_layouts",
+        # The equip_rate.* rule results for every machine of one catalogue, not
+        # a register of rows. A short answer would read as a cleaner catalogue
+        # than the one stored, so an error would pass unseen.
+        "equipment/rate_router.py::validate_catalogue",
+        # The widget type registry compiled into the release, each with the JSON
+        # schema of its config; the dashboard builder must offer every type.
+        "bi_dashboards/router.py::get_widget_types",
+        # The prebuilt dashboard templates shipped with the release, no query; a
+        # template cut from the picker could not be installed.
+        "bi_dashboards/router.py::get_dashboard_templates",
+        # ORG_ROLE_MATRIX, the fixed ISO 19650 party roles with their permissions;
+        # an invite form that misses a role could not assign it.
+        "cde/org_router.py::organisation_roles",
+        # The project's location tree: each row's code path and hierarchy need every
+        # ancestor, so a page would break paths and parent pickers.
+        "locations/router.py::list_locations",
+        # Location coding presets read from the shipped country data, no query; the
+        # picker must offer every convention.
+        "locations/router.py::list_presets",
+        # Reference counts per record kind, one row per kind of a closed
+        # vocabulary; a missing kind would read as no references, blocking a delete
+        # that should be refused.
+        "locations/router.py::location_references",
+        # Every clause of one document as a nested tree; cutting rows would orphan
+        # children and drop whole branches of the standard.
+        "norms_registry/router.py::clause_tree",
+        # Standard presets shipped as data files, no query; the install picker
+        # must list each one.
+        "norms_registry/router.py::list_presets",
+        # Opening schedule presets from the shipped country data, no query; the
+        # picker must offer each one.
+        "openings/router.py::presets",
+        # The saved-view picker of one project. The user chooses among every view
+        # they may use, so a short answer would hide a view that exists.
+        "issues/router.py::list_views",
     }
 )
 
@@ -361,11 +434,12 @@ ALLOWED: frozenset[str] = frozenset(
         "eac/router.py::list_rulesets",
         "eac/router.py::list_run_results",
         "eac/router.py::list_runs",
+        "einvoice_clearance/router.py::documents_overview",
+        "einvoice_clearance/router.py::einvoice_setup",
         "einvoice_clearance/router.py::list_clearance_documents",
         "einvoice_clearance/router.py::list_clearance_events",
         "einvoice_clearance/router.py::list_registrations",
         "equipment/router.py::expiring_inspections",
-        "equipment/router.py::generate_due_work_orders",
         "equipment/router.py::list_damage_reports",
         "equipment/router.py::list_inspections",
         "equipment/router.py::list_parts_logs",
@@ -493,6 +567,7 @@ ALLOWED: frozenset[str] = frozenset(
         "projects/router.py::project_status_history",
         "property_dev/portal_router.py::list_buyer_portal_tokens",
         "property_dev/router.py::list_blocks",
+        "property_dev/router.py::list_broker_licences",
         "property_dev/router.py::list_brokers",
         "property_dev/router.py::list_buyers",
         "property_dev/router.py::list_commission_accruals",
@@ -507,6 +582,7 @@ ALLOWED: frozenset[str] = frozenset(
         "property_dev/router.py::list_instalments",
         "property_dev/router.py::list_jurisdictions",
         "property_dev/router.py::list_leads",
+        "property_dev/router.py::list_licences_of_broker",
         "property_dev/router.py::list_option_groups",
         "property_dev/router.py::list_options",
         "property_dev/router.py::list_payment_schedule_templates",

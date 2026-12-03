@@ -128,6 +128,8 @@ class SubmittalService:
         ``IntegrityError`` and we simply re-roll the number. After
         ``_MAX_NUMBER_RETRIES`` collisions we surface 409 rather than spin.
         """
+        await self._refuse_people_without_access(data.project_id, None, data.distribution_list)
+
         # Auto-set ball_in_court based on initial status
         ball_in_court = data.ball_in_court
         if ball_in_court is None:
@@ -173,6 +175,7 @@ class SubmittalService:
                 long_lead=data.long_lead,
                 lead_time_weeks=data.lead_time_weeks,
                 linked_drawing_ids=data.linked_drawing_ids,
+                distribution_list=data.distribution_list or [],
                 created_by=user_id,
                 metadata_=create_meta,
             )
@@ -304,6 +307,8 @@ class SubmittalService:
             )
 
         fields: dict[str, Any] = data.model_dump(exclude_unset=True)
+        if fields.get("distribution_list"):
+            await self._refuse_people_without_access(submittal.project_id, None, fields["distribution_list"])
         # Merge a partial metadata patch into the existing column instead of
         # replacing it wholesale (the description block below then operates on
         # the merged dict). Without this a metadata PATCH without description
@@ -353,6 +358,9 @@ class SubmittalService:
                         "dedicated /submit, /review, or /approve endpoint."
                     ),
                 )
+
+        if "distribution_list" in fields and fields["distribution_list"] is None:
+            fields["distribution_list"] = []
 
         if not fields:
             return submittal
@@ -427,6 +435,10 @@ class SubmittalService:
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=(f"Can only submit from draft or revise_and_resubmit status, current: {submittal.status}"),
             )
+
+        await self._refuse_people_without_access(
+            submittal.project_id, submittal.ball_in_court, getattr(submittal, "distribution_list", None)
+        )
 
         from datetime import UTC, datetime
 
@@ -576,8 +588,59 @@ class SubmittalService:
             "required_on_site_date": getattr(submittal, "required_on_site_date", None),
             "long_lead": getattr(submittal, "long_lead", False) is True,
             "lead_time_weeks": getattr(submittal, "lead_time_weeks", None),
+            "ball_in_court": str(submittal.ball_in_court) if submittal.ball_in_court else None,
+            "distribution_list": [str(u) for u in (getattr(submittal, "distribution_list", None) or [])],
             "as_of": datetime.now(UTC).date().isoformat(),
         }
+
+    async def _users_without_access(self, project_id: uuid.UUID, user_ids: list[Any]) -> list[str]:
+        """Those of ``user_ids`` that cannot open the project.
+
+        Uses the same check as every project route. A lookup that fails for any
+        other reason counts as no finding: an advisory rule must not invent one.
+        """
+        from app.dependencies import verify_project_access
+
+        out: list[str] = []
+        for user_id in sorted({str(u) for u in user_ids if u}):
+            try:
+                await verify_project_access(project_id, user_id, self.session)
+            except HTTPException as exc:
+                if exc.status_code == status.HTTP_404_NOT_FOUND:
+                    out.append(user_id)
+            except Exception:  # pragma: no cover - defensive
+                logger.debug("Project access lookup failed for %s", user_id, exc_info=True)
+        return out
+
+    async def _people_without_access(self, submittal: Submittal, payload: dict[str, Any]) -> list[str]:
+        """User ids on the ball or the distribution list that cannot open the project."""
+        return await self._users_without_access(
+            submittal.project_id, [payload.get("ball_in_court"), *payload.get("distribution_list", [])]
+        )
+
+    async def _refuse_people_without_access(
+        self, project_id: uuid.UUID, ball_in_court: Any, distribution_list: Any
+    ) -> None:
+        """Refuse with 422 and the reason when the ball or the distribution names someone without project access."""
+        from app.modules.submittals.messages import translate as tr
+
+        listed = distribution_list if isinstance(distribution_list, list) else []
+        people: list[str] = []
+        for raw in (ball_in_court, *listed):
+            try:
+                people.append(str(uuid.UUID(str(raw))))
+            except ValueError:
+                continue  # free text is not a user id; nothing to look up
+        missing = await self._users_without_access(project_id, people)
+        if missing:
+            locale = get_locale()
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=(
+                    f"{tr('submittal.people_have_project_access.fail', locale, count=len(missing))}. "
+                    f"{tr('submittal.people_have_project_access.suggestion', locale)}"
+                ),
+            )
 
     async def _validate_submittal(
         self,
@@ -586,8 +649,10 @@ class SubmittalService:
         operation: str,
     ) -> ValidationReport:
         """Run the ``submittal`` rule set against one submittal."""
+        payload = self._validation_payload(submittal)
+        payload["people_without_access"] = await self._people_without_access(submittal, payload)
         return await validation_engine.validate(
-            data=self._validation_payload(submittal),
+            data=payload,
             rule_sets=[SUBMITTAL_RULE_SET],
             target_type="submittal",
             target_id=str(submittal.id),
@@ -952,6 +1017,54 @@ class SubmittalService:
             new_status="approved",
             actor_id=approver_id,
             extra={"source": "approve"},
+        )
+        return fresh or submittal
+
+    async def close_submittal(self, submittal_id: uuid.UUID, closed_by: str) -> Submittal:
+        """Close a decided submittal: the last step of the workflow.
+
+        Approved, approved as noted and rejected submittals may be closed; the
+        decision stamp stays readable. Ball in court is cleared. Closing an
+        already closed submittal is a no-op, like a repeated approval.
+        """
+        submittal = await self.get_submittal(submittal_id)
+        if submittal.status == "closed":
+            return submittal
+        if "closed" not in _SUBMITTAL_STATUS_TRANSITIONS.get(submittal.status, set()):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Cannot close submittal with status '{submittal.status}'",
+            )
+        prior_status = submittal.status
+        project_id_s = str(submittal.project_id)
+        number = submittal.submittal_number
+        await self.repo.update_fields(submittal_id, status="closed", ball_in_court=None)
+        fresh = await self.repo.get_by_id(submittal_id)
+        from app.core.audit_log import log_activity as _log_activity
+
+        await _log_activity(
+            self.session,
+            actor_id=closed_by,
+            entity_type="submittal",
+            entity_id=str(submittal_id),
+            action="status_changed",
+            from_status=prior_status,
+            to_status="closed",
+            reason="Submittal closed via close_submittal()",
+            module="submittals",
+            parent_entity_type="project",
+            parent_entity_id=project_id_s,
+            before_state={"status": prior_status},
+            after_state={"status": "closed", "ball_in_court": None},
+        )
+        _log_state_change(
+            submittal_id=submittal_id,
+            submittal_number=number,
+            project_id=project_id_s,
+            prior_status=prior_status,
+            new_status="closed",
+            actor_id=closed_by,
+            extra={"source": "close"},
         )
         return fresh or submittal
 

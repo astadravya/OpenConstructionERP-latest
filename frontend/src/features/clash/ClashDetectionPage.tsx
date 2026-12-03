@@ -23,6 +23,7 @@
 import { Fragment, useMemo, useState, useEffect, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { CreateOpeningFromClashButton } from '@/features/openings/CreateOpeningFromClashButton';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
 import {
@@ -72,6 +73,7 @@ import {
 } from 'lucide-react';
 import { Card } from '@/shared/ui/Card';
 import { Button } from '@/shared/ui/Button';
+import { AssigneePicker } from '@/features/contacts/AssigneePicker';
 import { Badge } from '@/shared/ui/Badge';
 import { EmptyState } from '@/shared/ui/EmptyState';
 import { MiniGeometryPreview } from '@/shared/ui/MiniGeometryPreview';
@@ -82,12 +84,15 @@ import {
   Breadcrumb,
   ModuleGuideButton,
   CollapsibleSection,
+  WideModal,
+  SideDrawer,
 } from '@/shared/ui';
 import { PageHeader } from '@/shared/ui/PageHeader';
 import { useConfirm } from '@/shared/hooks/useConfirm';
 import { useTabKeyboardNav } from '@/shared/hooks/useTabKeyboardNav';
 import { useToastStore } from '@/stores/useToastStore';
 import { useAuthStore } from '@/stores/useAuthStore';
+import { useRoleGate } from '@/shared/lib/useRoleGate';
 import { useProjectContextStore } from '@/stores/useProjectContextStore';
 import {
   clashApi,
@@ -265,8 +270,8 @@ const SEVERITY_BADGE: Record<ClashSeverity, string> = {
     'bg-semantic-error-bg text-semantic-error',
   high: 'bg-orange-100 text-orange-700 dark:bg-orange-950/40 dark:text-orange-300',
   medium:
-    'bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300',
-  low: 'bg-slate-100 text-slate-600 dark:bg-slate-800/60 dark:text-slate-300',
+    'bg-semantic-warning-bg text-semantic-warning',
+  low: 'bg-surface-secondary text-content-secondary',
 };
 /** Stable sort rank — lower = more urgent (critical first when asc). */
 const SEVERITY_RANK: Record<ClashSeverity, number> = {
@@ -351,15 +356,15 @@ function heat(count: number, max: number): string {
   if (count === 0) return 'bg-surface-secondary text-content-tertiary';
   const r = max > 0 ? count / max : 0;
   if (r > 0.66) return 'bg-semantic-error text-content-inverse';
-  if (r > 0.33) return 'bg-amber-500 text-content-inverse';
-  return 'bg-amber-200 text-amber-900';
+  if (r > 0.33) return 'bg-semantic-warning text-content-inverse';
+  return 'bg-semantic-warning-bg text-semantic-warning';
 }
 
 /** Stable per-discipline chip palette (deterministic — same discipline →
  *  same colour for the whole session). */
 const DISCIPLINE_PALETTE = [
   'bg-blue-100 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300',
-  'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300',
+  'bg-semantic-success-bg text-semantic-success',
   'bg-purple-100 text-purple-700 dark:bg-purple-950/40 dark:text-purple-300',
   'bg-orange-100 text-orange-700 dark:bg-orange-950/40 dark:text-orange-300',
   'bg-cyan-100 text-cyan-700 dark:bg-cyan-950/40 dark:text-cyan-300',
@@ -486,6 +491,8 @@ function DisciplineChip({ name }: { name: string }) {
 
 export function ClashDetectionPage() {
   const { t } = useTranslation();
+  const write = useRoleGate('editor');
+  const manage = useRoleGate('manager');
   const addToast = useToastStore((s) => s.addToast);
   const qc = useQueryClient();
   const { confirm, ...confirmProps } = useConfirm();
@@ -2117,7 +2124,7 @@ export function ClashDetectionPage() {
         >
           <Card padding="md">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="flex items-center gap-2 text-sm font-semibold text-content-primary">
+              <h2 className="oe-card-title flex items-center gap-2">
                 <Radar className="h-4 w-4 text-oe-blue" />
                 {t('clash.new_run', { defaultValue: 'New clash run' })}
               </h2>
@@ -2136,14 +2143,14 @@ export function ClashDetectionPage() {
                 saved configuration template. Optional; an empty pick keeps
                 whatever the user has set. ─────────────────────────────── */}
             {profiles.length > 0 && (
-              <label className="mt-3 block text-xs font-medium text-content-secondary">
+              <label className="oe-label mt-3">
                 {t('clash.load_profile', {
                   defaultValue: 'Load a saved profile',
                 })}
                 <select
                   value={profileId}
                   onChange={(e) => onPickProfile(e.target.value)}
-                  className="mt-1 w-full rounded-md border border-border bg-surface-primary px-2 py-1.5 text-sm"
+                  className="oe-select mt-1 w-full"
                 >
                   <option value="">
                     {t('clash.no_profile', {
@@ -2182,7 +2189,7 @@ export function ClashDetectionPage() {
                 <select
                   value={mode}
                   onChange={(e) => setMode(e.target.value)}
-                  className="mt-1 w-full rounded-md border border-border bg-surface-primary px-2 py-1.5 text-sm"
+                  className="oe-select mt-1 w-full"
                 >
                   <option value="selection_sets">
                     {t('clash.mode_sets', {
@@ -2229,7 +2236,7 @@ export function ClashDetectionPage() {
                       onChange={(e) =>
                         setGroupBy(e.target.value as ClashGroupBy)
                       }
-                      className="mt-1 w-full rounded-md border border-border bg-surface-primary px-2 py-1.5 text-xs"
+                      className="oe-select-sm mt-1 w-full"
                     >
                       {ALL_GROUP_BY.filter((g) =>
                         availableGroupBy.includes(g),
@@ -2318,7 +2325,7 @@ export function ClashDetectionPage() {
                   onChange={(e) =>
                     setClashType(e.target.value as ClashType)
                   }
-                  className="mt-1 w-full rounded-md border border-border bg-surface-primary px-2 py-1.5 text-sm"
+                  className="oe-select mt-1 w-full"
                 >
                   <option value="both">
                     {t('clash.ct_both', {
@@ -2366,7 +2373,7 @@ export function ClashDetectionPage() {
                 )}
               >
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-2xs font-medium uppercase tracking-wide text-content-tertiary">
+                  <span className="oe-overline">
                     {t('clash.tol_presets', {
                       defaultValue: 'Tolerance preset',
                     })}
@@ -2406,7 +2413,7 @@ export function ClashDetectionPage() {
                       onChange={(e) =>
                         setToleranceMm(Number(e.target.value))
                       }
-                      className="mt-1 w-full rounded-md border border-border bg-surface-primary px-2 py-1 text-sm disabled:cursor-not-allowed"
+                      className="oe-input-sm mt-1 w-full"
                     />
                   </label>
                   <label
@@ -2428,11 +2435,8 @@ export function ClashDetectionPage() {
                         setClearanceMm(Number(e.target.value))
                       }
                       className={clsx(
-                        'mt-1 w-full rounded-md border bg-surface-primary px-2 py-1 text-sm disabled:cursor-not-allowed',
-                        clearanceMisconfigured
-                          ? 'border-semantic-error'
-                          : 'border-border',
-                      )}
+                        'oe-input-sm mt-1 w-full',
+                      )} aria-invalid={!!(clearanceMisconfigured)}
                     />
                   </label>
                 </div>
@@ -2501,7 +2505,7 @@ export function ClashDetectionPage() {
                     placeholder={t('clash.run_name_ph', {
                       defaultValue: 'e.g. Struct vs MEP - L3 coordination',
                     })}
-                    className="mt-1 w-full rounded-md border border-border bg-surface-primary px-2 py-1 text-sm"
+                    className="oe-input-sm mt-1 w-full"
                   />
                 </label>
                 <label className="text-xs text-content-secondary">
@@ -2516,7 +2520,7 @@ export function ClashDetectionPage() {
                     placeholder={t('clash.run_desc_ph', {
                       defaultValue: 'Scope / intent / reviewer note',
                     })}
-                    className="mt-1 w-full rounded-md border border-border bg-surface-primary px-2 py-1 text-sm"
+                    className="oe-input-sm mt-1 w-full"
                   />
                 </label>
               </div>
@@ -2542,6 +2546,7 @@ export function ClashDetectionPage() {
                     clearanceMisconfigured
                   }
                   icon={<Play className="h-4 w-4" />}
+                  disabledReason={write.reason}
                   onClick={() => runMut.mutate()}
                 >
                   {t('clash.run', { defaultValue: 'Run clash detection' })}
@@ -2570,80 +2575,54 @@ export function ClashDetectionPage() {
           </Card>
 
           {/* Save-as-profile dialog (item #23). */}
-          {showSaveProfile && (
-            <div
-              className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-              role="dialog"
-              aria-modal="true"
-              onClick={() => setShowSaveProfile(false)}
-            >
-              <div
-                className="w-full max-w-md rounded-2xl border border-border-subtle bg-surface-0 shadow-xl"
-                onClick={(e) => e.stopPropagation()}
-              >
-                <div className="flex items-center justify-between border-b border-border-light px-5 py-4">
-                  <h2 className="flex items-center gap-2 text-base font-semibold text-content-primary">
-                    <Bookmark className="h-4 w-4 text-oe-blue" />
-                    {t('clash.save_as_profile', {
-                      defaultValue: 'Save configuration as a profile',
-                    })}
-                  </h2>
-                  <button
-                    type="button"
-                    onClick={() => setShowSaveProfile(false)}
-                    aria-label={t('common.close', { defaultValue: 'Close' })}
-                    className="flex h-7 w-7 items-center justify-center rounded text-content-tertiary hover:text-content-primary"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                </div>
-                <div className="px-5 py-4">
-                  <label className="block text-xs font-medium text-content-secondary">
-                    {t('clash.profile_name', { defaultValue: 'Profile name' })}
-                    <input
-                      type="text"
-                      maxLength={255}
-                      value={saveProfileName}
-                      onChange={(e) => setSaveProfileName(e.target.value)}
-                      placeholder={t('clash.profile_name_ph', {
-                        defaultValue: 'e.g. MEP × Structural - tight',
-                      })}
-                      className="mt-1 w-full rounded-md border border-border bg-surface-primary px-2 py-1.5 text-sm"
-                    />
-                  </label>
-                  <p className="mt-2 text-2xs text-content-tertiary">
-                    {t('clash.save_profile_hint', {
-                      defaultValue:
-                        'Saves the tolerance, clearance, type, mode and selection sets above. Models are not part of a profile.',
-                    })}
-                  </p>
-                </div>
-                <div className="flex items-center justify-end gap-2 border-t border-border-light px-5 py-4">
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => setShowSaveProfile(false)}
-                  >
-                    {t('common.cancel', { defaultValue: 'Cancel' })}
-                  </Button>
-                  <Button
-                    size="sm"
-                    loading={saveProfileMut.isPending}
-                    disabled={
-                      !saveProfileName.trim() || saveProfileMut.isPending
-                    }
-                    icon={<Save className="h-4 w-4" />}
-                    onClick={() => saveProfileMut.mutate()}
-                  >
-                    {t('common.save', { defaultValue: 'Save' })}
-                  </Button>
-                </div>
-              </div>
-            </div>
-          )}
+          <WideModal
+            open={showSaveProfile}
+            onClose={() => setShowSaveProfile(false)}
+            size="sm"
+            title={t('clash.save_as_profile', {
+              defaultValue: 'Save configuration as a profile',
+            })}
+            footer={
+              <>
+                <Button variant="secondary" size="sm" onClick={() => setShowSaveProfile(false)}>
+                  {t('common.cancel', { defaultValue: 'Cancel' })}
+                </Button>
+                <Button
+                  size="sm"
+                  loading={saveProfileMut.isPending}
+                  disabled={!saveProfileName.trim() || saveProfileMut.isPending}
+                  icon={<Save className="h-4 w-4" />}
+                  disabledReason={write.reason}
+                  onClick={() => saveProfileMut.mutate()}
+                >
+                  {t('common.save', { defaultValue: 'Save' })}
+                </Button>
+              </>
+            }
+          >
+            <label className="oe-label">
+              {t('clash.profile_name', { defaultValue: 'Profile name' })}
+              <input
+                type="text"
+                maxLength={255}
+                value={saveProfileName}
+                onChange={(e) => setSaveProfileName(e.target.value)}
+                placeholder={t('clash.profile_name_ph', {
+                  defaultValue: 'e.g. MEP × Structural - tight',
+                })}
+                className="oe-input mt-1 w-full"
+              />
+            </label>
+            <p className="mt-2 text-2xs text-content-tertiary">
+              {t('clash.save_profile_hint', {
+                defaultValue:
+                  'Saves the tolerance, clearance, type, mode and selection sets above. Models are not part of a profile.',
+              })}
+            </p>
+          </WideModal>
 
           <Card padding="md">
-            <h2 className="text-sm font-semibold text-content-primary">
+            <h2 className="oe-card-title">
               {t('clash.history', { defaultValue: 'Run history' })}
             </h2>
 
@@ -2664,7 +2643,7 @@ export function ClashDetectionPage() {
                     onChange={(e) =>
                       setCompareBaseId(e.target.value || null)
                     }
-                    className="h-7 min-w-0 flex-1 rounded-md border border-border bg-surface-primary px-1.5 text-2xs text-content-primary"
+                    className="oe-select-sm min-w-0 flex-1"
                   >
                     <option value="">
                       {t('clash.compare_none', {
@@ -2711,7 +2690,7 @@ export function ClashDetectionPage() {
                   >
                     {r.name}
                     {r.clash_type && r.clash_type !== 'both' && (
-                      <span className="ml-1 rounded-full bg-surface-secondary px-1.5 text-[10px] font-medium text-content-secondary">
+                      <span className="ml-1 rounded-full bg-surface-secondary px-1.5 text-2xs font-medium text-content-secondary">
                         {r.clash_type === 'hard'
                           ? t('clash.type_hard', {
                               defaultValue: 'Hard',
@@ -2727,6 +2706,8 @@ export function ClashDetectionPage() {
                   </button>
                   <button
                     type="button"
+                    disabled={!manage.allowed}
+                    title={manage.reason}
                     aria-label={t('common.delete', {
                       defaultValue: 'Delete',
                     })}
@@ -2748,7 +2729,7 @@ export function ClashDetectionPage() {
                       if (!ok) return;
                       delMut.mutate(r.id);
                     }}
-                    className="text-content-tertiary hover:text-semantic-error"
+                    className="text-content-tertiary hover:text-semantic-error disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -2955,7 +2936,7 @@ export function ClashDetectionPage() {
                   }
                 />
                 <Kpi
-                  icon={<Ruler className="h-4 w-4 text-amber-500" />}
+                  icon={<Ruler className="h-4 w-4 text-semantic-warning" />}
                   label={t('clash.kpi_clearance', {
                     defaultValue: 'Clearance',
                   })}
@@ -3010,7 +2991,7 @@ export function ClashDetectionPage() {
               {/* ── Clash matrix ───────────────────────────────────── */}
               <Card padding="md">
                 <div className="flex items-center justify-between">
-                  <h2 className="text-sm font-semibold text-content-primary">
+                  <h2 className="oe-card-title">
                     {t('clash.matrix_title', {
                       defaultValue:
                         'Clash matrix - discipline × discipline',
@@ -3038,14 +3019,13 @@ export function ClashDetectionPage() {
                   </p>
                 ) : (
                   <div className="mt-3 overflow-auto">
-                    <table className="border-collapse text-xs">
+                    <table className="oe-table-compact">
                       <thead>
                         <tr>
-                          <th className="p-2" />
+                          <th />
                           {disciplines.map((d) => (
                             <th
                               key={d}
-                              className="p-2 font-medium text-content-secondary"
                             >
                               {d}
                             </th>
@@ -3055,7 +3035,7 @@ export function ClashDetectionPage() {
                       <tbody>
                         {disciplines.map((row) => (
                           <tr key={row}>
-                            <th className="p-2 text-right font-medium text-content-secondary">
+                            <th className="text-right">
                               {row}
                             </th>
                             {disciplines.map((col) => {
@@ -3066,7 +3046,7 @@ export function ClashDetectionPage() {
                               const pairKey = `${a}|${b}`;
                               const isActive = fPair === pairKey;
                               return (
-                                <td key={col} className="p-1">
+                                <td key={col}>
                                   <button
                                     type="button"
                                     disabled={c === 0}
@@ -3087,7 +3067,7 @@ export function ClashDetectionPage() {
                                   >
                                     <span>{c || '·'}</span>
                                     {cell && cell.open > 0 && (
-                                      <span className="text-[10px] font-normal opacity-80">
+                                      <span className="text-2xs font-normal opacity-80">
                                         {t('clash.matrix_open', {
                                           defaultValue: '{{n}} open',
                                           n: cell.open,
@@ -3116,7 +3096,7 @@ export function ClashDetectionPage() {
                 {/* Toolbar */}
                 <div className="border-b border-border-light p-4">
                   <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="flex items-center gap-2 text-sm font-semibold text-content-primary">
+                    <h2 className="oe-card-title flex items-center gap-2">
                       {t('clash.results', {
                         defaultValue: 'Clash results',
                       })}
@@ -3137,7 +3117,7 @@ export function ClashDetectionPage() {
                         placeholder={t('clash.search_ph', {
                           defaultValue: 'Search element name…',
                         })}
-                        className="h-8 w-56 rounded-md border border-border bg-surface-primary ps-8 pe-2 text-xs"
+                        className="oe-input w-56 ps-8 pe-2"
                       />
                     </div>
 
@@ -3148,7 +3128,7 @@ export function ClashDetectionPage() {
                           e.target.value as 'all' | 'hard' | 'clearance',
                         )
                       }
-                      className="h-8 rounded-md border border-border bg-surface-primary px-2 text-xs"
+                      className="oe-select"
                     >
                       <option value="all">
                         {t('clash.all_types', {
@@ -3181,7 +3161,7 @@ export function ClashDetectionPage() {
                             e.target.value as ResultGroupBy,
                           )
                         }
-                        className="h-8 rounded-md border border-border bg-surface-primary px-2 text-xs text-content-primary"
+                        className="oe-select"
                       >
                         <option value="none">
                           {t('clash.grp_none', {
@@ -3269,7 +3249,8 @@ export function ClashDetectionPage() {
                       variant="secondary"
                       size="sm"
                       loading={importBcfMut.isPending}
-                      icon={<FileUp className="h-4 w-4" />}
+                      icon={<FileDown className="h-4 w-4" />}
+                      disabledReason={write.reason}
                       onClick={() => bcfFileInputRef.current?.click()}
                     >
                       {t('clash.import_bcf', {
@@ -3283,7 +3264,7 @@ export function ClashDetectionPage() {
                       }
                       size="sm"
                       loading={exportMut.isPending}
-                      icon={<FileDown className="h-4 w-4" />}
+                      icon={<FileUp className="h-4 w-4" />}
                       onClick={() =>
                         exportMut.mutate(
                           selResults.size ? [...selResults] : null,
@@ -3335,7 +3316,7 @@ export function ClashDetectionPage() {
                   {!showFacets && (
                   <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-3">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="flex items-center gap-1 text-2xs font-medium uppercase tracking-wide text-content-tertiary">
+                      <span className="oe-overline flex items-center gap-1">
                         <SlidersHorizontal className="h-3 w-3" />
                         {t('clash.filter_status', {
                           defaultValue: 'Status',
@@ -3362,7 +3343,7 @@ export function ClashDetectionPage() {
                     {/* Severity filter pills — coloured to match the table
                         badge so the filter and the column read as one. */}
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="flex items-center gap-1 text-2xs font-medium uppercase tracking-wide text-content-tertiary">
+                      <span className="oe-overline flex items-center gap-1">
                         <AlertTriangle className="h-3 w-3" />
                         {t('clash.filter_severity', {
                           defaultValue: 'Severity',
@@ -3605,7 +3586,7 @@ export function ClashDetectionPage() {
                         full authoritative totals. Lives ABOVE the scroll
                         container so it doesn't fight the sticky header. */}
                     {rowsCapped && (
-                      <div className="flex items-center gap-2 border-b border-amber-200 bg-amber-50 px-3 py-2 text-2xs text-amber-800 dark:border-amber-900/40 dark:bg-amber-950/30 dark:text-amber-300">
+                      <div className="flex items-center gap-2 border-b border-semantic-warning/30 bg-semantic-warning-bg px-3 py-2 text-2xs text-semantic-warning">
                         <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
                         <span>
                           {t('clash.capped_notice', {
@@ -3618,10 +3599,10 @@ export function ClashDetectionPage() {
                       </div>
                     )}
                     <div className="max-h-[640px] overflow-auto">
-                    <table className="w-full text-left text-xs">
+                    <table className="oe-table-compact w-full">
                       <thead className="sticky top-0 z-10 bg-surface-elevated">
-                        <tr className="border-b border-border-light text-content-tertiary">
-                          <th className="w-9 px-3 py-2.5">
+                        <tr>
+                          <th className="w-9">
                             <input
                               type="checkbox"
                               aria-label={t('clash.select_all', {
@@ -3714,12 +3695,12 @@ export function ClashDetectionPage() {
                               module: surfaces the estimated rework cost
                               per clash so a coordinator can prioritise
                               by money, not just by geometry. */}
-                          <th className="px-3 py-2.5 text-right">
+                          <th className="text-right">
                             {t('clash.col_cost_impact', {
                               defaultValue: 'Cost impact',
                             })}
                           </th>
-                          <th className="px-3 py-2.5 text-right">
+                          <th className="text-right">
                             {t('clash.col_actions', {
                               defaultValue: 'Actions',
                             })}
@@ -3740,7 +3721,7 @@ export function ClashDetectionPage() {
                                 key={`g-${it.key}`}
                                 className="border-b border-border-light bg-surface-secondary/60"
                               >
-                                <td colSpan={11} className="px-3 py-1.5">
+                                <td colSpan={11}>
                                   <button
                                     type="button"
                                     onClick={() => toggleGroup(it.key)}
@@ -3754,7 +3735,7 @@ export function ClashDetectionPage() {
                                     <span className="truncate">
                                       {it.label || '—'}
                                     </span>
-                                    <span className="rounded-full bg-surface-primary px-1.5 text-[10px] font-medium text-content-secondary">
+                                    <span className="rounded-full bg-surface-primary px-1.5 text-2xs font-medium text-content-secondary">
                                       {it.count}
                                     </span>
                                   </button>
@@ -3772,7 +3753,7 @@ export function ClashDetectionPage() {
                                 key={`p-${it.key}`}
                                 className="border-b border-border-light bg-oe-blue/[0.04]"
                               >
-                                <td colSpan={11} className="px-3 py-2">
+                                <td colSpan={11}>
                                   <div className="flex flex-wrap items-center gap-2">
                                     <button
                                       type="button"
@@ -3837,20 +3818,20 @@ export function ClashDetectionPage() {
                             <tr
                               key={r.id}
                               className={clsx(
-                                'border-b border-border-light/60 transition-colors',
+                                '',
                                 kbActive &&
                                   'ring-2 ring-inset ring-oe-blue/60',
                                 selected
                                   ? 'bg-oe-blue/5'
                                   : kbActive
                                     ? 'bg-oe-blue/5'
-                                    : 'hover:bg-surface-secondary',
+                                    : '',
                               )}
                               onClick={() => {
                                 if (kbIndex >= 0) setKbRow(kbIndex);
                               }}
                             >
-                              <td className="px-3 py-2">
+                              <td>
                                 <input
                                   type="checkbox"
                                   aria-label={t('clash.select_row', {
@@ -3867,10 +3848,10 @@ export function ClashDetectionPage() {
                                   }
                                 />
                               </td>
-                              <td className="px-3 py-2 tabular-nums text-content-tertiary">
+                              <td className="tabular-nums text-content-tertiary">
                                 {(r.__idx ?? 0) + 1}
                               </td>
-                              <td className="max-w-[220px] px-3 py-2">
+                              <td className="max-w-[220px]">
                                 <div className="truncate font-medium text-content-primary">
                                   {r.a_name || r.a_stable_id}
                                 </div>
@@ -3888,7 +3869,7 @@ export function ClashDetectionPage() {
                                   )}
                                 </div>
                               </td>
-                              <td className="max-w-[220px] px-3 py-2">
+                              <td className="max-w-[220px]">
                                 <div className="truncate font-medium text-content-primary">
                                   {r.b_name || r.b_stable_id}
                                 </div>
@@ -3906,7 +3887,7 @@ export function ClashDetectionPage() {
                                   )}
                                 </div>
                               </td>
-                              <td className="px-3 py-2">
+                              <td>
                                 <Badge
                                   size="sm"
                                   variant={
@@ -3924,7 +3905,7 @@ export function ClashDetectionPage() {
                                       })}
                                 </Badge>
                               </td>
-                              <td className="px-3 py-2">
+                              <td>
                                 <div className="flex flex-wrap items-center gap-1">
                                   <SeverityBadge severity={sev} t={t} />
                                   {(() => {
@@ -3933,6 +3914,7 @@ export function ClashDetectionPage() {
                                     return (
                                       <button
                                         type="button"
+                                        disabled={!write.allowed}
                                         onClick={() =>
                                           severityMut.mutate({
                                             id: r.id,
@@ -3943,7 +3925,7 @@ export function ClashDetectionPage() {
                                           defaultValue:
                                             'Engine-suggested severity from geometry. Click to accept.',
                                         })}
-                                        className="inline-flex items-center gap-0.5 rounded-full border border-dashed border-oe-blue/60 px-1.5 py-0.5 text-[10px] font-medium text-oe-blue hover:bg-oe-blue/10"
+                                        className="inline-flex items-center gap-0.5 rounded-full border border-dashed border-oe-blue/60 px-1.5 py-0.5 text-2xs font-medium text-oe-blue hover:bg-oe-blue/10"
                                       >
                                         <Sparkles className="h-2.5 w-2.5" />
                                         {t('clash.severity_suggested', {
@@ -3958,17 +3940,17 @@ export function ClashDetectionPage() {
                                   })()}
                                 </div>
                               </td>
-                              <td className="px-3 py-2 text-right tabular-nums text-content-secondary">
+                              <td className="text-right tabular-nums text-content-secondary">
                                 {r.clash_type === 'hard'
                                   ? `${fmtFixed(r.penetration_m, 3)} m`
                                   : '—'}
                               </td>
-                              <td className="px-3 py-2 text-right tabular-nums text-content-secondary">
+                              <td className="text-right tabular-nums text-content-secondary">
                                 {r.clash_type === 'clearance'
                                   ? `${fmtFixed(r.distance_m, 3)} m`
                                   : '—'}
                               </td>
-                              <td className="px-3 py-2">
+                              <td>
                                 <StatusWorkflow
                                   status={r.status}
                                   onChange={(s) =>
@@ -3996,7 +3978,7 @@ export function ClashDetectionPage() {
                                     className="mt-1 flex flex-wrap items-center gap-1"
                                   >
                                     {r.assigned_to && (
-                                      <span className="inline-flex max-w-[120px] items-center gap-0.5 truncate rounded-full bg-surface-secondary px-1.5 py-0.5 text-[10px] font-medium text-content-secondary">
+                                      <span className="inline-flex max-w-[120px] items-center gap-0.5 truncate rounded-full bg-surface-secondary px-1.5 py-0.5 text-2xs font-medium text-content-secondary">
                                         <User className="h-2.5 w-2.5 shrink-0" />
                                         <span className="truncate">
                                           {r.assigned_to}
@@ -4004,7 +3986,7 @@ export function ClashDetectionPage() {
                                       </span>
                                     )}
                                     {cCount > 0 && (
-                                      <span className="inline-flex items-center gap-0.5 rounded-full bg-surface-secondary px-1.5 py-0.5 text-[10px] font-medium text-content-secondary">
+                                      <span className="inline-flex items-center gap-0.5 rounded-full bg-surface-secondary px-1.5 py-0.5 text-2xs font-medium text-content-secondary">
                                         <MessageSquare className="h-2.5 w-2.5" />
                                         {cCount}
                                       </span>
@@ -4012,7 +3994,7 @@ export function ClashDetectionPage() {
                                     {r.due_date && (
                                       <span
                                         className={clsx(
-                                          'inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-medium',
+                                          'inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-2xs font-medium',
                                           overdue
                                             ? 'bg-semantic-error-bg text-semantic-error'
                                             : 'bg-surface-secondary text-content-secondary',
@@ -4029,7 +4011,7 @@ export function ClashDetectionPage() {
                                   rework estimate from the
                                   ``clash_cost_impact`` backend module. */}
                               <ClashCostImpactColumn clashId={r.id} />
-                              <td className="px-3 py-2">
+                              <td>
                                 <div className="flex items-center justify-end gap-1.5">
                                   {r.bcf_topic_guid && (
                                     <Badge variant="blue" size="sm">
@@ -4343,14 +4325,13 @@ function GroupMatrix({
   }
   return (
     <div className="overflow-auto">
-      <table className="border-collapse text-xs">
+      <table className="oe-table-compact">
         <thead>
           <tr>
-            <th className="p-2" />
+            <th />
             {axes.map((d) => (
               <th
                 key={d}
-                className="p-2 font-medium text-content-secondary"
               >
                 {d}
               </th>
@@ -4360,7 +4341,7 @@ function GroupMatrix({
         <tbody>
           {axes.map((row) => (
             <tr key={row}>
-              <th className="p-2 text-right font-medium text-content-secondary">
+              <th className="text-right">
                 {row}
               </th>
               {axes.map((col) => {
@@ -4368,7 +4349,7 @@ function GroupMatrix({
                 const cell = lookup.get(`${a}|${b}`);
                 const c = cell?.count ?? 0;
                 return (
-                  <td key={col} className="p-1">
+                  <td key={col}>
                     <div
                       className={clsx(
                         'flex h-12 w-16 flex-col items-center justify-center rounded-md font-semibold',
@@ -4378,7 +4359,7 @@ function GroupMatrix({
                     >
                       <span>{c || '·'}</span>
                       {cell && cell.open_count > 0 && (
-                        <span className="text-[10px] font-normal opacity-80">
+                        <span className="text-2xs font-normal opacity-80">
                           {t('clash.matrix_open', {
                             defaultValue: '{{n}} open',
                             n: cell.open_count,
@@ -4461,7 +4442,7 @@ function ClashGroupingPanel({
   return (
     <Card padding="md">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-sm font-semibold text-content-primary">
+        <h2 className="oe-card-title flex items-center gap-2">
           <Layers className="h-4 w-4 text-oe-blue" />
           {t('clash.grouping_title', {
             defaultValue: 'Group clashes by',
@@ -4472,7 +4453,7 @@ function ClashGroupingPanel({
           onChange={(e) =>
             setDimension(e.target.value as ClashGroupingDimension)
           }
-          className="rounded-md border border-border bg-surface-primary px-2 py-1.5 text-sm"
+          className="oe-select"
         >
           {DIMENSIONS.map((d) => (
             <option key={d.value} value={d.value}>
@@ -4556,7 +4537,7 @@ function ClashGroupingPanel({
               ).sort();
               return (
                 <div key={grp.level}>
-                  <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-content-tertiary">
+                  <h3 className="oe-overline mb-2">
                     {t('clash.level_n', {
                       defaultValue: 'Level {{n}}',
                       n: grp.level,
@@ -4662,7 +4643,7 @@ function HowClashWorks() {
       }),
     },
     {
-      icon: <FileDown className="h-3.5 w-3.5 text-oe-blue" />,
+      icon: <FileUp className="h-3.5 w-3.5 text-oe-blue" />,
       title: t('clash.flow_5_title', { defaultValue: 'Export BCF' }),
       desc: t('clash.flow_5_desc', {
         defaultValue: 'Share issues as BCF for coordination with the rest of the team.',
@@ -4683,12 +4664,12 @@ function HowClashWorks() {
         })}
       </p>
 
-      <ol className="mt-3 flex flex-col gap-2 lg:flex-row lg:items-stretch">
+      <ol className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 2xl:flex 2xl:flex-row 2xl:items-stretch">
         {steps.map((s, i) => (
           <Fragment key={s.title}>
             <li className="flex-1 rounded-lg border border-border-light bg-surface-secondary/40 p-3">
               <div className="flex items-center gap-2">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-oe-blue-subtle text-2xs font-bold text-oe-blue-text">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-oe-blue-subtle text-2xs font-semibold text-oe-blue-text">
                   {i + 1}
                 </span>
                 <span className="flex items-center gap-1 text-xs font-semibold text-content-primary">
@@ -4701,7 +4682,7 @@ function HowClashWorks() {
             {i < steps.length - 1 && (
               <li
                 aria-hidden="true"
-                className="hidden shrink-0 items-center self-center text-content-quaternary lg:flex"
+                className="hidden shrink-0 items-center self-center text-content-quaternary 2xl:flex"
               >
                 <ArrowRight className="h-4 w-4" />
               </li>
@@ -4765,7 +4746,7 @@ function Kpi({
         {icon}
         <span className="truncate text-2xs">{label}</span>
       </div>
-      <div className="mt-1 text-2xl font-bold tabular-nums text-content-primary">
+      <div className="mt-1 text-2xl font-semibold tabular-nums text-content-primary">
         {value}
       </div>
     </button>
@@ -4881,6 +4862,7 @@ function StatusWorkflow({
   onChange: (s: string) => void;
   t: TFn;
 }) {
+  const write = useRoleGate('editor');
   const idx = STATUS_FLOW.indexOf(status as StatusOpt);
   const inFlow = idx >= 0;
   const terminal = !inFlow;
@@ -4895,9 +4877,10 @@ function StatusWorkflow({
             key={s}
             type="button"
             onClick={() => onChange(s)}
-            title={t(`clash.status.${s}`, { defaultValue: s })}
+            disabled={!write.allowed}
+            title={write.reason ?? t(`clash.status.${s}`, { defaultValue: s })}
             className={clsx(
-              'h-6 rounded-full px-2 text-[10px] font-medium capitalize transition-colors',
+              'h-6 rounded-full px-2 text-2xs font-medium capitalize transition-colors',
               isActive &&
                 'bg-oe-blue text-content-inverse shadow-sm',
               isPast &&
@@ -4913,10 +4896,12 @@ function StatusWorkflow({
       })}
       <button
         type="button"
-        disabled={!next}
+        disabled={!next || !write.allowed}
         onClick={() => next && onChange(next)}
         title={
-          next
+          !write.allowed
+            ? write.reason
+            : next
             ? t('clash.status_advance', {
                 defaultValue: 'Advance to {{s}}',
                 s: t(`clash.status.${next}`, { defaultValue: next }),
@@ -4936,14 +4921,15 @@ function StatusWorkflow({
       </button>
       <select
         value={terminal ? status : ''}
+        disabled={!write.allowed}
         onChange={(e) => {
           if (e.target.value) onChange(e.target.value);
         }}
         className={clsx(
-          'h-6 rounded-md border border-border bg-surface-primary px-1 text-[10px] font-medium',
-          terminal ? 'text-content-primary' : 'text-content-tertiary',
+          'oe-select-sm',
+          terminal ? '' : '',
         )}
-        title={t('clash.status_terminal_picker', {
+        title={write.reason ?? t('clash.status_terminal_picker', {
           defaultValue: 'Pick a terminal status',
         })}
       >
@@ -4992,10 +4978,12 @@ function BulkActionsBar({
   onViewIn3D: () => void;
   t: TFn;
 }) {
+  const write = useRoleGate('editor');
+  const locked = busy || !write.allowed;
   const [assignee, setAssignee] = useState('');
   const [suppressReason, setSuppressReason] = useState('');
   return (
-    <div className="flex flex-wrap items-center gap-2 border-t border-oe-blue/30 bg-oe-blue/[0.05] p-3 text-xs">
+    <div title={write.reason} className="flex flex-wrap items-center gap-2 border-t border-oe-blue/30 bg-oe-blue/[0.05] p-3 text-xs">
       <span className="font-semibold text-oe-blue">
         {t('clash.bulk_selected', {
           defaultValue: '{{n}} selected - apply to all:',
@@ -5021,14 +5009,14 @@ function BulkActionsBar({
           {t('clash.bulk_severity', { defaultValue: 'Severity' })}
         </span>
         <select
-          disabled={busy}
+          disabled={locked}
           defaultValue=""
           onChange={(e) => {
             const v = e.target.value as ClashSeverity | '';
             if (v) onSetSeverity(v);
             e.target.value = '';
           }}
-          className="h-7 rounded-md border border-border bg-surface-primary px-2 text-2xs"
+          className="oe-select-sm"
         >
           <option value="">
             {t('clash.bulk_pick', { defaultValue: 'Pick…' })}
@@ -5045,14 +5033,14 @@ function BulkActionsBar({
           {t('clash.bulk_status', { defaultValue: 'Status' })}
         </span>
         <select
-          disabled={busy}
+          disabled={locked}
           defaultValue=""
           onChange={(e) => {
             const v = e.target.value;
             if (v) onSetStatus(v);
             e.target.value = '';
           }}
-          className="h-7 rounded-md border border-border bg-surface-primary px-2 text-2xs"
+          className="oe-select-sm"
         >
           <option value="">
             {t('clash.bulk_pick', { defaultValue: 'Pick…' })}
@@ -5074,12 +5062,12 @@ function BulkActionsBar({
           placeholder={t('clash.bulk_assignee_ph', {
             defaultValue: 'name or e-mail',
           })}
-          className="h-7 w-40 rounded-md border border-border bg-surface-primary px-2 text-2xs"
+          className="oe-input-sm w-40"
         />
         <Button
           size="sm"
           variant="secondary"
-          disabled={busy}
+          disabled={locked}
           onClick={() => onSetAssignee(assignee)}
         >
           {t('clash.bulk_assign_apply', { defaultValue: 'Apply' })}
@@ -5098,7 +5086,7 @@ function BulkActionsBar({
           placeholder={t('clash.bulk_suppress_reason_ph', {
             defaultValue: 'reason (required)',
           })}
-          className="h-7 w-44 rounded-md border border-border bg-surface-primary px-2 text-2xs"
+          className="oe-input-sm w-44"
         />
         <Button
           size="sm"
@@ -5273,7 +5261,7 @@ function FacetGroup({
   if (rows.length === 0) return null;
   return (
     <div>
-      <div className="mb-1.5 text-2xs font-semibold uppercase tracking-wide text-content-tertiary">
+      <div className="oe-overline mb-1.5">
         {title}
       </div>
       <div className="max-h-40 space-y-0.5 overflow-y-auto pr-1">
@@ -5294,7 +5282,7 @@ function FacetGroup({
             </span>
             <span
               className={clsx(
-                'shrink-0 rounded-full px-1.5 text-[10px] font-medium tabular-nums',
+                'shrink-0 rounded-full px-1.5 text-2xs font-medium tabular-nums',
                 r.on
                   ? 'bg-oe-blue/20 text-oe-blue'
                   : 'bg-surface-secondary text-content-tertiary',
@@ -5427,7 +5415,7 @@ function SelectionSetPicker({
       (n, v) => n + v.length,
       0,
     );
-  const dot = accent === 'oe-blue' ? 'bg-oe-blue' : 'bg-amber-500';
+  const dot = accent === 'oe-blue' ? 'bg-oe-blue' : 'bg-semantic-warning';
   const ql = q.trim().toLowerCase();
 
   // The chips this grouping reads/writes. The four built-ins route into
@@ -5492,7 +5480,7 @@ function SelectionSetPicker({
           placeholder={t('clash.set_search', {
             defaultValue: 'Search…',
           })}
-          className="w-full rounded-md border border-border bg-surface-primary py-1 pl-7 pr-2 text-2xs"
+          className="oe-input-sm w-full pl-7 pr-2"
         />
       </div>
 
@@ -5511,7 +5499,7 @@ function SelectionSetPicker({
         )}
         {groups.length > 0 && (
           <div>
-            <p className="px-1 pb-0.5 text-2xs font-semibold uppercase tracking-wide text-content-tertiary">
+            <p className="oe-overline px-1 pb-0.5">
               {groupByLabel(groupBy, t)}
             </p>
             {groups.map((g) => (
@@ -5609,7 +5597,7 @@ function ModelCardPicker({
   return (
     <Card padding="md" className="mt-6">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-sm font-semibold text-content-primary">
+        <h2 className="oe-card-title flex items-center gap-2">
           <Boxes className="h-4 w-4 text-oe-blue" />
           {t('clash.models_title', {
             defaultValue: 'CAD-BIM models - pick what to coordinate',
@@ -6016,45 +6004,17 @@ function ClashDetailPanel({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex justify-end"
-      role="dialog"
-      aria-modal="true"
-      aria-label={t('clash.detail_title', {
-        defaultValue: 'Clash details',
-      })}
+    <SideDrawer
+      open
+      onClose={onClose}
+      widthClass="max-w-md"
+      title={t('clash.detail_title', { defaultValue: 'Clash details' })}
+      subtitle={
+        <span className="text-2xs">
+          {(row.a_name || row.a_stable_id) + ' ↔ ' + (row.b_name || row.b_stable_id)}
+        </span>
+      }
     >
-      <button
-        type="button"
-        aria-label={t('common.close', { defaultValue: 'Close' })}
-        onClick={onClose}
-        className="absolute inset-0 bg-black/30 backdrop-blur-[1px]"
-      />
-      <div className="relative flex h-full w-full max-w-md flex-col overflow-y-auto border-l border-border bg-surface-elevated shadow-2xl animate-slide-in-right">
-        <div className="flex items-start justify-between gap-3 border-b border-border-light p-4">
-          <div className="min-w-0">
-            <h2 className="flex items-center gap-2 text-sm font-semibold text-content-primary">
-              <MessageSquare className="h-4 w-4 text-oe-blue" />
-              {t('clash.detail_title', {
-                defaultValue: 'Clash details',
-              })}
-            </h2>
-            <p className="mt-1 truncate text-2xs text-content-tertiary">
-              {(row.a_name || row.a_stable_id) +
-                ' ↔ ' +
-                (row.b_name || row.b_stable_id)}
-            </p>
-          </div>
-          <button
-            type="button"
-            aria-label={t('common.close', { defaultValue: 'Close' })}
-            onClick={onClose}
-            className="rounded-md p-1 text-content-tertiary hover:bg-surface-secondary hover:text-content-primary"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
         <div className="space-y-5 p-4">
           {/* Quick 3D preview of the two clashing elements + a prominent
               jump into the full BIM viewer. Mirrors the BOQ grid
@@ -6062,7 +6022,7 @@ function ClashDetailPanel({
               auto-rotate); degrades to a hint when the model/element ids
               are missing or the GLB fails to load. */}
           <div>
-            <h3 className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-content-secondary">
+            <h3 className="oe-card-title mb-1.5 flex items-center gap-1.5">
               <Box className="h-3.5 w-3.5" />
               {t('clash.quick_preview', {
                 defaultValue: 'Quick 3D preview',
@@ -6101,23 +6061,26 @@ function ClashDetailPanel({
             </Button>
           </div>
 
-          {/* Assignee — free text (no user-picker dependency). */}
+          {/* Assignee: the project team is offered first; a typed role or name is still kept. */}
           <div>
             <label className="flex items-center gap-1.5 text-xs font-medium text-content-secondary">
               <User className="h-3.5 w-3.5" />
               {t('clash.assignee', { defaultValue: 'Assignee' })}
             </label>
             <div className="mt-1 flex items-center gap-2">
-              <input
-                type="text"
-                value={assignee}
-                maxLength={255}
-                placeholder={t('clash.assignee_ph', {
-                  defaultValue: 'e.g. MEP coordinator',
-                })}
-                onChange={(e) => setAssignee(e.target.value)}
-                className="h-8 min-w-0 flex-1 rounded-md border border-border bg-surface-primary px-2 text-sm"
-              />
+              <div className="min-w-0 flex-1">
+                <AssigneePicker
+                  value={{ name: assignee, userId: '', contactId: '' }}
+                  onChange={(next) => setAssignee(next.name.slice(0, 255))}
+                  projectId={projectId}
+                  inputClassName="oe-input w-full"
+                  placeholder={t('clash.assignee_ph', {
+                    defaultValue: 'e.g. MEP coordinator',
+                  })}
+                  ariaLabel={t('clash.assignee', { defaultValue: 'Assignee' })}
+                  testIdPrefix="clash-assignee"
+                />
+              </div>
               <Button
                 variant="secondary"
                 size="sm"
@@ -6142,7 +6105,7 @@ function ClashDetailPanel({
                 type="date"
                 value={due}
                 onChange={(e) => setDue(e.target.value)}
-                className="h-8 min-w-0 flex-1 rounded-md border border-border bg-surface-primary px-2 text-sm"
+                className="oe-input min-w-0 flex-1"
               />
               <Button
                 variant="secondary"
@@ -6167,10 +6130,10 @@ function ClashDetailPanel({
               when the watcher isn't in the project members list — a
               graceful degradation for cross-team coordination. */}
           <div>
-            <h3 className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-content-secondary">
+            <h3 className="oe-card-title mb-1.5 flex items-center gap-1.5">
               <Eye className="h-3.5 w-3.5" />
               {t('clash.watchers', { defaultValue: 'Watchers' })}
-              <span className="rounded-full bg-surface-secondary px-1.5 text-[10px] font-medium text-content-tertiary">
+              <span className="rounded-full bg-surface-secondary px-1.5 text-2xs font-medium text-content-tertiary">
                 {watchers.length}
               </span>
             </h3>
@@ -6178,7 +6141,7 @@ function ClashDetailPanel({
               {watchers.map((w) => (
                 <span
                   key={w}
-                  className="inline-flex items-center gap-1 rounded-full bg-surface-secondary px-2 py-0.5 text-[10px] font-medium text-content-secondary"
+                  className="inline-flex items-center gap-1 rounded-full bg-surface-secondary px-2 py-0.5 text-2xs font-medium text-content-secondary"
                   title={w}
                 >
                   {getUserName(w)}
@@ -6239,7 +6202,7 @@ function ClashDetailPanel({
               >
                 <MessageSquare className="h-3.5 w-3.5" />
                 {t('clash.comments', { defaultValue: 'Comments' })}
-                <span className="rounded-full bg-surface-secondary px-1.5 text-[10px] font-medium text-content-tertiary">
+                <span className="rounded-full bg-surface-secondary px-1.5 text-2xs font-medium text-content-tertiary">
                   {comments.length}
                 </span>
               </button>
@@ -6260,7 +6223,7 @@ function ClashDetailPanel({
               >
                 <History className="h-3.5 w-3.5" />
                 {t('clash.activity', { defaultValue: 'Activity' })}
-                <span className="rounded-full bg-surface-secondary px-1.5 text-[10px] font-medium text-content-tertiary">
+                <span className="rounded-full bg-surface-secondary px-1.5 text-2xs font-medium text-content-tertiary">
                   {activity.length}
                 </span>
               </button>
@@ -6326,7 +6289,7 @@ function ClashDetailPanel({
                   >
                     <History className="mt-0.5 h-3 w-3 shrink-0 text-content-tertiary" />
                     <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-1 text-[10px] text-content-tertiary">
+                      <div className="flex flex-wrap items-center gap-1 text-2xs text-content-tertiary">
                         <span className="font-medium text-content-secondary">
                           {getUserName(h.actor)}
                         </span>
@@ -6397,7 +6360,7 @@ function ClashDetailPanel({
                       setMentionOpen(false);
                     }
                   }}
-                  className="w-full resize-y rounded-md border border-border bg-surface-primary px-2 py-1.5 text-sm"
+                  className="oe-textarea w-full resize-y"
                 />
                 {mentionOpen && mentionCandidates.length > 0 && (
                   <div
@@ -6447,7 +6410,8 @@ function ClashDetailPanel({
           </div>
         </div>
 
-        <div className="mt-auto border-t border-border-light p-4">
+        <div className="mt-auto flex flex-wrap gap-2 border-t border-border-light p-4">
+          <CreateOpeningFromClashButton resultId={row.id} />
           <Link
             to={bimLink}
             className="inline-flex items-center gap-1.5 rounded-md bg-oe-blue/10 px-3 py-1.5 text-xs font-medium text-oe-blue hover:bg-oe-blue/20"
@@ -6458,8 +6422,7 @@ function ClashDetailPanel({
             })}
           </Link>
         </div>
-      </div>
-    </div>
+    </SideDrawer>
   );
 }
 
@@ -6492,7 +6455,7 @@ function renderCommentText(
     parts.push(
       <span
         key={`mention-${key++}`}
-        className="inline-flex items-center gap-0.5 rounded bg-oe-blue/10 px-1 py-px text-[11px] font-medium text-oe-blue"
+        className="inline-flex items-center gap-0.5 rounded bg-oe-blue/10 px-1 py-px text-2xs font-medium text-oe-blue"
         title={uid}
       >
         <AtSign className="h-2.5 w-2.5" />
@@ -6529,7 +6492,7 @@ function ClashCommentBubble({
         indent > 0 && 'ml-6 border-l-2 border-l-oe-blue/40',
       )}
     >
-      <div className="flex items-center justify-between gap-2 text-[10px] text-content-tertiary">
+      <div className="flex items-center justify-between gap-2 text-2xs text-content-tertiary">
         <span className="truncate font-medium text-content-secondary">
           {comment.author}
         </span>
@@ -6544,7 +6507,7 @@ function ClashCommentBubble({
         <button
           type="button"
           onClick={onReply}
-          className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium text-content-tertiary hover:bg-surface-primary hover:text-content-secondary"
+          className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-2xs font-medium text-content-tertiary hover:bg-surface-primary hover:text-content-secondary"
         >
           <Reply className="h-3 w-3" />
           {t('clash.reply', { defaultValue: 'Reply' })}
@@ -6593,7 +6556,7 @@ function CompareBucket({
         <span>{title}</span>
         <span
           className={clsx(
-            'rounded-full px-1.5 py-0.5 text-[10px] font-medium',
+            'rounded-full px-1.5 py-0.5 text-2xs font-medium',
             badge,
           )}
         >
@@ -6662,7 +6625,7 @@ function CompareSection({
   return (
     <Card padding="md" className="border-oe-blue/30">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-sm font-semibold text-content-primary">
+        <h2 className="oe-card-title flex items-center gap-2">
           <GitCompareArrows className="h-4 w-4 text-oe-blue" />
           {t('clash.compare_title', {
             defaultValue: 'Run-to-run comparison',
@@ -6696,7 +6659,7 @@ function CompareSection({
         <>
           <div className="mt-3 grid grid-cols-3 gap-2">
             <div className="rounded-lg bg-semantic-error-bg p-2 text-center">
-              <div className="text-lg font-bold tabular-nums text-semantic-error">
+              <div className="text-lg font-semibold tabular-nums text-semantic-error">
                 {data.stats.new}
               </div>
               <div className="text-2xs font-medium text-semantic-error">
@@ -6704,7 +6667,7 @@ function CompareSection({
               </div>
             </div>
             <div className="rounded-lg bg-semantic-success-bg p-2 text-center">
-              <div className="text-lg font-bold tabular-nums text-semantic-success">
+              <div className="text-lg font-semibold tabular-nums text-semantic-success">
                 {data.stats.resolved}
               </div>
               <div className="text-2xs font-medium text-semantic-success">
@@ -6714,7 +6677,7 @@ function CompareSection({
               </div>
             </div>
             <div className="rounded-lg bg-surface-secondary p-2 text-center">
-              <div className="text-lg font-bold tabular-nums text-content-primary">
+              <div className="text-lg font-semibold tabular-nums text-content-primary">
                 {data.stats.persistent}
               </div>
               <div className="text-2xs font-medium text-content-secondary">

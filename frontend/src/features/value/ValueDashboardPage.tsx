@@ -35,6 +35,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import {
+  Button,
   Card,
   Badge,
   EmptyState,
@@ -61,6 +62,7 @@ import { TimeFactorsEditor } from './TimeFactorsEditor';
 import { valueGuide } from './valueGuide';
 import type { Confidence, ValueSummary } from './types';
 import { fmtFixed } from '@/shared/lib/formatters';
+import { PageHeader } from '@/shared/ui/PageHeader';
 
 type BadgeVariant = 'neutral' | 'blue' | 'success' | 'warning' | 'error';
 
@@ -278,32 +280,32 @@ function SummaryView({ summary }: { summary: ValueSummary }) {
         })}
       >
         <Card className="overflow-hidden p-0">
-          <table className="w-full text-sm">
-            <thead className="bg-surface-secondary text-left text-xs uppercase tracking-wide text-content-tertiary">
+          <table className="oe-table">
+            <thead>
               <tr>
-                <th className="px-3 py-2">{t('value.col_currency', { defaultValue: 'Currency' })}</th>
-                <th className="px-3 py-2 text-right">{t('value.col_exposure', { defaultValue: 'Exposure managed' })}</th>
-                <th className="px-3 py-2 text-right">{t('value.col_chargeable', { defaultValue: 'Chargeable' })}</th>
-                <th className="px-3 py-2 text-right">{t('value.col_recovered', { defaultValue: 'Recovered' })}</th>
-                <th className="px-3 py-2 text-right">{t('value.col_rate', { defaultValue: 'Rate' })}</th>
-                <th className="px-3 py-2 text-right">{t('value.col_days', { defaultValue: 'Schedule (d)' })}</th>
+                <th>{t('value.col_currency', { defaultValue: 'Currency' })}</th>
+                <th className="text-right">{t('value.col_exposure', { defaultValue: 'Exposure managed' })}</th>
+                <th className="text-right">{t('value.col_chargeable', { defaultValue: 'Chargeable' })}</th>
+                <th className="text-right">{t('value.col_recovered', { defaultValue: 'Recovered' })}</th>
+                <th className="text-right">{t('value.col_rate', { defaultValue: 'Rate' })}</th>
+                <th className="text-right">{t('value.col_days', { defaultValue: 'Schedule (d)' })}</th>
               </tr>
             </thead>
             <tbody>
               {summary.by_currency.map((row) => (
-                <tr key={row.currency} className="border-t border-border-light">
-                  <td className="px-3 py-2 font-medium text-content-primary">{row.currency || '-'}</td>
-                  <td className="px-3 py-2 text-right">
+                <tr key={row.currency}>
+                  <td>{row.currency || '-'}</td>
+                  <td className="text-right">
                     <MoneyDisplay amount={row.overrun_exposure_managed} currency={row.currency} showCode />
                   </td>
-                  <td className="px-3 py-2 text-right">
+                  <td className="text-right">
                     <MoneyDisplay amount={row.chargeable_total} currency={row.currency} showCode />
                   </td>
-                  <td className="px-3 py-2 text-right">
+                  <td className="text-right">
                     <MoneyDisplay amount={row.recovered_total} currency={row.currency} showCode />
                   </td>
-                  <td className="px-3 py-2 text-right">{ratePct(row.recovery_rate)}</td>
-                  <td className="px-3 py-2 text-right">{row.schedule_days_managed}</td>
+                  <td className="text-right">{ratePct(row.recovery_rate)}</td>
+                  <td className="text-right">{row.schedule_days_managed}</td>
                 </tr>
               ))}
             </tbody>
@@ -366,14 +368,14 @@ function AdoptionView() {
         })}
       >
         <Card className="overflow-hidden p-0">
-          <table className="w-full text-sm">
-            <thead className="bg-surface-secondary text-left text-xs uppercase tracking-wide text-content-tertiary">
+          <table className="oe-table">
+            <thead>
               <tr>
-                <th className="px-3 py-2">{t('value.col_metric', { defaultValue: 'Outcome metric' })}</th>
-                <th className="px-3 py-2 text-right">{t('value.col_adopters', { defaultValue: 'Adopters' })}</th>
-                <th className="px-3 py-2 text-right">{t('value.col_others', { defaultValue: 'Others' })}</th>
-                <th className="px-3 py-2 text-center">{t('value.col_favours', { defaultValue: 'Favours' })}</th>
-                <th className="px-3 py-2 text-right">{t('value.col_confidence', { defaultValue: 'Confidence' })}</th>
+                <th>{t('value.col_metric', { defaultValue: 'Outcome metric' })}</th>
+                <th className="text-right">{t('value.col_adopters', { defaultValue: 'Adopters' })}</th>
+                <th className="text-right">{t('value.col_others', { defaultValue: 'Others' })}</th>
+                <th className="text-center">{t('value.col_favours', { defaultValue: 'Favours' })}</th>
+                <th className="text-right">{t('value.col_confidence', { defaultValue: 'Confidence' })}</th>
               </tr>
             </thead>
             <tbody>
@@ -382,13 +384,13 @@ function AdoptionView() {
                 const fmt = (v: number | null) =>
                   v == null ? '-' : isRate ? floatPct(v) : `${fmtFixed(v, 1)}d`;
                 return (
-                  <tr key={c.metric} className="border-t border-border-light">
-                    <td className="px-3 py-2 font-medium text-content-primary">
+                  <tr key={c.metric}>
+                    <td>
                       {METRIC_LABEL[c.metric] ?? humanize(c.metric)}
                     </td>
-                    <td className="px-3 py-2 text-right">{fmt(c.high_mean)}</td>
-                    <td className="px-3 py-2 text-right">{fmt(c.low_mean)}</td>
-                    <td className="px-3 py-2 text-center">
+                    <td className="text-right">{fmt(c.high_mean)}</td>
+                    <td className="text-right">{fmt(c.low_mean)}</td>
+                    <td className="text-center">
                       {c.favours_high == null ? (
                         <span className="text-content-tertiary">-</span>
                       ) : c.favours_high ? (
@@ -401,7 +403,7 @@ function AdoptionView() {
                         </Badge>
                       )}
                     </td>
-                    <td className="px-3 py-2 text-right">
+                    <td className="text-right">
                       <ConfidenceTag level={c.confidence} />
                     </td>
                   </tr>
@@ -445,7 +447,7 @@ function RegionalBenchmarksView() {
           <select
             value={metric}
             onChange={(e) => setMetric(e.target.value as (typeof REGIONAL_METRICS)[number])}
-            className="rounded-md border border-border-light bg-surface-primary px-2 py-1 text-sm text-content-primary"
+            className="oe-select"
           >
             {REGIONAL_METRICS.map((m) => (
               <option key={m} value={m}>
@@ -462,7 +464,7 @@ function RegionalBenchmarksView() {
             value={region}
             onChange={(e) => setRegion(e.target.value)}
             placeholder={t('value.benchmark_region_all', { defaultValue: 'All regions' })}
-            className="rounded-md border border-border-light bg-surface-primary px-2 py-1 text-sm text-content-primary"
+            className="oe-input"
           />
         </label>
       </div>
@@ -508,7 +510,7 @@ function RegionalBenchmarksView() {
                   ['value.bench_max', 'Max', port.max],
                 ] as const
               ).map(([key, label, val]) => (
-                <div key={key} className="rounded-md bg-surface-secondary px-2 py-2">
+                <div key={key} className="rounded-lg bg-surface-secondary px-2 py-2">
                   <div className="text-2xs uppercase tracking-wide text-content-tertiary">
                     {t(key, { defaultValue: label })}
                   </div>
@@ -571,7 +573,7 @@ function ChecklistView({ projectId }: { projectId: string }) {
           <select
             value={role}
             onChange={(e) => setRole(e.target.value as (typeof CHECKLIST_ROLES)[number])}
-            className="rounded-md border border-border-light bg-surface-primary px-2 py-1 text-sm text-content-primary"
+            className="oe-select"
           >
             {CHECKLIST_ROLES.map((r) => (
               <option key={r} value={r}>
@@ -673,33 +675,28 @@ export function ValueDashboardPage() {
 
   return (
     <div className="space-y-5 animate-fade-in print:space-y-3">
-      <header className="flex flex-wrap items-center gap-3">
-        <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-oe-blue/10 text-oe-blue">
-          <Trophy className="h-5 w-5" />
-        </span>
-        <div className="flex-1">
-          <h1 className="text-xl font-semibold text-content-primary">
-            {t('value.title', { defaultValue: 'Value Realized' })}
-          </h1>
-          <p className="text-sm text-content-tertiary">
-            {t('value.subtitle', {
-              defaultValue: 'What disciplined, assisted change management has bought - on your own data.',
-            })}
-          </p>
-        </div>
+      <PageHeader
+        srTitle={t('value.title', { defaultValue: 'Value Realized' })}
+        subtitle={t('value.subtitle', {
+          defaultValue: 'What disciplined, assisted change management has bought - on your own data.',
+        })}
+        actions={
+          <>
         <ModuleGuideButton content={valueGuide} className="print:hidden" />
         {isAdmin ? (
-          <button
+          <Button
             type="button"
+            variant="secondary"
             onClick={() => setFactorsOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-md border border-border-light bg-surface-primary px-3 py-1.5 text-sm font-medium text-content-secondary hover:bg-surface-secondary print:hidden"
+            className="print:hidden"
+            icon={<SlidersHorizontal className="h-4 w-4" />}
           >
-            <SlidersHorizontal className="h-4 w-4" />
             {t('value.edit_factors', { defaultValue: 'Hours-saved factors' })}
-          </button>
+          </Button>
         ) : null}
-        <button
+        <Button
           type="button"
+          variant="secondary"
           onClick={async () => {
             // Exporting the value case is the "generate a value report" action:
             // record it (project scope only) so the adoption checklist can flip
@@ -717,12 +714,14 @@ export function ValueDashboardPage() {
             }
             window.print();
           }}
-          className="inline-flex items-center gap-1.5 rounded-md border border-border-light bg-surface-primary px-3 py-1.5 text-sm font-medium text-content-secondary hover:bg-surface-secondary print:hidden"
+          className="print:hidden"
+          icon={<Printer className="h-4 w-4" />}
         >
-          <Printer className="h-4 w-4" />
           {t('value.print_case', { defaultValue: 'Value case' })}
-        </button>
-      </header>
+        </Button>
+          </>
+        }
+      />
 
       {isAdmin ? (
         <TimeFactorsEditor open={factorsOpen} onClose={() => setFactorsOpen(false)} />

@@ -12,8 +12,8 @@ import {
   Radar,
   Layers,
   ClipboardCheck,
-  Download,
   Activity,
+  Upload,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
@@ -40,13 +40,13 @@ export interface CoordinationTimelineProps {
 function IconForType({ type }: { type: string }) {
   switch (type) {
     case 'clash_run':
-      return <Radar size={16} className="text-amber-600" />;
+      return <Radar size={16} className="text-semantic-warning" />;
     case 'federation_created':
       return <Layers size={16} className="text-blue-600" />;
     case 'rule_pack_installed':
-      return <ClipboardCheck size={16} className="text-emerald-600" />;
+      return <ClipboardCheck size={16} className="text-semantic-success" />;
     case 'bcf_export':
-      return <Download size={16} className="text-purple-600" />;
+      return <Upload size={16} className="text-purple-600" />;
     default:
       return <Activity size={16} className="text-content-secondary" />;
   }
@@ -141,10 +141,10 @@ function TimelineRow({ event }: { event: CoordinationTimelineEvent }) {
 function SkeletonRow() {
   return (
     <li className="flex animate-pulse items-start gap-3 border-b border-border py-3 last:border-b-0">
-      <div className="h-4 w-4 rounded bg-slate-200" />
+      <div className="h-4 w-4 rounded bg-surface-tertiary" />
       <div className="flex-1">
-        <div className="h-3 w-2/3 rounded bg-slate-200" />
-        <div className="mt-2 h-3 w-1/4 rounded bg-slate-100" />
+        <div className="h-3 w-2/3 rounded bg-surface-tertiary" />
+        <div className="mt-2 h-3 w-1/4 rounded bg-surface-secondary" />
       </div>
     </li>
   );
@@ -190,7 +190,7 @@ export function CoordinationTimeline({
       data-testid="coordination-timeline"
       className="rounded-xl border border-border bg-surface p-4 shadow-sm"
     >
-      <h3 className="mb-3 text-base font-semibold text-content-primary">
+      <h3 className="oe-section-title mb-3">
         {t('coordination.timeline_title', {
           defaultValue: 'Recent Activity',
         })}

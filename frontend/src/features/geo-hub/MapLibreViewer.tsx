@@ -44,10 +44,12 @@ import Map, {
   NavigationControl,
   ScaleControl,
   AttributionControl,
+  type LayerProps,
   type MapRef,
   type MapLayerMouseEvent,
   type ViewStateChangeEvent,
 } from 'react-map-gl/maplibre';
+import type { FeatureCollection } from 'geojson';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import '@/shared/lib/mapLibre';
 
@@ -69,6 +71,7 @@ import {
   buildBasemapStyle,
   type BasemapId,
 } from './mapStyles';
+import { useMapLibreLocale } from '@/shared/lib/mapLibreLocale';
 
 type ViewerMode = 'global' | 'project' | 'development';
 
@@ -100,6 +103,46 @@ interface MapLibreViewerProps {
   /** While true a click on the map is handed to ``onMapClick``. */
   pickMode?: boolean;
   onMapClick?: (coords: { lat: number; lon: number }) => void;
+  /** Vector data drawn above the basemap (survey plans), each with its own layer styles. */
+  geojsonLayers?: GeoJsonLayer[];
+  /** Fit the camera to ``geojsonLayers`` once their data arrives. */
+  fitGeojson?: boolean;
+  /** Extra map layers (``Source``/``Layer``) drawn inside the map, e.g. survey parcels. */
+  children?: ReactNode;
+}
+
+export interface GeoJsonLayer {
+  id: string;
+  data: FeatureCollection;
+  layers: GeoJsonLayerSpec[];
+}
+
+/** Omit applied per member, so each layer type keeps its own paint and layout. */
+export type GeoJsonLayerSpec = LayerProps extends infer L ? (L extends unknown ? Omit<L, 'source'> & { id: string } : never) : never;
+
+/** [[west, south], [east, north]] of every coordinate in the collections, or null. */
+export function geojsonBounds(sets: GeoJsonLayer[]): [[number, number], [number, number]] | null {
+  let w = Infinity;
+  let s = Infinity;
+  let e = -Infinity;
+  let n = -Infinity;
+  const walk = (c: unknown): void => {
+    if (!Array.isArray(c)) return;
+    if (typeof c[0] === 'number' && typeof c[1] === 'number') {
+      w = Math.min(w, c[0]);
+      e = Math.max(e, c[0]);
+      s = Math.min(s, c[1]);
+      n = Math.max(n, c[1]);
+      return;
+    }
+    for (const x of c) walk(x);
+  };
+  for (const set of sets) {
+    for (const f of set.data.features) {
+      if (f.geometry && 'coordinates' in f.geometry) walk(f.geometry.coordinates);
+    }
+  }
+  return Number.isFinite(w) ? [[w, s], [e, n]] : null;
 }
 
 // Initial camera: whole-world for the global view, tighter once we have a
@@ -162,8 +205,12 @@ export function MapLibreViewer({
   anchor,
   pickMode = false,
   onMapClick,
+  geojsonLayers,
+  fitGeojson = false,
+  children,
 }: MapLibreViewerProps) {
   const { t } = useTranslation();
+  const mapLocale = useMapLibreLocale();
   const mapRef = useRef<MapRef>(null);
   const rafRef = useRef<number | null>(null);
   const meta = basemapMeta(basemap);
@@ -291,6 +338,18 @@ export function MapLibreViewer({
     });
   }, [searchPin]);
 
+  const geoBounds = useMemo(() => (fitGeojson && geojsonLayers ? geojsonBounds(geojsonLayers) : null), [fitGeojson, geojsonLayers]);
+  const geoBoundsKey = geoBounds ? geoBounds.flat().join(',') : '';
+  useEffect(() => {
+    if (!geoBounds) return;
+    const map = mapRef.current;
+    if (!map) return;
+    const fit = () => map.fitBounds(geoBounds, { padding: 40, maxZoom: 19, duration: 0 });
+    if (map.loaded()) fit();
+    else map.once('load', fit);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [geoBoundsKey]);
+
   useEffect(() => {
     return () => {
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
@@ -341,6 +400,7 @@ export function MapLibreViewer({
       data-pick-mode={pickMode ? 'on' : 'off'}
     >
       <Map
+        locale={mapLocale}
         ref={mapRef}
         initialViewState={initialView}
         mapStyle={buildBasemapStyle(basemap, theme)}
@@ -384,6 +444,14 @@ export function MapLibreViewer({
           </Source>
         ))}
 
+        {(geojsonLayers ?? []).map((set) => (
+          <Source key={set.id} id={`oe-geojson-${set.id}`} type="geojson" data={set.data}>
+            {set.layers.map((layer) => (
+              <Layer key={layer.id} {...(layer as LayerProps)} />
+            ))}
+          </Source>
+        ))}
+
         {/* Project pins. */}
         {mode === 'global' &&
           projects.map((p) => {
@@ -412,7 +480,7 @@ export function MapLibreViewer({
                     className="flex h-5 w-5 items-center justify-center rounded-full text-white shadow-md ring-2 ring-white"
                     style={{ backgroundColor: color }}
                   >
-                    <MapPin size={11} fill="currentColor" strokeWidth={0} />
+                    <MapPin size={12} fill="currentColor" strokeWidth={0} />
                   </span>
                 </button>
               </Marker>
@@ -474,13 +542,15 @@ export function MapLibreViewer({
                 aria-label={searchPin.name}
                 title={searchPin.name}
               >
-                <span className="absolute inset-0 rounded-full bg-sky-500/25 animate-ping" />
-                <span className="relative flex h-6 w-6 items-center justify-center rounded-full bg-sky-500 text-white shadow-lg ring-2 ring-white">
+                <span className="absolute inset-0 rounded-full bg-semantic-info/25 animate-ping" />
+                <span className="relative flex h-6 w-6 items-center justify-center rounded-full bg-semantic-info text-white shadow-lg ring-2 ring-white">
                   <MapPin size={14} fill="currentColor" strokeWidth={0} />
                 </span>
               </div>
             </Marker>
           )}
+
+        {children}
       </Map>
 
       {/* Floating chrome (rail / search / HUD / empty state) over the map. */}

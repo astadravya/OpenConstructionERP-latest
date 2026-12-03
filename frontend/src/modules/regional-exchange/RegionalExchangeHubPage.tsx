@@ -60,6 +60,8 @@ import { useToastStore } from '@/stores/useToastStore';
 import { useProjectContextStore } from '@/stores/useProjectContextStore';
 import { regionDisplayName } from '@/features/cases/regions';
 import { COUNTRY_TEMPLATES } from './regionalRegistry';
+import { useMarketScope } from '@/features/market/api';
+import { isCountryInScope } from '@/features/market/logic';
 import {
   IMPORT_ENDPOINT,
   exportEndpoint,
@@ -117,7 +119,7 @@ function MarketFlag({ code, size = 18 }: { code: string; size?: number }) {
   return (
     <span
       aria-hidden="true"
-      className="inline-flex h-[13px] min-w-[18px] items-center justify-center rounded-[2px] bg-surface-tertiary px-1 text-[9px] font-bold leading-none text-content-tertiary"
+      className="inline-flex h-[13px] min-w-[18px] items-center justify-center rounded-xs bg-surface-tertiary px-1 text-2xs font-semibold leading-none text-content-tertiary"
     >
       {code.toUpperCase()}
     </span>
@@ -142,7 +144,7 @@ function SupportChip({ level, direction }: { level: SupportLevel; direction: 'im
   return (
     <span className="inline-flex items-center gap-1 text-2xs text-content-tertiary">
       {level === 'native' ? (
-        <Check size={11} aria-hidden="true" className="text-emerald-600" />
+        <Check size={12} aria-hidden="true" className="text-semantic-success" />
       ) : null}
       {label}:{' '}
       <span className={level === 'native' ? 'font-semibold text-content-secondary' : ''}>
@@ -224,6 +226,7 @@ export default function RegionalExchangeHubPage() {
   const shown: ExchangeFormatInfo[] = useMemo(() => formatsForMarket(formats, market), [formats, market]);
   const selected = useMemo(() => formats.find((f) => f.format_id === formatId) ?? null, [formats, formatId]);
 
+  const { data: marketScope } = useMarketScope();
   const markets = useMemo(() => {
     // The union of what the catalogue reports and what we have a dedicated
     // screen for. The second half is what keeps this honest when the
@@ -233,14 +236,17 @@ export default function RegionalExchangeHubPage() {
     // typing the URL, which is the defect this page was written to close.
     const codes = new Set(marketsIn(formats));
     for (const tpl of COUNTRY_TEMPLATES) codes.add(tpl.countryCode.toUpperCase());
-    const named = [...codes].map((code) => ({ code, name: regionDisplayName(code, i18n.language) }));
+    // Only the tenant's markets (and the one already chosen); routes stay mounted for direct links.
+    const named = [...codes]
+      .filter((code) => code === market?.toUpperCase() || isCountryInScope(code, marketScope))
+      .map((code) => ({ code, name: regionDisplayName(code, i18n.language) }));
     named.sort((a, b) => a.name.localeCompare(b.name, i18n.language));
     const query = search.trim().toLowerCase();
     if (!query) return named;
     return named.filter(
       (entry) => entry.name.toLowerCase().includes(query) || entry.code.toLowerCase().includes(query),
     );
-  }, [formats, i18n.language, search]);
+  }, [formats, i18n.language, search, market, marketScope]);
 
   const specialist = useMemo(() => specialistPageFor(market), [market]);
 
@@ -383,12 +389,12 @@ export default function RegionalExchangeHubPage() {
       {/* ── Market strip ────────────────────────────────────────────── */}
       <section aria-label={t('exchange.markets', { defaultValue: 'Markets' })} className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-xs font-semibold text-content-secondary">
+          <h2 className="oe-card-title">
             {t('exchange.markets', { defaultValue: 'Markets' })}
           </h2>
           <label className="relative">
             <Search
-              size={13}
+              size={14}
               aria-hidden="true"
               className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-content-quaternary"
             />
@@ -399,7 +405,7 @@ export default function RegionalExchangeHubPage() {
               data-testid="exchange-market-search"
               placeholder={t('exchange.search_market', { defaultValue: 'Find a market' })}
               aria-label={t('exchange.search_market', { defaultValue: 'Find a market' })}
-              className="h-7 w-44 rounded-md border border-border-light bg-surface-primary pl-7 pr-2 text-2xs text-content-primary placeholder:text-content-quaternary focus:border-oe-blue focus:outline-none"
+              className="oe-input-sm w-44 pl-7 pr-2"
             />
           </label>
         </div>
@@ -469,7 +475,7 @@ export default function RegionalExchangeHubPage() {
 
       {/* ── Formats ─────────────────────────────────────────────────── */}
       <section aria-label={t('exchange.formats', { defaultValue: 'Formats' })} className="space-y-2">
-        <h2 className="text-xs font-semibold text-content-secondary">
+        <h2 className="oe-card-title">
           {market
             ? t('exchange.formats_in', {
                 defaultValue: 'Formats used in {{market}}',
@@ -529,7 +535,7 @@ export default function RegionalExchangeHubPage() {
         >
           <header className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
             <div className="min-w-0">
-              <h2 className="text-sm font-semibold text-content-primary">{selected.name}</h2>
+              <h2 className="oe-card-title">{selected.name}</h2>
               <p className="mt-0.5 text-2xs text-content-tertiary">
                 {selected.standard ? `${selected.standard} · ` : ''}
                 {selected.extensions.join(' ')}
@@ -550,7 +556,7 @@ export default function RegionalExchangeHubPage() {
                       : 'bg-surface-tertiary text-content-secondary hover:text-content-primary'
                   }`}
                 >
-                  {which === 'import' ? <Upload size={12} aria-hidden="true" /> : <Download size={12} aria-hidden="true" />}
+                  {which === 'import' ? <Download size={12} aria-hidden="true" /> : <Upload size={12} aria-hidden="true" />}
                   {which === 'import'
                     ? t('regional.tab_import', { defaultValue: 'Import' })
                     : t('regional.tab_export', { defaultValue: 'Export' })}
@@ -572,7 +578,7 @@ export default function RegionalExchangeHubPage() {
                   setBoqId('');
                 }}
                 data-testid="exchange-project"
-                className="h-8 w-full rounded-md border border-border-light bg-surface-primary px-2 text-xs text-content-primary"
+                className="oe-select w-full"
               >
                 <option value="">{t('common.select', { defaultValue: 'Select' })}</option>
                 {projects.map((p) => (
@@ -591,7 +597,7 @@ export default function RegionalExchangeHubPage() {
                 onChange={(e) => setBoqId(e.target.value)}
                 disabled={!projectId}
                 data-testid="exchange-boq"
-                className="h-8 w-full rounded-md border border-border-light bg-surface-primary px-2 text-xs text-content-primary disabled:opacity-50"
+                className="oe-select w-full"
               >
                 <option value="">{t('common.select', { defaultValue: 'Select' })}</option>
                 {boqs.map((b) => (
@@ -644,9 +650,9 @@ export default function RegionalExchangeHubPage() {
                       data-testid="exchange-import"
                     >
                       {busy ? (
-                        <Loader2 size={13} aria-hidden="true" className="animate-spin" />
+                        <Loader2 size={14} aria-hidden="true" className="animate-spin" />
                       ) : (
-                        <Upload size={13} aria-hidden="true" />
+                        <Download size={14} aria-hidden="true" />
                       )}
                       {t('exchange.choose_file', { defaultValue: 'Choose a file' })}
                     </Button>
@@ -659,7 +665,7 @@ export default function RegionalExchangeHubPage() {
                 )}
 
                 {outcome ? (
-                  <div className="rounded-lg bg-surface-secondary p-2.5 text-2xs" data-testid="exchange-outcome">
+                  <div className="rounded-lg bg-surface-secondary p-2 text-2xs" data-testid="exchange-outcome">
                     <p className="text-content-secondary">
                       {outcome.imported === null
                         ? t('exchange.import_count_unknown', {
@@ -706,9 +712,9 @@ export default function RegionalExchangeHubPage() {
                     data-testid="exchange-export"
                   >
                     {busy ? (
-                      <Loader2 size={13} aria-hidden="true" className="animate-spin" />
+                      <Loader2 size={14} aria-hidden="true" className="animate-spin" />
                     ) : (
-                      <Download size={13} aria-hidden="true" />
+                      <Upload size={14} aria-hidden="true" />
                     )}
                     {t('exchange.download_as', { defaultValue: 'Download as {{format}}', format: selected.name })}
                   </Button>

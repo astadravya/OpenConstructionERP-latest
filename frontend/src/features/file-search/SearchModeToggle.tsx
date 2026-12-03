@@ -51,14 +51,14 @@ export function SearchModeToggle({ mode, onChange, className }: SearchModeToggle
         id="filename"
         active={mode === 'filename'}
         onClick={() => onChange('filename')}
-        icon={<Type size={11} />}
+        icon={<Type size={12} />}
         label={t('files.search.mode_filename', { defaultValue: 'Filename' })}
       />
       <ModeButton
         id="content"
         active={mode === 'content'}
         onClick={() => onChange('content')}
-        icon={<FileSearch size={11} />}
+        icon={<FileSearch size={12} />}
         label={t('files.search.mode_content', { defaultValue: 'Content' })}
       />
     </div>
@@ -84,7 +84,7 @@ function ModeButton({ id, active, onClick, icon, label }: ModeButtonProps) {
       tabIndex={active ? 0 : -1}
       onClick={onClick}
       className={clsx(
-        'inline-flex items-center gap-1 h-6 px-2 rounded-full text-[11px] font-medium transition-colors',
+        'inline-flex items-center gap-1 h-6 px-2 rounded-full text-2xs font-medium transition-colors',
         active
           ? 'bg-oe-blue text-white'
           : 'text-content-secondary hover:bg-surface-secondary',

@@ -17,6 +17,7 @@ import { useToastStore } from '@/stores/useToastStore';
 
 import { createSnapshot, type Snapshot, type SnapshotError } from './api';
 import { formatFileSize } from '@/shared/lib/formatters';
+import { useDismiss } from '@/shared/hooks/useDismiss';
 
 const SUPPORTED_EXTENSIONS = ['ifc', 'rvt', 'dwg'] as const;
 const MAX_BYTES = 200 * 1024 * 1024;
@@ -114,24 +115,25 @@ export function SnapshotCreateModal({
     if (canSubmit) mutation.mutate();
   };
 
+  const dismiss = useDismiss({ onClose });
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4"
+    <div {...dismiss}
+      className="fixed inset-0 z-modal flex items-center justify-center bg-black/40 px-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
       data-testid="snapshot-create-modal"
     >
-      <div className="w-full max-w-lg rounded-lg border border-border-light bg-surface-primary shadow-xl">
+      <div className="w-full max-w-lg rounded-2xl border border-border-light bg-surface-elevated shadow-xl">
         <div className="flex items-center justify-between border-b border-border-light px-5 py-3">
-          <h2 className="text-sm font-semibold text-content-primary">
+          <h2 className="oe-card-title">
             {t('dashboards.create_snapshot', { defaultValue: 'Create snapshot' })}
           </h2>
           <button
             type="button"
             onClick={onClose}
             className="rounded p-1 text-content-tertiary hover:bg-surface-secondary hover:text-content-primary"
-            aria-label="close"
+            aria-label={t('common.close', { defaultValue: 'Close' })}
           >
             <X className="h-4 w-4" />
           </button>
@@ -192,7 +194,7 @@ export function SnapshotCreateModal({
                       key={`${f.name}-${i}`}
                       className={`flex items-center gap-2 rounded border px-2 py-1 text-xs ${
                         bad
-                          ? 'border-rose-400/50 bg-rose-50 text-rose-700'
+                          ? 'border-semantic-error/50 bg-semantic-error-bg text-semantic-error'
                           : 'border-border-light bg-surface-secondary text-content-secondary'
                       }`}
                     >
@@ -204,8 +206,8 @@ export function SnapshotCreateModal({
                       <button
                         type="button"
                         onClick={() => removeFile(i)}
-                        className="text-content-tertiary hover:text-rose-500"
-                        aria-label="remove"
+                        className="text-content-tertiary hover:text-semantic-error"
+                        aria-label={t('common.remove', { defaultValue: 'Remove' })}
                       >
                         <Trash2 className="h-3 w-3" />
                       </button>
@@ -216,7 +218,7 @@ export function SnapshotCreateModal({
             )}
 
             {invalidFiles.length > 0 && (
-              <p className="mt-2 text-xs text-rose-600">
+              <p className="mt-2 text-xs text-semantic-error">
                 {t('dashboards.snapshot_invalid_hint', {
                   defaultValue:
                     'Remove unsupported or oversized files (IFC/RVT/DWG only, ≤ 200 MB each).',

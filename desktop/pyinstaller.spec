@@ -199,6 +199,8 @@ _MODULE_LAYERS = (
     "pipeline_nodes",
     "repairs",
     "schema",
+    "billing_forms",
+    "hooks",
 )
 
 if modules_dir.is_dir():
@@ -310,6 +312,7 @@ _COMMUNITY_PACKS = (
     "france-fr",
     "germany-de",
     "greece-gr",
+    "hongkong-hk",
     "hungary-hu",
     "india-cpwd",
     "indonesia-id",
@@ -324,6 +327,7 @@ _COMMUNITY_PACKS = (
     "norway-no",
     "nzs",
     "pakistan-pk",
+    "peru-pe",
     "poland-pl",
     "portugal-pt",
     "renewables-epc",

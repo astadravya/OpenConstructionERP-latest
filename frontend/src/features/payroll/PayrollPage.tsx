@@ -21,12 +21,12 @@ import {
   Send,
   BookCheck,
   Scale,
-  Download,
   ExternalLink,
   AlertTriangle,
   MinusCircle,
   Trash2,
   HandCoins,
+  Upload,
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
@@ -172,7 +172,7 @@ function HowPayrollWorks() {
   return (
     <CollapsibleSection
       storageKey="payroll.how"
-      icon={<Network size={15} className="text-oe-blue" />}
+      icon={<Network size={16} className="text-oe-blue" />}
       title={t('payroll.flow_title', { defaultValue: 'How payroll fits together' })}
     >
       <p className="text-xs text-content-tertiary">
@@ -182,12 +182,12 @@ function HowPayrollWorks() {
         })}
       </p>
 
-      <ol className="mt-3 flex flex-col gap-2 lg:flex-row lg:items-stretch">
+      <ol className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 2xl:flex 2xl:flex-row 2xl:items-stretch">
         {steps.map((s, i) => (
           <Fragment key={s.title}>
             <li className="flex-1 rounded-lg border border-border-light bg-surface-secondary/40 p-3">
               <div className="flex items-center gap-2">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-oe-blue-subtle text-2xs font-bold text-oe-blue-text">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-oe-blue-subtle text-2xs font-semibold text-oe-blue-text">
                   {i + 1}
                 </span>
                 <span className="flex items-center gap-1 text-xs font-semibold text-content-primary">
@@ -200,7 +200,7 @@ function HowPayrollWorks() {
             {i < steps.length - 1 && (
               <li
                 aria-hidden="true"
-                className="hidden shrink-0 items-center self-center text-content-quaternary lg:flex"
+                className="hidden shrink-0 items-center self-center text-content-quaternary 2xl:flex"
               >
                 <ArrowRight size={16} />
               </li>
@@ -241,7 +241,7 @@ const DEDUCTION_TYPES: DeductionType[] = ['tax', 'social', 'pension', 'other'];
 
 /** Tailwind classes mirroring the design-system Input, for native selects. */
 const SELECT_CLASS =
-  'h-9 rounded-lg border border-border bg-surface-primary px-2 text-sm text-content-primary ' +
+  'oe-select' +
   'transition-all duration-normal ease-oe hover:border-content-tertiary ' +
   'focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue';
 
@@ -307,7 +307,7 @@ function DeductionEditor({
           {deductions.map((d: PayrollDeduction) => (
             <li
               key={d.id}
-              className="flex items-center justify-between gap-2 rounded-md bg-surface-primary px-2 py-1.5 text-xs"
+              className="flex items-center justify-between gap-2 rounded-lg bg-surface-primary px-2 py-1.5 text-xs"
             >
               <span className="flex min-w-0 items-center gap-2">
                 <Badge variant="neutral">{typeLabel(d.deduction_type)}</Badge>
@@ -753,8 +753,8 @@ export default function PayrollPage() {
       {/* Labour cost rollup (surfaced beside the cost model) */}
       <Card className="p-4">
         <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400">
-            <Coins size={18} />
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-semantic-warning-bg text-semantic-warning">
+            <Coins size={20} />
           </div>
           <div className="flex-1">
             <p className="text-xs uppercase tracking-wide text-content-tertiary">
@@ -783,7 +783,7 @@ export default function PayrollPage() {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card className="p-0">
           <div className="border-b border-border-light px-4 py-3">
-            <h2 className="text-sm font-semibold text-content-primary">
+            <h2 className="oe-card-title">
               {t('payroll.batches', { defaultValue: 'Pay batches' })}
             </h2>
           </div>
@@ -871,7 +871,7 @@ export default function PayrollPage() {
         {/* Entries for the selected batch */}
         <Card className="p-0">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-light px-4 py-3">
-            <h2 className="flex items-center gap-2 text-sm font-semibold text-content-primary">
+            <h2 className="oe-card-title flex items-center gap-2">
               <Users size={16} />
               {t('payroll.entries', { defaultValue: 'Entries' })}
             </h2>
@@ -893,7 +893,7 @@ export default function PayrollPage() {
                   onClick={() => void handleExport(selectedBatchId, 'csv')}
                   aria-label={t('payroll.export_csv', { defaultValue: 'Export CSV' })}
                 >
-                  <Download size={16} />
+                  <Upload size={16} />
                   {t('payroll.export_csv', { defaultValue: 'Export CSV' })}
                 </Button>
                 <Button
@@ -902,7 +902,7 @@ export default function PayrollPage() {
                   onClick={() => void handleExport(selectedBatchId, 'json')}
                   aria-label={t('payroll.export_json', { defaultValue: 'Export JSON' })}
                 >
-                  <Download size={16} />
+                  <Upload size={16} />
                   {t('payroll.export_json', { defaultValue: 'Export JSON' })}
                 </Button>
                 {canSubmit && (
@@ -967,7 +967,7 @@ export default function PayrollPage() {
               </div>
               <div>
                 <p className="flex items-center gap-1 text-2xs uppercase tracking-wide text-content-tertiary">
-                  <MinusCircle size={11} />
+                  <MinusCircle size={12} />
                   {t('payroll.summary_deductions', { defaultValue: 'Deductions' })}
                 </p>
                 <p className="text-sm font-semibold tabular-nums text-content-primary">
@@ -976,7 +976,7 @@ export default function PayrollPage() {
               </div>
               <div>
                 <p className="flex items-center gap-1 text-2xs uppercase tracking-wide text-content-tertiary">
-                  <HandCoins size={11} />
+                  <HandCoins size={12} />
                   {t('payroll.summary_net', { defaultValue: 'Net pay' })}
                 </p>
                 <p className="text-sm font-semibold tabular-nums text-oe-blue">
@@ -1000,24 +1000,24 @@ export default function PayrollPage() {
                 </Badge>
               </div>
               <div className="overflow-x-auto">
-                <table className="w-full text-xs">
+                <table className="oe-table oe-table-compact text-xs">
                   <thead>
-                    <tr className="text-left text-content-tertiary">
-                      <th className="px-2 py-1">{t('payroll.reconcile_col.worker', { defaultValue: 'Worker' })}</th>
-                      <th className="px-2 py-1">{t('payroll.reconcile_col.date', { defaultValue: 'Date' })}</th>
-                      <th className="px-2 py-1 text-right">{t('payroll.reconcile_col.batch', { defaultValue: 'Batch h' })}</th>
-                      <th className="px-2 py-1 text-right">{t('payroll.reconcile_col.source', { defaultValue: 'Field h' })}</th>
-                      <th className="px-2 py-1 text-right">{t('payroll.reconcile_col.delta', { defaultValue: 'Delta' })}</th>
+                    <tr>
+                      <th>{t('payroll.reconcile_col.worker', { defaultValue: 'Worker' })}</th>
+                      <th>{t('payroll.reconcile_col.date', { defaultValue: 'Date' })}</th>
+                      <th className="text-right">{t('payroll.reconcile_col.batch', { defaultValue: 'Batch h' })}</th>
+                      <th className="text-right">{t('payroll.reconcile_col.source', { defaultValue: 'Field h' })}</th>
+                      <th className="text-right">{t('payroll.reconcile_col.delta', { defaultValue: 'Delta' })}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {reconciliation.rows.map((r, i) => (
-                      <tr key={`${r.worker_key}-${r.work_date}-${i}`} className={r.matched ? '' : 'text-amber-600'}>
-                        <td className="px-2 py-1">{r.worker_key}</td>
-                        <td className="px-2 py-1">{r.work_date ?? '-'}</td>
-                        <td className="px-2 py-1 text-right tabular-nums">{r.batch_hours}</td>
-                        <td className="px-2 py-1 text-right tabular-nums">{r.source_hours}</td>
-                        <td className="px-2 py-1 text-right tabular-nums">{r.delta_hours}</td>
+                      <tr key={`${r.worker_key}-${r.work_date}-${i}`} className={r.matched ? '' : 'text-semantic-warning'}>
+                        <td>{r.worker_key}</td>
+                        <td>{r.work_date ?? '-'}</td>
+                        <td className="text-right tabular-nums">{r.batch_hours}</td>
+                        <td className="text-right tabular-nums">{r.source_hours}</td>
+                        <td className="text-right tabular-nums">{r.delta_hours}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -1037,17 +1037,17 @@ export default function PayrollPage() {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="oe-table">
                 <thead>
-                  <tr className="border-b border-border-light text-left text-xs uppercase tracking-wide text-content-tertiary">
-                    <th className="px-4 py-2">{t('payroll.col.worker', { defaultValue: 'Worker' })}</th>
-                    <th className="px-4 py-2">{t('payroll.col.date', { defaultValue: 'Date' })}</th>
-                    <th className="px-4 py-2 text-right">{t('payroll.col.hours', { defaultValue: 'Hours' })}</th>
-                    <th className="px-4 py-2 text-right">{t('payroll.col.rate', { defaultValue: 'Rate' })}</th>
-                    <th className="px-4 py-2 text-right">{t('payroll.col.amount', { defaultValue: 'Gross' })}</th>
-                    <th className="px-4 py-2 text-right">{t('payroll.col.deductions', { defaultValue: 'Deductions' })}</th>
-                    <th className="px-4 py-2 text-right">{t('payroll.col.net', { defaultValue: 'Net' })}</th>
-                    <th className="px-4 py-2 w-10" aria-hidden="true" />
+                  <tr>
+                    <th>{t('payroll.col.worker', { defaultValue: 'Worker' })}</th>
+                    <th>{t('payroll.col.date', { defaultValue: 'Date' })}</th>
+                    <th className="text-right">{t('payroll.col.hours', { defaultValue: 'Hours' })}</th>
+                    <th className="text-right">{t('payroll.col.rate', { defaultValue: 'Rate' })}</th>
+                    <th className="text-right">{t('payroll.col.amount', { defaultValue: 'Gross' })}</th>
+                    <th className="text-right">{t('payroll.col.deductions', { defaultValue: 'Deductions' })}</th>
+                    <th className="text-right">{t('payroll.col.net', { defaultValue: 'Net' })}</th>
+                    <th className="w-10" aria-hidden="true" />
                   </tr>
                 </thead>
                 <tbody>
@@ -1061,8 +1061,8 @@ export default function PayrollPage() {
                     const isOpen = Boolean(expandedEntries[e.id]);
                     return (
                       <Fragment key={e.id}>
-                        <tr className="border-b border-border-light">
-                          <td className="px-4 py-2 text-content-primary">
+                        <tr>
+                          <td>
                             {e.resource_id ? (
                               <Link
                                 to={`/resources?resourceId=${encodeURIComponent(e.resource_id)}`}
@@ -1072,29 +1072,29 @@ export default function PayrollPage() {
                                 })}
                               >
                                 {e.worker}
-                                <ExternalLink size={11} className="opacity-70" />
+                                <ExternalLink size={12} className="opacity-70" />
                               </Link>
                             ) : (
                               e.worker
                             )}
                           </td>
-                          <td className="px-4 py-2 text-content-secondary">
+                          <td className="text-content-secondary">
                             {e.work_date ? <DateDisplay value={e.work_date} format="date" /> : '-'}
                           </td>
-                          <td className="px-4 py-2 text-right tabular-nums">{hours(e.hours)}</td>
-                          <td className="px-4 py-2 text-right tabular-nums">{money(e.rate, ccy)}</td>
-                          <td className="px-4 py-2 text-right tabular-nums">{money(e.amount, ccy)}</td>
-                          <td className="px-4 py-2 text-right tabular-nums text-content-secondary">
+                          <td className="text-right tabular-nums">{hours(e.hours)}</td>
+                          <td className="text-right tabular-nums">{money(e.rate, ccy)}</td>
+                          <td className="text-right tabular-nums">{money(e.amount, ccy)}</td>
+                          <td className="text-right tabular-nums text-content-secondary">
                             {dedTotal > 0 ? `-${money(dedTotal, ccy)}` : '-'}
                           </td>
-                          <td className="px-4 py-2 text-right font-medium tabular-nums text-content-primary">
+                          <td className="text-right font-medium tabular-nums">
                             {money(e.net_amount, ccy)}
                           </td>
-                          <td className="px-2 py-2 text-right">
+                          <td className="text-right">
                             <button
                               type="button"
                               onClick={() => toggleEntry(e.id)}
-                              className="inline-flex items-center gap-0.5 rounded-md px-1.5 py-1 text-xs text-content-tertiary transition hover:bg-surface-secondary hover:text-content-primary"
+                              className="inline-flex items-center gap-0.5 rounded-lg px-1.5 py-1 text-xs text-content-tertiary transition hover:bg-surface-secondary hover:text-content-primary"
                               aria-expanded={isOpen}
                               aria-label={t('payroll.toggle_deductions', {
                                 defaultValue: 'Show deductions',
@@ -1106,8 +1106,8 @@ export default function PayrollPage() {
                           </td>
                         </tr>
                         {isOpen && (
-                          <tr className="border-b border-border-light bg-surface-secondary/30">
-                            <td colSpan={8} className="px-4 py-3">
+                          <tr className="bg-surface-secondary/30">
+                            <td colSpan={8}>
                               <DeductionEditor
                                 entry={e}
                                 currency={ccy}
@@ -1124,7 +1124,7 @@ export default function PayrollPage() {
                   })}
                   {(batchDetailQuery.data?.entries ?? []).length === 0 && (
                     <tr>
-                      <td colSpan={8} className="px-4 py-6 text-center text-content-tertiary">
+                      <td colSpan={8} className="py-6 text-center text-content-tertiary">
                         {t('payroll.no_entries', { defaultValue: 'This batch has no entries.' })}
                       </td>
                     </tr>

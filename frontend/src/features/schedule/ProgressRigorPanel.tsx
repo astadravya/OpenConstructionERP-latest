@@ -101,9 +101,9 @@ function EvmWarnings({ warnings }: { warnings: EvmWarningKey[] }) {
       {warnings.map((w) => (
         <div
           key={w}
-          className="flex items-start gap-2 rounded-md bg-amber-50 px-2.5 py-1.5 text-xs text-amber-800 ring-1 ring-amber-200"
+          className="flex items-start gap-2 rounded-md bg-semantic-warning-bg px-2.5 py-1.5 text-xs text-semantic-warning ring-1 ring-semantic-warning/30"
         >
-          <AlertTriangle size={13} className="mt-0.5 shrink-0" />
+          <AlertTriangle size={14} className="mt-0.5 shrink-0" />
           <span>{warningText(w, t)}</span>
         </div>
       ))}
@@ -172,7 +172,7 @@ export function ProgressRigorPanel({ scheduleId, activities, currency, dataDate 
         <div className="flex flex-wrap items-end justify-between gap-3 p-4">
           <div>
             <div className="flex items-center gap-1.5 text-sm font-semibold text-content-primary">
-              <CalendarClock size={15} /> {t('schedule.live_pv', { defaultValue: 'Live planned value' })}
+              <CalendarClock size={16} /> {t('schedule.live_pv', { defaultValue: 'Live planned value' })}
             </div>
             <p className="mt-0.5 text-xs text-content-secondary">
               {t('schedule.live_pv_hint', {
@@ -192,7 +192,7 @@ export function ProgressRigorPanel({ scheduleId, activities, currency, dataDate 
             </label>
             <Button
               variant="primary"
-              icon={<CalendarClock size={15} />}
+              icon={<CalendarClock size={16} />}
               loading={advance.isPending}
               onClick={() => advance.mutate()}
             >
@@ -222,13 +222,13 @@ export function ProgressRigorPanel({ scheduleId, activities, currency, dataDate 
       {/* ── Activity picker ─────────────────────────────────────────────── */}
       <Card>
         <div className="flex flex-wrap items-center gap-2 p-3">
-          <label className="text-xs font-medium text-content-secondary">
+          <label className="oe-label">
             {t('schedule.activity', { defaultValue: 'Activity' })}
           </label>
           <select
             value={selected?.id ?? ''}
             onChange={(e) => setSelectedId(e.target.value)}
-            className="min-w-[16rem] flex-1 rounded-md border border-border-light bg-surface-primary px-2.5 py-1.5 text-sm"
+            className="oe-select min-w-[16rem] flex-1"
           >
             {activities.map((a) => (
               <option key={a.id} value={a.id}>
@@ -246,9 +246,9 @@ export function ProgressRigorPanel({ scheduleId, activities, currency, dataDate 
 function PvStat({ label, value, loading }: { label: string; value: string; loading: boolean }) {
   return (
     <div className="bg-surface-primary px-4 py-3">
-      <div className="text-[11px] uppercase tracking-wide text-content-tertiary">{label}</div>
+      <div className="text-2xs uppercase tracking-wide text-content-tertiary">{label}</div>
       <div className="mt-0.5 text-base font-semibold text-content-primary">
-        {loading ? <Loader2 size={15} className="animate-spin" /> : value}
+        {loading ? <Loader2 size={16} className="animate-spin" /> : value}
       </div>
     </div>
   );
@@ -353,7 +353,7 @@ function ActivityProgressEditor({ scheduleId, activityId }: { scheduleId: string
   if (seed.isLoading || !view) {
     return (
       <div className="flex items-center gap-2 p-6 text-sm text-content-secondary">
-        <Loader2 size={15} className="animate-spin" /> {t('common.loading', { defaultValue: 'Loading…' })}
+        <Loader2 size={16} className="animate-spin" /> {t('common.loading', { defaultValue: 'Loading…' })}
       </div>
     );
   }
@@ -369,7 +369,7 @@ function ActivityProgressEditor({ scheduleId, activityId }: { scheduleId: string
             {t(`schedule.status_${view.status}`, { defaultValue: view.status })}
           </Badge>
           {suspended && view.suspended_at && (
-            <span className="text-xs text-amber-700">
+            <span className="text-xs text-semantic-warning">
               {t('schedule.suspended_since', { defaultValue: 'Suspended since {{date}}', date: view.suspended_at })}
               {view.suspend_reason ? ` - ${view.suspend_reason}` : ''}
             </span>
@@ -381,11 +381,11 @@ function ActivityProgressEditor({ scheduleId, activityId }: { scheduleId: string
           )}
         </div>
         {suspended ? (
-          <Button variant="secondary" icon={<PlayCircle size={15} />} onClick={() => suspendResume.mutate('resume')} loading={suspendResume.isPending}>
+          <Button variant="secondary" icon={<PlayCircle size={16} />} onClick={() => suspendResume.mutate('resume')} loading={suspendResume.isPending}>
             {t('schedule.resume', { defaultValue: 'Resume' })}
           </Button>
         ) : (
-          <Button variant="ghost" icon={<PauseCircle size={15} />} onClick={() => suspendResume.mutate('suspend')} loading={suspendResume.isPending}>
+          <Button variant="ghost" icon={<PauseCircle size={16} />} onClick={() => suspendResume.mutate('suspend')} loading={suspendResume.isPending}>
             {t('schedule.suspend', { defaultValue: 'Suspend' })}
           </Button>
         )}
@@ -610,7 +610,7 @@ function StepChecklist({
       </div>
       {loading ? (
         <div className="flex items-center gap-2 p-3 text-xs text-content-secondary">
-          <Loader2 size={13} className="animate-spin" /> {t('common.loading', { defaultValue: 'Loading…' })}
+          <Loader2 size={14} className="animate-spin" /> {t('common.loading', { defaultValue: 'Loading…' })}
         </div>
       ) : (
         <ul className="divide-y divide-border-light">
@@ -622,7 +622,7 @@ function StepChecklist({
                 className="min-w-[10rem] flex-1"
                 aria-label={t('schedule.step_name', { defaultValue: 'Step name' })}
               />
-              <label className="flex items-center gap-1 text-[11px] text-content-tertiary">
+              <label className="flex items-center gap-1 text-2xs text-content-tertiary">
                 {t('schedule.step_weight', { defaultValue: 'Weight' })}
                 <Input
                   type="number"
@@ -632,7 +632,7 @@ function StepChecklist({
                   className="w-16"
                 />
               </label>
-              <label className="flex items-center gap-1 text-[11px] text-content-tertiary">
+              <label className="flex items-center gap-1 text-2xs text-content-tertiary">
                 %
                 <Input
                   type="number"
@@ -648,7 +648,7 @@ function StepChecklist({
                 title={t('schedule.milestone', { defaultValue: 'Milestone' })}
                 aria-pressed={s.is_milestone}
                 onClick={() => update.mutate({ id: s.id, data: { is_milestone: !s.is_milestone } })}
-                className={`rounded p-1 ${s.is_milestone ? 'text-amber-600' : 'text-content-tertiary hover:text-content-secondary'}`}
+                className={`rounded p-1 ${s.is_milestone ? 'text-semantic-warning' : 'text-content-tertiary hover:text-content-secondary'}`}
               >
                 <Flag size={14} />
               </button>
@@ -656,7 +656,7 @@ function StepChecklist({
                 type="button"
                 title={t('common.delete', { defaultValue: 'Delete' })}
                 onClick={() => remove.mutate(s.id)}
-                className="rounded p-1 text-content-tertiary hover:text-red-600"
+                className="rounded p-1 text-content-tertiary hover:text-semantic-error"
               >
                 <Trash2 size={14} />
               </button>

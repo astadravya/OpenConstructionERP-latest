@@ -175,6 +175,9 @@ interface Props {
    * the drawing's own size.
    */
   textDisplay?: TextDisplayState;
+  /** Draw lines at their authored weight (DXF 370) rather than all at 1 px.
+   *  Display only, like `textDisplay`. Omitted = shown. */
+  showLineWeights?: boolean;
 }
 
 export function DxfViewer({
@@ -200,6 +203,7 @@ export function DxfViewer({
   activeSearchBox,
   focusTarget,
   textDisplay,
+  showLineWeights = true,
 }: Props) {
   const drawingScaleRef = useRef(drawingScale);
   drawingScaleRef.current = drawingScale;
@@ -208,6 +212,8 @@ export function DxfViewer({
   // re-renders, which is what marks the canvas dirty (see `dirtyRef`).
   const textDisplayRef = useRef(textDisplay);
   textDisplayRef.current = textDisplay;
+  const showLineWeightsRef = useRef(showLineWeights);
+  showLineWeightsRef.current = showLineWeights;
   const calibrationOverlayRef = useRef(calibrationOverlay);
   calibrationOverlayRef.current = calibrationOverlay;
   const calibrationRef = useRef(calibration);
@@ -627,6 +633,11 @@ export function DxfViewer({
         ch,
         blockDefs,
         textDisplayRef.current,
+        {
+          visible: showLineWeightsRef.current,
+          // Weights are sized for the fitted view and grow as the reader zooms in.
+          refScale: extentsRef.current ? zoomToFit(extentsRef.current, cw, ch, 24).scale : undefined,
+        },
       );
 
       // Draw secondary selection halos for additional selected entities (multi-select)
@@ -1270,8 +1281,8 @@ export function DxfViewer({
       <div
         ref={coordReadoutRef}
         style={{ display: 'none' }}
-        className="absolute bottom-3 left-3 h-7 px-2.5 rounded-lg bg-white/10 backdrop-blur-sm
-                   text-white/40 text-[10px] font-mono flex items-center whitespace-pre
+        className="absolute bottom-3 left-3 h-7 px-2.5 rounded-lg bg-black/50
+                   text-white/60 text-2xs font-mono flex items-center whitespace-pre
                    border border-white/10 select-none pointer-events-none"
       />
       {/* Bottom-right overlay: zoom level + Fit button */}
@@ -1288,7 +1299,7 @@ export function DxfViewer({
               never blank between mount and the first frame. */}
           <span
             ref={zoomReadoutRef}
-            className="h-8 px-2.5 rounded-lg bg-white/10 backdrop-blur-sm text-white/50 text-[11px]
+            className="h-8 px-2.5 rounded-lg bg-black/50 text-white/60 text-2xs
                        font-mono flex items-center border border-white/10 select-none"
           >
             {Math.round(vpRef.current.scale * 100)}%
@@ -1296,8 +1307,8 @@ export function DxfViewer({
           <button
             onClick={handleFitAll}
             className="h-8 px-2.5 rounded-lg
-                       bg-white/10 hover:bg-white/20 backdrop-blur-sm
-                       text-white/70 hover:text-white text-xs font-medium
+                       bg-black/50 hover:bg-black/70
+                       text-white/80 hover:text-white text-xs font-medium
                        flex items-center gap-1.5 transition-colors
                        border border-white/10"
             title={t('dwg_takeoff.fit_all', { defaultValue: 'Fit to drawing bounds' })}
@@ -1397,15 +1408,12 @@ function TextPinPopup({
             value={label}
             onChange={(e) => setLabel(e.target.value)}
             placeholder={t('dwg_takeoff.enter_label', 'Enter label...')}
-            className="w-full rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5
-                       text-sm text-white placeholder:text-white/30
-                       focus:outline-none focus:ring-1 focus:ring-emerald-500/60 focus:border-emerald-500/40
-                       transition-colors"
+            className="oe-input w-full bg-white/5"
           />
 
           {/* Color picker */}
           <div>
-            <label className="block text-[10px] font-medium text-white/50 uppercase tracking-wider mb-1.5">
+            <label className="block text-2xs font-medium text-white/50 uppercase tracking-wider mb-1.5">
               {t('dwg_takeoff.color', 'Color')}
             </label>
             <div className="flex items-center gap-1.5">
@@ -1416,7 +1424,7 @@ function TextPinPopup({
                   onClick={() => setColor(c)}
                   className={`h-5 w-5 rounded-full border-2 transition-all ${
                     color === c
-                      ? 'scale-125 border-emerald-400 shadow-sm shadow-emerald-400/30'
+                      ? 'scale-125 border-semantic-success shadow-sm shadow-emerald-400/30'
                       : 'border-transparent hover:scale-110'
                   }`}
                   style={{
@@ -1430,16 +1438,13 @@ function TextPinPopup({
 
           {/* Font size selector */}
           <div>
-            <label className="block text-[10px] font-medium text-white/50 uppercase tracking-wider mb-1.5">
+            <label className="block text-2xs font-medium text-white/50 uppercase tracking-wider mb-1.5">
               {t('dwg_takeoff.font_size', 'Font Size')}
             </label>
             <select
               value={fontSize}
               onChange={(e) => setFontSize(Number(e.target.value))}
-              className="w-full rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5
-                         text-sm text-white appearance-none
-                         focus:outline-none focus:ring-1 focus:ring-emerald-500/60 focus:border-emerald-500/40
-                         transition-colors cursor-pointer"
+              className="oe-select w-full bg-white/5 cursor-pointer"
             >
               {FONT_SIZES.map((s) => (
                 <option key={s} value={s} className="bg-[#1e1e38] text-white">
@@ -1451,7 +1456,7 @@ function TextPinPopup({
 
           {/* Preview */}
           <div className="flex items-center gap-2 rounded-lg bg-white/5 px-2.5 py-1.5 min-h-[28px]">
-            <span className="text-[10px] text-white/40 flex-shrink-0">
+            <span className="text-2xs text-white/40 flex-shrink-0">
               {t('dwg_takeoff.preview', 'Preview')}:
             </span>
             <span
@@ -1479,9 +1484,9 @@ function TextPinPopup({
             </button>
             <button
               type="submit"
-              className="flex-1 rounded-lg bg-emerald-600 px-3 py-1.5
+              className="flex-1 rounded-lg bg-semantic-success px-3 py-1.5
                          text-xs font-semibold text-white
-                         hover:bg-emerald-500 disabled:opacity-40 disabled:cursor-not-allowed
+                         hover:bg-semantic-success disabled:opacity-40 disabled:cursor-not-allowed
                          transition-colors shadow-sm shadow-emerald-600/30"
             >
               {t('dwg_takeoff.place', 'Place')}

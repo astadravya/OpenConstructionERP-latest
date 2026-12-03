@@ -18,6 +18,7 @@ import io
 import logging
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, Request, Response, UploadFile, status
 from fastapi.responses import StreamingResponse
@@ -30,33 +31,50 @@ from app.dependencies import (
     SessionDep,
     verify_project_access,
 )
+from app.modules.bid_management.legacy_adapter import LegacyTenderingRoute
+from app.modules.letter_templates.schemas import LetterTextIn
+from app.modules.tendering import award_flow
 from app.modules.tendering import parties as tender_parties
+from app.modules.tendering.award_exchange import AwardExchangeService
 from app.modules.tendering.bid_portal import BidPortalService, enforce_rate_limit
+from app.modules.tendering.bidder_exchange import MAX_BIDDER_FILE_BYTES, BidderExchangeService
 from app.modules.tendering.models import TenderBidInvitation
 from app.modules.tendering.recipient_import import MAX_IMPORT_BYTES
 from app.modules.tendering.schemas import (
     AddendumAcknowledgeRequest,
     AddendumCreate,
     AddendumResponse,
+    AwardFilingResponse,
     AwardRecordNoteCreate,
     AwardRecordResponse,
     BidAnalysisResponse,
     BidComparisonResponse,
     BidCreate,
+    BidFileListResponse,
     BidIntegrityResponse,
     BidInvitationCreated,
     BidInvitationListResponse,
     BidInvitationResponse,
+    BidPortalDeclineRequest,
     BidPortalPricesRequest,
     BidPortalView,
     BidResponse,
     BidUpdate,
+    BillSourceState,
+    BuyerPricesRequest,
     CreatePackageFromBOQData,
     DistributeRequest,
     DistributeResponse,
     LevelBidsResponse,
     LevelingMatrixResponse,
+    PackageCancel,
     PackageCreate,
+    PackageDocumentListResponse,
+    PackageDocumentResponse,
+    PackageDocumentsAttach,
+    PackageHeaderResponse,
+    PackageHeaderUpdate,
+    PackagePreviewResponse,
     PackageResponse,
     PackageScopeResponse,
     PackageUpdate,
@@ -67,6 +85,9 @@ from app.modules.tendering.schemas import (
     RecipientImportPreview,
     RecipientImportResult,
     RecipientResponse,
+    RejectionsPreview,
+    RejectionsSendRequest,
+    RejectionsSendResponse,
     SealedInfo,
     SealedStatusResponse,
     SubmissionModeUpdate,
@@ -76,7 +97,7 @@ from app.modules.tendering.sealed import SealedTenderService, is_closed, redacte
 from app.modules.tendering.service import TenderingService
 from app.modules.tendering.x84_import import MAX_X84_BYTES, X84BidImportService
 
-router = APIRouter(tags=["tendering"])
+router = APIRouter(tags=["tendering"], route_class=LegacyTenderingRoute)
 logger = logging.getLogger(__name__)
 
 
@@ -216,6 +237,8 @@ def _package_to_response(package: object, sealing: object | None = None) -> Pack
         created_at=package.created_at,  # type: ignore[attr-defined]
         updated_at=package.updated_at,  # type: ignore[attr-defined]
         bid_count=len(bids),
+        legal_entity_id=getattr(package, "legal_entity_id", None),
+        trade=getattr(package, "trade", None),
         **_sealed_info(package, sealing),
     )
 
@@ -443,6 +466,78 @@ async def update_package(
     return _package_to_response(package, await SealedTenderService(session).get(package_id))
 
 
+@router.get("/packages/{package_id}/preview/", response_model=PackagePreviewResponse)
+async def get_package_preview(
+    package_id: uuid.UUID,
+    user_id: CurrentUserId,
+    payload: CurrentUserPayload,
+    session: SessionDep,
+    service: TenderingService = Depends(_get_service),
+    _perm: None = Depends(RequirePermission("tendering.read")),
+) -> PackagePreviewResponse:
+    """The whole content of a package before it goes out.
+
+    Lines as the bidder link shows them with the budget beside each, the
+    package budget (computed, entered, in force), the documents, the firms on
+    the distribution list, and the ``tendering_contents`` rule results.
+    """
+    from app.core.validation.engine import ValidationContext, rule_registry  # noqa: PLC0415
+    from app.modules.tendering.validators import CONTENTS_RULE_SET, package_contents_payload  # noqa: PLC0415
+
+    package = await _verify_package_owner(service, session, package_id, user_id, payload)
+    preview = await service.package_preview(package_id)
+    context = ValidationContext(data=package_contents_payload(preview), project_id=str(package.project_id))  # type: ignore[attr-defined]
+    for rule in rule_registry.get_rules_for_sets([CONTENTS_RULE_SET]):
+        for result in await rule.validate(context):
+            if result.passed:
+                continue
+            preview.validation.append(
+                {
+                    "rule_id": result.rule_id,
+                    "severity": str(result.severity),
+                    "message": result.message,
+                    "element_ref": result.element_ref,
+                    "suggestion": result.suggestion,
+                }
+            )
+    return preview
+
+
+@router.delete("/packages/{package_id}", status_code=204)
+async def delete_package(
+    package_id: uuid.UUID,
+    user_id: CurrentUserId,
+    payload: CurrentUserPayload,
+    session: SessionDep,
+    service: TenderingService = Depends(_get_service),
+    _perm: None = Depends(RequirePermission("tendering.delete")),
+) -> Response:
+    """Delete a draft package that never reached a firm.
+
+    A package with bids, links or a sent invitation answers 409
+    ``package_in_use``; it is cancelled instead (``POST .../cancel/``).
+    """
+    await _verify_package_owner(service, session, package_id, user_id, payload)
+    await service.delete_package(package_id, actor_id=user_id)
+    return Response(status_code=204)
+
+
+@router.post("/packages/{package_id}/cancel/", response_model=PackageResponse)
+async def cancel_package(
+    package_id: uuid.UUID,
+    data: PackageCancel,
+    user_id: CurrentUserId,
+    payload: CurrentUserPayload,
+    session: SessionDep,
+    service: TenderingService = Depends(_get_service),
+    _perm: None = Depends(RequirePermission("tendering.delete")),
+) -> PackageResponse:
+    """Cancel a tender that went out: it is closed with the reason, and kept."""
+    await _verify_package_owner(service, session, package_id, user_id, payload)
+    package = await service.cancel_package(package_id, data.reason, actor_id=user_id)
+    return _package_to_response(package, await SealedTenderService(session).get(package_id))
+
+
 # ── Bid Endpoints ────────────────────────────────────────────────────────────
 
 
@@ -576,6 +671,40 @@ async def update_bid(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to update bid",
         )
+
+
+@router.put("/bids/{bid_id}/prices/", response_model=BidResponse)
+async def put_buyer_prices(
+    bid_id: uuid.UUID,
+    data: BuyerPricesRequest,
+    user_id: CurrentUserId,
+    payload: CurrentUserPayload,
+    session: SessionDep,
+    service: TenderingService = Depends(_get_service),
+    _perm: None = Depends(RequirePermission("tendering.bid.update")),
+) -> BidResponse:
+    """Enter a bid's unit prices line by line, from a quote received outside the link.
+
+    Quantities and texts come from the package; the total is the sum of the lines.
+    """
+    await _verify_bid_access(service, session, bid_id, user_id, payload)
+    bid = await _get_bid_portal(session).buyer_prices(bid_id, data.unit_prices, data.notes)
+    return _bid_to_response(bid)
+
+
+@router.post("/bids/{bid_id}/bid-link/", response_model=BidInvitationCreated, status_code=201)
+async def create_link_for_bid(
+    bid_id: uuid.UUID,
+    user_id: CurrentUserId,
+    payload: CurrentUserPayload,
+    session: SessionDep,
+    service: TenderingService = Depends(_get_service),
+    _perm: None = Depends(RequirePermission("tendering.distribute")),
+    reopen: bool = Query(default=False, description="Let a firm that already submitted revise its bid"),
+) -> BidInvitationCreated:
+    """A price-entry link for a bid entered by hand; the firm's submission updates this bid."""
+    await _verify_bid_access(service, session, bid_id, user_id, payload)
+    return await _get_bid_portal(session).link_for_bid(bid_id, actor_id=user_id, reopen=reopen)
 
 
 # ── Comparison Endpoint ──────────────────────────────────────────────────────
@@ -1101,6 +1230,22 @@ async def bid_portal_view(
     return await _get_bid_portal(session).public_view(token)
 
 
+@router.get("/bid-portal/{token}/logo/")
+async def bid_portal_logo(token: str, request: Request, session: SessionDep) -> Response:
+    """Public: the issuing company's document logo, 404 when it has none."""
+    enforce_rate_limit(request, write=False)
+    found = await _get_bid_portal(session).logo(token)
+    if found is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="no_logo")
+    content, media_type = found
+    response = Response(content=content, media_type=media_type)
+    _public_headers(response)
+    # An SVG opened on its own must not run anything.
+    response.headers["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; sandbox"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
 @router.put("/bid-portal/{token}/draft/", response_model=BidPortalView)
 async def bid_portal_save_draft(
     token: str,
@@ -1127,6 +1272,216 @@ async def bid_portal_submit(
     enforce_rate_limit(request, write=True)
     _public_headers(response)
     return await _get_bid_portal(session).submit(token, body)
+
+
+# ── Exchange: bill unchanged, award file, offer files, request documents ────
+
+
+def _award_exchange(session: SessionDep) -> AwardExchangeService:
+    return AwardExchangeService(session)
+
+
+@router.get("/packages/{package_id}/bill-source/", response_model=BillSourceState)
+async def get_package_bill_source(
+    package_id: uuid.UUID,
+    user_id: CurrentUserId,
+    session: SessionDep,
+    service: TenderingService = Depends(_get_service),
+    _perm: None = Depends(RequirePermission("tendering.read")),
+) -> BillSourceState:
+    """The file the package's bill was imported from, and whether the bill still matches it."""
+    package = await _verify_package_owner(service, session, package_id, user_id)
+    return await _award_exchange(session).bill_source_state(package)  # type: ignore[arg-type]
+
+
+@router.get("/packages/{package_id}/export/gaeb-x86/")
+async def export_package_gaeb_x86(
+    package_id: uuid.UUID,
+    user_id: CurrentUserId,
+    session: SessionDep,
+    bid_id: uuid.UUID | None = Query(default=None),
+    service: TenderingService = Depends(_get_service),
+    _perm: None = Depends(RequirePermission("tendering.read")),
+) -> StreamingResponse:
+    """Download the award file (GAEB X86): the bill as imported with the awarded unit prices.
+
+    409 ``bill_changed_since_import`` lists what differs from the imported file;
+    422 ``x86_unpriced_lines`` lists lines the bid left unpriced. The file is
+    also filed with the project's documents.
+    """
+    package = await _verify_package_owner(service, session, package_id, user_id)
+    xml, filename, _ = await _award_exchange(session).build_x86(package, bid_id, actor_id=user_id)  # type: ignore[arg-type]
+    return StreamingResponse(
+        iter([xml]),
+        media_type="application/xml; charset=utf-8",
+        headers={"Content-Disposition": attachment_disposition(filename)},
+    )
+
+
+@router.get("/packages/{package_id}/bid-files/", response_model=BidFileListResponse)
+async def list_package_bid_files(
+    package_id: uuid.UUID,
+    user_id: CurrentUserId,
+    session: SessionDep,
+    service: TenderingService = Depends(_get_service),
+    _perm: None = Depends(RequirePermission("tendering.read")),
+) -> BidFileListResponse:
+    """Files the bidders uploaded through their links, newest first."""
+    await _verify_package_owner(service, session, package_id, user_id)
+    rows = await _award_exchange(session).list_files(package_id)
+    return BidFileListResponse(items=rows, total=len(rows), limit=max(len(rows), 1))
+
+
+@router.get("/packages/{package_id}/bid-files/{file_id}/download/")
+async def download_package_bid_file(
+    package_id: uuid.UUID,
+    file_id: uuid.UUID,
+    user_id: CurrentUserId,
+    session: SessionDep,
+    service: TenderingService = Depends(_get_service),
+    _perm: None = Depends(RequirePermission("tendering.read")),
+) -> Response:
+    """One file a bidder uploaded, as an attachment."""
+    import asyncio
+    from pathlib import Path
+
+    from app.core.storage import is_within_safe_root, module_uploads_dir
+
+    await _verify_package_owner(service, session, package_id, user_id)
+    row = await _award_exchange(session).bid_file(package_id, file_id)
+    root = module_uploads_dir("tendering").resolve()
+    path = Path(row.file_path).resolve()
+    if not is_within_safe_root(path, extra_roots=[root]) or not path.is_file():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Bid file not found")
+    content = await asyncio.to_thread(path.read_bytes)
+    response = Response(content=content, media_type=row.mime_type or "application/octet-stream")
+    response.headers["Content-Disposition"] = attachment_disposition(row.file_name)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+@router.get("/packages/{package_id}/documents/", response_model=PackageDocumentListResponse)
+async def list_package_documents(
+    package_id: uuid.UUID,
+    user_id: CurrentUserId,
+    session: SessionDep,
+    service: TenderingService = Depends(_get_service),
+    _perm: None = Depends(RequirePermission("tendering.read")),
+) -> PackageDocumentListResponse:
+    """Project documents sent out with the package (drawings, specifications, conditions)."""
+    package = await _verify_package_owner(service, session, package_id, user_id)
+    rows = await _award_exchange(session).list_package_documents(package)  # type: ignore[arg-type]
+    return PackageDocumentListResponse(items=rows, total=len(rows), limit=max(len(rows), 1))
+
+
+@router.post("/packages/{package_id}/documents/", response_model=list[PackageDocumentResponse])
+async def attach_package_documents(
+    package_id: uuid.UUID,
+    body: PackageDocumentsAttach,
+    user_id: CurrentUserId,
+    session: SessionDep,
+    service: TenderingService = Depends(_get_service),
+    _perm: None = Depends(RequirePermission("tendering.update")),
+) -> list[PackageDocumentResponse]:
+    """Attach documents of the package's project; bidders download them through their links."""
+    package = await _verify_package_owner(service, session, package_id, user_id)
+    return await _award_exchange(session).attach_documents(package, body.document_ids, user_id)  # type: ignore[arg-type]
+
+
+@router.delete("/packages/{package_id}/documents/{link_id}/", status_code=status.HTTP_204_NO_CONTENT)
+async def detach_package_document(
+    package_id: uuid.UUID,
+    link_id: uuid.UUID,
+    user_id: CurrentUserId,
+    session: SessionDep,
+    service: TenderingService = Depends(_get_service),
+    _perm: None = Depends(RequirePermission("tendering.update")),
+) -> Response:
+    """Stop sending a document with the package; the document itself stays."""
+    package = await _verify_package_owner(service, session, package_id, user_id)
+    await _award_exchange(session).detach_document(package, link_id)  # type: ignore[arg-type]
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post("/bid-portal/{token}/x84/check/", response_model=X84ImportPreview)
+async def bid_portal_x84_check(
+    token: str,
+    request: Request,
+    response: Response,
+    session: SessionDep,
+    file: UploadFile = File(...),
+) -> X84ImportPreview:
+    """Public: match a priced GAEB X84 against the bill of this link; nothing is stored."""
+    enforce_rate_limit(request, write=True)
+    _public_headers(response)
+    content = await file.read(MAX_X84_BYTES + 1)
+    return await BidderExchangeService(session).check_x84(token, file.filename or "", content)
+
+
+@router.post("/bid-portal/{token}/x84/", response_model=BidPortalView)
+async def bid_portal_x84_submit(
+    token: str,
+    request: Request,
+    response: Response,
+    session: SessionDep,
+    file: UploadFile = File(...),
+    notes: str = Form(default=""),
+) -> BidPortalView:
+    """Public: submit the bid from a priced X84; 422 with every mismatch when a line does not fit the bill."""
+    enforce_rate_limit(request, write=True)
+    _public_headers(response)
+    content = await file.read(MAX_X84_BYTES + 1)
+    return await BidderExchangeService(session).submit_x84(token, file.filename or "", content, notes)
+
+
+@router.post("/bid-portal/{token}/files/", response_model=BidPortalView)
+async def bid_portal_upload_file(
+    token: str,
+    request: Request,
+    response: Response,
+    session: SessionDep,
+    file: UploadFile = File(...),
+    kind: str = Form(default="attachment"),
+    valid_until: str = Form(default="", max_length=32),
+) -> BidPortalView:
+    """Public: upload the offer PDF, an insurance certificate or an attachment, filed with the project documents.
+
+    ``valid_until`` (ISO date) is read for an insurance certificate only.
+    """
+    enforce_rate_limit(request, write=True)
+    _public_headers(response)
+    content = await file.read(MAX_BIDDER_FILE_BYTES + 1)
+    return await BidderExchangeService(session).upload(token, kind, file.filename or "", content, valid_until)
+
+
+@router.post("/bid-portal/{token}/decline/", response_model=BidPortalView)
+async def bid_portal_decline(
+    token: str,
+    body: BidPortalDeclineRequest,
+    request: Request,
+    response: Response,
+    session: SessionDep,
+) -> BidPortalView:
+    """Public: the firm will not bid, with its reason."""
+    enforce_rate_limit(request, write=True)
+    _public_headers(response)
+    return await BidderExchangeService(session).decline(token, body.reason)
+
+
+@router.get("/bid-portal/{token}/documents/{link_id}/")
+async def bid_portal_document(token: str, link_id: uuid.UUID, request: Request, session: SessionDep) -> Response:
+    """Public: one request document of this link's package, as an attachment; 404 for any other."""
+    import asyncio
+
+    enforce_rate_limit(request, write=False)
+    path, name, media_type = await BidderExchangeService(session).document_file(token, link_id)
+    content = await asyncio.to_thread(path.read_bytes)
+    response = Response(content=content, media_type=media_type)
+    _public_headers(response)
+    response.headers["Content-Disposition"] = attachment_disposition(name)
+    response.headers["Content-Security-Policy"] = "default-src 'none'; sandbox"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
 
 
 # ── Addenda Endpoints ────────────────────────────────────────────────────────
@@ -1484,6 +1839,69 @@ async def export_tender_pdf(
     )
 
 
+async def _letter_response(
+    kind: str,
+    package_id: uuid.UUID,
+    bid_id: uuid.UUID,
+    user_id: str,
+    payload: dict,
+    session: Any,
+    service: TenderingService,
+    text: Any = None,
+) -> StreamingResponse:
+    """Build an award letter or rejection notice, optionally from one-off wording."""
+    from app.modules.tendering.letter_texts import AWARD_KEY as AWARD_LETTER_KEY
+    from app.modules.tendering.letter_texts import REJECTION_KEY as REJECTION_LETTER_KEY
+
+    award = kind == "award"
+    await SealedTenderService(session).ensure_open(
+        package_id, user_id=user_id, what="award_letter" if award else "rejection_letter"
+    )
+    if text is not None:
+        from app.core.letter_templates import check_text
+        from app.modules.letter_templates.service import require_template
+
+        template = require_template(AWARD_LETTER_KEY if award else REJECTION_LETTER_KEY)
+        errors = [i.__dict__ for i in check_text(template, text) if i.severity == "error"]
+        if errors:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail={"message": "Letter text has errors", "issues": errors},
+            )
+    build = service.build_award_letter_pdf if award else service.build_rejection_letter_pdf
+    try:
+        pdf_bytes, filename = await build(package_id, bid_id, text)
+    except HTTPException:
+        raise
+    except Exception:
+        logger.exception("Failed to generate %s letter for package %s bid %s", kind, package_id, bid_id)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to generate award letter" if award else "Failed to generate rejection notice",
+        )
+    package = await service.get_package(package_id)
+    from app.modules.doc_templates.service import log_letter_issue
+
+    await log_letter_issue(
+        session,
+        AWARD_LETTER_KEY if award else REJECTION_LETTER_KEY,
+        str(bid_id),
+        package.project_id,
+        service.last_letter_language,
+        user_id,
+        wording=service.last_letter_wording,
+    )
+    return StreamingResponse(
+        io.BytesIO(pdf_bytes),
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": attachment_disposition(filename),
+            # The letter is written in the project's language, and this names it.
+            "Content-Language": service.last_letter_language,
+        },
+    )
+
+
 @router.get("/packages/{package_id}/bids/{bid_id}/award-letter/pdf/")
 async def export_award_letter_pdf(
     package_id: uuid.UUID,
@@ -1494,33 +1912,28 @@ async def export_award_letter_pdf(
     service: TenderingService = Depends(_get_service),
     _perm: None = Depends(RequirePermission("tendering.distribute")),
 ) -> StreamingResponse:
-    """Download a PDF letter of award for the winning bid.
+    """Download a PDF letter of award, worded by the resolved letter template.
 
-    Reuses the platform PDF stack (reportlab, via tendering/pdf_documents.py)
-    so the award letter matches the look of the BOQ cost estimate. Money is
-    rendered Decimal-correct. Tenant-scoped via project access on the package.
+    Money is rendered Decimal-correct. Tenant-scoped via project access on the package.
     """
     await _verify_package_owner(service, session, package_id, user_id, payload)
-    await SealedTenderService(session).ensure_open(package_id, user_id=user_id, what="award_letter")
-    try:
-        pdf_bytes, filename = await service.build_award_letter_pdf(package_id, bid_id)
-    except HTTPException:
-        raise
-    except Exception:
-        logger.exception("Failed to generate award letter for package %s bid %s", package_id, bid_id)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to generate award letter",
-        )
-    return StreamingResponse(
-        io.BytesIO(pdf_bytes),
-        media_type="application/pdf",
-        headers={
-            "Content-Disposition": attachment_disposition(filename),
-            # English for the reason given on the award record above.
-            "Content-Language": "en",
-        },
-    )
+    return await _letter_response("award", package_id, bid_id, user_id, payload, session, service)
+
+
+@router.post("/packages/{package_id}/bids/{bid_id}/award-letter/pdf/")
+async def export_award_letter_pdf_with_text(
+    package_id: uuid.UUID,
+    bid_id: uuid.UUID,
+    body: LetterTextIn,
+    user_id: CurrentUserId,
+    payload: CurrentUserPayload,
+    session: SessionDep,
+    service: TenderingService = Depends(_get_service),
+    _perm: None = Depends(RequirePermission("tendering.distribute")),
+) -> StreamingResponse:
+    """The award letter with one-off wording for this letter only; the template is unchanged."""
+    await _verify_package_owner(service, session, package_id, user_id, payload)
+    return await _letter_response("award", package_id, bid_id, user_id, payload, session, service, body.to_text())
 
 
 @router.get("/packages/{package_id}/bids/{bid_id}/rejection-letter/pdf/")
@@ -1533,36 +1946,29 @@ async def export_rejection_letter_pdf(
     service: TenderingService = Depends(_get_service),
     _perm: None = Depends(RequirePermission("tendering.distribute")),
 ) -> StreamingResponse:
-    """Download a PDF rejection notice for an unsuccessful bid.
+    """Download a PDF rejection notice, worded by the resolved letter template.
 
-    Reuses the platform PDF stack (reportlab). Money is Decimal-correct and the
-    awarded sum is shown for transparency only when it shares the rejected
-    bid's currency. Tenant-scoped via project access on the package.
+    The awarded sum is shown only when the package opted in and it shares the
+    rejected bid's currency. Tenant-scoped via project access on the package.
     """
     await _verify_package_owner(service, session, package_id, user_id, payload)
-    await SealedTenderService(session).ensure_open(package_id, user_id=user_id, what="rejection_letter")
-    try:
-        pdf_bytes, filename = await service.build_rejection_letter_pdf(package_id, bid_id)
-    except HTTPException:
-        raise
-    except Exception:
-        logger.exception("Failed to generate rejection notice for package %s bid %s", package_id, bid_id)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to generate rejection notice",
-        )
-    return StreamingResponse(
-        io.BytesIO(pdf_bytes),
-        media_type="application/pdf",
-        headers={
-            # A rejection is the letter a losing bidder keeps, so being able to
-            # tell that it was written in English rather than in the language
-            # they asked for matters more here than anywhere else on this
-            # router.
-            "Content-Disposition": attachment_disposition(filename),
-            "Content-Language": "en",
-        },
-    )
+    return await _letter_response("rejection", package_id, bid_id, user_id, payload, session, service)
+
+
+@router.post("/packages/{package_id}/bids/{bid_id}/rejection-letter/pdf/")
+async def export_rejection_letter_pdf_with_text(
+    package_id: uuid.UUID,
+    bid_id: uuid.UUID,
+    body: LetterTextIn,
+    user_id: CurrentUserId,
+    payload: CurrentUserPayload,
+    session: SessionDep,
+    service: TenderingService = Depends(_get_service),
+    _perm: None = Depends(RequirePermission("tendering.distribute")),
+) -> StreamingResponse:
+    """The rejection notice with one-off wording for this letter only."""
+    await _verify_package_owner(service, session, package_id, user_id, payload)
+    return await _letter_response("rejection", package_id, bid_id, user_id, payload, session, service, body.to_text())
 
 
 # ── Project Intelligence (RFC 25) ───────────────────────────────────────────
@@ -1689,7 +2095,119 @@ async def check_bid_integrity(
     return BidIntegrityResponse(**await SealedTenderService(session).verify(bid, user_id))  # type: ignore[arg-type]
 
 
+# ── Package header, rejections in bulk, filing the award ────────────────────
+
+
+@router.get("/packages/{package_id}/header/", response_model=PackageHeaderResponse)
+async def get_package_header(
+    package_id: uuid.UUID,
+    user_id: CurrentUserId,
+    payload: CurrentUserPayload,
+    session: SessionDep,
+    service: TenderingService = Depends(_get_service),
+    _perm: None = Depends(RequirePermission("tendering.read")),
+) -> PackageHeaderResponse:
+    """Company, trade, cost line, dates and roles of the package, with the company letters are issued in."""
+    package = await _verify_package_owner(service, session, package_id, user_id, payload)
+    return await award_flow.read_header(session, package)  # type: ignore[arg-type]
+
+
+@router.put("/packages/{package_id}/header/", response_model=PackageHeaderResponse)
+async def put_package_header(
+    package_id: uuid.UUID,
+    body: PackageHeaderUpdate,
+    user_id: CurrentUserId,
+    payload: CurrentUserPayload,
+    session: SessionDep,
+    service: TenderingService = Depends(_get_service),
+    _perm: None = Depends(RequirePermission("tendering.update")),
+) -> PackageHeaderResponse:
+    """Set the header fields sent; company and cost line are fixed once the package is awarded."""
+    package = await _verify_package_owner(service, session, package_id, user_id, payload)
+    await award_flow.write_header(session, package, body)  # type: ignore[arg-type]
+    return await award_flow.read_header(session, package)  # type: ignore[arg-type]
+
+
+@router.get("/packages/{package_id}/rejections/", response_model=RejectionsPreview)
+async def preview_rejections(
+    package_id: uuid.UUID,
+    user_id: CurrentUserId,
+    payload: CurrentUserPayload,
+    session: SessionDep,
+    service: TenderingService = Depends(_get_service),
+    _perm: None = Depends(RequirePermission("tendering.read")),
+) -> RejectionsPreview:
+    """Who gets a rejection letter, and who was already told."""
+    package = await _verify_package_owner(service, session, package_id, user_id, payload)
+    return await award_flow.rejection_preview(session, package)  # type: ignore[arg-type]
+
+
+@router.post("/packages/{package_id}/rejections/send/", response_model=RejectionsSendResponse)
+async def send_rejections(
+    package_id: uuid.UUID,
+    body: RejectionsSendRequest,
+    user_id: CurrentUserId,
+    payload: CurrentUserPayload,
+    session: SessionDep,
+    service: TenderingService = Depends(_get_service),
+    _perm: None = Depends(RequirePermission("tendering.distribute")),
+) -> RejectionsSendResponse:
+    """Email every pending rejected bidder its letter and file each letter in project documents."""
+    package = await _verify_package_owner(service, session, package_id, user_id, payload)
+    return await award_flow.send_rejections(service, package, body.bid_ids, actor_id=user_id)  # type: ignore[arg-type]
+
+
+@router.post("/packages/{package_id}/award-documents/file/", response_model=AwardFilingResponse)
+async def file_award_documents(
+    package_id: uuid.UUID,
+    user_id: CurrentUserId,
+    payload: CurrentUserPayload,
+    session: SessionDep,
+    service: TenderingService = Depends(_get_service),
+    _perm: None = Depends(RequirePermission("tendering.distribute")),
+) -> AwardFilingResponse:
+    """File the contract draft, award record and award letter as project documents, each once."""
+    package = await _verify_package_owner(service, session, package_id, user_id, payload)
+    return await award_flow.file_award_documents(service, package, actor_id=user_id)  # type: ignore[arg-type]
+
+
+@router.get("/packages/{package_id}/award/validation/")
+async def validate_package_award(
+    package_id: uuid.UUID,
+    user_id: CurrentUserId,
+    payload: CurrentUserPayload,
+    session: SessionDep,
+    service: TenderingService = Depends(_get_service),
+    _perm: None = Depends(RequirePermission("tendering.read")),
+) -> dict:
+    """Run the ``tendering_award`` rule set: issuing company named, losers told."""
+    from app.core.validation.engine import ValidationContext, rule_registry  # noqa: PLC0415
+    from app.modules.tendering.validators import ENTITY_AWARD_RULE_SET  # noqa: PLC0415
+
+    package = await _verify_package_owner(service, session, package_id, user_id, payload)
+    data = await award_flow.award_validation_payload(session, package)  # type: ignore[arg-type]
+    context = ValidationContext(data=data, project_id=str(package.project_id))  # type: ignore[attr-defined]
+    results = [
+        {
+            "rule_id": r.rule_id,
+            "severity": str(r.severity),
+            "passed": r.passed,
+            "message": r.message,
+            "element_ref": r.element_ref,
+            "suggestion": r.suggestion,
+        }
+        for rule in rule_registry.get_rules_for_sets([ENTITY_AWARD_RULE_SET])
+        for r in await rule.validate(context)
+    ]
+    return {"package_id": str(package_id), "passed": all(r["passed"] for r in results), "results": results}
+
+
 # Clarifications, timeline, addenda validation and the bidder-side addenda routes.
 from app.modules.tendering.addenda_router import router as _addenda_router  # noqa: E402
 
 router.include_router(_addenda_router)
+
+# Award terms, negotiation rounds and the bidder gate.
+from app.modules.tendering.award_router import router as _award_router  # noqa: E402
+
+router.include_router(_award_router)

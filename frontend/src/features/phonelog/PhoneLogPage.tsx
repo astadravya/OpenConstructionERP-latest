@@ -64,6 +64,7 @@ import {
 import { hasRecording, isRecordingDraft, readProtocol } from './protocol';
 import type { PhoneChannel, PhoneDirection, PhoneLog } from './types';
 import { fmtList } from '@/shared/lib/formatters';
+import { PageHeader } from '@/shared/ui/PageHeader';
 
 // Badge variants, picker sets, translated labels, and formatDuration live in
 // ./labels so the filter bar and the edit dialog render a call the same way.
@@ -145,7 +146,7 @@ function PhoneLogCard({
             {proto.decisions.map((line, i) => (
               <li
                 key={i}
-                className="rounded-md border-s-2 border-green-500/50 bg-surface-secondary px-2 py-1 text-sm text-content-secondary"
+                className="rounded-lg border-s-2 border-semantic-success/50 bg-surface-secondary px-2 py-1 text-sm text-content-secondary"
               >
                 {line}
               </li>
@@ -164,7 +165,7 @@ function PhoneLogCard({
             {proto.action_items.map((item, i) => (
               <li
                 key={i}
-                className="flex flex-wrap items-center gap-x-2 rounded-md border-s-2 border-oe-blue/50 bg-surface-secondary px-2 py-1 text-sm text-content-secondary"
+                className="flex flex-wrap items-center gap-x-2 rounded-lg border-s-2 border-oe-blue/50 bg-surface-secondary px-2 py-1 text-sm text-content-secondary"
               >
                 <span className="text-content-primary">{item.task}</span>
                 {item.owner && <span className="text-xs text-content-tertiary">- {item.owner}</span>}
@@ -189,7 +190,7 @@ function PhoneLogCard({
             {log.instructions.map((line, i) => (
               <li
                 key={i}
-                className="rounded-md border-s-2 border-oe-blue/50 bg-surface-secondary px-2 py-1 text-sm text-content-secondary"
+                className="rounded-lg border-s-2 border-oe-blue/50 bg-surface-secondary px-2 py-1 text-sm text-content-secondary"
               >
                 {line}
               </li>
@@ -209,7 +210,7 @@ function PhoneLogCard({
         <button
           type="button"
           onClick={onEdit}
-          className="inline-flex items-center gap-1.5 rounded-md border border-border-light px-2.5 py-1.5 text-xs font-medium text-content-secondary hover:bg-surface-secondary"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-border-light px-2.5 py-1.5 text-xs font-medium text-content-secondary hover:bg-surface-secondary"
         >
           <Pencil className="h-3.5 w-3.5" />
           {t('phonelog.edit', { defaultValue: 'Edit' })}
@@ -217,7 +218,7 @@ function PhoneLogCard({
         <button
           type="button"
           onClick={onDelete}
-          className="inline-flex items-center gap-1.5 rounded-md border border-border-light px-2.5 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-border-light px-2.5 py-1.5 text-xs font-medium text-semantic-error hover:bg-semantic-error-bg"
         >
           <Trash2 className="h-3.5 w-3.5" />
           {t('phonelog.delete', { defaultValue: 'Delete' })}
@@ -322,18 +323,13 @@ export function PhoneLogPage() {
   }
 
   return (
-    <div className="space-y-5">
-      <div>
-        <h1 className="flex items-center gap-2 text-xl font-semibold text-content-primary">
-          <Phone className="h-5 w-5" />
-          {t('phonelog.title', { defaultValue: 'Phone Log' })}
-        </h1>
-        <p className="mt-1 text-sm text-content-secondary">
-          {t('phonelog.subtitle', {
-            defaultValue: 'Put a phoned, spoken, or chatted instruction on the record before it is disputed.',
-          })}
-        </p>
-      </div>
+    <div className="space-y-5 animate-fade-in">
+      <PageHeader
+        srTitle={t('phonelog.title', { defaultValue: 'Phone Log' })}
+        subtitle={t('phonelog.subtitle', {
+          defaultValue: 'Put a phoned, spoken, or chatted instruction on the record before it is disputed.',
+        })}
+      />
 
       <DismissibleInfo
         storageKey="phonelog-intro"
@@ -356,7 +352,7 @@ export function PhoneLogPage() {
       <RecordingProtocolCard projectId={projectId} />
 
       <Card className="space-y-3 p-4">
-        <h2 className="text-sm font-semibold text-content-primary">
+        <h2 className="oe-card-title">
           {t('phonelog.capture_manual', { defaultValue: 'Or capture a call by hand' })}
         </h2>
 
@@ -367,7 +363,7 @@ export function PhoneLogPage() {
               value={form.raw_parties}
               onChange={(e) => set('raw_parties', e.target.value)}
               placeholder={t('phonelog.parties_ph', { defaultValue: 'You -> Acme site office' })}
-              className="rounded-md border border-border-light bg-surface-primary px-2 py-1 text-sm text-content-primary"
+              className="oe-input"
             />
           </label>
 
@@ -377,7 +373,7 @@ export function PhoneLogPage() {
               type="datetime-local"
               value={form.started_at}
               onChange={(e) => set('started_at', e.target.value)}
-              className="rounded-md border border-border-light bg-surface-primary px-2 py-1 text-sm text-content-primary"
+              className="oe-input"
             />
           </label>
 
@@ -386,7 +382,7 @@ export function PhoneLogPage() {
             <select
               value={form.direction}
               onChange={(e) => set('direction', e.target.value as PhoneDirection)}
-              className="rounded-md border border-border-light bg-surface-primary px-2 py-1 text-sm text-content-primary"
+              className="oe-select"
             >
               {DIRECTIONS.map((d) => (
                 <option key={d} value={d}>
@@ -401,7 +397,7 @@ export function PhoneLogPage() {
             <select
               value={form.channel}
               onChange={(e) => set('channel', e.target.value as PhoneChannel)}
-              className="rounded-md border border-border-light bg-surface-primary px-2 py-1 text-sm text-content-primary"
+              className="oe-select"
             >
               {CHANNELS.map((c) => (
                 <option key={c} value={c}>
@@ -419,7 +415,7 @@ export function PhoneLogPage() {
               step="1"
               value={form.duration_minutes}
               onChange={(e) => set('duration_minutes', e.target.value)}
-              className="rounded-md border border-border-light bg-surface-primary px-2 py-1 text-sm text-content-primary"
+              className="oe-input"
             />
           </label>
 
@@ -429,7 +425,7 @@ export function PhoneLogPage() {
               value={form.summary}
               onChange={(e) => set('summary', e.target.value)}
               placeholder={t('phonelog.summary_ph', { defaultValue: 'Agreed to revise the slab pour date' })}
-              className="rounded-md border border-border-light bg-surface-primary px-2 py-1 text-sm text-content-primary"
+              className="oe-input"
             />
           </label>
         </div>
@@ -443,12 +439,12 @@ export function PhoneLogPage() {
             placeholder={t('phonelog.transcript_ph', {
               defaultValue: 'Type or paste the conversation. Instruction sentences are pulled out automatically.',
             })}
-            className="rounded-md border border-border-light bg-surface-primary px-2 py-1 text-sm text-content-primary"
+            className="oe-textarea"
           />
         </label>
 
         {createMutation.isError && (
-          <p className="text-sm text-red-600">{getErrorMessage(createMutation.error)}</p>
+          <p className="text-sm text-semantic-error">{getErrorMessage(createMutation.error)}</p>
         )}
 
         <div className="flex items-center gap-2">
@@ -456,7 +452,7 @@ export function PhoneLogPage() {
             type="button"
             disabled={!canSubmit || createMutation.isPending}
             onClick={() => createMutation.mutate()}
-            className="inline-flex items-center gap-1.5 rounded-md bg-oe-blue px-3 py-1.5 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-oe-blue px-3 py-1.5 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50"
           >
             {form.channel === 'voice_note' ? <Mic className="h-4 w-4" /> : <Phone className="h-4 w-4" />}
             {t('phonelog.log_call', { defaultValue: 'Log the call' })}
@@ -468,7 +464,7 @@ export function PhoneLogPage() {
       </Card>
 
       <div className="space-y-3">
-        <h2 className="flex items-center gap-2 text-sm font-semibold text-content-primary">
+        <h2 className="oe-card-title flex items-center gap-2">
           <MessageSquare className="h-4 w-4" />
           {t('phonelog.recent', { defaultValue: 'Recent calls' })}
         </h2>
@@ -531,7 +527,7 @@ export function PhoneLogPage() {
                       type="button"
                       disabled={safePage === 0}
                       onClick={() => setPage(safePage - 1)}
-                      className="inline-flex items-center gap-1 rounded-md border border-border-light px-2.5 py-1.5 text-sm text-content-secondary hover:bg-surface-secondary disabled:cursor-not-allowed disabled:opacity-50"
+                      className="inline-flex items-center gap-1 rounded-lg border border-border-light px-2.5 py-1.5 text-sm text-content-secondary hover:bg-surface-secondary disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <ChevronLeft className="h-4 w-4" />
                       {t('phonelog.prev', { defaultValue: 'Previous' })}
@@ -547,7 +543,7 @@ export function PhoneLogPage() {
                       type="button"
                       disabled={safePage >= pageCount - 1}
                       onClick={() => setPage(safePage + 1)}
-                      className="inline-flex items-center gap-1 rounded-md border border-border-light px-2.5 py-1.5 text-sm text-content-secondary hover:bg-surface-secondary disabled:cursor-not-allowed disabled:opacity-50"
+                      className="inline-flex items-center gap-1 rounded-lg border border-border-light px-2.5 py-1.5 text-sm text-content-secondary hover:bg-surface-secondary disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {t('phonelog.next', { defaultValue: 'Next' })}
                       <ChevronRight className="h-4 w-4" />

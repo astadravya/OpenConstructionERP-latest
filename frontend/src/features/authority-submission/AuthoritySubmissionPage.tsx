@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Artem Boiko / DataDrivenConstruction
 import React, { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useRoleGate } from '@/shared/lib/useRoleGate';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useParams } from 'react-router-dom';
 import clsx from 'clsx';
@@ -125,7 +126,7 @@ const ALLOWED_TRANSITIONS: Record<SubmissionStatus, SubmissionStatus[]> = {
 const inputCls =
   'h-10 w-full rounded-lg border border-border bg-surface-primary px-3 text-sm focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue';
 const textareaCls =
-  'w-full rounded-lg border border-border bg-surface-primary px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-oe-blue/30 focus:border-oe-blue resize-y';
+  'oe-textarea w-full font-mono resize-y';
 
 /* ── Create / Edit Modal ───────────────────────────────────────────────── */
 
@@ -326,8 +327,7 @@ function CreateSubmissionModal({
               spellCheck={false}
               className={clsx(
                 textareaCls,
-                payloadError && 'border-semantic-error focus:ring-red-300 focus:border-semantic-error',
-              )}
+              )} aria-invalid={!!(payloadError)}
             />
           </div>
         </WideModalField>
@@ -347,17 +347,17 @@ function ValidationReportCard({ report }: { report: Submission['validation_repor
       className={clsx(
         'rounded-lg border p-3 text-xs space-y-2',
         passed
-          ? 'border-emerald-200 bg-emerald-50 dark:border-emerald-800 dark:bg-emerald-950/30'
-          : 'border-red-200 bg-red-50 dark:border-red-800 dark:bg-red-950/30',
+          ? 'border-semantic-success/30 bg-semantic-success-bg'
+          : 'border-semantic-error/30 bg-semantic-error-bg',
       )}
     >
       <div className="flex items-center gap-1.5 font-semibold">
         {passed ? (
-          <CheckCircle2 size={13} className="text-emerald-600 dark:text-emerald-400" />
+          <CheckCircle2 size={14} className="text-semantic-success" />
         ) : (
-          <AlertTriangle size={13} className="text-red-600 dark:text-red-400" />
+          <AlertTriangle size={14} className="text-semantic-error" />
         )}
-        <span className={passed ? 'text-emerald-700 dark:text-emerald-300' : 'text-red-700 dark:text-red-300'}>
+        <span className={passed ? 'text-semantic-success' : 'text-semantic-error'}>
           {passed
             ? t('authority_submission.validation_passed', { defaultValue: 'Validation passed' })
             : t('authority_submission.validation_failed', {
@@ -420,6 +420,8 @@ const SubmissionRow = React.memo(function SubmissionRow({
 }) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
+  const write = useRoleGate('editor');
+  const manage = useRoleGate('manager');
 
   const { data: rendered, isFetching: renderLoading } = useQuery({
     queryKey: ['authority-submission-render', item.id],
@@ -473,7 +475,7 @@ const SubmissionRow = React.memo(function SubmissionRow({
           <ValidationReportCard report={item.validation_report} />
 
           {item.generated_xml && (
-            <details className="rounded-lg border border-border-light bg-surface-secondary/40 p-2.5">
+            <details className="rounded-lg border border-border-light bg-surface-secondary/40 p-3">
               <summary className="cursor-pointer text-xs font-medium text-content-secondary flex items-center justify-between gap-2">
                 <span>{t('authority_submission.generated_xml', { defaultValue: 'Generated XML' })}</span>
                 <Button
@@ -498,7 +500,7 @@ const SubmissionRow = React.memo(function SubmissionRow({
             </details>
           )}
 
-          <details className="rounded-lg border border-border-light bg-surface-secondary/40 p-2.5" open>
+          <details className="rounded-lg border border-border-light bg-surface-secondary/40 p-3" open>
             <summary className="cursor-pointer text-xs font-medium text-content-secondary flex items-center justify-between gap-2">
               <span>{t('authority_submission.human_review', { defaultValue: 'Human review' })}</span>
               {rendered && (
@@ -533,7 +535,8 @@ const SubmissionRow = React.memo(function SubmissionRow({
             <Button
               variant="secondary"
               size="sm"
-              icon={<ShieldCheck size={13} />}
+              icon={<ShieldCheck size={14} />}
+              disabledReason={write.reason}
               disabled={isBusy}
               onClick={(e) => {
                 e.stopPropagation();
@@ -545,7 +548,8 @@ const SubmissionRow = React.memo(function SubmissionRow({
             <Button
               variant="secondary"
               size="sm"
-              icon={<FileCode2 size={13} />}
+              icon={<FileCode2 size={14} />}
+              disabledReason={write.reason}
               disabled={isBusy}
               onClick={(e) => {
                 e.stopPropagation();
@@ -557,7 +561,8 @@ const SubmissionRow = React.memo(function SubmissionRow({
             <Button
               variant="primary"
               size="sm"
-              icon={<Send size={13} />}
+              icon={<Send size={14} />}
+              disabledReason={manage.reason}
               disabled={isBusy || !canSubmit}
               title={
                 !canSubmit
@@ -579,6 +584,7 @@ const SubmissionRow = React.memo(function SubmissionRow({
                 key={target}
                 variant="ghost"
                 size="sm"
+                disabledReason={write.reason}
                 disabled={isBusy}
                 onClick={(e) => {
                   e.stopPropagation();
@@ -597,7 +603,8 @@ const SubmissionRow = React.memo(function SubmissionRow({
             <Button
               variant="secondary"
               size="sm"
-              icon={<Pencil size={13} />}
+              icon={<Pencil size={14} />}
+              disabledReason={write.reason}
               onClick={(e) => {
                 e.stopPropagation();
                 onEdit(item);
@@ -608,8 +615,9 @@ const SubmissionRow = React.memo(function SubmissionRow({
             <Button
               variant="secondary"
               size="sm"
-              className="text-semantic-error hover:bg-red-50 dark:hover:bg-red-950/30"
-              icon={<Trash2 size={13} />}
+              className="text-semantic-error hover:bg-semantic-error-bg"
+              icon={<Trash2 size={14} />}
+              disabledReason={manage.reason}
               onClick={(e) => {
                 e.stopPropagation();
                 onDelete(item);
@@ -663,7 +671,7 @@ function HowAuthoritySubmissionWorks() {
   return (
     <CollapsibleSection
       storageKey="authority_submission.how"
-      icon={<Network size={15} className="text-oe-blue" />}
+      icon={<Network size={16} className="text-oe-blue" />}
       title={t('authority_submission.how_title', { defaultValue: 'How the submission factory fits together' })}
     >
       <p className="text-xs text-content-tertiary">
@@ -673,7 +681,7 @@ function HowAuthoritySubmissionWorks() {
         })}
       </p>
 
-      <ol className="mt-3 flex flex-col gap-2 lg:flex-row lg:items-stretch">
+      <ol className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 2xl:flex 2xl:flex-row 2xl:items-stretch">
         {steps.map((s, i) => (
           <React.Fragment key={s.title}>
             <li className="flex-1 rounded-lg border border-border-light bg-surface-primary p-3">
@@ -688,7 +696,7 @@ function HowAuthoritySubmissionWorks() {
             {i < steps.length - 1 && (
               <li
                 aria-hidden="true"
-                className="hidden shrink-0 items-center self-center text-content-quaternary lg:flex"
+                className="hidden shrink-0 items-center self-center text-content-quaternary 2xl:flex"
               >
                 <ArrowRight size={16} />
               </li>
@@ -704,6 +712,7 @@ function HowAuthoritySubmissionWorks() {
 
 export function AuthoritySubmissionPage() {
   const { t } = useTranslation();
+  const write = useRoleGate('editor');
   const { projectId: routeProjectId } = useParams<{ projectId: string }>();
   const qc = useQueryClient();
   const addToast = useToastStore((s) => s.addToast);
@@ -966,6 +975,7 @@ export function AuthoritySubmissionPage() {
               variant="primary"
               size="sm"
               onClick={() => setShowCreateModal(true)}
+              disabledReason={write.reason}
               disabled={!projectId}
               title={!projectId ? t('common.select_project_first', { defaultValue: 'Please select a project first' }) : undefined}
               className="shrink-0 whitespace-nowrap"
@@ -992,7 +1002,7 @@ export function AuthoritySubmissionPage() {
       <HowAuthoritySubmissionWorks />
 
       {!projectId && (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-300">
+        <div className="rounded-lg border border-semantic-warning/30 bg-semantic-warning-bg p-4 text-sm text-semantic-warning">
           {t('common.select_project_hint', { defaultValue: 'Select a project from the header to get started.' })}
         </div>
       )}
@@ -1015,7 +1025,7 @@ export function AuthoritySubmissionPage() {
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as SubmissionStatus | '')}
             aria-label={t('authority_submission.filter_all_status', { defaultValue: 'All Statuses' })}
-            className="h-10 appearance-none rounded-lg border border-border bg-surface-primary ps-3 pe-9 text-sm text-content-primary focus:outline-none focus:ring-2 focus:ring-oe-blue sm:w-44"
+            className="oe-select-lg ps-3 sm:w-44"
           >
             <option value="">
               {t('authority_submission.filter_all_status', { defaultValue: 'All Statuses' })}
@@ -1052,10 +1062,11 @@ export function AuthoritySubmissionPage() {
             }
             action={
               !searchQuery && !statusFilter
-                ? {
-                    label: t('authority_submission.new_submission', { defaultValue: 'New Submission' }),
-                    onClick: () => setShowCreateModal(true),
-                  }
+                ? (
+                    <Button variant="primary" disabledReason={write.reason} onClick={() => setShowCreateModal(true)}>
+                      {t('authority_submission.new_submission', { defaultValue: 'New Submission' })}
+                    </Button>
+                  )
                 : undefined
             }
           />
@@ -1068,7 +1079,7 @@ export function AuthoritySubmissionPage() {
               })}
             </p>
             <Card padding="none" className="overflow-x-auto">
-              <div className="flex items-center gap-3 px-4 py-2.5 border-b border-border-light bg-surface-secondary/30 text-2xs font-medium text-content-tertiary uppercase tracking-wider min-w-[560px]">
+              <div className="oe-overline flex items-center gap-3 px-4 py-2.5 border-b border-border-light bg-surface-secondary/30 min-w-[560px]">
                 <span className="w-5" />
                 <span className="flex-1">{t('authority_submission.col_title', { defaultValue: 'Title' })}</span>
                 <span className="w-32 hidden md:block">

@@ -1,4 +1,11 @@
 {
+  "document_tables.rules.empty_ok": "Bảng {table} có dữ liệu.",
+  "document_tables.rules.empty_fail": "Bảng {table} trống.",
+  "document_tables.rules.no_tables": "Không tìm thấy bảng nào.",
+  "document_tables.rules.numeric_ok": "Mọi cột số của bảng {table} đều chứa số.",
+  "document_tables.rules.numeric_fail": "Bảng {table}, cột {column}: \"{value}\" không phải là số.",
+  "document_tables.rules.header_ok": "Bảng {table} có dòng tiêu đề.",
+  "document_tables.rules.header_fail": "Bảng {table} không có dòng tiêu đề; các cột được đánh số.",
   "costs.catalog_name_unavailable": "Không thể dùng tên này cho danh mục mới. Hãy chọn tên khác.",
   "app": {
     "name": "OpenConstructionERP",
@@ -1388,6 +1395,49 @@
     },
     "boq_pdf": {
       "strings": {
+        "offer_item": "Hạng mục",
+        "offer_description": "Mô tả",
+        "offer_qty": "SL",
+        "offer_unit": "ĐVT",
+        "offer_unit_price": "Đơn giá",
+        "offer_total": "Tổng",
+        "offer_optional": "Tùy chọn",
+        "offer_alternative": "Phương án thay thế cho {ref}",
+        "offer_provisional": "Khoản tạm tính",
+        "offer_lump_sum": "Trọn gói",
+        "offer_daywork": "Đơn giá theo ngày",
+        "offer_by_others": "do bên khác thực hiện",
+        "offer_not_included": "Không tính vào tổng",
+        "offer_schedule": "Lịch thanh toán",
+        "offer_instalment": "Đợt",
+        "offer_percent": "%",
+        "offer_amount": "Chưa thuế",
+        "offer_gross": "Gồm thuế",
+        "offer_due": "Đến hạn",
+        "offer_acceptance": "Chấp nhận",
+        "offer_accepted_on": "Ngày",
+        "offer_signature": "Chữ ký và họ tên",
+        "offer_number": "Số báo giá",
+        "offer_date": "Ngày",
+        "offer_valid_until": "Có hiệu lực đến",
+        "offer_reference": "Tham chiếu của quý khách",
+        "offer_project": "Dự án",
+        "offer_site": "Công trường",
+        "offer_contact": "Liên hệ",
+        "offer_licence": "Số giấy phép",
+        "offer_subtotal": "Cộng {name}",
+        "offer_net_total": "Tổng chưa thuế",
+        "offer_tax_on": "{label} {rate}% trên {base}",
+        "offer_exclusions": "Loại trừ",
+        "offer_assumptions": "Giả định",
+        "offer_preliminaries": "Công tác chuẩn bị",
+        "offer_draft": "BẢN NHÁP",
+        "offer_attn": "Kính gửi",
+        "offer_reverse_charge": "Đảo nghĩa vụ thuế: bên nhận nộp thuế",
+        "offer_tax_exempt": "Miễn thuế",
+        "offer_signing": "Khi ký kết",
+        "offer_completion": "Khi hoàn thành",
+        "offer_days_after": "{days} ngày sau {event}",
         "ai_generated": "Do AI tạo",
         "drawing": "Bản vẽ",
         "cost_estimate": "DỰ TOÁN CHI PHÍ",
@@ -1426,7 +1476,12 @@
         "status_final": "Chính thức",
         "status_archived": "Lưu trữ",
         "subject": "Bảng khối lượng",
-        "tax_vat": "Thuế GTGT"
+        "tax_vat": "Thuế GTGT",
+        "tax_included_in_prices": "{tax} đã bao gồm trong giá",
+        "client": "Khách hàng",
+        "client_address": "Địa chỉ khách hàng",
+        "project_number": "Số dự án",
+        "payment_terms": "Điều khoản thanh toán"
       }
     },
     "einvoice_pdf": {
@@ -1597,7 +1652,8 @@
         "no_rejections": "Không có hàng bị từ chối.",
         "sig_delivered_by": "Người giao hàng",
         "counterparty_tax_id": "Mã số thuế",
-        "counterparty_address": "Địa chỉ"
+        "counterparty_address": "Địa chỉ",
+        "delivery_address": "Địa chỉ giao hàng"
       },
       "labels": {
         "po_status": {
@@ -1670,7 +1726,8 @@
         "gross_settled": "Tổng giá trị đã quyết toán",
         "no_withholding": "Không giữ lại khoản nào từ lần thanh toán này.",
         "counterparty_tax_id": "Mã số thuế",
-        "counterparty_address": "Địa chỉ"
+        "counterparty_address": "Địa chỉ",
+        "supply_date": "Ngày cung ứng"
       },
       "labels": {
         "invoice_status": {
@@ -1689,6 +1746,221 @@
         "payment_status": {
           "completed": "Hoàn thành",
           "refunded": "Đã hoàn tiền"
+        }
+      }
+    },
+    "site_sensors_pour_record": {
+      "strings": {
+        "title": "Biên bản đổ bê tông",
+        "element": "Cấu kiện",
+        "sensor": "Cảm biến",
+        "pour": "Đợt đổ",
+        "mix": "Cấp phối",
+        "cast_at": "Đổ lúc",
+        "struck_at": "Tháo khuôn lúc",
+        "target": "Cường độ mục tiêu (MPa)",
+        "strength": "Cường độ khi tháo khuôn (MPa)",
+        "maturity": "Độ chín khi tháo khuôn",
+        "struck_by": "Người tháo khuôn",
+        "reason": "Lý do tháo khuôn dưới cường độ mục tiêu",
+        "no_reason": "Tháo khuôn khi đạt hoặc vượt cường độ mục tiêu.",
+        "curve": "Nhiệt độ và độ chín",
+        "time": "Thời gian",
+        "temp": "Nhiệt độ (°C)",
+        "index_c_h": "Độ chín (°C·h)",
+        "index_h": "Tuổi tương đương (h)",
+        "status": "ĐÃ THÁO KHUÔN",
+        "page": "Trang {page}/{total}",
+        "generated": "Tạo lúc {timestamp}"
+      }
+    },
+    "site_sensors_evidence": {
+      "strings": {
+        "register_title": "Bằng chứng cảm biến",
+        "register_filename": "sensor-evidence",
+        "empty_register": "Không có số đo trong kỳ này.",
+        "device": "Thiết bị",
+        "sensor_kind": "Loại",
+        "limit": "Giới hạn",
+        "period_from": "Từ (UTC)",
+        "period_to": "Đến (UTC)",
+        "reading_count": "Số đo",
+        "peak": "Giá trị cao nhất",
+        "lowest": "Giá trị thấp nhất",
+        "mean": "Giá trị trung bình",
+        "over_limit": "Lần vượt giới hạn",
+        "csv_digest": "Mã toàn vẹn của tệp CSV (SHA-256)",
+        "summarised": "Tóm tắt theo giờ từ {total} số đo. Tệp CSV chứa mọi số đo.",
+        "col_time": "Thời gian (UTC)",
+        "col_value": "Giá trị",
+        "col_min": "Thấp nhất",
+        "col_max": "Cao nhất",
+        "col_count": "Số đo"
+      }
+    },
+    "gantt_pdf": {
+      "strings": {
+        "title": "Tiến độ (biểu đồ Gantt)",
+        "project": "Dự án",
+        "schedule": "Tiến độ",
+        "baseline": "Đường cơ sở",
+        "no_baseline": "không có",
+        "exported": "Xuất ngày",
+        "data_date": "Ngày dữ liệu",
+        "col_wbs": "WBS",
+        "col_activity": "Công việc",
+        "col_start": "Bắt đầu",
+        "col_finish": "Kết thúc",
+        "col_duration": "Ngày",
+        "legend_current": "Kế hoạch hiện tại",
+        "legend_progress": "Tiến độ thực hiện",
+        "legend_critical": "Đường găng",
+        "legend_baseline": "Kế hoạch cơ sở",
+        "legend_actual": "Thực tế",
+        "legend_milestone": "Mốc",
+        "legend_summary": "Tổng hợp",
+        "week_short": "T{n}",
+        "quarter_short": "Q{n}",
+        "sheet_of": "Tờ {page}/{total}",
+        "no_activities": "Tiến độ này chưa có công việc nào."
+      }
+    },
+    "contracts": {
+      "strings": {
+        "doc_title": "Hợp đồng",
+        "col_code": "Mã",
+        "col_title": "Tiêu đề",
+        "col_type": "Loại hợp đồng",
+        "col_role": "Bên hợp đồng",
+        "col_counterparty": "Đối tác",
+        "col_original_value": "Giá trị ban đầu",
+        "col_total_value": "Giá trị hợp đồng",
+        "col_retention": "Tiền giữ lại",
+        "col_start": "Ngày bắt đầu",
+        "col_end": "Ngày kết thúc",
+        "col_signed": "Ngày ký",
+        "line_code": "Mã",
+        "line_description": "Mô tả",
+        "line_unit": "Đơn vị",
+        "line_quantity": "Khối lượng",
+        "line_unit_rate": "Đơn giá",
+        "lines": "Bảng giá trị công việc",
+        "signer_company": "Đại diện công ty"
+      },
+      "labels": {
+        "status": {
+          "draft": "Bản nháp",
+          "active": "Đang hiệu lực",
+          "suspended": "Tạm dừng",
+          "completed": "Hoàn thành",
+          "terminated": "Chấm dứt"
+        },
+        "type": {
+          "lump_sum": "Trọn gói",
+          "gmp": "GMP",
+          "cost_plus": "Chi phí cộng phí",
+          "tm": "Theo thời gian và vật liệu",
+          "unit_price": "Đơn giá",
+          "design_build": "Thiết kế và thi công",
+          "combination": "Kết hợp",
+          "remeasurement": "Đo lại khối lượng",
+          "framework": "Hợp đồng khung",
+          "call_off": "Đơn đặt hàng theo hợp đồng khung"
+        },
+        "party": {
+          "client": "Hợp đồng với chủ đầu tư",
+          "subcontractor": "Hợp đồng thầu phụ"
+        }
+      }
+    },
+    "opening_register": {
+      "strings": {
+        "register_title": "Sổ đăng ký lỗ mở",
+        "col_number": "Số",
+        "col_level": "Tầng",
+        "col_host": "Cấu kiện chủ",
+        "col_title": "Mô tả",
+        "col_system": "Hệ thống",
+        "col_size": "Kích thước (mm)",
+        "col_fire": "Giới hạn chịu lửa",
+        "col_seal": "Hệ thống chèn",
+        "col_decided": "Ngày quyết định",
+        "col_requesting": "Bộ môn yêu cầu",
+        "col_host_stable_id": "Mã cấu kiện",
+        "col_coordinates": "Tọa độ (m)",
+        "register_filename": "so-dang-ky-lo-mo"
+      },
+      "labels": {
+        "status": {
+          "draft": "Nháp",
+          "submitted": "Đã gửi",
+          "under_review": "Đang xem xét",
+          "approved": "Đã duyệt",
+          "approved_with_changes": "Duyệt có điều chỉnh",
+          "rejected": "Từ chối",
+          "built": "Đã thi công",
+          "verified": "Đã nghiệm thu",
+          "withdrawn": "Đã rút",
+          "resolved": "Đã xử lý"
+        },
+        "system": {
+          "duct": "Ống gió",
+          "pipe": "Ống",
+          "cable_tray": "Máng cáp",
+          "conduit": "Ống luồn dây",
+          "busbar": "Thanh dẫn",
+          "sprinkler": "Sprinkler",
+          "drainage": "Thoát nước",
+          "gas": "Khí đốt",
+          "other": "Khác"
+        }
+      }
+    },
+    "issues_register": {
+      "strings": {
+        "register_title": "Sổ đăng ký vấn đề",
+        "col_reference": "Tham chiếu",
+        "col_source": "Nguồn",
+        "col_title": "Vấn đề",
+        "col_status": "Trạng thái",
+        "col_priority": "Mức ưu tiên",
+        "col_assignee": "Người phụ trách",
+        "col_company": "Công ty",
+        "col_due": "Hạn xử lý",
+        "col_location": "Vị trí",
+        "col_revision": "Nêu ở phiên bản",
+        "empty_register": "Không có vấn đề nào khớp với sổ đăng ký này.",
+        "register_filename": "so-dang-ky-van-de"
+      },
+      "labels": {
+        "source": {
+          "punch": "Hạng mục tồn đọng",
+          "ncr": "NCR",
+          "rfi": "RFI",
+          "clash": "Xung đột",
+          "bcf": "Chủ đề BCF",
+          "inspection": "Kiểm tra",
+          "supervision": "Nhận xét giám sát",
+          "task": "Công việc",
+          "defect": "Lỗi",
+          "commissioning": "Chạy thử nghiệm thu",
+          "neighbour": "Khiếu nại của hàng xóm",
+          "markup": "Đánh dấu bản vẽ",
+          "opening": "Yêu cầu lỗ mở",
+          "site_notice": "Thông báo công trường"
+        },
+        "status": {
+          "open": "Mở",
+          "in_progress": "Đang xử lý",
+          "resolved": "Đã giải quyết",
+          "closed": "Đã đóng"
+        },
+        "priority": {
+          "critical": "Nghiêm trọng",
+          "high": "Cao",
+          "medium": "Trung bình",
+          "low": "Thấp",
+          "none": "Không"
         }
       }
     }
@@ -1978,7 +2250,25 @@
       "notifications.portal.user_invited.title": "Đã mời người dùng cổng thông tin",
       "notifications.portal.user_invited.body": "{portal_user_email} đã được mời với vai trò {portal_role}.",
       "notifications.portal.message_received.title": "Tin nhắn mới trên cổng thông tin",
-      "notifications.portal.message_received.body": "{buyer_name} đã gửi một tin nhắn."
+      "notifications.portal.message_received.body": "{buyer_name} đã gửi một tin nhắn.",
+      "dispatch.notify.plan_title": "Your daily plan is ready",
+      "dispatch.notify.plan_body": "Plan for {day}: {lines} lines.",
+      "notifications.monitoring.alert.title": "Cảnh báo quan trắc",
+      "notifications.monitoring.action.title": "Mức hành động quan trắc",
+      "notifications.monitoring.alarm.title": "Báo động quan trắc",
+      "notifications.monitoring.crossed.body": "Điểm {point}: {displacement} mm, {rate} mm/day.",
+      "notifications.bi.dashboard_snapshot.title": "Đã lưu ảnh chụp bảng điều khiển",
+      "notifications.bi.dashboard_snapshot.body": "Ảnh chụp PDF của {dashboard} nằm trong CDE của dự án.",
+      "notification.opening_submitted_title": "Yêu cầu lỗ mở cần xem xét",
+      "notification.opening_submitted_body": "{number} - {title}, hạn {due_date}",
+      "notification.opening_approved_title": "Yêu cầu lỗ mở đã được duyệt",
+      "notification.opening_approved_with_changes_title": "Lỗ mở được duyệt có điều chỉnh",
+      "notification.opening_rejected_title": "Yêu cầu lỗ mở bị từ chối",
+      "notification.opening_decided_body": "{number} - {title}",
+      "notifications.issues.assigned.title": "Bạn được giao một vấn đề",
+      "notifications.issues.assigned.body": "{source}: {title}",
+      "notifications.issues.guest_response.title": "Phản hồi bên ngoài về một vấn đề",
+      "notifications.issues.guest_response.body": "{guest} ({company}) đã trả lời về “{title}”."
     },
     "schedule_headers": {
       "headers": {
@@ -2531,5 +2821,122 @@
         "cumulative": "Số dư lũy kế"
       }
     }
+  },
+  "photos": {
+    "errors": {
+      "not_found": "Không tìm thấy ảnh",
+      "no_files": "Chọn ít nhất một ảnh để tải lên",
+      "too_many_files": "Mỗi lần tải lên tối đa {max} ảnh",
+      "target_not_found": "Không tìm thấy bản ghi cần liên kết trong dự án này",
+      "link_not_found": "Ảnh này chưa được liên kết với bản ghi đó",
+      "album_not_found": "Không tìm thấy album",
+      "album_name_required": "Hãy đặt tên cho album",
+      "album_exists": "Dự án này đã có album tên '{name}'",
+      "plan_room_unavailable": "Ghim trên bản vẽ cần có mô-đun Plan Room",
+      "document_not_found": "Không tìm thấy bản vẽ trong dự án này",
+      "compare_same_photo": "Chọn hai ảnh khác nhau để so sánh",
+      "compare_not_found": "Không tìm thấy bản so sánh",
+      "suggestion_not_found": "Không tìm thấy đề xuất",
+      "suggestion_reviewed": "Đề xuất này đã được xem xét",
+      "suggestion_invalid": "Đề xuất đã chỉnh sửa không hợp lệ",
+      "bad_source": "Nguồn ảnh không xác định",
+      "bad_device": "Không đọc được dữ liệu chụp của thiết bị",
+      "target_incomplete": "Hãy nhập cả loại bản ghi và mã bản ghi",
+      "rate_limited": "Quá nhiều yêu cầu, hãy thử lại sau một phút",
+      "export_not_found": "Không tìm thấy bản xuất",
+      "export_not_ready": "Bản xuất chưa sẵn sàng",
+      "gps_pair": "Hãy nhập vĩ độ và kinh độ cùng nhau",
+      "bad_ai_kinds": "Chọn chú thích, thẻ, tiến độ hoặc nguy cơ",
+      "file_missing": "Tệp ảnh không có trong kho lưu trữ",
+      "walk_not_found": "Không tìm thấy đợt đi kiểm tra công trường",
+      "walk_point_not_found": "Không tìm thấy điểm chụp trong đợt kiểm tra này",
+      "walk_route_not_found": "Dự án không có đợt kiểm tra nào theo tuyến này",
+      "walk_too_many_points": "Một đợt kiểm tra có tối đa {max} điểm",
+      "walk_station_taken": "Trạm {station} đã được dùng trong đợt kiểm tra này",
+      "walk_reorder_mismatch": "Thứ tự mới phải liệt kê mỗi điểm của đợt kiểm tra đúng một lần",
+      "issue_module_unavailable": "Mô-đun cho loại vấn đề này chưa được cài đặt",
+      "walk_without_sheet": "Đợt kiểm tra này chưa được đặt trên tờ bản vẽ"
+    },
+    "validation": {
+      "taken_at_missing": "Ảnh '{name}' không có thời gian chụp",
+      "taken_at_missing_fix": "Nhập ngày chụp ảnh hoặc chụp lại trong ứng dụng",
+      "taken_at_future": "Ảnh '{name}' ghi ngày {taken_at}, tức là ở tương lai",
+      "taken_at_before_project": "Ảnh '{name}' ghi ngày {taken_at}, sớm hơn ngày bắt đầu dự án hơn một năm",
+      "taken_at_fix": "Sửa ngày chụp hoặc kiểm tra đồng hồ máy ảnh",
+      "gps_inaccurate": "Vị trí của '{name}' chỉ chính xác trong khoảng {accuracy} m",
+      "gps_off_site": "Ảnh '{name}' được chụp cách công trường {distance_km} km",
+      "gps_fix": "Kiểm tra vị trí hoặc chụp lại ảnh tại công trường khi đã bật định vị",
+      "link_missing": "Ảnh '{name}' được liên kết với {kind} không còn trong dự án này",
+      "link_missing_fix": "Gỡ liên kết hoặc liên kết ảnh với đúng bản ghi",
+      "duplicate": "Ảnh '{name}' còn được lưu trữ thêm {count} lần",
+      "duplicate_fix": "Giữ một bản và liên kết ở nơi cần dùng",
+      "evidence_weak": "Ảnh '{name}' có mức chứng cứ '{grade}'",
+      "evidence_weak_fix": "Chụp ảnh trong ứng dụng khi đã bật định vị",
+      "ai_unreviewed": "Một đề xuất {kind} của AI đã chờ xem xét hơn {days} ngày",
+      "ai_unreviewed_fix": "Chấp nhận hoặc từ chối đề xuất",
+      "hazard_open": "Nguy cơ '{hazard}' đã được chấp nhận nhưng chưa có ghi nhận an toàn",
+      "hazard_open_fix": "Ghi nhận một quan sát an toàn và liên kết ảnh với nó",
+      "file_missing": "Tệp của ảnh '{name}' không có trong kho lưu trữ",
+      "file_missing_fix": "Tải ảnh lên lại hoặc khôi phục từ bản sao lưu"
+    },
+    "walk_validation": {
+      "point_off_sheet": "Điểm {station} nằm ngoài tờ bản vẽ",
+      "point_off_sheet_fix": "Hãy di chuyển điểm vào bản vẽ",
+      "heading_missing": "Điểm {station} chưa có hướng",
+      "heading_missing_fix": "Đặt hướng mà tâm ảnh toàn cảnh quay về",
+      "point_not_captured": "Điểm {station} chưa có ảnh",
+      "point_not_captured_fix": "Hãy chụp ảnh toàn cảnh tại điểm này",
+      "not_panorama": "Ảnh tại điểm {station} không phải ảnh toàn cảnh 360°",
+      "not_panorama_fix": "Chụp ảnh 360° hoặc đánh dấu ảnh là toàn cảnh",
+      "panorama_small": "Ảnh toàn cảnh tại điểm {station} rộng {width} px, dưới {min} px",
+      "panorama_small_fix": "Hãy dùng độ phân giải chụp cao hơn"
+    }
+  },
+  "capital_plan": {
+    "export": {
+      "sheet": "Kế hoạch vốn đầu tư",
+      "col": {
+        "title": "Dự án",
+        "priority": "Ưu tiên",
+        "status": "Trạng thái",
+        "total": "Tổng chi phí"
+      },
+      "row": {
+        "envelope": "Ngân sách",
+        "demand": "Nhu cầu",
+        "gap": "Chênh lệch"
+      }
+    }
+  },
+  "monitoring.crossed.fail": "Điểm {id}: dịch chuyển {d} mm hoặc tốc độ {r} mm/ngày đã vượt mức {level}",
+  "monitoring.crossed.suggestion": "Kiểm tra điểm và công trình, sau đó xác nhận cảnh báo kèm ghi chú.",
+  "monitoring.level.ok": "OK",
+  "monitoring.level.alert": "Cảnh báo",
+  "monitoring.level.action": "Hành động",
+  "monitoring.level.alarm": "Báo động",
+  "monitoring.risk.title": "Điểm giám sát {id} ở mức {level}",
+  "monitoring.risk.description": "Dịch chuyển {d} mm, tốc độ {r} mm/ngày so với {profile}. Bản nháp do giám sát mở: hãy xem xét và chỉ định người phụ trách.",
+  "monitoring.report.title": "Báo cáo cảnh báo giám sát",
+  "monitoring.report.project": "Dự án",
+  "monitoring.report.crs": "Hệ tọa độ",
+  "monitoring.report.profile": "Hồ sơ ngưỡng",
+  "monitoring.report.generated": "Đã tạo",
+  "monitoring.report.point": "Điểm",
+  "monitoring.report.baseline": "Giá trị gốc (m)",
+  "monitoring.report.latest": "Giá trị gần nhất (m)",
+  "monitoring.report.displacement": "Dịch chuyển (mm)",
+  "monitoring.report.rate": "Tốc độ (mm/ngày)",
+  "monitoring.report.level": "Mức",
+  "monitoring.report.acknowledged": "Đã xác nhận",
+  "monitoring.report.counts": "Báo động: {alarm} · Hành động: {action} · Cảnh báo: {alert} · OK: {ok}",
+  "monitoring.report.findings": "Kết luận",
+  "monitoring.report.no_profile": "Chưa có hồ sơ, hãy đặt một hồ sơ",
+  "monitoring.report.ack_yes": "Có",
+  "monitoring.report.ack_no": "Không",
+  "issues_register": {
+    "overdue": "Vấn đề '{title}' đang mở và hạn xử lý là {due}",
+    "unassigned": "Vấn đề '{title}' đang mở và chưa giao cho ai",
+    "stale": "Vấn đề '{title}' được nêu ngày {raised}; phiên bản hiện tại là {current}",
+    "urgent_no_due": "Vấn đề khẩn '{title}' không có hạn xử lý"
   }
 }

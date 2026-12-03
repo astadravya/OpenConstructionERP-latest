@@ -133,14 +133,14 @@ export function PlotsTab({
                 type="button"
                 onClick={() => onSelect(p.id)}
                 className={clsx(
-                  'flex flex-col items-center justify-center rounded-md border-2 px-1 py-2 text-center transition-all hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-oe-blue',
+                  'flex flex-col items-center justify-center rounded-lg border-2 px-1 py-2 text-center transition-all hover:shadow-sm focus:outline-none focus:ring-2 focus:ring-oe-blue',
                   PLOT_STATUS_COLOR[p.status],
                 )}
                 title={`${p.plot_number} - ${p.status}`}
                 data-testid="plot-tile"
               >
                 <span className="text-xs font-semibold leading-none">{p.plot_number}</span>
-                {ht && <span className="mt-0.5 text-[10px] opacity-80">{ht.code}</span>}
+                {ht && <span className="mt-0.5 text-2xs opacity-80">{ht.code}</span>}
               </button>
             );
           })}

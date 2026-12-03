@@ -51,10 +51,6 @@ import { isModuleI18nKey } from '@/modules/_i18n';
  */
 const SPLIT_BASELINE: Record<string, [string, string]> = {
   // Two different names in English, so any reader can see both and pick.
-  '/bim': ['nav.bim_viewer', 'bim.landing_hero_title'],
-  '/bim/:modelId': ['nav.bim_viewer', 'bim.landing_hero_title'],
-  '/projects/:projectId/bim': ['nav.bim_viewer', 'bim.landing_hero_title'],
-  '/projects/:projectId/bim/:modelId': ['nav.bim_viewer', 'bim.landing_hero_title'],
   '/coordination': ['nav.coordination_hub', 'coordination.title'],
   '/assets': ['nav.assets', 'assets.title'],
   '/templates': ['nav.templates', 'boq.templates'],
@@ -73,10 +69,9 @@ const SPLIT_BASELINE: Record<string, [string, string]> = {
   '/plan-room': ['nav.plan_room', 'plan_room.title'],
   '/assemblies': ['nav.assemblies', 'assemblies.title'],
   '/assemblies/library': ['nav.assembly_library', 'assemblies.library.title'],
-  '/dwg-takeoff': ['nav.dwg_takeoff', 'dwg_takeoff.hero_title'],
   '/schedule': ['nav.schedule', 'schedule.title'],
   '/5d': ['nav.5d_cost_model', 'costmodel.title'],
-  '/tendering': ['nav.tendering', 'tendering.title'],
+  '/tenders/edit/tendering': ['nav.tendering', 'tendering.title'],
   '/photos': ['nav.photos', 'photos.title'],
   '/files/transmittals': ['transmittals.title', 'files.transmittals.title'],
   '/punchlist': ['nav.punchlist', 'punch.title'],

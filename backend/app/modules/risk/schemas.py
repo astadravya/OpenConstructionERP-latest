@@ -16,6 +16,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator
 
+from app.core.decimal_types import FiniteDecimal
+
 
 # ── v3 §10 money serialisation helper ─────────────────────────────────────
 # Mirrors backend/app/modules/boq/schemas.py - money fields are stored /
@@ -38,6 +40,8 @@ def _serialise_money(v: Decimal | None) -> str | None:
 # quantize on a stored value never raises InvalidOperation on an otherwise-
 # "valid" huge input (e.g. '1e400'). Mirrors changeorders/schemas.py:_MONEY_MAX.
 _MONEY_MAX = Decimal("1e15")
+# 100 years in days; keeps the value inside the INTEGER column and the PERT sums.
+_DAYS_MAX = 36500
 
 
 def _bound_money(v: Decimal | None) -> Decimal | None:
@@ -119,8 +123,8 @@ class RiskCreate(BaseModel):
         pattern=r"^(technical|financial|schedule|regulatory|environmental|safety|procurement)$",
     )
     probability: float = Field(default=0.5, ge=0.0, le=1.0)
-    impact_cost: Decimal = Field(default=Decimal("0"), ge=0)
-    impact_schedule_days: int = Field(default=0, ge=0)
+    impact_cost: FiniteDecimal = Field(default=Decimal("0"), ge=0)
+    impact_schedule_days: int = Field(default=0, ge=0, le=_DAYS_MAX)
     impact_severity: str = Field(
         default="medium",
         pattern=_SEVERITY_PATTERN,
@@ -133,7 +137,7 @@ class RiskCreate(BaseModel):
     contingency_plan: str = Field(default="", max_length=5000)
     owner_name: str = Field(default="", max_length=255)
     owner_user_id: UUID | None = None
-    response_cost: Decimal = Field(default=Decimal("0"), ge=0)
+    response_cost: FiniteDecimal = Field(default=Decimal("0"), ge=0)
     # Currency is data-driven: resolved from the owning project at create
     # time (see RiskService.create_risk). An explicit value here overrides
     # the project default; "" means "inherit from project / unknown".
@@ -165,8 +169,8 @@ class RiskUpdate(BaseModel):
         pattern=r"^(technical|financial|schedule|regulatory|environmental|safety|procurement)$",
     )
     probability: float | None = Field(default=None, ge=0.0, le=1.0)
-    impact_cost: Decimal | None = Field(default=None, ge=0)
-    impact_schedule_days: int | None = Field(default=None, ge=0)
+    impact_cost: FiniteDecimal | None = Field(default=None, ge=0)
+    impact_schedule_days: int | None = Field(default=None, ge=0, le=_DAYS_MAX)
     impact_severity: str | None = Field(
         default=None,
         pattern=_SEVERITY_PATTERN,
@@ -179,7 +183,7 @@ class RiskUpdate(BaseModel):
     contingency_plan: str | None = Field(default=None, max_length=5000)
     owner_name: str | None = Field(default=None, max_length=255)
     owner_user_id: UUID | None = None
-    response_cost: Decimal | None = Field(default=None, ge=0)
+    response_cost: FiniteDecimal | None = Field(default=None, ge=0)
     currency: str | None = Field(default=None, max_length=10)
     escalation_threshold: int | None = Field(default=None, ge=1, le=25)
     metadata: dict[str, Any] | None = None
@@ -231,6 +235,10 @@ class RiskResponse(BaseModel):
     metadata: dict[str, Any] = Field(default_factory=dict, validation_alias="metadata_")
     created_at: datetime
     updated_at: datetime
+    validation_warnings: list[dict[str, Any]] = Field(
+        default_factory=list,
+        description="Non-blocking findings of the write that produced this response.",
+    )
 
     @field_serializer("impact_cost", "response_cost", when_used="json")
     def _ser_money(self, v: Decimal) -> str | None:
@@ -351,6 +359,13 @@ class RiskSimulateRequest(BaseModel):
 
     iterations: int = Field(default=10000, ge=1000, le=100000)
     mode: Literal["cost", "schedule", "both"] = "both"
+    # The percentile the team plans to: P80 means a four in five chance the
+    # risks cost no more than the figure. 50 is the median, 99 the near-worst case.
+    confidence: int = Field(default=80, ge=50, le=99)
+    # Spread for a risk that carries one cost or delay figure and no three-point
+    # estimate: low and high as percentages of that figure. 0/0 keeps it fixed.
+    range_low_pct: float = Field(default=0.0, ge=0.0, le=90.0, allow_inf_nan=False)
+    range_high_pct: float = Field(default=0.0, ge=0.0, le=300.0, allow_inf_nan=False)
 
 
 class RiskTornadoEntry(BaseModel):
@@ -364,14 +379,14 @@ class RiskTornadoEntry(BaseModel):
 
     risk_id: UUID
     code: str
-    contribution: Decimal
+    contribution: FiniteDecimal
 
 
 class RiskHistogramBin(BaseModel):
     """One bin in the 10-bin contingency histogram."""
 
-    lower: Decimal
-    upper: Decimal
+    lower: FiniteDecimal
+    upper: FiniteDecimal
     count: int
 
 
@@ -388,10 +403,19 @@ class RiskSimulationResult(BaseModel):
     mode: Literal["cost", "schedule", "both"]
     p50_cost: Decimal | None = None
     p80_cost: Decimal | None = None
+    p90_cost: Decimal | None = None
     p95_cost: Decimal | None = None
+    target_cost: Decimal | None = None
     p50_schedule_days: int | None = None
     p80_schedule_days: int | None = None
+    p90_schedule_days: int | None = None
     p95_schedule_days: int | None = None
+    target_schedule_days: int | None = None
+    confidence: int = 80
+    range_low_pct: float = 0.0
+    range_high_pct: float = 0.0
+    # Risks that carry a single figure, so the range above is what spreads them.
+    point_estimate_risks: int = 0
     histogram_bins: list[RiskHistogramBin] = Field(default_factory=list)
     tornado: list[RiskTornadoEntry] = Field(default_factory=list)
     currency: str = ""
@@ -482,20 +506,20 @@ class ContingencyPosition(BaseModel):
     """
 
     currency: str = ""
-    emv: Decimal = Decimal("0")
-    p50: Decimal = Decimal("0")
-    p80: Decimal = Decimal("0")
+    emv: FiniteDecimal = Decimal("0")
+    p50: FiniteDecimal = Decimal("0")
+    p80: FiniteDecimal = Decimal("0")
     percentile_method: Literal["exact", "normal_approximation"] = "exact"
-    emv_by_currency: dict[str, Decimal] = Field(default_factory=dict)
-    allocated: Decimal = Decimal("0")
-    drawn: Decimal = Decimal("0")
-    remaining: Decimal = Decimal("0")
-    coverage_gap: Decimal = Decimal("0")
+    emv_by_currency: dict[str, FiniteDecimal] = Field(default_factory=dict)
+    allocated: FiniteDecimal = Decimal("0")
+    drawn: FiniteDecimal = Decimal("0")
+    remaining: FiniteDecimal = Decimal("0")
+    coverage_gap: FiniteDecimal = Decimal("0")
     state: Literal["no_allocation", "covered", "shortfall", "overdrawn"] = "no_allocation"
     active_risk_count: int = 0
     excluded_closed_count: int = 0
     excluded_drawn_count: int = 0
-    unconverted_emv: dict[str, Decimal] = Field(default_factory=dict)
+    unconverted_emv: dict[str, FiniteDecimal] = Field(default_factory=dict)
     missing_fx_rates: list[str] = Field(default_factory=list)
     lines: list[ContingencyLineOut] = Field(default_factory=list)
     drawdowns: list[ContingencyDrawdownOut] = Field(default_factory=list)
@@ -520,7 +544,7 @@ class ContingencyDrawdownRequest(BaseModel):
 
     model_config = ConfigDict(str_strip_whitespace=True)
 
-    amount: Decimal = Field(..., gt=0)
+    amount: FiniteDecimal = Field(..., gt=0)
     budget_id: UUID | None = None
     note: str = Field(default="", max_length=1000)
 

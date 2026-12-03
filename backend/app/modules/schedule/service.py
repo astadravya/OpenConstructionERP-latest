@@ -17,6 +17,7 @@ import asyncio
 import logging
 import math
 import uuid
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
@@ -61,6 +62,10 @@ def coded_http_error(status_code: int, code: str, message: str, **params: object
     return HTTPException(status_code=status_code, detail={"error": code, "message": message, **params})
 
 
+CPM_CRITICAL_COLOR = "#ef4444"
+CPM_NON_CRITICAL_COLOR = "#0071e3"
+
+
 def _normalize_deps(deps: list | None) -> list[dict]:
     """Normalize dependencies to list[dict].
 
@@ -80,7 +85,9 @@ def _normalize_deps(deps: list | None) -> list[dict]:
     return result
 
 
+from app.modules.schedule.activity_move import MoveError, plan_move
 from app.modules.schedule.boq_plan import PlanFit
+from app.modules.schedule.constraints import normalize_constraint
 from app.modules.schedule.milestone_events import announce_if_milestone_reached
 from app.modules.schedule.models import (
     Activity,
@@ -99,6 +106,7 @@ from app.modules.schedule.repository import (
 )
 from app.modules.schedule.schemas import (
     ActivityCreate,
+    ActivityMove,
     ActivityUpdate,
     CPMActivityResult,
     CriticalPathResponse,
@@ -151,6 +159,30 @@ def _str_to_float(value: str | None) -> float:
     except (ValueError, TypeError):
         return 0.0
     return number if math.isfinite(number) else 0.0
+
+
+def _clean_assignee_text(value: str | None) -> str | None:
+    """A typed responsible name, trimmed; blank means none."""
+    text = (value or "").strip()
+    return text or None
+
+
+def _apply_assignee_choice(fields: dict) -> None:
+    """Keep one kind of assignee: a contact, or a name as typed.
+
+    A contact id in the update clears the typed name; a typed name (sent
+    without a contact) clears the contact; an explicit null contact clears
+    both, so unassigning leaves the cell empty.
+    """
+    if "assignee_id" in fields and fields["assignee_id"] is not None:
+        fields["assignee_text"] = None
+        return
+    if "assignee_text" in fields:
+        fields["assignee_text"] = _clean_assignee_text(fields["assignee_text"])
+        if fields["assignee_text"] is not None:
+            fields["assignee_id"] = None
+    if "assignee_id" in fields and fields["assignee_id"] is None:
+        fields.setdefault("assignee_text", None)
 
 
 def _money_decimal(value: object) -> Decimal | None:
@@ -1105,6 +1137,41 @@ def calendar_holiday_coverage(country: str | None, year: int) -> dict:
     }
 
 
+def public_holidays_for_import(country: str, years: list[int]) -> dict:
+    """Public holiday dates of ``country`` over ``years``, for copying into a work calendar.
+
+    Raises:
+        ValueError: no holiday table covers ``country``, so an import would copy nothing true.
+    """
+    code = (country or "").upper().strip()
+    dates: set[date] = set()
+    coverage = []
+    for year in sorted(set(years)):
+        answer = resolve_holidays(code, year)
+        if not answer["jurisdiction"].answered:
+            raise ValueError(f"No public holiday table covers country {code!r}")
+        dates.update(answer["dates"])
+        coverage.append(calendar_holiday_coverage(code, year))
+    return {"country": code, "dates": sorted(d.isoformat() for d in dates), "coverage": coverage}
+
+
+def end_from_working_days(start_date: str, working_days: int, duration_of: Callable[[str, str], int]) -> str:
+    """The end date that makes ``duration_of(start_date, end)`` equal ``working_days``: the inverse of it.
+
+    Zero days is a milestone and ends on its start. The walk is bounded so a
+    calendar without a single working day cannot loop forever.
+    """
+    start = date.fromisoformat(start_date)
+    if working_days <= 0:
+        return start_date
+    current = start
+    for _ in range(working_days * 7 + 400):
+        if duration_of(start_date, current.isoformat()) >= working_days:
+            return current.isoformat()
+        current += timedelta(days=1)
+    raise ValueError("The calendar has too few working days to fit this duration")
+
+
 def calendar_region_for(region: str | None, country_code: str | None) -> str | None:
     """The string a project's working week is resolved from: its region, or its country.
 
@@ -1452,6 +1519,8 @@ class _BoqGenerationPlan:
     boq_estimate_type: str | None
     schedule_start: date
     planned_end: str
+    # Inclusive end of the last work item; the completion milestone sits a working day later.
+    work_end: str
     requested_end: str | None
     fit: PlanFit
     activities: list[Activity]
@@ -1478,6 +1547,14 @@ class _BoqGenerationPlan:
     # ``score``, ``reasons``).
     confidence: dict[str, Any]
     low_confidence: list[dict[str, Any]]
+    # Levels of sections in the bill, the depth the plan was rolled up to (0
+    # when every position is its own activity) and the hours one person works
+    # a day, with where that figure came from ("calendar" or "region").
+    max_depth: int = 0
+    rollup_depth: int = 0
+    rolled_up_count: int = 0
+    hours_per_day: float = 8.0
+    hours_source: str = "region"
 
 
 class ScheduleService:
@@ -1950,6 +2027,7 @@ class ScheduleService:
             budgeted_units=data.budgeted_units,
             installed_units=data.installed_units,
             assignee_id=data.assignee_id,
+            assignee_text=None if data.assignee_id is not None else _clean_assignee_text(data.assignee_text),
         )
         activity = await self.activity_repo.create(activity)
         activity_id = activity.id  # snapshot before update_fields() expires the instance
@@ -2416,6 +2494,11 @@ class ScheduleService:
         current_status = activity.status
 
         fields = data.model_dump(exclude_unset=True)
+        # A typed duration or finish pins the length: a BOQ quantity change no
+        # longer rescales it (see ``boq_followup``) until metadata unlocks it.
+        typed_length = fields.get("duration_days") is not None or fields.get("end_date") is not None
+        incoming_meta = fields.get("metadata")
+        lock_told = isinstance(incoming_meta, dict) and "duration_locked" in incoming_meta
 
         # The assignee is checked only when it changes to a new contact, and
         # the code only when it changes to a new value: clients resend
@@ -2423,6 +2506,7 @@ class ScheduleService:
         # hold duplicate codes that must stay editable.
         if fields.get("assignee_id") is not None and fields["assignee_id"] != activity.assignee_id:
             await self._assert_assignee_exists(fields["assignee_id"], actor_id)
+        _apply_assignee_choice(fields)
         new_code = (fields.get("wbs_code") or "").strip()
         new_parent = fields.get("parent_id")
         code_changes = bool(new_code) and new_code != (activity.wbs_code or "").strip()
@@ -2507,6 +2591,28 @@ class ScheduleService:
                 else _incoming
             )
 
+        # A typed duration moves the end date on the working week; an end date
+        # sent with it wins, and a summary's span comes from its children.
+        typed_milestone = False
+        if fields.get("duration_days") is not None and "end_date" not in fields:
+            if activity.activity_type == "summary":
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    detail="A summary's duration comes from its children and cannot be typed",
+                )
+            typed_start = fields.get("start_date", activity.start_date)
+            if typed_start:
+                schedule = await self.get_schedule(schedule_id)
+                fields["end_date"] = await self.working_end_date(
+                    schedule.project_id,
+                    fields.get("calendar_id", getattr(activity, "calendar_id", None)),
+                    typed_start,
+                    fields["duration_days"],
+                )
+                if fields["duration_days"] == 0:
+                    fields["activity_type"] = "milestone"
+                    typed_milestone = True
+
         # Recalculate duration if dates changed. Use the activity's own
         # calendar when assigned, falling back to the project's regional week.
         new_start = fields.get("start_date", activity.start_date)
@@ -2518,9 +2624,10 @@ class ScheduleService:
         if dates_change:
             schedule = await self.get_schedule(schedule_id)
             slip_project_id = schedule.project_id
-            fields["duration_days"] = await self.working_duration(
-                schedule.project_id, getattr(activity, "calendar_id", None), new_start, new_end
-            )
+            if not typed_milestone:
+                fields["duration_days"] = await self.working_duration(
+                    schedule.project_id, getattr(activity, "calendar_id", None), new_start, new_end
+                )
 
         # Completion guard (mirrors tasks.complete_task): reject the transition
         # to completed while any canonical predecessor is still open. Skipped
@@ -2528,6 +2635,16 @@ class ScheduleService:
         # never block a no-op edit of a finished activity. Run before write.
         if becomes_completed and not was_completed:
             await self._assert_predecessors_complete(activity_id)
+
+        if (
+            typed_length
+            and not lock_told
+            and fields.get("duration_days") is not None
+            and fields["duration_days"] != activity.duration_days
+            and activity.boq_position_ids
+        ):
+            base_meta = fields.get("metadata_", activity.metadata_)
+            fields["metadata_"] = {**(base_meta if isinstance(base_meta, dict) else {}), "duration_locked": True}
 
         if fields:
             await self.activity_repo.update_fields(activity_id, **fields)
@@ -2578,6 +2695,49 @@ class ScheduleService:
         refreshed = await self.get_activity(activity_id)
         await announce_if_milestone_reached(self.session, refreshed, was_completed=was_completed, actor_id=actor_id)
         return refreshed
+
+    async def move_activity(self, activity_id: uuid.UUID, data: ActivityMove) -> Activity:
+        """Move an activity, with its subtree, beside a sibling or into another section.
+
+        Rewrites ``sort_order`` for the new order and the WBS codes that follow
+        the move (see :mod:`app.modules.schedule.activity_move`).
+
+        Raises:
+            HTTPException 404 for an unknown activity, target or section; 422 for
+            a move under itself or one of its own descendants.
+        """
+        activity = await self.get_activity(activity_id)
+        schedule_id = activity.schedule_id
+        outline = await self.activity_repo.list_outline(schedule_id)
+        try:
+            plan = plan_move(
+                activity_id,
+                outline,
+                target_id=data.target_id,
+                position=data.position,
+                parent_id=data.parent_id,
+                to_top_level=data.to_top_level,
+            )
+        except MoveError as exc:
+            raise HTTPException(status_code=exc.status, detail=str(exc)) from exc
+        if not plan.changed:
+            return activity
+
+        planned = [(aid, plan.parent_id if aid == activity_id else pid, o, c) for aid, pid, o, c in outline]
+        updates: dict[uuid.UUID, dict[str, object]] = {
+            aid: {"sort_order": order} for aid, order in sort_order_changes(plan.order, planned).items()
+        }
+        for aid, code in plan.codes.items():
+            updates.setdefault(aid, {})["wbs_code"] = code
+        updates.setdefault(activity_id, {})["parent_id"] = plan.parent_id
+        await self.activity_repo.bulk_update_fields([{"id": aid, **fields} for aid, fields in updates.items()])
+        publish_after_commit(
+            self.session,
+            "schedule.activity.updated",
+            {"activity_id": str(activity_id), "schedule_id": str(schedule_id), "fields": ["parent_id", "sort_order"]},
+            source_module="oe_schedule",
+        )
+        return await self.get_activity(activity_id)
 
     async def _baseline_finish(
         self, project_id: uuid.UUID, schedule_id: uuid.UUID, activity_id: uuid.UUID
@@ -3371,8 +3531,13 @@ class ScheduleService:
                     status=effective_status,
                     calendar_id=act.calendar_id,
                     assignee_id=act.assignee_id,
-                    assignee_name=assignee_names.get(act.assignee_id) if act.assignee_id else None,
+                    assignee_name=(
+                        assignee_names.get(act.assignee_id) if act.assignee_id else act.assignee_text or None
+                    ),
+                    assignee_text=act.assignee_text,
                     client_visible=bool(act.client_visible),
+                    constraint_type=normalize_constraint(act.constraint_type),
+                    constraint_date=act.constraint_date,
                     metadata=act.metadata_ or {},
                 )
             )
@@ -3437,6 +3602,29 @@ class ScheduleService:
         except (ValueError, TypeError):
             return 0
         return max((d - project_start).days, 0)
+
+    @staticmethod
+    def _constraint_input(activity: Activity, project_start: date, warnings: list[str]) -> dict[str, object]:
+        """The CPM engine's view of an activity's stored constraint.
+
+        A dated constraint becomes a calendar-day offset from the project origin.
+        One whose date is missing or unparseable is left out and reported in
+        ``warnings`` so the plan is still computed, never silently mis-scheduled.
+        """
+        c_type = normalize_constraint(activity.constraint_type)
+        if c_type is None or c_type == "as_soon_as_possible":
+            return {}
+        if c_type == "as_late_as_possible":
+            return {"constraint_type": c_type}
+        label = activity.name or str(activity.id)
+        raw = str(activity.constraint_date or "").strip()
+        try:
+            day = date.fromisoformat(raw[:10])
+        except ValueError:
+            reason = "has no date" if not raw else f"has an unreadable date {raw!r}"
+            warnings.append(f"{label}: constraint {c_type} {reason}; it was ignored")
+            return {}
+        return {"constraint_type": c_type, "constraint_offset": (day - project_start).days}
 
     async def _resolve_activity_calendars(self, activities: list[Activity], project_id: uuid.UUID) -> dict[str, dict]:
         """Load each activity's per-activity work calendar as ``{work_days, exceptions}``.
@@ -3537,6 +3725,23 @@ class ScheduleService:
         )
         return {"work_days": work_days or [0, 1, 2, 3, 4], "exceptions": exceptions}
 
+    async def _project_calendar_hours(self, project_id: uuid.UUID) -> float | None:
+        """Hours one person works a day on the project's default calendar, if it has one."""
+        from app.modules.schedule_advanced.models import Calendar
+
+        rows = await self.session.execute(
+            select(Calendar.work_hours_per_day)
+            .where(Calendar.project_id == project_id)
+            .where(Calendar.is_default.is_(True))
+            .limit(1)
+        )
+        value = rows.scalars().first()
+        try:
+            hours = float(value) if value is not None else 0.0
+        except (TypeError, ValueError):
+            return None
+        return hours if 0 < hours <= 24 else None
+
     async def working_duration(
         self,
         project_id: uuid.UUID,
@@ -3565,6 +3770,30 @@ class ScheduleService:
         region = await self.resolve_project_region(project_id)
         return compute_duration(start_date or "", end_date or "", region)
 
+    async def working_end_date(
+        self,
+        project_id: uuid.UUID,
+        calendar_id: uuid.UUID | None,
+        start_date: str,
+        working_days: int,
+    ) -> str:
+        """The end date ``working_days`` working days from ``start_date``, inverse of :meth:`working_duration`."""
+        if calendar_id is not None:
+            from app.modules.schedule_advanced.models import Calendar
+
+            cal = await self.session.get(Calendar, calendar_id)
+            if cal is not None and cal.project_id == project_id:
+                cal_data = {
+                    "work_days": readable_work_days(cal.work_days, source=f"calendar {cal.id} work days")
+                    or [0, 1, 2, 3, 4],
+                    "exceptions": readable_exception_dates(cal.holidays, source=f"calendar {cal.id} holidays"),
+                }
+                return end_from_working_days(
+                    start_date, working_days, lambda s, e: _compute_duration_from_cal(s, e, cal_data)
+                )
+        region = await self.resolve_project_region(project_id)
+        return end_from_working_days(start_date, working_days, lambda s, e: compute_duration(s, e, region))
+
     async def sync_schedule_end_date(self, schedule_id: uuid.UUID) -> None:
         """Move the schedule's end date to its latest activity end.
 
@@ -3572,8 +3801,14 @@ class ScheduleService:
         write that moves, adds or removes an activity calls this. A schedule
         without dated activities keeps the end it has.
         """
-        values = await self.activity_repo.list_end_dates(schedule_id)
+        # The zero-length completion milestone sits the working day after the
+        # last work, so it is not where the work ends; milestones count only
+        # when nothing else is dated.
+        values = await self.activity_repo.list_end_dates(schedule_id, include_milestones=False)
         ends = [day for day in (_parse_day(value) for value in values) if day is not None]
+        if not ends:
+            values = await self.activity_repo.list_end_dates(schedule_id)
+            ends = [day for day in (_parse_day(value) for value in values) if day is not None]
         if not ends:
             return
         schedule = await self.schedule_repo.get_by_id(schedule_id)
@@ -3630,8 +3865,9 @@ class ScheduleService:
         Root activities (no predecessor) keep their manually set dates - only
         their critical-path flag, float columns and colour are refreshed.
 
-        Constraint pinning (must-start-on / as-late-as-possible) is out of
-        scope for this pass; roots anchor the network at their manual start.
+        Stored constraints (start no earlier, must finish on, as late as
+        possible ...) are honoured by the engine; roots anchor the network at
+        their manual start.
 
         Args:
             schedule_id: The schedule to reschedule.
@@ -3678,6 +3914,7 @@ class ScheduleService:
             activity_calendar = activity_calendars.get(str(a.id))
             if activity_calendar is not None:
                 entry["calendar"] = activity_calendar
+            entry.update(self._constraint_input(a, project_start, []))
             act_dicts.append(entry)
         rel_dicts = [
             {
@@ -3729,7 +3966,7 @@ class ScheduleService:
                     "total_float": cpm["total_float"],
                     "free_float": cpm["free_float"],
                     "is_critical": is_critical,
-                    "color": "#ef4444" if is_critical else "#0071e3",
+                    "color": CPM_CRITICAL_COLOR if is_critical else CPM_NON_CRITICAL_COLOR,
                 }
             )
 
@@ -3758,6 +3995,7 @@ class ScheduleService:
         start_date: date | None,
         *,
         workers_per_position: int | None = None,
+        rollup_depth: int | None = None,
     ) -> _BoqGenerationPlan:
         """Work out everything a generation would write, and write nothing.
 
@@ -3773,12 +4011,15 @@ class ScheduleService:
         from app.modules.schedule.boq_plan import (
             MAX_CREWS,
             BoqRow,
+            Group,
             Task,
             build_plan_tree,
             fit_plan,
+            group_depth,
             iter_items,
             iter_tasks,
             layout_plan,
+            rollup_groups,
         )
 
         schedule = await self.get_schedule(schedule_id)
@@ -3853,7 +4094,10 @@ class ScheduleService:
         # dates are drawn on here is the week they are recounted on later.
         project_region = await self.resolve_project_region(schedule_project_id)
         cal = get_work_calendar(project_region, await self.resolve_project_subdivision(schedule_project_id))
-        hours_per_day = cal["hours_per_day"]
+        # The project's own calendar says how long a person works a day; the
+        # regional default stands in when the project has none.
+        calendar_hours = await self._project_calendar_hours(schedule_project_id)
+        hours_per_day = calendar_hours if calendar_hours is not None else cal["hours_per_day"]
         plan_calendar, calendar_to_record = await self._generation_calendar(
             schedule, set(cal["work_days"]), cal.get("holiday_country"), week_fallback=cal.get("week_fallback")
         )
@@ -4151,10 +4395,57 @@ class ScheduleService:
                 recorded["norm_days"] = durations[position_id]
             return resources, recorded
 
+        def _score_task(item: Task, ordinal: str) -> dict[str, Any]:
+            """The confidence of one task's duration, recorded for the plan's score."""
+            data = item.row.data
+            effort = efforts.get(item.row.id)
+            planned_days = fit.durations.get(item.row.id, durations[item.row.id])
+            confidence = task_confidence(
+                sources[item.row.id],
+                capped_by_price=bool(basis.get(item.row.id, {}).get("capped_by_price")),
+                unverified=bool(effort and effort.unverified),
+                compressed_pct=(
+                    fit.compressed_pct
+                    if item.row.id not in layout.spanning and planned_days < durations[item.row.id]
+                    else None
+                ),
+                lump_sum=item.row.lump_sum,
+            )
+            scored.append((confidence["score"], max(float(data["total"]), 0.0)))
+            if confidence["band"] == "low":
+                low_confidence.append(
+                    {
+                        "position_id": item.row.id,
+                        "ordinal": ordinal,
+                        "description": data["description"][:160],
+                        "score": confidence["score"],
+                        "reasons": confidence["reasons"],
+                        "total": str(data["money"]) if data["money"] is not None else None,
+                    }
+                )
+            return confidence
+
+        # Sections below the chosen depth are rolled up into the section at
+        # that depth. The layout above is the full plan's, so the roll-up
+        # keeps its dates and the overall duration does not change.
+        max_depth = group_depth(tree.roots)
+        applied_depth = rollup_depth if rollup_depth is not None and 1 <= rollup_depth < max_depth else 0
+        rolled = rollup_groups(tree.roots, applied_depth)
+        rolled_roots = set(rolled.values())
+        rolled_up_count = 0
+
         sort_counter = 0
         for item, parent in iter_items(tree.roots):
             slot = layout.slots[item.key]
             data = item.row.data
+            collapsed = rolled.get(item.key)
+            if collapsed is not None:
+                # Work under a rolled-up section has no bar of its own, and
+                # whatever points at it points at the section.
+                ids[item.key] = ids[collapsed]
+                if isinstance(item, Task):
+                    _score_task(item, data["ordinal"])
+                continue
             activity_id = uuid.uuid4()
             ids[item.key] = activity_id
             parent_key = parent.key if parent is not None else None
@@ -4181,7 +4472,79 @@ class ScheduleService:
                 deps.append(_link(pred_key, activity_id, "SS", lag))
 
             sort_counter += 1
-            if isinstance(item, Task):
+            if isinstance(item, Group) and item.key in rolled_roots:
+                rolled_up_count += 1
+                members = list(iter_tasks(item.items))
+                labour_hours = machine_hours = 0.0
+                crew = machine_sets = 0
+                for member in members:
+                    loading, _recorded = _task_loading(member.row.id)
+                    for entry in loading:
+                        if entry["type"] == "labor":
+                            labour_hours += float(entry["hours"])
+                            crew = max(crew, int(entry["count"]))
+                        else:
+                            machine_hours += float(entry["hours"])
+                            machine_sets = max(machine_sets, int(entry["count"]))
+                rolled_resources: list[dict[str, Any]] = []
+                rolled_meta: dict[str, Any] = {
+                    "source": "boq_generation",
+                    "boq_id": str(boq_id),
+                    "rolled_up": True,
+                    "rolled_up_positions": len(members),
+                    "duration_method": "rolled_up",
+                }
+                if labour_hours > 0 and crew > 0:
+                    rolled_resources.append(
+                        {
+                            "name": labour_name,
+                            "type": "labor",
+                            "count": crew,
+                            "hours": round(labour_hours, 1),
+                            "unit": "h",
+                            "source": "boq_generation",
+                        }
+                    )
+                    rolled_meta["labor_hours_total"] = round(labour_hours, 1)
+                if machine_hours > 0 and machine_sets > 0:
+                    rolled_resources.append(
+                        {
+                            "name": machine_name,
+                            "type": "equipment",
+                            "count": machine_sets,
+                            "hours": round(machine_hours, 1),
+                            "unit": "h",
+                            "source": "boq_generation",
+                        }
+                    )
+                    rolled_meta["machine_hours_total"] = round(machine_hours, 1)
+                member_money = [m.row.data["money"] for m in members if m.row.data["money"] is not None]
+                label = data["description"] or _generated_text("section_label", ordinal=ordinal)
+                activities.append(
+                    Activity(
+                        id=activity_id,
+                        schedule_id=schedule_id,
+                        parent_id=ids[parent_key] if parent_key else None,
+                        name=label[:255],
+                        description=_generated_text("section_description", ordinal=ordinal),
+                        wbs_code=wbs,
+                        start_date=_start(slot.start),
+                        end_date=_end(slot.finish),
+                        duration_days=max(1, slot.finish - slot.start),
+                        progress_pct="0",
+                        status="not_started",
+                        activity_type="task",
+                        dependencies=deps,
+                        resources=rolled_resources,
+                        boq_position_ids=[m.row.id for m in members],
+                        color="#0071e3",
+                        sort_order=sort_counter,
+                        metadata_=rolled_meta,
+                        cost_planned=sum(member_money, Decimal(0)) if member_money else None,
+                    )
+                )
+                created.append({"id": activity_id, "activity_type": "task", "end_date": _end(slot.finish)})
+            elif isinstance(item, Task):
                 quantity = data["quantity"]
                 unit = data["unit"]
                 meta = data["metadata"]
@@ -4204,32 +4567,8 @@ class ScheduleService:
                     task_meta["parallel_gangs"] = gangs[item.row.id]
                 task_resources, recorded = _task_loading(item.row.id)
                 task_meta.update(recorded)
-                effort = efforts.get(item.row.id)
-                planned_days = fit.durations.get(item.row.id, durations[item.row.id])
-                confidence = task_confidence(
-                    sources[item.row.id],
-                    capped_by_price=bool(basis.get(item.row.id, {}).get("capped_by_price")),
-                    unverified=bool(effort and effort.unverified),
-                    compressed_pct=(
-                        fit.compressed_pct
-                        if item.row.id not in layout.spanning and planned_days < durations[item.row.id]
-                        else None
-                    ),
-                    lump_sum=item.row.lump_sum,
-                )
+                confidence = _score_task(item, ordinal)
                 task_meta["confidence"] = confidence
-                scored.append((confidence["score"], max(float(data["total"]), 0.0)))
-                if confidence["band"] == "low":
-                    low_confidence.append(
-                        {
-                            "position_id": item.row.id,
-                            "ordinal": ordinal,
-                            "description": data["description"][:160],
-                            "score": confidence["score"],
-                            "reasons": confidence["reasons"],
-                            "total": str(data["money"]) if data["money"] is not None else None,
-                        }
-                    )
                 activities.append(
                     Activity(
                         id=activity_id,
@@ -4291,6 +4630,7 @@ class ScheduleService:
         # The completion milestone sits where CPM puts it: the working day
         # after the work, which the window kept a day for.
         planned_end = _start(layout.span)
+        work_end = _end(layout.span)
         start_ms = Activity(
             id=uuid.uuid4(),
             schedule_id=schedule_id,
@@ -4321,7 +4661,14 @@ class ScheduleService:
         followed = {slot.predecessor for slot in layout.slots.values() if slot.predecessor is not None}
         terminal = [task for task in tasks if task.key not in followed]
         end_ms_id = uuid.uuid4()
-        end_deps = [_link(task.key, end_ms_id, "FS", 0) for task in terminal]
+        end_deps = []
+        linked_ends: set[uuid.UUID] = set()
+        for task in terminal:
+            # Work rolled into a section is waited for as that section.
+            if ids[task.key] in linked_ends:
+                continue
+            linked_ends.add(ids[task.key])
+            end_deps.append(_link(task.key, end_ms_id, "FS", 0))
         activities.append(
             Activity(
                 id=end_ms_id,
@@ -4430,6 +4777,7 @@ class ScheduleService:
             boq_estimate_type=getattr(boq, "estimate_type", None),
             schedule_start=schedule_start,
             planned_end=planned_end,
+            work_end=work_end,
             requested_end=requested_end,
             fit=fit,
             activities=activities,
@@ -4453,6 +4801,11 @@ class ScheduleService:
                 low_confidence,
                 key=lambda row: (row["score"], -float(row["total"] or 0)),
             ),
+            max_depth=max_depth,
+            rollup_depth=applied_depth,
+            rolled_up_count=rolled_up_count,
+            hours_per_day=hours_per_day,
+            hours_source="calendar" if calendar_hours is not None else "region",
         )
 
     async def _instalment_relinks(
@@ -4640,6 +4993,7 @@ class ScheduleService:
         *,
         start_date: date | None = None,
         workers_per_position: int | None = None,
+        rollup_depth: int | None = None,
     ) -> dict[str, Any]:
         """What :meth:`generate_from_boq` would write, for a person to confirm.
 
@@ -4650,7 +5004,12 @@ class ScheduleService:
         is left out, with the numbers behind the estimate.
         """
         plan = await self._plan_from_boq(
-            schedule_id, boq_id, total_project_days, start_date, workers_per_position=workers_per_position
+            schedule_id,
+            boq_id,
+            total_project_days,
+            start_date,
+            workers_per_position=workers_per_position,
+            rollup_depth=rollup_depth,
         )
         existing = (await self.activity_repo.list_for_schedule(schedule_id, limit=1))[1]
         started = await self.activity_repo.count_started(schedule_id) if existing else 0
@@ -4666,6 +5025,11 @@ class ScheduleService:
             "positions_scheduled": plan.positions_scheduled,
             "lump_sum_positions": plan.lump_sum_positions,
             "summary_count": sum(1 for a in plan.activities if a.activity_type == "summary"),
+            "max_depth": plan.max_depth,
+            "rollup_depth": plan.rollup_depth,
+            "rolled_up_count": plan.rolled_up_count,
+            "hours_per_day": plan.hours_per_day,
+            "hours_source": plan.hours_source,
             "estimated_count": estimated,
             "skipped_count": plan.rows_skipped,
             "note_counts": plan.note_counts,
@@ -4703,6 +5067,7 @@ class ScheduleService:
         replace: bool = False,
         start_date: date | None = None,
         workers_per_position: int | None = None,
+        rollup_depth: int | None = None,
     ) -> list[dict]:
         """Generate a schedule from a BOQ, at every depth of the bill.
 
@@ -4751,7 +5116,12 @@ class ScheduleService:
         # other then finds the activities and answers 409, or replaces them.
         await self.session.execute(select(Schedule.id).where(Schedule.id == schedule_id).with_for_update())
         plan = await self._plan_from_boq(
-            schedule_id, boq_id, total_project_days, start_date, workers_per_position=workers_per_position
+            schedule_id,
+            boq_id,
+            total_project_days,
+            start_date,
+            workers_per_position=workers_per_position,
+            rollup_depth=rollup_depth,
         )
 
         relinks: list[tuple[uuid.UUID, uuid.UUID]] = []
@@ -4814,7 +5184,7 @@ class ScheduleService:
         await self.schedule_repo.update_fields(
             schedule_id,
             start_date=plan.schedule_start.isoformat(),
-            end_date=plan.planned_end,
+            end_date=plan.work_end,
             metadata_=schedule_meta,
         )
 
@@ -4841,296 +5211,249 @@ class ScheduleService:
 
     # ── Critical Path Method ──────────────────────────────────────────────
 
-    async def calculate_critical_path(self, schedule_id: uuid.UUID) -> CriticalPathResponse:
-        """Calculate the critical path using forward/backward pass CPM.
+    async def calculate_critical_path(self, schedule_id: uuid.UUID, *, persist: bool = True) -> CriticalPathResponse:
+        """Thin wrapper over :meth:`run_cpm`, kept for existing callers."""
+        return await self.run_cpm(schedule_id, persist=persist)
 
-        Algorithm adapted from DDC_Toolkit _compute_cpm:
-        - Forward pass: compute Early Start (ES) and Early Finish (EF) for each activity
-        - Backward pass: compute Late Start (LS) and Late Finish (LF)
-        - Total Float = LS - ES
-        - Critical path = activities where Total Float = 0
+    async def run_cpm(
+        self,
+        schedule_id: uuid.UUID,
+        *,
+        persist: bool = True,
+        calendar: dict | None = None,
+    ) -> CriticalPathResponse:
+        """Run the calendar-aware CPM engine over a schedule: the one CPM entry point.
 
-        Supports FS (Finish-to-Start) and SS (Start-to-Start) dependency types.
-        Results are stored in each activity's metadata for later retrieval.
+        Builds the network exactly as :meth:`reschedule` does (per-activity and
+        schedule calendars, start-no-earlier floors for roots, canonical
+        relationships, resolved project start) and runs :func:`app.core.cpm.calculate_cpm`.
+        Summary rows never enter the network: they are rolled up afterwards as
+        min child early start / max child early finish and are never critical.
 
         Args:
-            schedule_id: Target schedule to analyze.
+            schedule_id: Target schedule.
+            persist: Write float, critical flag, colour and ``metadata_["cpm"]``
+                back to the activities. Read-only callers (risk analysis) pass False.
+            calendar: Optional work-calendar override for this run only.
 
         Returns:
-            CriticalPathResponse with all CPM data and the critical path.
+            CriticalPathResponse over the non-summary activities.
 
         Raises:
-            HTTPException 404 if schedule not found or has no activities.
+            HTTPException 404 if the schedule has no activities, 400 on a dependency cycle.
         """
-        await self.get_schedule(schedule_id)
-
-        activities, count = await self.activity_repo.list_for_schedule(schedule_id)
-        if count == 0:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Schedule has no activities",
-            )
-
-        # Snapshot all activity data before the bulk write: ``bulk_update_fields``
-        # still ends in ``session.expire_all()``, so reading an activity back
-        # afterwards raises MissingGreenlet on the async session
-        act_data: list[dict] = []
-        for a in activities:
-            act_data.append(
-                {
-                    "id": str(a.id),
-                    "name": a.name or "",
-                    "duration_days": a.duration_days or 0,
-                    "activity_type": a.activity_type or "task",
-                    "dependencies": _normalize_deps(a.dependencies),
-                    "color": a.color or "#0071e3",
-                    # The CPM write below merges into this, so every other
-                    # key (a milestone's reached marker, import provenance,
-                    # links to sales contracts) survives a recalculation.
-                    "metadata_": dict(a.metadata_) if isinstance(a.metadata_, dict) else {},
-                }
-            )
-
-        # Build activity index and dependency map
-        idx: dict[str, dict] = {d["id"]: d for d in act_data}
-        active_ids = set(idx.keys())
-
-        # Parse dependencies: map activity_id -> list of (predecessor_id, type, lag)
-        deps: dict[str, list[tuple[str, str, int]]] = {d["id"]: [] for d in act_data}
-
-        # ScheduleRelationship is the SINGLE source of truth for edges. CPM reads
-        # ONLY the canonical table so a relationship the user deleted truly
-        # disappears from the network (the historical bug: a deleted row left a
-        # JSON copy that kept blocking CPM because the two were additively
-        # merged). All writers project the JSON into this table, so it is
-        # authoritative.
-        canonical_rows = await self.relationship_repo.list_for_schedule(schedule_id)
-        seen_pairs: set[tuple[str, str]] = set()
-        for r in canonical_rows:
-            pred_id = str(r.predecessor_id)
-            succ_id = str(r.successor_id)
-            if pred_id in active_ids and succ_id in active_ids:
-                deps[succ_id].append((pred_id, (r.relationship_type or "FS").upper(), r.lag_days or 0))
-                seen_pairs.add((pred_id, succ_id))
-
-        # Legacy fallback: only when the canonical table is EMPTY for this
-        # schedule do we read the activity-embedded JSON, so un-reconciled
-        # historical schedules (edges written only to the JSON before the
-        # unification) still compute. As soon as any canonical row exists the
-        # table is the sole authority and the JSON is ignored. The central
-        # migration's reconciliation removes the need for this path on
-        # production data; it is a safety net, never a competing source.
-        if not canonical_rows:
-            for ad in act_data:
-                act_id = ad["id"]
-                for dep in ad["dependencies"]:
-                    pred_id = str(dep.get("activity_id", ""))
-                    dep_type = dep.get("type", "FS")
-                    lag = dep.get("lag_days", 0)
-                    if pred_id in active_ids and (pred_id, act_id) not in seen_pairs:
-                        deps[act_id].append((pred_id, dep_type, lag))
-                        seen_pairs.add((pred_id, act_id))
-
-        # --- Topological sort (Kahn's algorithm) ---
-        # The forward/backward passes must visit each activity AFTER all of its
-        # predecessors. Iterating in raw DB order is unsafe: if a successor is
-        # listed before its predecessor, the forward pass would read ef.get(pred)
-        # as the fallback (0 + pred_dur) and produce wrong CPM dates. We also
-        # detect cycles here so we never silently return nonsense.
         from collections import defaultdict, deque
 
-        adj: dict[str, list[str]] = defaultdict(list)
-        in_degree: dict[str, int] = {d["id"]: 0 for d in act_data}
-        for succ_id, preds in deps.items():
-            for pred_id, _dep_type, _lag in preds:
-                adj[pred_id].append(succ_id)
-                in_degree[succ_id] += 1
+        from app.core.cpm import calculate_cpm
 
-        queue: deque[str] = deque([d["id"] for d in act_data if in_degree[d["id"]] == 0])
-        sorted_ids: list[str] = []
+        schedule = await self.get_schedule(schedule_id)
+        activities, _ = await self.activity_repo.list_for_schedule(schedule_id, limit=None)
+        if not activities:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Schedule has no activities")
+
+        summary_ids = {str(a.id) for a in activities if (a.activity_type or "task") == "summary"}
+        network = [a for a in activities if str(a.id) not in summary_ids]
+        network_ids = {str(a.id) for a in network}
+
+        # ScheduleRelationship is the sole authority for edges. The activity-embedded
+        # JSON is read only when the table is empty for this schedule (un-reconciled
+        # historical data), never merged with it.
+        canonical_rows = await self.relationship_repo.list_for_schedule(schedule_id)
+        raw_edges: list[tuple[str, str, str, int]] = [
+            (str(r.predecessor_id), str(r.successor_id), (r.relationship_type or "FS").upper(), r.lag_days or 0)
+            for r in canonical_rows
+        ]
+        if not canonical_rows:
+            for a in activities:
+                for dep in _normalize_deps(a.dependencies):
+                    raw_edges.append(
+                        (
+                            str(dep.get("activity_id", "")),
+                            str(a.id),
+                            str(dep.get("type") or "FS").upper(),
+                            dep.get("lag_days", 0) or 0,
+                        )
+                    )
+        seen_pairs: set[tuple[str, str]] = set()
+        rel_dicts: list[dict[str, object]] = []
+        for pred_id, succ_id, rel_type, lag in raw_edges:
+            if pred_id not in network_ids or succ_id not in network_ids or (pred_id, succ_id) in seen_pairs:
+                continue
+            seen_pairs.add((pred_id, succ_id))
+            rel_dicts.append({"predecessor_id": pred_id, "successor_id": succ_id, "type": rel_type, "lag": lag})
+
+        in_degree: dict[str, int] = dict.fromkeys(network_ids, 0)
+        adjacency: dict[str, list[str]] = defaultdict(list)
+        for rel in rel_dicts:
+            adjacency[str(rel["predecessor_id"])].append(str(rel["successor_id"]))
+            in_degree[str(rel["successor_id"])] += 1
+        queue: deque[str] = deque(aid for aid, deg in in_degree.items() if deg == 0)
+        visited = 0
         while queue:
             nid = queue.popleft()
-            sorted_ids.append(nid)
-            for succ in adj[nid]:
+            visited += 1
+            for succ in adjacency[nid]:
                 in_degree[succ] -= 1
                 if in_degree[succ] == 0:
                     queue.append(succ)
-
-        if len(sorted_ids) < len(act_data):
-            unsorted_ids = [d["id"] for d in act_data if d["id"] not in set(sorted_ids)]
-            unsorted_names = [idx[aid]["name"] or aid for aid in unsorted_ids[:5]]
+        if visited < len(network_ids):
+            names = [a.name or str(a.id) for a in network if in_degree[str(a.id)] > 0][:5]
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=("Schedule has a dependency cycle. Affected activities: " + ", ".join(unsorted_names)),
+                detail="Schedule has a dependency cycle. Affected activities: " + ", ".join(names),
             )
 
-        sorted_act_data: list[dict] = [idx[aid] for aid in sorted_ids]
+        project_start = self._resolve_project_start(schedule, activities)
+        has_predecessor = {str(r["successor_id"]) for r in rel_dicts}
+        activity_calendars = await self._resolve_activity_calendars(network, schedule.project_id)
+        constraint_warnings: list[str] = []
+        act_dicts: list[dict[str, object]] = []
+        for a in network:
+            entry: dict[str, object] = {
+                "id": str(a.id),
+                "duration": a.duration_days or 0,
+                "name": a.name or "",
+                "start_offset": (0 if str(a.id) in has_predecessor else self._activity_start_offset(a, project_start)),
+            }
+            activity_calendar = activity_calendars.get(str(a.id))
+            if activity_calendar is not None:
+                entry["calendar"] = activity_calendar
+            entry.update(self._constraint_input(a, project_start, constraint_warnings))
+            act_dicts.append(entry)
 
-        # --- Forward pass: compute ES, EF ---
-        # Supports all 4 dependency types per PMBOK:
-        #   FS (Finish-to-Start): successor starts after predecessor finishes (+lag)
-        #   SS (Start-to-Start):  successor starts after predecessor starts (+lag)
-        #   FF (Finish-to-Finish): successor finishes after predecessor finishes (+lag)
-        #   SF (Start-to-Finish): successor finishes after predecessor starts (+lag)
-        es: dict[str, int] = {}
-        ef: dict[str, int] = {}
-        for ad in sorted_act_data:
-            act_id = ad["id"]
-            dur = ad["duration_days"]
-            act_es = 0
-            for pred_id, dep_type, lag in deps[act_id]:
-                dep_type = (dep_type or "FS").upper()
-                pred_dur = idx[pred_id]["duration_days"]
-                pred_ef = ef.get(pred_id, pred_dur)
-                pred_es = es.get(pred_id, 0)
-                if dep_type == "FS":
-                    candidate = pred_ef + lag
-                elif dep_type == "SS":
-                    candidate = pred_es + lag
-                elif dep_type == "FF":
-                    # Successor finish ≥ predecessor finish + lag → ES = EF_succ - dur
-                    candidate = pred_ef + lag - dur
-                elif dep_type == "SF":
-                    # Successor finish ≥ predecessor start + lag → ES = SF - dur
-                    candidate = pred_es + lag - dur
-                else:
-                    logger.warning(
-                        "Unknown dependency type '%s' on activity %s; treating as FS",
-                        dep_type,
-                        act_id,
-                    )
-                    candidate = pred_ef + lag
-                act_es = max(act_es, candidate)
-            es[act_id] = act_es
-            ef[act_id] = act_es + dur
+        default_calendar = calendar if calendar is not None else await self._resolve_schedule_default_calendar(schedule)
+        cpm_results = await calculate_cpm(
+            act_dicts,
+            rel_dicts,
+            calendar=default_calendar,
+            project_start_date=project_start.isoformat(),
+        )
+        cpm_map = {r["id"]: r for r in cpm_results}
 
-        # Project duration
-        project_duration = max(ef.values()) if ef else 0
-
-        # --- Backward pass: compute LS, LF ---
-        successors: dict[str, list[tuple[str, str, int]]] = {d["id"]: [] for d in act_data}
-        for ad in act_data:
-            act_id = ad["id"]
-            for pred_id, dep_type, lag in deps[act_id]:
-                successors[pred_id].append((act_id, dep_type, lag))
-
-        lf: dict[str, int] = {d["id"]: project_duration for d in act_data}
-        ls: dict[str, int] = {}
-
-        for ad in reversed(sorted_act_data):
-            act_id = ad["id"]
-            dur = ad["duration_days"]
-            for succ_id, dep_type, lag in successors.get(act_id, []):
-                dep_type = (dep_type or "FS").upper()
-                succ_ls = ls.get(succ_id, project_duration)
-                succ_lf = lf.get(succ_id, project_duration)
-                if dep_type == "FS":
-                    # pred LF ≤ succ LS - lag
-                    lf[act_id] = min(lf[act_id], succ_ls - lag)
-                elif dep_type == "SS":
-                    # pred LS ≤ succ LS - lag → LF = LS_succ - lag + dur
-                    lf[act_id] = min(lf[act_id], succ_ls - lag + dur)
-                elif dep_type == "FF":
-                    # pred LF ≤ succ LF - lag
-                    lf[act_id] = min(lf[act_id], succ_lf - lag)
-                elif dep_type == "SF":
-                    # pred LS ≤ succ LF - lag → LF = LF_succ - lag + dur
-                    lf[act_id] = min(lf[act_id], succ_lf - lag + dur)
-                else:
-                    logger.warning(
-                        "Unknown dependency type '%s' on backward pass %s → %s; treating as FS",
-                        dep_type,
-                        act_id,
-                        succ_id,
-                    )
-                    lf[act_id] = min(lf[act_id], succ_ls - lag)
-            ls[act_id] = lf[act_id] - dur
-
-        # --- Compute float and identify critical path ---
         all_results: list[CPMActivityResult] = []
         critical_results: list[CPMActivityResult] = []
-        # Accumulate per-activity persistence payloads and flush them in a
-        # single bulk UPDATE after the loop. The previous implementation issued
-        # one UPDATE *and* one session.expire_all() per activity (the latter via
-        # ActivityRepository.update_fields), which on a few-hundred-activity
-        # schedule meant hundreds of round trips plus repeated full-identity-map
-        # invalidation - the dominant cost of the /calculate-cpm/ button. The
-        # values persisted are byte-identical to before.
+        project_duration = 0
         calculated_at = datetime.now(UTC).isoformat()
-        cpm_updates: list[dict[str, object]] = []
-
-        for ad in act_data:
-            act_id = ad["id"]
-            total_float = ls[act_id] - es[act_id]
-            is_critical = total_float <= 0
-
+        updates: list[dict[str, object]] = []
+        for a in network:
+            aid = str(a.id)
+            cpm = cpm_map.get(aid)
+            if cpm is None:
+                continue
+            is_critical = bool(cpm["is_critical"])
+            project_duration = max(project_duration, cpm["early_finish"])
             result = CPMActivityResult(
-                activity_id=uuid.UUID(act_id),
-                name=ad["name"],
-                duration_days=ad["duration_days"],
-                early_start=es[act_id],
-                early_finish=ef[act_id],
-                late_start=ls[act_id],
-                late_finish=lf[act_id],
-                total_float=total_float,
+                activity_id=a.id,
+                name=a.name or "",
+                duration_days=a.duration_days or 0,
+                early_start=cpm["early_start"],
+                early_finish=cpm["early_finish"],
+                late_start=cpm["late_start"],
+                late_finish=cpm["late_finish"],
+                total_float=cpm["total_float"],
                 is_critical=is_critical,
             )
             all_results.append(result)
             if is_critical:
                 critical_results.append(result)
-
-            # Update activity color + CPM metadata - persist so the frontend
-            # can display ES/EF/LS/LF/float on next load without re-running CPM.
-            cpm_meta = {
-                "es": es[act_id],
-                "ef": ef[act_id],
-                "ls": ls[act_id],
-                "lf": lf[act_id],
-                "total_float": total_float,
-                "is_critical": is_critical,
-                "calculated_at": calculated_at,
-            }
-            new_color = "#ef4444" if is_critical else "#0071e3"
-            # Merge cpm into existing metadata_ so we don't clobber user-set keys
-            activity = idx.get(act_id)
-            existing_meta = {}
-            if activity:
-                raw_meta = activity.get("metadata_") or activity.get("metadata") or {}
-                if isinstance(raw_meta, dict):
-                    existing_meta = dict(raw_meta)
-            existing_meta["cpm"] = cpm_meta
-            cpm_updates.append(
-                {
-                    "id": uuid.UUID(act_id),
-                    "color": new_color,
-                    "metadata_": existing_meta,
+            if persist:
+                meta = dict(a.metadata_) if isinstance(a.metadata_, dict) else {}
+                meta["cpm"] = {
+                    "es": cpm["early_start"],
+                    "ef": cpm["early_finish"],
+                    "ls": cpm["late_start"],
+                    "lf": cpm["late_finish"],
+                    "total_float": cpm["total_float"],
+                    "is_critical": is_critical,
+                    "calculated_at": calculated_at,
                 }
+                updates.append(
+                    {
+                        "id": a.id,
+                        "early_start": str(cpm["early_start"]),
+                        "early_finish": str(cpm["early_finish"]),
+                        "late_start": str(cpm["late_start"]),
+                        "late_finish": str(cpm["late_finish"]),
+                        "total_float": cpm["total_float"],
+                        "free_float": cpm["free_float"],
+                        "is_critical": is_critical,
+                        "color": CPM_CRITICAL_COLOR if is_critical else CPM_NON_CRITICAL_COLOR,
+                        "metadata_": meta,
+                    }
+                )
+
+        summary_updates: list[dict[str, object]] = []
+        if persist and summary_ids:
+            children: dict[str, list[str]] = defaultdict(list)
+            for a in activities:
+                if a.parent_id is not None:
+                    children[str(a.parent_id)].append(str(a.id))
+            bounds: dict[str, tuple[int, int] | None] = {}
+
+            def _span(node: str) -> tuple[int, int] | None:
+                if node in bounds:
+                    return bounds[node]
+                bounds[node] = None  # a parent loop in bad data ends here
+                found: list[tuple[int, int]] = []
+                for child in children.get(node, []):
+                    if child in summary_ids:
+                        child_span = _span(child)
+                        if child_span is not None:
+                            found.append(child_span)
+                    elif child in cpm_map:
+                        found.append((cpm_map[child]["early_start"], cpm_map[child]["early_finish"]))
+                if found:
+                    bounds[node] = (min(f[0] for f in found), max(f[1] for f in found))
+                return bounds[node]
+
+            for a in activities:
+                if str(a.id) not in summary_ids:
+                    continue
+                span = _span(str(a.id))
+                meta = dict(a.metadata_) if isinstance(a.metadata_, dict) else {}
+                meta["cpm"] = {
+                    "es": span[0] if span else None,
+                    "ef": span[1] if span else None,
+                    "ls": None,
+                    "lf": None,
+                    "total_float": None,
+                    "is_critical": False,
+                    "calculated_at": calculated_at,
+                }
+                summary_updates.append(
+                    {
+                        "id": a.id,
+                        "early_start": str(span[0]) if span else None,
+                        "early_finish": str(span[1]) if span else None,
+                        "late_start": None,
+                        "late_finish": None,
+                        "total_float": None,
+                        "free_float": None,
+                        "is_critical": False,
+                        "metadata_": meta,
+                    }
+                )
+
+        if persist:
+            await self.activity_repo.bulk_update_fields(updates)
+            await self.activity_repo.bulk_update_fields(summary_updates)
+            await _safe_publish(
+                "schedule.cpm.calculated",
+                {
+                    "schedule_id": str(schedule_id),
+                    "project_duration": project_duration,
+                    "critical_count": len(critical_results),
+                },
+                source_module="oe_schedule",
             )
 
-        # Single bulk UPDATE by primary key (one statement, executemany under
-        # the hood) instead of N per-row update_fields() calls. The repository
-        # runs expire_all() exactly once afterwards so a subsequent get_by_id
-        # re-reads fresh state - matching the per-call contract the old loop
-        # relied on.
-        if cpm_updates:
-            await self.activity_repo.bulk_update_fields(cpm_updates)
-
-        await _safe_publish(
-            "schedule.cpm.calculated",
-            {
-                "schedule_id": str(schedule_id),
-                "project_duration": project_duration,
-                "critical_count": len(critical_results),
-            },
-            source_module="oe_schedule",
-        )
-
         logger.info(
-            "CPM calculated for schedule %s: duration=%d, critical=%d/%d",
+            "CPM calculated for schedule %s: duration=%d, critical=%d/%d, persisted=%s",
             schedule_id,
             project_duration,
             len(critical_results),
             len(all_results),
+            persist,
         )
 
         return CriticalPathResponse(
@@ -5138,6 +5461,7 @@ class ScheduleService:
             project_duration_days=project_duration,
             critical_path=critical_results,
             all_activities=all_results,
+            constraint_warnings=constraint_warnings,
         )
 
     # ── Risk Analysis (PERT) ──────────────────────────────────────────────
@@ -5167,7 +5491,7 @@ class ScheduleService:
             HTTPException 404 if schedule not found or has no activities.
         """
         # First ensure CPM has been calculated (need critical path)
-        cpm_result = await self.calculate_critical_path(schedule_id)
+        cpm_result = await self.run_cpm(schedule_id, persist=False)
 
         det_days = cpm_result.project_duration_days
 

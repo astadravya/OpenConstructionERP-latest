@@ -43,7 +43,7 @@ export function ChangeRequestField({ projectId, roadmap, value, onChange, enable
     (r) => r.status === 'approved' && r.document_id === roadmap?.governance_document_id && !consumed.includes(r.id),
   );
   return (
-    <div className="space-y-1 rounded-md border border-border-light bg-surface-secondary p-3" data-testid="change-request-field">
+    <div className="space-y-1 rounded-xl border border-border-light bg-surface-secondary p-3" data-testid="change-request-field">
       <Field
         label={t('permits.ui.change_request.label', { defaultValue: 'Approved change request' })}
         hint={t('permits.ui.change_request.hint', {
@@ -52,7 +52,7 @@ export function ChangeRequestField({ projectId, roadmap, value, onChange, enable
         required
       >
         {(id) => (
-          <select id={id} className={fieldClass} value={value} disabled={requestsQ.isLoading} onChange={(e) => onChange(e.target.value)}>
+          <select id={id} className={`${fieldClass} oe-select`} value={value} disabled={requestsQ.isLoading} onChange={(e) => onChange(e.target.value)}>
             <option value="">
               {requestsQ.isLoading
                 ? t('permits.ui.loading', { defaultValue: 'Loading...' })

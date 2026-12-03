@@ -42,6 +42,7 @@ import {
 import { FormDialog, str, type FieldSpec, type FormValues } from './FormDialog';
 import { NumberPreviewBox, numberPartFields, numberRequest } from './NumberForm';
 import { NumberingTools } from './NumberingTools';
+import { CompletenessBadge } from './SheetSetPanel';
 import { CDE_STATE, fieldLabel, phaseName, schemeName, ui, vocab, vocabOptions, type TFn } from './labels';
 import { changedFields, recipientName, typedFields } from './rules';
 
@@ -139,7 +140,7 @@ export function DrawingsPanel({ ctx }: { ctx: DesignContext }) {
             <input
               type="search"
               autoComplete="off"
-              className="w-64 rounded-md border border-border-light bg-surface-primary px-2 py-1.5 text-sm"
+              className="oe-input w-64"
               placeholder={ui(t, 'design.ui.drawings.search')}
               aria-label={ui(t, 'design.ui.drawings.search')}
               value={search}
@@ -147,7 +148,7 @@ export function DrawingsPanel({ ctx }: { ctx: DesignContext }) {
               data-testid="drawing-search"
             />
             <select
-              className="rounded-md border border-border-light bg-surface-primary px-2 py-1.5 text-sm"
+              className="oe-select"
               aria-label={ui(t, 'design.ui.drawings.state_filter')}
               value={state}
               onChange={(e) => setState(e.target.value as CdeState | '')}
@@ -180,6 +181,7 @@ export function DrawingsPanel({ ctx }: { ctx: DesignContext }) {
                 const recipients = (d.last_issue?.recipients ?? [])
                   .map((key) => recipientName(key, ctx.roles) ?? ui(t, 'design.ui.issue.distribution_list'))
                   .filter((name, i, all) => all.indexOf(name) === i);
+                const pkg = d.deliverable_id ? ctx.deliverables.find((line) => line.id === d.deliverable_id) : undefined;
                 return (
                   <tr key={d.id} data-testid="drawing-row">
                     <td className={`${CELL} font-mono`}>
@@ -200,6 +202,7 @@ export function DrawingsPanel({ ctx }: { ctx: DesignContext }) {
                           </ToneBadge>
                         )}
                         {d.superseded_by_container_id && <ToneBadge tone="neutral">{ui(t, 'design.ui.drawings.superseded')}</ToneBadge>}
+                        {pkg && <CompletenessBadge t={t} line={pkg} />}
                       </span>
                     </td>
                     <td className={`${CELL_MUTED} font-mono`}>{d.revision_code ?? ''}</td>

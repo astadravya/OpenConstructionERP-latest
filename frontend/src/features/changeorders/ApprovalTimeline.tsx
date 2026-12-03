@@ -100,7 +100,7 @@ function styleFor(row: ApprovalRow, isActive: boolean): { tone: Tone; style: Nod
       tone: 'pending',
       style: {
         badge: 'warning',
-        ring: 'border-amber-500 bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300',
+        ring: 'border-semantic-warning/60 bg-semantic-warning-bg text-semantic-warning',
         icon: Clock,
       },
     };
@@ -261,7 +261,7 @@ export function ApprovalTimeline({
             placeholder={t('changeorders.approval_comment_placeholder', {
               defaultValue: 'Add a note for the audit trail…',
             })}
-            className="mt-1 w-full rounded-lg border border-border bg-surface-primary p-2 text-sm focus:border-oe-blue focus:outline-none focus:ring-2 focus:ring-oe-blue/30"
+            className="oe-textarea mt-1 w-full"
           />
           <div className="mt-3 flex justify-end gap-2">
             <Button

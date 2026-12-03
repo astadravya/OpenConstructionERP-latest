@@ -51,6 +51,7 @@ _INSTANCE_ID = str(_instance_uuid.uuid4())
 _BUILD_PEPPER = bytes(b ^ 0x55 for b in (b"\x11\x11\x16\x78\x16\x02\x1c\x16\x07\x78\x1a\x10\x78\x67\x65\x67\x63"))
 _BUILD_HASH = _hashlib.sha256(_BUILD_PEPPER + f"DDC-CWICR-OE-{_INSTANCE_ID}".encode()).hexdigest()[:16]
 
+import contextlib
 from collections.abc import Awaitable, Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC
@@ -71,10 +72,12 @@ from app.config import (
 )
 from app.core.demo_read_only import (
     DemoReadOnlyError,
+    demo_read_only_enabled,
     demo_read_only_guard,
     read_only_refusal,
 )
 from app.core.deployment_posture import build_data_security_posture
+from app.core.fk_conflict import foreign_key_conflict
 from app.core.module_loader import module_loader
 
 # How many CHECK and FOREIGN KEY constraints in this schema have never been
@@ -106,7 +109,7 @@ from app.core.self_upgrade import (
     runtime_upgrade_enabled,
     runtime_upgrade_refusal,
 )
-from app.dependencies import RequireRole, get_current_user_id, rls_request_context
+from app.dependencies import RequireRole, get_current_user_id, get_current_user_payload, rls_request_context
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -339,6 +342,8 @@ def _expected_alembic_head(ini_path: os.PathLike[str] | str) -> str | None:
 #: tested against a variable nobody sets.
 PRIME_OPENAPI_SCHEMA_ENV = "OE_PRIME_OPENAPI_SCHEMA"
 
+from app.core.boot_state import boot_in_background, request_server_exit  # noqa: E402
+
 
 def should_prime_openapi_schema(
     *,
@@ -525,6 +530,9 @@ def _set_boot_phase(name: str) -> None:
     global _boot_phase, _boot_phase_started
     _boot_phase = name
     _boot_phase_started = time.monotonic()
+    from app.core.boot_state import boot_state
+
+    boot_state.set_phase(name)
     try:
         from app.core.embedded_pg import emit_stage
 
@@ -1468,7 +1476,11 @@ async def _delete_demo_projects(session: Any, projects: list[Any]) -> None:
     if not ids:
         return
     await purge_project_children_without_cascade(session, ids)
-    await purge_demo_tagged_global_rows(session, {d for p in projects if (d := demo_id_of(p.metadata_))})
+    await purge_demo_tagged_global_rows(
+        session,
+        {d for p in projects if (d := demo_id_of(p.metadata_))},
+        {str(p.owner_id) for p in projects if p.owner_id},
+    )
     await session.execute(sa_delete(Project).where(Project.id.in_(ids)))
     await session.flush()
     session.expire_all()
@@ -1503,6 +1515,18 @@ def _boot_demo_ids(active: Any) -> list[str]:
 
 
 _HEILBRONN_DEMO_ID = "retail-market-heilbronn"
+
+
+def _boot_showcase_skip_reason() -> str | None:
+    """Why boot installs no showcase demos, pack mode and generic mode alike, or None.
+
+    Tests ask for a fast startup (``OE_TEST_FAST_STARTUP``) and operators opt out
+    with ``OE_SKIP_SHOWCASE``; a test that wants the demos unsets both.
+    """
+    for var in ("OE_TEST_FAST_STARTUP", "OE_SKIP_SHOWCASE"):
+        if os.environ.get(var, "").strip().lower() in ("1", "true", "yes"):
+            return var
+    return None
 
 
 async def _seed_demo_account(*, defer_projects: bool = False) -> Callable[[], Awaitable[None]] | None:
@@ -1769,7 +1793,10 @@ async def _seed_demo_account(*, defer_projects: bool = False) -> Callable[[], Aw
                 #
                 # Both paths install each project in its own try/except so one failure
                 # never aborts the rest of the seed.
-                if install_showcase:
+                _showcase_skip = _boot_showcase_skip_reason()
+                if install_showcase and _showcase_skip:
+                    logger.debug("Showcase seed skipped (%s)", _showcase_skip)
+                elif install_showcase:
                     if active is not None:
                         # PACK MODE - seed only the active pack's project(s). Prefer the
                         # manifest's explicit demo_template_ids (filtered to ids that
@@ -1788,33 +1815,15 @@ async def _seed_demo_account(*, defer_projects: bool = False) -> Callable[[], Aw
                                 active.slug,
                             )
                     else:
-                        # GENERIC MODE - seed the rich showcase by default. Tests ask for
-                        # a fast startup (OE_TEST_FAST_STARTUP), and operators can opt out
-                        # with OE_SKIP_SHOWCASE=1; both skip the showcase loop. The
-                        # flagship below still installs alongside it.
-                        _fast_startup = os.environ.get("OE_TEST_FAST_STARTUP", "").lower() in (
-                            "1",
-                            "true",
-                            "yes",
-                        )
-                        _skip_showcase = os.environ.get("OE_SKIP_SHOWCASE", "").lower() in (
-                            "1",
-                            "true",
-                            "yes",
-                        )
-                        if _fast_startup or _skip_showcase:
-                            logger.debug(
-                                "Showcase seed skipped (%s)",
-                                "OE_TEST_FAST_STARTUP" if _fast_startup else "OE_SKIP_SHOWCASE",
-                            )
-                        else:
-                            from app.core.demo_projects import SHOWCASE_DEMO_IDS, install_demo_projects_at_boot
+                        # GENERIC MODE - seed the rich showcase. The flagship below
+                        # still installs alongside it.
+                        from app.core.demo_projects import SHOWCASE_DEMO_IDS, install_demo_projects_at_boot
 
-                            # This branch runs whenever the showcase owner has no
-                            # projects, which is also the state a purge of demo data
-                            # leaves behind. The helper skips every demo the user
-                            # removed, so a purge is not undone by the next restart.
-                            await install_demo_projects_at_boot(list(SHOWCASE_DEMO_IDS))
+                        # This branch runs whenever the showcase owner has no
+                        # projects, which is also the state a purge of demo data
+                        # leaves behind. The helper skips every demo the user
+                        # removed, so a purge is not undone by the next restart.
+                        await install_demo_projects_at_boot(list(SHOWCASE_DEMO_IDS))
 
                 # Flagship "Residential House" reference project - an ORM installer
                 # running on PostgreSQL so the full CAD-to-BOQ showcase (real
@@ -2600,6 +2609,13 @@ def create_app() -> FastAPI:
 
     app.add_middleware(DemoUploadBlockMiddleware, enabled=settings.demo_block_uploads)
 
+    # Outermost: while startup runs behind the open port, API calls get a 503
+    # naming the phase and the SPA shows its setup screen (app.core.boot_state).
+    from app.core.boot_state import BootGateMiddleware, boot_state
+
+    boot_state.reset()
+    app.add_middleware(BootGateMiddleware)
+
     # ── Global exception handler - return JSON for unhandled errors ────
     from fastapi import Request
     from fastapi.exceptions import RequestValidationError
@@ -2641,6 +2657,10 @@ def create_app() -> FastAPI:
 
     @app.exception_handler(Exception)
     async def global_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+        fk_conflict = foreign_key_conflict(exc)
+        if fk_conflict is not None:
+            logger.info("FK conflict on %s %s: %s", request.method, request.url.path, fk_conflict)
+            return JSONResponse(status_code=409, content=fk_conflict)
         demo_refusal = _demo_read_only_in_chain(exc)
         if demo_refusal is not None:
             logger.info(
@@ -2828,6 +2848,10 @@ def create_app() -> FastAPI:
     from app.core.solution_packages_router import router as solution_packages_router
 
     app.include_router(solution_packages_router)
+    # Market scope: which country-specific modules, units and rule sets a tenant sees.
+    from app.core.market_router import router as market_router
+
+    app.include_router(market_router)
     # Canonical Packs-umbrella alias (/api/v1/packs/*) sharing the same handlers.
     app.include_router(packs_alias_router)
     _active_pack = get_active_pack()
@@ -2842,8 +2866,8 @@ def create_app() -> FastAPI:
     # Store startup time for uptime calculation
     _startup_time: float = time.time()
 
-    @app.get("/api/health", tags=["System"])
-    async def health_check() -> dict[str, Any]:
+    @app.get("/api/health", tags=["System"], response_model=None)
+    async def health_check() -> dict[str, Any] | JSONResponse:
         """Whether this process is running and fit to be used.
 
         This endpoint is UNAUTHENTICATED on purpose. The desktop shell polls it
@@ -2871,7 +2895,22 @@ def create_app() -> FastAPI:
         lists of internal names - a module path maps the deployment quite as
         well as a repair id does - and both stay in the log for the same reason
         the failing statement does.
+
+        While startup still runs behind the open port the answer is a 503 with
+        ``status`` ``starting`` (or ``failed``) and a ``boot`` block naming the
+        phase. Not a 200: launchers, container healthchecks and test harnesses
+        read the first 200 as "usable", and the API is not open yet.
         """
+        from app.core.boot_state import boot_state as _boot_state
+
+        if not _boot_state.api_open:
+            _snap = _boot_state.snapshot()
+            return JSONResponse(
+                status_code=503,
+                content={"status": _snap["status"], "version": settings.app_version, "boot": _snap},
+                headers={"Retry-After": "3", "Cache-Control": "no-store"},
+            )
+
         import os as _os
         from pathlib import Path as _Path
 
@@ -3356,6 +3395,7 @@ def create_app() -> FastAPI:
             "cache": {"status": "unknown"},
             "demo_mode": demo_mode,
             "demo_uploads_disabled": settings.demo_block_uploads,
+            "demo_read_only": demo_read_only_enabled(),
         }
 
         # Cache check
@@ -4104,6 +4144,7 @@ def create_app() -> FastAPI:
         demo_id: str,
         force: bool = False,
         _user_id: str = Depends(get_current_user_id),
+        _payload: dict[str, Any] = Depends(get_current_user_payload),
     ) -> dict[str, Any]:
         """Install a demo project with full BOQ, Schedule, Budget, and Tendering data.
 
@@ -4111,8 +4152,14 @@ def create_app() -> FastAPI:
         with ``already_installed=True`` unless ``force=True`` query param is set,
         in which case the old demo is deleted and recreated.
         """
+        from app.core.demo_marker import force_reinstall_allowed
         from app.core.demo_projects import DEMO_TEMPLATES, install_demo_project
         from app.database import async_session_factory
+
+        if not force_reinstall_allowed(_payload.get("role"), force):
+            from fastapi import HTTPException
+
+            raise HTTPException(status_code=403, detail="Only an administrator can reinstall a demo project")
 
         if demo_id not in DEMO_TEMPLATES:
             from fastapi import HTTPException
@@ -4126,6 +4173,21 @@ def create_app() -> FastAPI:
         async with async_session_factory() as session:
             result = await install_demo_project(session, demo_id, force_reinstall=force)
             await session.commit()
+
+        # A demo installed on request gets the same module data a boot-time
+        # demo gets; boot enrichment ran before this project existed. Fail-soft,
+        # and shielded so a slow run finishes in the background instead of being
+        # cancelled with the request.
+        if not result.get("already_installed") and result.get("project_id"):
+            import asyncio
+
+            from app.core.demo_enrichment import enrich_projects
+
+            _job = asyncio.ensure_future(enrich_projects([uuid.UUID(str(result["project_id"]))]))
+            try:
+                await asyncio.wait_for(asyncio.shield(_job), timeout=150)
+            except Exception:  # noqa: BLE001 - enrichment never fails an install
+                logger.warning("demo enrichment after install of %s did not finish in time", demo_id)
 
         return result
 
@@ -4344,6 +4406,39 @@ def create_app() -> FastAPI:
 
     @app.on_event("startup")
     async def startup() -> None:
+        # Behind an open port by default: uvicorn binds as soon as this returns,
+        # health answers 503 "starting" with the phase, the SPA shows its setup
+        # screen, and the API opens when the sequence below finishes. A fresh
+        # install spends minutes in the schema build and the module load, and a
+        # closed port for that long reads as a broken install.
+        if boot_in_background():
+            from app.core.boot_state import boot_state as _boot_state
+
+            _boot_state.begin_background()
+            app.state.boot_task = asyncio.create_task(_boot_behind_open_port(), name="oe-boot")
+            return
+        await _boot_inline()
+
+    async def _boot_behind_open_port() -> None:
+        from app.core.boot_state import boot_state as _boot_state
+
+        try:
+            with _heartbeat_through_startup():
+                await _startup_impl()
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            # Same report as an inline failure, then the same outcome: the
+            # process stops, so the launcher and the operator see the cause
+            # instead of a server that answers 503 for ever.
+            _boot_state.mark_failed()
+            _emit_server_fail(exc)
+            request_server_exit()
+            return
+        _boot_state.mark_ready()
+        logger.info("Startup complete in %ss: the API is open", _boot_state.snapshot()["elapsed_seconds"])
+
+    async def _boot_inline() -> None:
         # Guard the whole startup sequence. If any fatal step (DB connect,
         # schema build, module load, demo seed) raises, surface the real cause
         # as a STAGE:server:fail marker and log the full traceback BEFORE
@@ -4544,8 +4639,8 @@ def create_app() -> FastAPI:
             # written to stop having.
             from app.core import data_repairs as _data_repairs_core  # noqa: F401
 
-            # ``oe_process_settings`` lives in app.core as well.
-            from app.core.processes import store as _process_store_core  # noqa: F401
+            # ``oe_event_effect`` (run-once ledger of event side effects) too.
+            from app.core import event_effects as _event_effects_core  # noqa: F401
 
             # Register EVERY module's SQLAlchemy models before create_all so
             # a fresh PostgreSQL database gets all tables. This was
@@ -4559,9 +4654,15 @@ def create_app() -> FastAPI:
             # Discovering models dynamically makes that whole class of bug
             # impossible: any module package with a models.py is registered
             # automatically - adding a new module needs no edit here.
+            from app.core.boot_state import yield_to_requests
+
+            # ``oe_process_settings`` lives in app.core as well.
+            from app.core.processes import store as _process_store_core  # noqa: F401
+
             for _m in pkgutil.iter_modules(_modules_pkg.__path__):
                 if not _m.ispkg:
                     continue
+                await yield_to_requests()
                 _models_mod = f"app.modules.{_m.name}.models"
                 try:
                     importlib.import_module(_models_mod)
@@ -5026,6 +5127,19 @@ def create_app() -> FastAPI:
 
         # Load all modules (triggers module on_startup hooks)
         _section("Modules")
+        # State an earlier version wrote under the home directory (inside the
+        # image layer of a container) is copied once onto the operator data dir
+        # before anything reads module states or installed modules.
+        try:
+            import asyncio as _asyncio_hs
+
+            from app.core.home_state import migrate_legacy_home_state
+
+            # A worker thread: copying a large legacy tree must not freeze the
+            # health probe and the setup screen behind the open port.
+            await _asyncio_hs.to_thread(migrate_legacy_home_state)
+        except Exception:
+            logger.warning("Legacy home-state migration failed", exc_info=True)
         # Modules installed at runtime live in the instance's data directory,
         # not in the source tree, so the import system has to be told about
         # that directory before anything discovers or imports a module. A
@@ -5056,6 +5170,15 @@ def create_app() -> FastAPI:
             app.include_router(opencde_router, prefix="/api/v1/opencde", tags=["OpenCDE API"])
         except Exception:
             logger.debug("OpenCDE API router not available (non-fatal)")
+
+        # SCIM 2.0 server at the protocol path identity providers expect (/scim/v2);
+        # the module loader mounts only the admin API under /api/v1/scim.
+        try:
+            from app.modules.scim.router import scim_router
+
+            app.include_router(scim_router, prefix="/scim/v2")
+        except Exception:
+            logger.exception("SCIM router not available")
 
         # Variations alias (plan §3.3) - mount changeorders also at /api/v1/variations
         try:
@@ -5472,6 +5595,12 @@ def create_app() -> FastAPI:
     @app.on_event("shutdown")
     async def shutdown() -> None:
         logger.info("Shutting down %s", settings.app_name)
+        _boot_task = getattr(app.state, "boot_task", None)
+        if _boot_task is not None and not _boot_task.done():
+            # Stopped mid-startup: end the sequence before the engine goes away.
+            _boot_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await _boot_task
         from app.database import engine
 
         # Stop every registry process (schedulers, models, the embedding pool)

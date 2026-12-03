@@ -5,6 +5,7 @@
 Endpoints:
     GET    /                       - List RFQs (requires rfq.read + project access)
     POST   /                       - Create RFQ (requires rfq.create + project access)
+    GET    /boq-resources          - Resources of a BOQ to pick RFQ scope lines from
     GET    /{id}                   - Get single RFQ (requires rfq.read + project access)
     PATCH  /{id}                   - Update RFQ (requires rfq.update + project access)
     DELETE /{id}                   - Delete RFQ (requires rfq.delete + project access)
@@ -23,6 +24,7 @@ Endpoints:
     POST   /bids/{id}/adjustments  - Record an inclusion, exclusion or allowance
     POST   /bids/{id}/withdraw     - Record that the supplier withdrew the quote
     POST   /bids/{id}/disqualify   - Rule a quote out of the ranking (award roles)
+    POST   /bids/{id}/scope-confirmed - Confirm a lump-sum quote covers the whole scope
     POST   /bids/{id}/admit-late   - Admit a late quote into the ranking (award roles)
     POST   /bids/{id}/award        - Award bid (requires rfq.update + project access)
 """
@@ -32,9 +34,15 @@ from typing import Any
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
 
-from app.core.i18n import get_locale
-from app.core.validation.messages import translate
-from app.dependencies import CurrentUserId, CurrentUserPayload, RequirePermission, SessionDep
+from app.dependencies import (
+    CurrentUserId,
+    CurrentUserPayload,
+    RequirePermission,
+    SessionDep,
+    verify_project_access,
+)
+from app.modules.bid_management.legacy_adapter import LegacyRFQRoute
+from app.modules.rfq_bidding.boq_resources import boq_project_id
 from app.modules.rfq_bidding.schemas import (
     BidAdjustmentCreate,
     BidAwardRequest,
@@ -42,6 +50,9 @@ from app.modules.rfq_bidding.schemas import (
     BidDecision,
     BidEvaluation,
     BidListResponse,
+    BidScopeConfirmation,
+    BoqResourceOptionListResponse,
+    BoqResourceOptionResponse,
     ComparisonResponse,
     RFQAwardResponse,
     RFQBidResponse,
@@ -56,7 +67,7 @@ from app.modules.rfq_bidding.schemas import (
 )
 from app.modules.rfq_bidding.service import RFQService
 
-router = APIRouter(tags=["rfq_bidding"])
+router = APIRouter(tags=["rfq_bidding"], route_class=LegacyRFQRoute)
 
 
 def _get_service(session: SessionDep) -> RFQService:
@@ -69,28 +80,13 @@ async def _verify_project_access(
     user_id: str,
     payload: dict | None = None,
 ) -> None:
-    """Verify the current user owns (or is admin on) the given project.
+    """Allow the project owner, admins and project team members (404 otherwise).
 
-    Adapted from ``erp_chat.tools._require_project_access``. Central
-    choke-point: every project-scoped RFQ endpoint must call this.
+    Delegates to the shared helper tendering uses; write routes stay behind
+    their own ``rfq.*`` permissions. Admins pass too, but only for a project
+    that exists: an RFQ on a missing project is a 404, not a foreign-key 500.
     """
-    if payload and payload.get("role") == "admin":
-        return
-
-    from app.modules.projects.repository import ProjectRepository
-
-    proj_repo = ProjectRepository(session)
-    project = await proj_repo.get_by_id(project_id)
-    if project is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=translate("errors.project_not_found", locale=get_locale()),
-        )
-    if str(project.owner_id) != str(user_id):
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=translate("errors.project_not_found", locale=get_locale()),
-        )
+    await verify_project_access(project_id, user_id, session)
 
 
 async def _verify_rfq_access(
@@ -188,6 +184,42 @@ async def create_rfq(
     await _verify_project_access(session, data.project_id, user_id, payload)
     rfq = await service.create_rfq(data, user_id=user_id)
     return RFQResponse.model_validate(rfq)
+
+
+@router.get(
+    "/boq-resources/",
+    response_model=BoqResourceOptionListResponse,
+    dependencies=[Depends(RequirePermission("rfq.read"))],
+)
+async def list_boq_resources(
+    user_id: CurrentUserId,
+    payload: CurrentUserPayload,
+    session: SessionDep,
+    boq_id: uuid.UUID = Query(..., description="The BOQ whose resources are offered"),
+    service: RFQService = Depends(_get_service),
+) -> BoqResourceOptionListResponse:
+    """The resources of a BOQ, summed per resource, to pick RFQ scope lines from."""
+    project_id = await boq_project_id(session, boq_id)
+    if project_id is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="BOQ not found")
+    await _verify_project_access(session, project_id, user_id, payload)
+    options = await service.list_boq_resources(boq_id)
+    return BoqResourceOptionListResponse(
+        boq_id=boq_id,
+        items=[
+            BoqResourceOptionResponse(
+                key=o.key,
+                name=o.name,
+                code=o.code,
+                category=o.category,
+                unit=o.unit,
+                quantity=o.quantity,
+                position_count=len(o.position_ids),
+            )
+            for o in options
+        ],
+        total=len(options),
+    )
 
 
 # ── Bids ────────────────────────────────────────────────────────────────────
@@ -499,6 +531,25 @@ async def evaluate_bid(
     """Evaluate a bid. Verifies project access via parent RFQ."""
     await _verify_bid_access(session, bid_id, user_id, payload)
     bid = await service.evaluate_bid(bid_id, data)
+    return RFQBidResponse.model_validate(bid)
+
+
+@router.post(
+    "/bids/{bid_id}/scope-confirmed/",
+    response_model=RFQBidResponse,
+    dependencies=[Depends(RequirePermission("rfq.update"))],
+)
+async def set_bid_scope_confirmed(
+    bid_id: uuid.UUID,
+    data: BidScopeConfirmation,
+    user_id: CurrentUserId,
+    payload: CurrentUserPayload,
+    session: SessionDep,
+    service: RFQService = Depends(_get_service),
+) -> RFQBidResponse:
+    """Confirm (or withdraw the confirmation) that a lump-sum quote covers the whole scope."""
+    await _verify_bid_access(session, bid_id, user_id, payload)
+    bid = await service.set_scope_confirmed(bid_id, data.confirmed, actor_id=user_id)
     return RFQBidResponse.model_validate(bid)
 
 

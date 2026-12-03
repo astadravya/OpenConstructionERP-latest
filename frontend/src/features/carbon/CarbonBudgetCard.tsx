@@ -17,9 +17,9 @@ import { getCarbonWidget } from './lifecycleApi';
 import { budgetTone, kgToTonnes } from './lifecycle';
 
 const TONE_CLS = {
-  success: 'text-emerald-600',
-  warning: 'text-amber-600',
-  error: 'text-rose-600',
+  success: 'text-semantic-success',
+  warning: 'text-semantic-warning',
+  error: 'text-semantic-error',
   neutral: 'text-content-secondary',
 } as const;
 
@@ -53,7 +53,7 @@ export function CarbonBudgetCard() {
             className="inline-flex items-center gap-1.5 text-xs text-oe-blue hover:underline"
           >
             {t('carbon.lc.widget_open', { defaultValue: 'Open carbon' })}
-            <ArrowRight size={11} />
+            <ArrowRight size={12} />
           </button>
         }
       />

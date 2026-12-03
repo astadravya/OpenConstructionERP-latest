@@ -175,7 +175,7 @@ export function BillPositionPicker({
           // two controls with one name on the form, which is worse for a screen
           // reader than the fallback the placeholder already provides.
           placeholder={label}
-          className="w-full rounded border border-border-light px-2 py-1 text-sm"
+          className="oe-input"
         />
       )}
       <select
@@ -183,7 +183,7 @@ export function BillPositionPicker({
         onChange={(e) => onChange(e.target.value || null)}
         disabled={disabled}
         aria-label={ariaLabel}
-        className="w-full rounded border border-border-light px-2 py-1 text-sm"
+        className="oe-select"
       >
         <option value="">
           {t('procurement.item_position_none', { defaultValue: 'Not linked to the estimate' })}
@@ -196,7 +196,7 @@ export function BillPositionPicker({
       </select>
       {/* A page of a longer register must never read as the whole register. */}
       {(page?.truncated ?? false) && (
-        <p className="text-[11px] leading-tight text-content-tertiary">
+        <p className="text-2xs leading-tight text-content-tertiary">
           {t('procurement.item_position_truncated', {
             defaultValue: 'Showing the first {{count}}. Search to reach the rest of the bill.',
             count: SPINE_PAGE_SIZE,

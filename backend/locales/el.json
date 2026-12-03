@@ -1,4 +1,11 @@
 {
+  "document_tables.rules.empty_ok": "Ο πίνακας {table} έχει γραμμές.",
+  "document_tables.rules.empty_fail": "Ο πίνακας {table} είναι κενός.",
+  "document_tables.rules.no_tables": "Δεν βρέθηκαν πίνακες.",
+  "document_tables.rules.numeric_ok": "Κάθε αριθμητική στήλη του πίνακα {table} περιέχει αριθμούς.",
+  "document_tables.rules.numeric_fail": "Πίνακας {table}, στήλη {column}: το «{value}» δεν είναι αριθμός.",
+  "document_tables.rules.header_ok": "Ο πίνακας {table} έχει γραμμή επικεφαλίδας.",
+  "document_tables.rules.header_fail": "Ο πίνακας {table} δεν έχει γραμμή επικεφαλίδας· οι στήλες του είναι αριθμημένες.",
   "costs.catalog_name_unavailable": "Αυτό το όνομα δεν μπορεί να χρησιμοποιηθεί για νέο κατάλογο. Επιλέξτε άλλο όνομα.",
   "app": {
     "name": "OpenConstructionERP",
@@ -1388,6 +1395,49 @@
     },
     "boq_pdf": {
       "strings": {
+        "offer_item": "Άρθρο",
+        "offer_description": "Περιγραφή",
+        "offer_qty": "Ποσ.",
+        "offer_unit": "Μον.",
+        "offer_unit_price": "Τιμή μονάδας",
+        "offer_total": "Σύνολο",
+        "offer_optional": "Προαιρετικό",
+        "offer_alternative": "Εναλλακτική του {ref}",
+        "offer_provisional": "Προσωρινό ποσό",
+        "offer_lump_sum": "Κατ' αποκοπήν",
+        "offer_daywork": "Ημερήσια χρέωση",
+        "offer_by_others": "από τρίτους",
+        "offer_not_included": "Δεν περιλαμβάνεται στο σύνολο",
+        "offer_schedule": "Πρόγραμμα πληρωμών",
+        "offer_instalment": "Δόση",
+        "offer_percent": "%",
+        "offer_amount": "Καθαρό",
+        "offer_gross": "Μικτό",
+        "offer_due": "Λήξη",
+        "offer_acceptance": "Αποδοχή",
+        "offer_accepted_on": "Ημερομηνία",
+        "offer_signature": "Υπογραφή και όνομα",
+        "offer_number": "Αρ. προσφοράς",
+        "offer_date": "Ημερομηνία",
+        "offer_valid_until": "Ισχύει έως",
+        "offer_reference": "Η αναφορά σας",
+        "offer_project": "Έργο",
+        "offer_site": "Εργοτάξιο",
+        "offer_contact": "Επικοινωνία",
+        "offer_licence": "Αρ. άδειας",
+        "offer_subtotal": "Μερικό σύνολο {name}",
+        "offer_net_total": "Καθαρό σύνολο",
+        "offer_tax_on": "{label} {rate}% επί του {base}",
+        "offer_exclusions": "Εξαιρέσεις",
+        "offer_assumptions": "Παραδοχές",
+        "offer_preliminaries": "Προπαρασκευαστικές εργασίες",
+        "offer_draft": "ΠΡΟΧΕΙΡΟ",
+        "offer_attn": "Υπόψη",
+        "offer_reverse_charge": "Αντίστροφη χρέωση: ο φόρος οφείλεται από τον αποδέκτη",
+        "offer_tax_exempt": "Απαλλαγή από φόρο",
+        "offer_signing": "Με την υπογραφή",
+        "offer_completion": "Με την ολοκλήρωση",
+        "offer_days_after": "{days} ημέρες μετά από {event}",
         "ai_generated": "Δημιουργήθηκε από AI",
         "drawing": "Σχέδιο",
         "cost_estimate": "ΠΡΟΫΠΟΛΟΓΙΣΜΟΣ ΚΟΣΤΟΥΣ",
@@ -1426,7 +1476,12 @@
         "status_final": "Οριστικό",
         "status_archived": "Αρχειοθετημένο",
         "subject": "Προϋπολογισμός ποσοτήτων",
-        "tax_vat": "ΦΠΑ"
+        "tax_vat": "ΦΠΑ",
+        "tax_included_in_prices": "{tax} συμπεριλαμβάνεται στις τιμές",
+        "client": "Πελάτης",
+        "client_address": "Διεύθυνση πελάτη",
+        "project_number": "Αριθμός έργου",
+        "payment_terms": "Όροι πληρωμής"
       }
     },
     "einvoice_pdf": {
@@ -1597,7 +1652,8 @@
         "no_rejections": "Δεν απορρίφθηκε τίποτα.",
         "sig_delivered_by": "Παραδόθηκε από",
         "counterparty_tax_id": "ΑΦΜ",
-        "counterparty_address": "Διεύθυνση"
+        "counterparty_address": "Διεύθυνση",
+        "delivery_address": "Διεύθυνση παράδοσης"
       },
       "labels": {
         "po_status": {
@@ -1670,7 +1726,8 @@
         "gross_settled": "Ακαθάριστο διακανονισμένο ποσό",
         "no_withholding": "Δεν παρακρατήθηκε τίποτα από την πληρωμή αυτή.",
         "counterparty_tax_id": "ΑΦΜ",
-        "counterparty_address": "Διεύθυνση"
+        "counterparty_address": "Διεύθυνση",
+        "supply_date": "Ημερομηνία παράδοσης"
       },
       "labels": {
         "invoice_status": {
@@ -1689,6 +1746,221 @@
         "payment_status": {
           "completed": "Ολοκληρώθηκε",
           "refunded": "Επεστράφη"
+        }
+      }
+    },
+    "site_sensors_pour_record": {
+      "strings": {
+        "title": "Πρωτόκολλο σκυροδέτησης",
+        "element": "Στοιχείο",
+        "sensor": "Αισθητήρας",
+        "pour": "Φάση",
+        "mix": "Σύνθεση",
+        "cast_at": "Σκυροδετήθηκε",
+        "struck_at": "Ξεκαλουπώθηκε",
+        "target": "Αντοχή στόχος (MPa)",
+        "strength": "Αντοχή στο ξεκαλούπωμα (MPa)",
+        "maturity": "Ωρίμανση στο ξεκαλούπωμα",
+        "struck_by": "Ξεκαλουπώθηκε από",
+        "reason": "Αιτία ξεκαλουπώματος κάτω από τον στόχο",
+        "no_reason": "Ξεκαλουπώθηκε στην αντοχή στόχο ή πάνω.",
+        "curve": "Θερμοκρασία και ωρίμανση",
+        "time": "Ώρα",
+        "temp": "Θερμοκρασία (°C)",
+        "index_c_h": "Ωρίμανση (°C·h)",
+        "index_h": "Ισοδύναμη ηλικία (h)",
+        "status": "ΞΕΚΑΛΟΥΠΩΘΗΚΕ",
+        "page": "Σελίδα {page} από {total}",
+        "generated": "Δημιουργήθηκε {timestamp}"
+      }
+    },
+    "site_sensors_evidence": {
+      "strings": {
+        "register_title": "Τεκμήριο αισθητήρα",
+        "register_filename": "sensor-evidence",
+        "empty_register": "Δεν υπάρχουν μετρήσεις στην περίοδο.",
+        "device": "Συσκευή",
+        "sensor_kind": "Είδος",
+        "limit": "Όριο",
+        "period_from": "Από (UTC)",
+        "period_to": "Έως (UTC)",
+        "reading_count": "Μετρήσεις",
+        "peak": "Μέγιστη τιμή",
+        "lowest": "Ελάχιστη τιμή",
+        "mean": "Μέση τιμή",
+        "over_limit": "Υπερβάσεις ορίου",
+        "csv_digest": "Κωδικός ακεραιότητας CSV (SHA-256)",
+        "summarised": "Ωριαίες συνόψεις {total} μετρήσεων. Το CSV περιέχει κάθε μέτρηση.",
+        "col_time": "Ώρα (UTC)",
+        "col_value": "Τιμή",
+        "col_min": "Ελάχ.",
+        "col_max": "Μέγ.",
+        "col_count": "Μετρήσεις"
+      }
+    },
+    "gantt_pdf": {
+      "strings": {
+        "title": "Χρονοδιάγραμμα (διάγραμμα Gantt)",
+        "project": "Έργο",
+        "schedule": "Χρονοδιάγραμμα",
+        "baseline": "Βασικό πλάνο",
+        "no_baseline": "κανένα",
+        "exported": "Εξήχθη",
+        "data_date": "Ημερομηνία κατάστασης",
+        "col_wbs": "WBS",
+        "col_activity": "Δραστηριότητα",
+        "col_start": "Έναρξη",
+        "col_finish": "Λήξη",
+        "col_duration": "Ημέρες",
+        "legend_current": "Τρέχον πλάνο",
+        "legend_progress": "Πρόοδος",
+        "legend_critical": "Κρίσιμη διαδρομή",
+        "legend_baseline": "Βασικό πλάνο",
+        "legend_actual": "Πραγματικό",
+        "legend_milestone": "Ορόσημο",
+        "legend_summary": "Σύνοψη",
+        "week_short": "Ε{n}",
+        "quarter_short": "Τ{n}",
+        "sheet_of": "Φύλλο {page} από {total}",
+        "no_activities": "Αυτό το χρονοδιάγραμμα δεν έχει ακόμη δραστηριότητες."
+      }
+    },
+    "contracts": {
+      "strings": {
+        "doc_title": "Σύμβαση",
+        "col_code": "Κωδικός",
+        "col_title": "Τίτλος",
+        "col_type": "Τύπος σύμβασης",
+        "col_role": "Πλευρά σύμβασης",
+        "col_counterparty": "Αντισυμβαλλόμενος",
+        "col_original_value": "Αρχική αξία",
+        "col_total_value": "Αξία σύμβασης",
+        "col_retention": "Παρακράτηση",
+        "col_start": "Ημερομηνία έναρξης",
+        "col_end": "Ημερομηνία λήξης",
+        "col_signed": "Υπογράφηκε στις",
+        "line_code": "Κωδικός",
+        "line_description": "Περιγραφή",
+        "line_unit": "Μονάδα",
+        "line_quantity": "Ποσότητα",
+        "line_unit_rate": "Τιμή μονάδας",
+        "lines": "Πίνακας αξιών",
+        "signer_company": "Για την εταιρεία"
+      },
+      "labels": {
+        "status": {
+          "draft": "Πρόχειρο",
+          "active": "Ενεργή",
+          "suspended": "Σε αναστολή",
+          "completed": "Ολοκληρωμένη",
+          "terminated": "Καταγγελθείσα"
+        },
+        "type": {
+          "lump_sum": "Κατ’ αποκοπή",
+          "gmp": "GMP",
+          "cost_plus": "Κόστος πλέον",
+          "tm": "Χρόνος και υλικά",
+          "unit_price": "Τιμή μονάδας",
+          "design_build": "Μελέτη και κατασκευή",
+          "combination": "Συνδυασμός",
+          "remeasurement": "Επαναμέτρηση",
+          "framework": "Συμφωνία πλαίσιο",
+          "call_off": "Εκτελεστική παραγγελία"
+        },
+        "party": {
+          "client": "Σύμβαση με τον κύριο του έργου",
+          "subcontractor": "Υπεργολαβία"
+        }
+      }
+    },
+    "opening_register": {
+      "strings": {
+        "register_title": "Μητρώο ανοιγμάτων",
+        "col_number": "Α/Α",
+        "col_level": "Στάθμη",
+        "col_host": "Φέρον στοιχείο",
+        "col_title": "Περιγραφή",
+        "col_system": "Σύστημα",
+        "col_size": "Διάσταση (mm)",
+        "col_fire": "Πυραντίσταση",
+        "col_seal": "Σύστημα σφράγισης",
+        "col_decided": "Απόφαση",
+        "col_requesting": "Αιτούσα ειδικότητα",
+        "col_host_stable_id": "ID στοιχείου",
+        "col_coordinates": "Συντεταγμένες (m)",
+        "register_filename": "mitroo-anoigmaton"
+      },
+      "labels": {
+        "status": {
+          "draft": "Πρόχειρο",
+          "submitted": "Υποβλήθηκε",
+          "under_review": "Υπό έλεγχο",
+          "approved": "Εγκρίθηκε",
+          "approved_with_changes": "Εγκρίθηκε με αλλαγές",
+          "rejected": "Απορρίφθηκε",
+          "built": "Κατασκευάστηκε",
+          "verified": "Επαληθεύτηκε",
+          "withdrawn": "Αποσύρθηκε",
+          "resolved": "Επιλύθηκε"
+        },
+        "system": {
+          "duct": "Αεραγωγός",
+          "pipe": "Σωλήνας",
+          "cable_tray": "Σχάρα καλωδίων",
+          "conduit": "Σωλήνας προστασίας",
+          "busbar": "Ζυγοδιάδρομος",
+          "sprinkler": "Καταιονητήρας",
+          "drainage": "Αποχέτευση",
+          "gas": "Αέριο",
+          "other": "Άλλο"
+        }
+      }
+    },
+    "issues_register": {
+      "strings": {
+        "register_title": "Μητρώο θεμάτων",
+        "col_reference": "Αναφ.",
+        "col_source": "Πηγή",
+        "col_title": "Θέμα",
+        "col_status": "Κατάσταση",
+        "col_priority": "Προτεραιότητα",
+        "col_assignee": "Υπεύθυνος",
+        "col_company": "Εταιρεία",
+        "col_due": "Προθεσμία",
+        "col_location": "Τοποθεσία",
+        "col_revision": "Υποβλήθηκε στην αναθ.",
+        "empty_register": "Κανένα θέμα δεν ταιριάζει με αυτό το μητρώο.",
+        "register_filename": "mitroo-thematon"
+      },
+      "labels": {
+        "source": {
+          "punch": "Εκκρεμότητα αποπεράτωσης",
+          "ncr": "NCR",
+          "rfi": "RFI",
+          "clash": "Σύγκρουση",
+          "bcf": "Θέμα BCF",
+          "inspection": "Επιθεώρηση",
+          "supervision": "Παρατήρηση επίβλεψης",
+          "task": "Εργασία",
+          "defect": "Ελάττωμα",
+          "commissioning": "Θέση σε λειτουργία",
+          "neighbour": "Παράπονο γείτονα",
+          "markup": "Σήμανση",
+          "opening": "Αίτημα οπής",
+          "site_notice": "Ειδοποίηση εργοταξίου"
+        },
+        "status": {
+          "open": "Ανοιχτό",
+          "in_progress": "Σε εξέλιξη",
+          "resolved": "Επιλύθηκε",
+          "closed": "Κλειστό"
+        },
+        "priority": {
+          "critical": "Κρίσιμη",
+          "high": "Υψηλή",
+          "medium": "Μέτρια",
+          "low": "Χαμηλή",
+          "none": "Καμία"
         }
       }
     }
@@ -1978,7 +2250,25 @@
       "notifications.portal.user_invited.title": "Προσκλήθηκε χρήστης της πύλης",
       "notifications.portal.user_invited.body": "Ο χρήστης {portal_user_email} προσκλήθηκε με ρόλο: {portal_role}.",
       "notifications.portal.message_received.title": "Νέο μήνυμα στην πύλη",
-      "notifications.portal.message_received.body": "Μήνυμα από: {buyer_name}."
+      "notifications.portal.message_received.body": "Μήνυμα από: {buyer_name}.",
+      "dispatch.notify.plan_title": "Your daily plan is ready",
+      "dispatch.notify.plan_body": "Plan for {day}: {lines} lines.",
+      "notifications.monitoring.alert.title": "Ειδοποίηση παρακολούθησης",
+      "notifications.monitoring.action.title": "Επίπεδο δράσης παρακολούθησης",
+      "notifications.monitoring.alarm.title": "Συναγερμός παρακολούθησης",
+      "notifications.monitoring.crossed.body": "Σημείο {point}: {displacement} mm, {rate} mm/day.",
+      "notifications.bi.dashboard_snapshot.title": "Το στιγμιότυπο πίνακα ελέγχου αρχειοθετήθηκε",
+      "notifications.bi.dashboard_snapshot.body": "Ένα στιγμιότυπο PDF του {dashboard} βρίσκεται στο CDE του έργου.",
+      "notification.opening_submitted_title": "Αίτημα ανοίγματος για έλεγχο",
+      "notification.opening_submitted_body": "{number} - {title}, προθεσμία {due_date}",
+      "notification.opening_approved_title": "Το αίτημα ανοίγματος εγκρίθηκε",
+      "notification.opening_approved_with_changes_title": "Το άνοιγμα εγκρίθηκε με αλλαγές",
+      "notification.opening_rejected_title": "Το αίτημα ανοίγματος απορρίφθηκε",
+      "notification.opening_decided_body": "{number} - {title}",
+      "notifications.issues.assigned.title": "Σας ανατέθηκε ένα ζήτημα",
+      "notifications.issues.assigned.body": "{source}: {title}",
+      "notifications.issues.guest_response.title": "Εξωτερική απάντηση σε ζήτημα",
+      "notifications.issues.guest_response.body": "Ο/Η {guest} ({company}) απάντησε στο «{title}»."
     },
     "schedule_headers": {
       "headers": {
@@ -2535,5 +2825,122 @@
         "cumulative": "Σωρευτική θέση"
       }
     }
+  },
+  "photos": {
+    "errors": {
+      "not_found": "Η φωτογραφία δεν βρέθηκε",
+      "no_files": "Επιλέξτε τουλάχιστον μία φωτογραφία για μεταφόρτωση",
+      "too_many_files": "Μεταφορτώστε το πολύ {max} φωτογραφίες τη φορά",
+      "target_not_found": "Η εγγραφή προς σύνδεση δεν βρέθηκε σε αυτό το έργο",
+      "link_not_found": "Αυτή η φωτογραφία δεν είναι συνδεδεμένη με εκείνη την εγγραφή",
+      "album_not_found": "Το άλμπουμ δεν βρέθηκε",
+      "album_name_required": "Δώστε ένα όνομα στο άλμπουμ",
+      "album_exists": "Υπάρχει ήδη άλμπουμ με όνομα '{name}' σε αυτό το έργο",
+      "plan_room_unavailable": "Οι πινέζες σχεδίων απαιτούν την ενότητα Plan Room",
+      "document_not_found": "Το σχέδιο δεν βρέθηκε σε αυτό το έργο",
+      "compare_same_photo": "Επιλέξτε δύο διαφορετικές φωτογραφίες για σύγκριση",
+      "compare_not_found": "Η σύγκριση δεν βρέθηκε",
+      "suggestion_not_found": "Η πρόταση δεν βρέθηκε",
+      "suggestion_reviewed": "Αυτή η πρόταση έχει ήδη εξεταστεί",
+      "suggestion_invalid": "Η επεξεργασμένη πρόταση δεν είναι έγκυρη",
+      "bad_source": "Άγνωστη πηγή φωτογραφίας",
+      "bad_device": "Τα δεδομένα λήψης της συσκευής δεν μπόρεσαν να διαβαστούν",
+      "target_incomplete": "Δώστε τόσο τον τύπο όσο και το αναγνωριστικό της εγγραφής",
+      "rate_limited": "Πολλά αιτήματα, δοκιμάστε ξανά σε ένα λεπτό",
+      "export_not_found": "Η εξαγωγή δεν βρέθηκε",
+      "export_not_ready": "Η εξαγωγή δεν είναι ακόμη έτοιμη",
+      "gps_pair": "Ορίστε μαζί γεωγραφικό πλάτος και μήκος",
+      "bad_ai_kinds": "Επιλέξτε λεζάντα, ετικέτες, πρόοδο ή κίνδυνο",
+      "file_missing": "Το αρχείο της φωτογραφίας δεν υπάρχει στην αποθήκευση",
+      "walk_not_found": "Η επιθεώρηση εργοταξίου δεν βρέθηκε",
+      "walk_point_not_found": "Το σημείο λήψης δεν βρέθηκε σε αυτή την επιθεώρηση",
+      "walk_route_not_found": "Δεν υπάρχει επιθεώρηση με αυτή τη διαδρομή στο έργο",
+      "walk_too_many_points": "Μια επιθεώρηση μπορεί να έχει έως {max} σημεία",
+      "walk_station_taken": "Ο σταθμός {station} χρησιμοποιείται ήδη σε αυτή την επιθεώρηση",
+      "walk_reorder_mismatch": "Η νέα σειρά πρέπει να περιέχει κάθε σημείο της επιθεώρησης ακριβώς μία φορά",
+      "issue_module_unavailable": "Η ενότητα για αυτόν τον τύπο ζητήματος δεν είναι εγκατεστημένη",
+      "walk_without_sheet": "Αυτή η επιθεώρηση δεν έχει τοποθετηθεί σε φύλλο σχεδίου"
+    },
+    "validation": {
+      "taken_at_missing": "Η φωτογραφία '{name}' δεν έχει ώρα λήψης",
+      "taken_at_missing_fix": "Εισαγάγετε την ημερομηνία λήψης ή τραβήξτε ξανά τη φωτογραφία στην εφαρμογή",
+      "taken_at_future": "Η φωτογραφία '{name}' έχει ημερομηνία {taken_at}, δηλαδή στο μέλλον",
+      "taken_at_before_project": "Η φωτογραφία '{name}' έχει ημερομηνία {taken_at}, πάνω από ένα έτος πριν την έναρξη του έργου",
+      "taken_at_fix": "Διορθώστε την ημερομηνία λήψης ή ελέγξτε το ρολόι της κάμερας",
+      "gps_inaccurate": "Η θέση της '{name}' είναι ακριβής μόνο στα {accuracy} μ.",
+      "gps_off_site": "Η φωτογραφία '{name}' τραβήχτηκε {distance_km} χλμ. από το εργοτάξιο",
+      "gps_fix": "Ελέγξτε τη θέση ή τραβήξτε ξανά τη φωτογραφία στο εργοτάξιο με ενεργή τοποθεσία",
+      "link_missing": "Η φωτογραφία '{name}' συνδέεται με {kind} που δεν υπάρχει πια σε αυτό το έργο",
+      "link_missing_fix": "Αφαιρέστε τη σύνδεση ή συνδέστε τη φωτογραφία στη σωστή εγγραφή",
+      "duplicate": "Η φωτογραφία '{name}' είναι αρχειοθετημένη άλλες {count} φορά/ές",
+      "duplicate_fix": "Κρατήστε ένα αντίγραφο και συνδέστε το εκεί που χρειάζεται",
+      "evidence_weak": "Η φωτογραφία '{name}' έχει βαθμό τεκμηρίωσης '{grade}'",
+      "evidence_weak_fix": "Τραβήξτε τη φωτογραφία στην εφαρμογή με ενεργή τοποθεσία",
+      "ai_unreviewed": "Μια πρόταση AI ({kind}) περιμένει έλεγχο πάνω από {days} ημέρες",
+      "ai_unreviewed_fix": "Αποδεχτείτε ή απορρίψτε την πρόταση",
+      "hazard_open": "Ο αποδεκτός κίνδυνος '{hazard}' δεν έχει παρατήρηση ασφάλειας",
+      "hazard_open_fix": "Καταγράψτε μια παρατήρηση ασφάλειας και συνδέστε τη φωτογραφία",
+      "file_missing": "Το αρχείο της φωτογραφίας '{name}' λείπει από την αποθήκευση",
+      "file_missing_fix": "Μεταφορτώστε ξανά τη φωτογραφία ή επαναφέρετέ την από αντίγραφο ασφαλείας"
+    },
+    "walk_validation": {
+      "point_off_sheet": "Το σημείο {station} βρίσκεται εκτός φύλλου",
+      "point_off_sheet_fix": "Μετακινήστε το σημείο πάνω στο σχέδιο",
+      "heading_missing": "Το σημείο {station} δεν έχει κατεύθυνση",
+      "heading_missing_fix": "Ορίστε προς τα πού κοιτάζει το κέντρο του πανοράματος",
+      "point_not_captured": "Το σημείο {station} δεν έχει ακόμη φωτογραφία",
+      "point_not_captured_fix": "Τραβήξτε ένα πανόραμα σε αυτό το σημείο",
+      "not_panorama": "Η φωτογραφία στο σημείο {station} δεν είναι πανόραμα 360°",
+      "not_panorama_fix": "Τραβήξτε φωτογραφία 360° ή σημειώστε τη ως πανόραμα",
+      "panorama_small": "Το πανόραμα στο σημείο {station} έχει πλάτος {width} px, κάτω από {min} px",
+      "panorama_small_fix": "Χρησιμοποιήστε υψηλότερη ανάλυση λήψης"
+    }
+  },
+  "capital_plan": {
+    "export": {
+      "sheet": "Πλάνο κεφαλαίων",
+      "col": {
+        "title": "Έργο",
+        "priority": "Προτεραιότητα",
+        "status": "Κατάσταση",
+        "total": "Συνολικό κόστος"
+      },
+      "row": {
+        "envelope": "Ετήσιος προϋπολογισμός",
+        "demand": "Ζήτηση",
+        "gap": "Διαφορά"
+      }
+    }
+  },
+  "monitoring.crossed.fail": "Σημείο {id}: μετατόπιση {d} mm ή ταχύτητα {r} mm/ημέρα ξεπέρασε το επίπεδο {level}",
+  "monitoring.crossed.suggestion": "Ελέγξτε το σημείο και τη κατασκευή, και επιβεβαιώστε την ειδοποίηση με σημείωση.",
+  "monitoring.level.ok": "OK",
+  "monitoring.level.alert": "Προειδοποίηση",
+  "monitoring.level.action": "Ενέργεια",
+  "monitoring.level.alarm": "Συναγερμός",
+  "monitoring.risk.title": "Σημείο παρακολούθησης {id} στο επίπεδο {level}",
+  "monitoring.risk.description": "Μετατόπιση {d} mm, ταχύτητα {r} mm/ημέρα σε σχέση με το {profile}. Το προσχέδιο άνοιξε από την παρακολούθηση: ελέγξτε το και ορίστε υπεύθυνο.",
+  "monitoring.report.title": "Αναφορά συναγερμού παρακολούθησης",
+  "monitoring.report.project": "Έργο",
+  "monitoring.report.crs": "Σύστημα συντεταγμένων",
+  "monitoring.report.profile": "Προφίλ ορίων",
+  "monitoring.report.generated": "Δημιουργήθηκε",
+  "monitoring.report.point": "Σημείο",
+  "monitoring.report.baseline": "Αρχική τιμή (μ)",
+  "monitoring.report.latest": "Τελευταία τιμή (μ)",
+  "monitoring.report.displacement": "Μετατόπιση (mm)",
+  "monitoring.report.rate": "Ταχύτητα (mm/ημέρα)",
+  "monitoring.report.level": "Επίπεδο",
+  "monitoring.report.acknowledged": "Επιβεβαιώθηκε",
+  "monitoring.report.counts": "Συναγερμός: {alarm} · Ενέργεια: {action} · Προειδοποίηση: {alert} · OK: {ok}",
+  "monitoring.report.findings": "Ευρήματα",
+  "monitoring.report.no_profile": "Δεν υπάρχει προφίλ, ορίστε ένα",
+  "monitoring.report.ack_yes": "Ναι",
+  "monitoring.report.ack_no": "Όχι",
+  "issues_register": {
+    "overdue": "Το θέμα '{title}' είναι ανοιχτό και είχε προθεσμία {due}",
+    "unassigned": "Το θέμα '{title}' είναι ανοιχτό χωρίς υπεύθυνο",
+    "stale": "Το θέμα '{title}' υποβλήθηκε στις {raised}· η τρέχουσα αναθεώρηση είναι {current}",
+    "urgent_no_due": "Το επείγον θέμα '{title}' δεν έχει προθεσμία"
   }
 }

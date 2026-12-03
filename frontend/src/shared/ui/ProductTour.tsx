@@ -59,6 +59,7 @@ import clsx from 'clsx';
 import { ConfirmDialog } from './ConfirmDialog';
 import { apiGet, apiPut } from '@/shared/lib/api';
 import { useMeOnboardingQueryKey } from '@/app/layout/meOnboardingQuery';
+import { useProcessesUi } from '@/features/processes/useProcessesUi';
 
 /* ── Constants ──────────────────────────────────────────────────────────── */
 
@@ -91,6 +92,11 @@ export type TourId =
  *  compatibility with installs upgraded from before this refactor. */
 function storageKeyFor(tourId: TourId): string {
   return tourId === 'global' ? TOUR_COMPLETED_KEY : `${TOUR_COMPLETED_KEY}.${tourId}`;
+}
+
+/** Set the moment the tour auto-opens, so it auto-opens on the first visit only; the Tour button still launches it. */
+function autoStartedKeyFor(tourId: TourId): string {
+  return `${storageKeyFor(tourId)}.auto_started`;
 }
 
 /** Per-tour persistence record returned by the backend. */
@@ -136,7 +142,7 @@ async function persistTourState(
 /** Routes where the *auto-start* must NOT mount on top of the page (the
  *  spotlight overlay would block form inputs / primary CTAs).  Manual
  *  launches via the `oe:start-tour` event bypass this guard. */
-const AUTO_START_BLOCKED_PREFIXES = ['/login', '/register', '/forgot-password', '/auth/reset', '/onboarding', '/setup'];
+const AUTO_START_BLOCKED_PREFIXES = ['/login', '/register', '/forgot-password', '/auth/reset', '/auth/verify-email', '/onboarding', '/setup'];
 
 /** localStorage flag the OnboardingWizard sets on every completion path
  *  (`markOnboardingCompleted`). The first-run tour is GATED on this so the
@@ -234,9 +240,9 @@ export const DEFAULT_PRODUCT_TOUR_STEPS: ProductTourStep[] = [
     titleKey: 'tour.step.4.title',
     bodyKey: 'tour.step.4.body',
     preferredPosition: 'right',
-    // BIM viewer moved into the collapsed-by-default "Reality Capture & 3D"
-    // group (grp_reality); reveal it so the spotlight can latch on.
-    revealGroupId: 'grp_reality',
+    // The BIM viewer is a Takeoff row in the Estimating group; reveal it so
+    // the spotlight can latch on.
+    revealGroupId: 'grp_estimating',
   },
   {
     selector: '[data-testid="sidebar-nav-property-dev"]',
@@ -251,9 +257,9 @@ export const DEFAULT_PRODUCT_TOUR_STEPS: ProductTourStep[] = [
     titleKey: 'tour.step.6.title',
     bodyKey: 'tour.step.6.body',
     preferredPosition: 'right',
-    // Geo Hub moved into the collapsed-by-default "Reality Capture & 3D"
-    // group (grp_reality); reveal it so the spotlight can latch on.
-    revealGroupId: 'grp_reality',
+    // Geo Hub sits under Reality capture in the "BIM, data & reports" group;
+    // reveal it so the spotlight can latch on.
+    revealGroupId: 'grp_coordination',
   },
   {
     selector: '[data-testid="header-help-menu"]',
@@ -414,10 +420,10 @@ export const ACCOMMODATION_TOUR_STEPS: ProductTourStep[] = [
  */
 export const BIM_TOUR_STEPS: ProductTourStep[] = [
   {
-    selector: '[data-testid="bim-filmstrip-toggle"]',
+    selector: '[data-testid="bim-model-strip"]',
     titleKey: 'tour.bim.step.1.title',
     bodyKey: 'tour.bim.step.1.body',
-    preferredPosition: 'top',
+    preferredPosition: 'bottom',
   },
   {
     selector: '[data-testid="bim-active-model-name"]',
@@ -1241,6 +1247,8 @@ export function ProductTour({ steps, defaultTourId = 'global' }: ProductTourProp
     };
   }, []);
 
+  const firstRunModalOpen = useProcessesUi((s) => s.wizardOpen || s.panelOpen);
+
   /* ── First-login auto-start ──────────────────────────────────────────── */
   useEffect(() => {
     if (active) return;
@@ -1273,21 +1281,45 @@ export function ProductTour({ steps, defaultTourId = 'global' }: ProductTourProp
       /* ignore */
     }
     if (completed === 'true') return;
+    try {
+      if (localStorage.getItem(autoStartedKeyFor(defaultTourId)) === 'true') return;
+    } catch {
+      /* ignore */
+    }
 
     const blocked = AUTO_START_BLOCKED_PREFIXES.some((p) => location.pathname.startsWith(p));
     if (blocked) return;
 
     if (!DASHBOARD_ROUTES.has(location.pathname)) return;
 
+    // First-run modal (background services choice) open: the tour waits for it
+    // to close, then this effect re-runs and starts.
+    if (firstRunModalOpen) return;
+
     // Small delay so the dashboard has time to mount its targets.
     const id = window.setTimeout(() => {
+      const ui = useProcessesUi.getState();
+      if (ui.wizardOpen || ui.panelOpen) return;
+      try {
+        localStorage.setItem(autoStartedKeyFor(defaultTourId), 'true');
+      } catch {
+        /* ignore */
+      }
       warnedRef.current.clear();
       setActiveTourId(defaultTourId);
       setCurrentStep(0);
       setActive(true);
     }, 600);
     return () => window.clearTimeout(id);
-  }, [active, location.pathname, defaultTourId, serverHydrated, serverOnboarding, completedThisSession]);
+  }, [
+    active,
+    location.pathname,
+    defaultTourId,
+    serverHydrated,
+    serverOnboarding,
+    completedThisSession,
+    firstRunModalOpen,
+  ]);
 
   /* ── Never over the onboarding wizard ────────────────────────────────── */
   /**
@@ -1443,8 +1475,7 @@ export function ProductTour({ steps, defaultTourId = 'global' }: ProductTourProp
           // as the violet Tour rather than the blue guide.
           'border-border-light dark:border-violet-400/60',
           'bg-surface-elevated shadow-xl',
-          'dark:shadow-[0_8px_32px_rgba(2,6,23,0.6),0_0_0_1px_rgba(196,181,253,0.25)]',
-          'p-5 pointer-events-auto animate-scale-in',
+                    'p-4 pointer-events-auto animate-scale-in',
         )}
       >
         {/* Header row */}
@@ -1454,7 +1485,7 @@ export function ProductTour({ steps, defaultTourId = 'global' }: ProductTourProp
               className={clsx(
                 'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg',
                 isLast
-                  ? 'bg-emerald-500/10 text-emerald-600'
+                  ? 'bg-semantic-success/10 text-semantic-success'
                   : 'bg-violet-500/10 text-violet-600 dark:text-violet-300',
               )}
             >
@@ -1522,7 +1553,7 @@ export function ProductTour({ steps, defaultTourId = 'global' }: ProductTourProp
                 )}
                 aria-label={resolved.back}
               >
-                <ArrowLeft size={12} />
+                <ArrowLeft size={12} className="rtl:rotate-180" />
                 {resolved.back}
               </button>
             )}
@@ -1533,14 +1564,14 @@ export function ProductTour({ steps, defaultTourId = 'global' }: ProductTourProp
               className={clsx(
                 'flex h-7 items-center gap-1.5 rounded-lg px-3',
                 isLast
-                  ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                  ? 'bg-semantic-success text-white hover:bg-semantic-success'
                   : 'bg-violet-600 text-white hover:bg-violet-700',
                 'text-xs font-medium transition-colors',
               )}
               aria-label={isLast ? resolved.finish : resolved.next}
             >
               {isLast ? resolved.finish : resolved.next}
-              {!isLast && <ArrowRight size={12} />}
+              {!isLast && <ArrowRight size={12} className="rtl:rotate-180" />}
             </button>
           </div>
         </div>

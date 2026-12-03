@@ -27,12 +27,12 @@ import {
   ArrowUpRight,
   Box,
   Cuboid,
-  Download,
   Edit3,
   Loader2,
   Package,
   Ruler,
   X,
+  Upload,
 } from 'lucide-react';
 
 import { Badge, Button, KvList, Kv, QtyTile } from '@/shared/ui';
@@ -56,15 +56,15 @@ interface AssetDetailDrawerProps {
 }
 
 const STATUS_TONES: Record<string, string> = {
-  operational: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
-  under_maintenance: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
-  decommissioned: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
-  planned: 'bg-sky-500/15 text-sky-300 border-sky-500/30',
+  operational: 'bg-semantic-success/15 text-semantic-success border-semantic-success/30',
+  under_maintenance: 'bg-semantic-warning/15 text-semantic-warning border-semantic-warning/30',
+  decommissioned: 'bg-semantic-error/15 text-semantic-error border-semantic-error/30',
+  planned: 'bg-semantic-info/15 text-semantic-info border-semantic-info/30',
 };
 
 function statusTone(status?: string | null): string {
-  if (!status) return 'bg-neutral-700/40 text-neutral-300 border-neutral-600/50';
-  return STATUS_TONES[status] ?? 'bg-neutral-700/40 text-neutral-300 border-neutral-600/50';
+  if (!status) return 'bg-content-secondary text-content-quaternary border-border';
+  return STATUS_TONES[status] ?? 'bg-content-secondary text-content-quaternary border-border';
 }
 
 const PROP_PRIORITY: Record<string, number> = {
@@ -164,14 +164,14 @@ export function AssetDetailDrawer({ asset, onClose }: AssetDetailDrawerProps) {
     <>
       {/* Backdrop */}
       <div
-        className="fixed inset-0 z-40 bg-black/40 backdrop-blur-[1px]"
+        className="fixed inset-0 z-modal bg-black/60 backdrop-blur-sm"
         onClick={onClose}
         data-testid="asset-detail-backdrop"
       />
 
       {/* Drawer */}
       <aside
-        className="fixed right-0 top-0 z-50 flex h-full w-full max-w-[460px] flex-col border-l border-border-light bg-surface-primary shadow-2xl"
+        className="fixed right-0 top-0 z-drawer flex h-full w-full max-w-[460px] flex-col border-l border-border-light bg-surface-primary shadow-2xl"
         data-testid="asset-detail-drawer"
       >
         {/* Header */}
@@ -192,14 +192,14 @@ export function AssetDetailDrawer({ asset, onClose }: AssetDetailDrawerProps) {
               )}
             </div>
             <h2
-              className="truncate text-lg font-semibold text-content-primary"
+              className="oe-section-title truncate"
               title={headerName}
             >
               {headerName}
             </h2>
-            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-content-tertiary">
+            <div className="mt-1 flex flex-wrap items-center gap-1.5 text-2xs text-content-tertiary">
               <Badge variant="neutral">{asset.model_name}</Badge>
-              <span className="font-mono text-[10px] text-content-quaternary">
+              <span className="font-mono text-2xs text-content-quaternary">
                 {asset.stable_id}
               </span>
             </div>
@@ -254,7 +254,7 @@ export function AssetDetailDrawer({ asset, onClose }: AssetDetailDrawerProps) {
             className="inline-flex items-center gap-1 rounded-md border border-border-medium px-2.5 py-1 text-xs text-content-secondary hover:bg-surface-secondary hover:text-oe-blue"
             title={t('assets.cobie_export', { defaultValue: 'Download COBie (XLSX)' })}
           >
-            <Download size={12} />
+            <Upload size={12} />
             COBie
           </button>
         </div>
@@ -263,7 +263,7 @@ export function AssetDetailDrawer({ asset, onClose }: AssetDetailDrawerProps) {
         <div className="flex-1 overflow-y-auto px-4 py-4 text-sm">
           {/* Asset info section */}
           <Section
-            icon={<Package size={13} className="text-primary-400" />}
+            icon={<Package size={14} className="text-primary-400" />}
             title={t('assets.detail.section.asset_info', { defaultValue: 'Asset info' })}
           >
             <KvList>
@@ -285,7 +285,7 @@ export function AssetDetailDrawer({ asset, onClose }: AssetDetailDrawerProps) {
                 value={
                   asset.asset_info.operational_status ? (
                     <span
-                      className={`inline-block rounded-md border px-2 py-0.5 text-[11px] ${statusTone(
+                      className={`inline-block rounded-md border px-2 py-0.5 text-2xs ${statusTone(
                         asset.asset_info.operational_status,
                       )}`}
                     >
@@ -340,7 +340,7 @@ export function AssetDetailDrawer({ asset, onClose }: AssetDetailDrawerProps) {
             quantities.length ||
             quantities.height) && (
             <Section
-              icon={<Ruler size={13} className="text-emerald-400" />}
+              icon={<Ruler size={14} className="text-semantic-success" />}
               title={t('assets.detail.section.quantities', { defaultValue: 'Quantities' })}
             >
               <div className="grid grid-cols-2 gap-2">
@@ -368,7 +368,7 @@ export function AssetDetailDrawer({ asset, onClose }: AssetDetailDrawerProps) {
 
           {/* All BIM properties */}
           <Section
-            icon={<Box size={13} className="text-sky-400" />}
+            icon={<Box size={14} className="text-semantic-info" />}
             title={t('assets.detail.section.properties', { defaultValue: 'BIM properties' })}
             count={sortedProps.length || undefined}
           >
@@ -378,7 +378,7 @@ export function AssetDetailDrawer({ asset, onClose }: AssetDetailDrawerProps) {
                 {t('common.loading', { defaultValue: 'Loading…' })}
               </div>
             ) : propsQuery.isError ? (
-              <p className="py-2 text-xs text-rose-500">
+              <p className="py-2 text-xs text-semantic-error">
                 {t('assets.detail.props_error', {
                   defaultValue: 'Could not load BIM properties.',
                 })}
@@ -397,13 +397,13 @@ export function AssetDetailDrawer({ asset, onClose }: AssetDetailDrawerProps) {
                     className="flex items-start justify-between gap-3 rounded border border-border-light bg-surface-secondary/50 px-2 py-1"
                   >
                     <span
-                      className="max-w-[45%] shrink-0 truncate text-[11px] text-content-tertiary"
+                      className="max-w-[45%] shrink-0 truncate text-2xs text-content-tertiary"
                       title={key}
                     >
                       {prettyKey(key)}
                     </span>
                     <span
-                      className="min-w-0 break-words text-right text-[11px] font-medium text-content-primary"
+                      className="min-w-0 break-words text-right text-2xs font-medium text-content-primary"
                       title={String(value)}
                     >
                       {String(value)}
@@ -440,11 +440,11 @@ function Section({
 }) {
   return (
     <section className="mb-4">
-      <header className="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-content-tertiary">
+      <header className="mb-1.5 flex items-center gap-1.5 text-2xs font-semibold uppercase tracking-wider text-content-tertiary">
         {icon}
         <span>{title}</span>
         {count != null && (
-          <span className="ml-1 rounded bg-surface-secondary px-1.5 py-0.5 text-[10px] font-normal text-content-secondary">
+          <span className="ml-1 rounded bg-surface-secondary px-1.5 py-0.5 text-2xs font-normal text-content-secondary">
             {count}
           </span>
         )}

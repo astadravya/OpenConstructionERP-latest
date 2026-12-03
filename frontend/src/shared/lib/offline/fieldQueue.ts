@@ -18,6 +18,7 @@ import {
   createIndexedDbQueueStorage,
   createMemoryQueueStorage,
   type OpSender,
+  type QueueOwner,
   type QueuedOp,
   type ReplayOutcome,
   type QueueStorage,
@@ -38,7 +39,16 @@ async function outcomeFromResponse(res: Response): Promise<ReplayOutcome> {
   if (res.ok) {
     let resultId: string | null = null;
     try {
-      const data = (await res.clone().json()) as { result_id?: string; id?: string } | null;
+      const data = (await res.clone().json()) as {
+        result_id?: string;
+        id?: string;
+        status?: string;
+        reason_code?: string;
+      } | null;
+      // A capture the server refused for a rule (too old, say) is a permanent no, not a success.
+      if (data?.status === 'rejected') {
+        return { kind: 'rejected', httpStatus: res.status, detail: data.reason_code ?? 'rejected' };
+      }
       resultId = data?.result_id ?? data?.id ?? null;
     } catch {
       /* empty / non-JSON body is fine */
@@ -48,6 +58,9 @@ async function outcomeFromResponse(res: Response): Promise<ReplayOutcome> {
   if (res.status === 409) {
     return { kind: 'conflict', httpStatus: res.status, detail: await safeDetail(res) };
   }
+  if (res.status === 403 && (await isOwnerMismatch(res))) {
+    return { kind: 'held', httpStatus: res.status, detail: 'queue_owner_mismatch' };
+  }
   if (res.status >= 400 && res.status < 500) {
     return { kind: 'rejected', httpStatus: res.status, detail: await safeDetail(res) };
   }
@@ -55,10 +68,20 @@ async function outcomeFromResponse(res: Response): Promise<ReplayOutcome> {
   return { kind: 'retry', httpStatus: res.status };
 }
 
+async function isOwnerMismatch(res: Response): Promise<boolean> {
+  try {
+    const data = (await res.clone().json()) as { detail?: { code?: unknown } | string } | null;
+    return typeof data?.detail === 'object' && data.detail?.code === 'queue_owner_mismatch';
+  } catch {
+    return false;
+  }
+}
+
 async function safeDetail(res: Response): Promise<string | undefined> {
   try {
-    const data = (await res.clone().json()) as { detail?: unknown } | null;
+    const data = (await res.clone().json()) as { detail?: unknown; reason_code?: unknown } | null;
     if (data && typeof data.detail === 'string') return data.detail;
+    if (data && typeof data.reason_code === 'string') return data.reason_code;
   } catch {
     /* ignore */
   }
@@ -76,6 +99,7 @@ export function createFieldSender(getHeaders: FieldHeadersProvider): OpSender {
       'Content-Type': 'application/json',
       Accept: 'application/json',
       'X-Client-Op-Id': op.clientOpId,
+      ...(op.owner?.userId ? { 'X-Queue-Owner': op.owner.userId } : {}),
       ...getHeaders(),
     };
     const body =
@@ -99,6 +123,26 @@ export function pickQueueStorage(): QueueStorage {
   return createMemoryQueueStorage();
 }
 
+// Read at load, before this page load's PIN sign-in: the one user the previous build had here.
+const priorFieldUser = (() => {
+  try {
+    return sessionStorage.getItem('oe_field_session_user');
+  } catch {
+    return null;
+  }
+})();
+
+/** The field session's user, read where the PIN screen stored it. */
+export function fieldSessionOwner(): QueueOwner | null {
+  try {
+    const userId = sessionStorage.getItem('oe_field_session_user');
+    const token = sessionStorage.getItem('oe_field_session_token');
+    return userId && token ? { userId, label: userId } : null;
+  } catch {
+    return null;
+  }
+}
+
 let singleton: MutationQueue | null = null;
 
 /**
@@ -108,7 +152,11 @@ let singleton: MutationQueue | null = null;
  */
 export function getFieldQueue(getHeaders: FieldHeadersProvider): MutationQueue {
   if (!singleton) {
-    singleton = new MutationQueue(pickQueueStorage(), createFieldSender(getHeaders));
+    singleton = new MutationQueue(pickQueueStorage(), createFieldSender(getHeaders), {
+      owner: fieldSessionOwner,
+      ownerKey: 'field',
+      priorUser: () => priorFieldUser,
+    });
   }
   return singleton;
 }

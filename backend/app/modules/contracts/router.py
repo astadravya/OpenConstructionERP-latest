@@ -38,6 +38,7 @@ from app.core.content_disposition import attachment_disposition
 from app.core.i18n import get_locale
 from app.core.json_merge import merge_metadata
 from app.core.validation.messages import translate
+from app.core.valuation_grid import ValuationGridResponse, ValuationNote
 from app.dependencies import (
     CurrentUserId,
     RequirePermission,
@@ -76,7 +77,6 @@ from app.modules.contracts.repository import (
 )
 from app.modules.contracts.schemas import (
     COUNTERPARTY_TYPES,
-    AIAApplicationResponse,
     AutoGenerateClaimRequest,
     ContractCloneRequest,
     ContractCountryDefaultsResponse,
@@ -139,6 +139,7 @@ from app.modules.contracts.schemas import (
     ProgressClaimCommitRequest,
     ProgressClaimCreate,
     ProgressClaimLineCreate,
+    ProgressClaimLineQuantities,
     ProgressClaimLineResponse,
     ProgressClaimLineUpdate,
     ProgressClaimListResponse,
@@ -1402,7 +1403,7 @@ async def populate_claim_from_progress(
     session: SessionDep,
     user_id: CurrentUserId,
     boq_position_ids: list[uuid.UUID] | None = Query(default=None),
-    _perm: None = Depends(RequirePermission("contracts.update")),
+    _perm: None = Depends(RequirePermission("contracts.read")),
 ) -> ProgressClaimPopulatePreviewResponse:
     """Preview claim lines derived from the latest progress observations.
 
@@ -1411,7 +1412,7 @@ async def populate_claim_from_progress(
     to a BOQ position with at least one progress observation are included; lines
     that are unlinked, have no observation yet, or carry a different currency
     than the claim are skipped and counted (so the UI can hint why). Requires
-    ``contracts.update`` and project-level access on the owning project.
+    ``contracts.read`` and project-level access; committing the lines needs ``contracts.update``.
     """
     await _verify_claim_access(session, claim_id, user_id)
     service = ContractsService(session)
@@ -1468,7 +1469,140 @@ async def list_claim_lines(
     await _verify_claim_access(session, claim_id, user_id)
     repo = ProgressClaimLineRepository(session)
     items = await repo.list_for_claim(claim_id)
-    return [ProgressClaimLineResponse.model_validate(it) for it in items]
+    return await _with_valuation_findings(items, target_id=str(claim_id))
+
+
+async def _with_valuation_findings(items: list[Any], *, target_id: str) -> list[ProgressClaimLineResponse]:
+    """Claim lines with their submitted / assessed / certified findings attached."""
+    from app.core.validation.rules.commercial_control import evaluate
+
+    out = [ProgressClaimLineResponse.model_validate(it) for it in items]
+    findings = await evaluate(
+        {
+            "valuation_lines": [
+                {
+                    "id": str(r.id),
+                    "label": str(r.contract_line_id),
+                    "submitted": str(r.period_completed_qty),
+                    "assessed": str(r.assessed_qty),
+                    "certified": str(r.certified_qty),
+                }
+                for r in out
+            ]
+        },
+        target_type="progress_claim",
+        target_id=target_id,
+    )
+    by_line: dict[str, list[dict[str, Any]]] = {}
+    for finding in findings:
+        by_line.setdefault(str(finding.get("element_ref") or ""), []).append(finding)
+    for row in out:
+        row.findings = by_line.get(str(row.id), [])
+    return out
+
+
+#: Claim statuses in which the payer's assessed / certified quantity may still be recorded.
+_QTY_ASSESS_STATUSES = frozenset({"draft", "submitted"})
+_QTY_CERTIFY_STATUSES = frozenset({"draft", "submitted", "approved"})
+
+
+@router.patch(
+    "/progress-claim-lines/{line_id}/quantities",
+    response_model=ProgressClaimLineResponse,
+)
+async def update_claim_line_quantities(
+    line_id: uuid.UUID,
+    data: ProgressClaimLineQuantities,
+    session: SessionDep,
+    user_id: CurrentUserId,
+    _perm: None = Depends(RequirePermission("contracts.update")),
+) -> ProgressClaimLineResponse:
+    """Record the assessed and certified quantity of one claim line.
+
+    The assessment is open until the claim is approved and the certificate
+    until it is certified; after that the quantities are what was paid on.
+    The change is audited.
+    """
+    from app.core.audit_log import log_activity
+
+    repo = ProgressClaimLineRepository(session)
+    obj = await repo.get_by_id(line_id)
+    if obj is None:
+        raise HTTPException(status_code=404, detail="Claim line not found")
+    claim = await _verify_claim_access(session, obj.progress_claim_id, user_id)
+    fields = {k: v for k, v in data.model_dump(exclude_unset=True).items() if v is not None}
+    allowed = {"assessed_qty": _QTY_ASSESS_STATUSES, "certified_qty": _QTY_CERTIFY_STATUSES}
+    for name in fields:
+        if claim.status not in allowed[name]:
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "error": "quantities_locked",
+                    "message": f"The claim is {claim.status!r}; its {name.replace('_', ' ')} can no longer change.",
+                    "claim_status": claim.status,
+                },
+            )
+    if fields:
+        before = {k: str(getattr(obj, k)) for k in fields}
+        await repo.update_fields(line_id, **fields)
+        await session.refresh(obj)
+        await log_activity(
+            session,
+            actor_id=user_id,
+            entity_type="progress_claim_line",
+            entity_id=str(line_id),
+            action="quantities_updated",
+            module="contracts",
+            metadata={k: {"from": before[k], "to": str(v)} for k, v in fields.items()},
+        )
+    return (await _with_valuation_findings([obj], target_id=str(obj.progress_claim_id)))[0]
+
+
+@router.get("/progress-claims/{claim_id}/valuation-grid", response_model=ValuationGridResponse)
+async def get_claim_valuation_grid(
+    claim_id: uuid.UUID,
+    session: SessionDep,
+    user_id: CurrentUserId,
+    _perm: None = Depends(RequirePermission("contracts.read")),
+) -> ValuationGridResponse:
+    """Submitted, assessed and certified quantity and amount per line, each with its source."""
+    from app.modules.contracts.valuation_grid import build_claim_grid
+
+    claim = await _verify_claim_access(session, claim_id, user_id)
+    return ValuationGridResponse(**await build_claim_grid(session, claim))
+
+
+@router.put("/progress-claims/{claim_id}/valuation-note", response_model=ValuationGridResponse)
+async def set_claim_valuation_note(
+    claim_id: uuid.UUID,
+    data: ValuationNote,
+    session: SessionDep,
+    user_id: CurrentUserId,
+    _perm: None = Depends(RequirePermission("contracts.update")),
+) -> ValuationGridResponse:
+    """Record why a running total went down (or any remark on the valuation). Audited."""
+    from sqlalchemy.orm.attributes import flag_modified
+
+    from app.core.audit_log import log_activity
+    from app.modules.contracts.valuation_grid import NOTE_KEY, build_claim_grid, claim_note
+
+    claim = await _verify_claim_access(session, claim_id, user_id)
+    before = claim_note(claim)
+    meta = dict(claim.metadata_ or {})
+    meta[NOTE_KEY] = data.note.strip()
+    claim.metadata_ = meta
+    flag_modified(claim, "metadata_")
+    await session.flush()
+    await log_activity(
+        session,
+        actor_id=user_id,
+        entity_type="progress_claim",
+        entity_id=str(claim_id),
+        action="valuation_note_updated",
+        module="contracts",
+        metadata={"from": before, "to": meta[NOTE_KEY]},
+    )
+    return ValuationGridResponse(**await build_claim_grid(session, claim))
 
 
 @router.post(
@@ -1595,15 +1729,13 @@ async def delete_claim_line(
     await service.roll_claim_retention(claim.id, gross_follows_lines=True)
 
 
-# ── AIA G702/G703 payment applications (US/CA/AU only) ─────────────────────
+# ── Payment applications ────────────────────────────────────────────────
 #
-# AIA G702 (Application and Certificate for Payment) and G703 (Continuation
-# Sheet) are the standard US progress-billing documents, also adopted in CA and
-# AU. They are country-gated: the service raises 404 unless the claim's project
-# country resolves to US/CA/AU, so for every other market these endpoints behave
-# as if they do not exist (no information leak). They are an additive AIA
-# presentation layer over the existing progress-claim engine - no new claim
-# state, no duplicated retention/finance math.
+# The figures are the same in every market. The printed form they go on is
+# supplied by a regional pack through ``pay_application_forms``; its routes are
+# the catch-all ``/progress-claims/{claim_id}/{form_slug}`` at the end of this
+# file, so every specific claim route above wins first. A project outside the
+# form's market gets 404, as if the form did not exist.
 
 
 @router.get(
@@ -1624,63 +1756,27 @@ async def get_payment_application(
 
 
 @router.get(
-    "/progress-claims/{claim_id}/aia-application",
-    response_model=AIAApplicationResponse,
-    summary="AIA G702 summary + G703 continuation for a progress claim (US/CA/AU)",
+    "/progress-claims/{claim_id}/payment-forms",
+    summary="Payment-application forms the claim's project may use",
 )
-async def get_aia_application(
+async def list_payment_forms(
     claim_id: uuid.UUID,
     session: SessionDep,
     user_id: CurrentUserId,
     _perm: None = Depends(RequirePermission("contracts.read")),
-) -> AIAApplicationResponse:
-    await _verify_claim_access(session, claim_id, user_id)
-    service = ContractsService(session)
-    payload = await service.build_aia_application(claim_id)
-    return AIAApplicationResponse.model_validate(payload)
+) -> list[dict[str, Any]]:
+    from app.modules.contracts.pay_application_forms import eligible_forms
+    from app.modules.projects.models import Project
 
-
-@router.get(
-    "/progress-claims/{claim_id}/aia-application/pdf",
-    summary="Export the AIA G702/G703 application as PDF (US/CA/AU)",
-    response_description="application/pdf stream",
-)
-async def export_aia_application_pdf(
-    claim_id: uuid.UUID,
-    session: SessionDep,
-    user_id: CurrentUserId,
-    _perm: None = Depends(RequirePermission("contracts.read")),
-) -> StreamingResponse:
-    import io
-
-    from app.modules.contracts.aia_pdf import render_aia_application_pdf
-
-    await _verify_claim_access(session, claim_id, user_id)
-    service = ContractsService(session)
-    # English, like every other word on the form and the Content-Language
-    # below. The request's language would have printed one row in German or
-    # Russian on an English page.
-    payload = await service.build_aia_application(claim_id, locale="en")
-    # ReportLab layout is CPU-bound and synchronous; in a thread it does not
-    # stall every other request on the event loop while the form is drawn.
-    pdf_bytes = await asyncio.to_thread(render_aia_application_pdf, payload)
-    safe_num = "".join(c for c in str(payload.get("application_number") or "app") if c.isalnum() or c in "-_") or "app"
-    filename = f"AIA_G702_{safe_num}.pdf"
-    return StreamingResponse(
-        io.BytesIO(pdf_bytes),
-        media_type="application/pdf",
-        headers={
-            "Content-Disposition": attachment_disposition(filename),
-            # The payment application is drawn from English literals in
-            # aia_pdf.py and no locale reaches it, so the route declares English
-            # rather than letting the Accept-Language middleware answer for it.
-            # The form is a US contract instrument, so English is also the
-            # language it is meant to be read in; that makes the declaration
-            # settled rather than provisional, unlike the exports whose labels
-            # would follow a catalogue if one existed.
-            "Content-Language": "en",
-        },
-    )
+    claim = await _verify_claim_access(session, claim_id, user_id)
+    contract = await ContractsService(session).get_contract(claim.contract_id)
+    project = await session.get(Project, contract.project_id)
+    if project is None:
+        return []
+    return [
+        {"slug": f.slug, "title": f.title, "module": f.module, "language": f.language}
+        for f in eligible_forms(project.country_code, project.address)
+    ]
 
 
 # ── Payment certificate (hakediş) ────────────────────────────────────────
@@ -3156,3 +3252,72 @@ async def contract_completeness(
     await _verify_contract_access(session, contract_id, user_id)
     service = ContractsService(session)
     return await service.validate_contract_completeness(contract_id)
+
+
+# ── Regional payment-application forms (catch-all, keep last) ───────────
+
+
+@router.get(
+    "/progress-claims/{claim_id}/{form_slug}",
+    response_model=PaymentApplicationResponse,
+    summary="A regional payment-application form's figures for a progress claim",
+)
+async def get_form_application(
+    claim_id: uuid.UUID,
+    form_slug: str,
+    session: SessionDep,
+    user_id: CurrentUserId,
+    _perm: None = Depends(RequirePermission("contracts.read")),
+) -> PaymentApplicationResponse:
+    from app.modules.contracts.pay_application_forms import get_form
+
+    if get_form(form_slug) is None:
+        raise HTTPException(status_code=404, detail="Not Found")
+    await _verify_claim_access(session, claim_id, user_id)
+    payload = await ContractsService(session).build_form_application(form_slug, claim_id)
+    return PaymentApplicationResponse.model_validate(payload)
+
+
+@router.get(
+    "/progress-claims/{claim_id}/{form_slug}/pdf",
+    summary="Export a regional payment-application form as PDF",
+    response_description="application/pdf stream",
+)
+async def export_form_application_pdf(
+    claim_id: uuid.UUID,
+    form_slug: str,
+    session: SessionDep,
+    user_id: CurrentUserId,
+    _perm: None = Depends(RequirePermission("contracts.read")),
+) -> StreamingResponse:
+    import io
+
+    from app.modules.contracts.pay_application_forms import get_form
+
+    form = get_form(form_slug)
+    if form is None:
+        raise HTTPException(status_code=404, detail="Not Found")
+    await _verify_claim_access(session, claim_id, user_id)
+    service = ContractsService(session)
+    # The form's own language, like every other word on it and the
+    # Content-Language below; the request's language would mix two on one page.
+    payload = await service.build_form_application(form_slug, claim_id, locale=form.language)
+    # ReportLab layout is CPU-bound; in a thread it does not stall the event loop.
+    pdf_bytes = await asyncio.to_thread(form.render_pdf, payload)
+    safe_num = "".join(c for c in str(payload.get("application_number") or "app") if c.isalnum() or c in "-_") or "app"
+    filename = f"{form.filename_prefix}_{safe_num}.pdf"
+    return StreamingResponse(
+        io.BytesIO(pdf_bytes),
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": attachment_disposition(filename),
+            # The form is drawn in its own language and no locale reaches it, so the
+            # route declares that language rather than the Accept-Language middleware.
+            "Content-Language": form.language,
+        },
+    )
+
+
+from app.modules.contracts.export_routes import export_router  # noqa: E402
+
+router.include_router(export_router)

@@ -78,14 +78,42 @@ export interface RFQCreatePayload {
   description?: string;
   submission_deadline?: string;
   currency_code?: string;
+  /** Contact ids the RFQ is sent to. */
+  issued_to_contacts?: string[];
+  /** With `boq_resource_keys`: the BOQ the picked resources come from. */
+  boq_id?: string;
+  /** Keys from `fetchBoqResources`; the server turns each into a scope line. */
+  boq_resource_keys?: string[];
+}
+
+/** A BOQ of the project, as the RFQ dialog lists it. */
+export interface RfqBoqOption {
+  id: string;
+  name: string;
+}
+
+/** One BOQ resource summed over the positions using it (BoqResourceOptionResponse). */
+export interface BoqResourceOption {
+  key: string;
+  name: string;
+  code: string | null;
+  /** labor, material, machinery, equipment, subcontractor or other. */
+  category: string;
+  unit: string;
+  /** Decimal string: total quantity for the whole BOQ. */
+  quantity: string;
+  position_count: number;
 }
 
 /** RFQUpdate. */
 export interface RFQUpdatePayload {
   title?: string;
-  description?: string;
-  submission_deadline?: string;
+  description?: string | null;
+  /** `null` clears the deadline. */
+  submission_deadline?: string | null;
   status?: RFQStatus;
+  /** Contact ids the RFQ is sent to; editable after the RFQ is out too. */
+  issued_to_contacts?: string[];
 }
 
 /* ── Scope lines ──────────────────────────────────────────────────────── */
@@ -115,6 +143,9 @@ export interface ScopeLineCreatePayload {
   is_optional?: boolean;
   notes?: string;
 }
+
+/** RFQLineUpdate. */
+export type ScopeLineUpdatePayload = Partial<ScopeLineCreatePayload>;
 
 /* ── Bids ─────────────────────────────────────────────────────────────── */
 
@@ -182,6 +213,26 @@ export interface QuoteComparison {
   reasons: string[];
   notes: string[];
   rank: number | null;
+  /** Total before plugs (converted headline plus adjustments). */
+  raw_total?: string | null;
+  /** Sum of the plugs for lines the quote left unpriced. */
+  plug_total?: string;
+  /** Raw total plus plugs; equals normalised_amount when plugs_applied. */
+  plugged_total?: string | null;
+  /** True when the ranking used the plugged total. */
+  plugs_applied?: boolean;
+  plug_sources?: PlugSource[];
+}
+
+/** One gap in a quote and the price that stands in for it. */
+export interface PlugSource {
+  line_id: string;
+  line: string;
+  amount: string;
+  /** median | median_of_2 | estimate | single_bid | none */
+  source: string;
+  /** excluded | missing */
+  reason: string;
 }
 
 /** ComparisonResponse: ranked quotes, and the ones that could not be ranked. */
@@ -229,36 +280,50 @@ export async function fetchRFQs(
   if (projectId) params.set('project_id', projectId);
   if (status) params.set('status', status);
   const qs = params.toString();
-  return apiGet<Page<RFQ>>(`/v1/rfq-bidding/${qs ? `?${qs}` : ''}`);
+  return apiGet<Page<RFQ>>(`/v1/bid-management/tenders/rfq/${qs ? `?${qs}` : ''}`);
 }
 
 export async function fetchRFQ(id: string): Promise<RFQ> {
-  return apiGet<RFQ>(`/v1/rfq-bidding/${id}`);
+  return apiGet<RFQ>(`/v1/bid-management/tenders/rfq/${id}`);
 }
 
 export async function createRFQ(payload: RFQCreatePayload): Promise<RFQ> {
-  return apiPost<RFQ, RFQCreatePayload>('/v1/rfq-bidding/', payload);
+  return apiPost<RFQ, RFQCreatePayload>('/v1/bid-management/tenders/rfq/', payload);
+}
+
+export async function fetchProjectBoqs(projectId: string): Promise<RfqBoqOption[]> {
+  const page = await apiGet<RfqBoqOption[] | { items: RfqBoqOption[] }>(
+    `/v1/boq/boqs/?project_id=${encodeURIComponent(projectId)}`,
+  );
+  return normalizeListResponse(page);
+}
+
+export async function fetchBoqResources(boqId: string): Promise<BoqResourceOption[]> {
+  const page = await apiGet<{ items: BoqResourceOption[] }>(
+    `/v1/bid-management/tenders/rfq/boq-resources/?boq_id=${encodeURIComponent(boqId)}`,
+  );
+  return normalizeListResponse(page);
 }
 
 export async function updateRFQ(id: string, payload: RFQUpdatePayload): Promise<RFQ> {
-  return apiPatch<RFQ, RFQUpdatePayload>(`/v1/rfq-bidding/${id}`, payload);
+  return apiPatch<RFQ, RFQUpdatePayload>(`/v1/bid-management/tenders/rfq/${id}`, payload);
 }
 
 export async function deleteRFQ(id: string): Promise<void> {
-  return apiDelete(`/v1/rfq-bidding/${id}`);
+  return apiDelete(`/v1/bid-management/tenders/rfq/${id}`);
 }
 
 export async function issueRFQ(id: string): Promise<RFQ> {
-  return apiPost<RFQ>(`/v1/rfq-bidding/${id}/issue/`);
+  return apiPost<RFQ>(`/v1/bid-management/tenders/rfq/${id}/issue/`);
 }
 
 export async function validateRFQ(id: string): Promise<ValidationReport> {
-  return apiGet<ValidationReport>(`/v1/rfq-bidding/${id}/validate/`);
+  return apiGet<ValidationReport>(`/v1/bid-management/tenders/rfq/${id}/validate/`);
 }
 
 export async function fetchScopeLines(rfqId: string): Promise<ScopeLine[]> {
   // The server answers with {items, total}.
-  const page = await apiGet<ScopeLine[] | { items: ScopeLine[] }>(`/v1/rfq-bidding/${rfqId}/lines/`);
+  const page = await apiGet<ScopeLine[] | { items: ScopeLine[] }>(`/v1/bid-management/tenders/rfq/${rfqId}/lines/`);
   return normalizeListResponse(page);
 }
 
@@ -266,32 +331,51 @@ export async function addScopeLine(
   rfqId: string,
   payload: ScopeLineCreatePayload,
 ): Promise<ScopeLine> {
-  return apiPost<ScopeLine, ScopeLineCreatePayload>(`/v1/rfq-bidding/${rfqId}/lines/`, payload);
+  return apiPost<ScopeLine, ScopeLineCreatePayload>(`/v1/bid-management/tenders/rfq/${rfqId}/lines/`, payload);
+}
+
+export async function updateScopeLine(
+  rfqId: string,
+  lineId: string,
+  payload: ScopeLineUpdatePayload,
+): Promise<ScopeLine> {
+  return apiPatch<ScopeLine, ScopeLineUpdatePayload>(
+    `/v1/bid-management/tenders/rfq/${rfqId}/lines/${lineId}`,
+    payload,
+  );
+}
+
+export async function deleteScopeLine(rfqId: string, lineId: string): Promise<void> {
+  return apiDelete(`/v1/bid-management/tenders/rfq/${rfqId}/lines/${lineId}`);
 }
 
 export async function fetchComparison(rfqId: string): Promise<ComparisonResponse> {
-  return apiGet<ComparisonResponse>(`/v1/rfq-bidding/${rfqId}/comparison/`);
+  return apiGet<ComparisonResponse>(`/v1/bid-management/tenders/rfq/${rfqId}/comparison/`);
 }
 
 export async function fetchAward(rfqId: string): Promise<AwardDecision> {
-  return apiGet<AwardDecision>(`/v1/rfq-bidding/${rfqId}/award/`);
+  return apiGet<AwardDecision>(`/v1/bid-management/tenders/rfq/${rfqId}/award/`);
 }
 
 export async function fetchBids(rfqId?: string): Promise<Page<Bid>> {
   const params = new URLSearchParams();
   if (rfqId) params.set('rfq_id', rfqId);
   const qs = params.toString();
-  return apiGet<Page<Bid>>(`/v1/rfq-bidding/bids/${qs ? `?${qs}` : ''}`);
+  return apiGet<Page<Bid>>(`/v1/bid-management/tenders/rfq/bids/${qs ? `?${qs}` : ''}`);
 }
 
 export async function submitBid(payload: BidCreatePayload): Promise<Bid> {
-  return apiPost<Bid, BidCreatePayload>('/v1/rfq-bidding/bids/', payload);
+  return apiPost<Bid, BidCreatePayload>('/v1/bid-management/tenders/rfq/bids/', payload);
 }
 
 export async function evaluateBid(bidId: string): Promise<Bid> {
-  return apiPost<Bid>(`/v1/rfq-bidding/bids/${bidId}/evaluate/`);
+  return apiPost<Bid>(`/v1/bid-management/tenders/rfq/bids/${bidId}/evaluate/`);
+}
+
+export async function confirmBidScope(bidId: string, confirmed: boolean): Promise<Bid> {
+  return apiPost<Bid, { confirmed: boolean }>(`/v1/bid-management/tenders/rfq/bids/${bidId}/scope-confirmed/`, { confirmed });
 }
 
 export async function awardBid(bidId: string): Promise<Bid> {
-  return apiPost<Bid>(`/v1/rfq-bidding/bids/${bidId}/award/`);
+  return apiPost<Bid>(`/v1/bid-management/tenders/rfq/bids/${bidId}/award/`);
 }

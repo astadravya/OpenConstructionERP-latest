@@ -11,7 +11,8 @@
 
 import i18next from 'i18next';
 import { useAuthStore } from '@/stores/useAuthStore';
-import { useDemoReadOnlyStore } from '@/stores/useDemoReadOnlyStore';
+import { markDemoReadOnly, useDemoReadOnlyStore } from '@/stores/useDemoReadOnlyStore';
+import { reportIfServerStarting } from '@/stores/useServerBootStore';
 import { useToastStore } from '@/stores/useToastStore';
 import { cacheResponse, getCachedResponse, queueMutation } from './offlineStore';
 import { logApiError, logError } from './errorLogger';
@@ -240,6 +241,20 @@ export function extractErrorMessageFromBody(body: unknown): string | null {
 
   const obj = body as Record<string, unknown>;
 
+  // Route guard refusal: the workspace's solution packages hide this module.
+  if (obj.detail === 'module_disabled') {
+    const module = typeof obj.module === 'string' ? obj.module : '';
+    const template =
+      'The {{module}} module is switched off for this workspace. An administrator can switch it on under Modules > Solution packages.';
+    const fallback = template.replace('{{module}}', module);
+    try {
+      const translated = i18next.t('api_errors.module_disabled', { module, defaultValue: template });
+      return typeof translated === 'string' && translated.length > 0 ? translated : fallback;
+    } catch {
+      return fallback;
+    }
+  }
+
   // FastAPI HTTPException — `detail` as a string
   if (typeof obj.detail === 'string' && obj.detail.length > 0) {
     return obj.detail;
@@ -348,6 +363,7 @@ export function isDemoReadOnlyRefusal(status: number, body: unknown): boolean {
  */
 export function reportIfDemoReadOnly(status: number, body: unknown): boolean {
   if (!isDemoReadOnlyRefusal(status, body)) return false;
+  markDemoReadOnly();
   useDemoReadOnlyStore.getState().raise();
   return true;
 }
@@ -367,6 +383,29 @@ export function reportIfDemoReadOnly(status: number, body: unknown): boolean {
  * the same defence is used in `buildHeaders` above. Our own English is the
  * floor, which is still not the server's.
  */
+/**
+ * A delete the database refused because other records still point at the row.
+ * The backend answers 409 with `code: "fk_conflict"` and the referencing
+ * table in `blocked_by`; say so in the user's language instead of a raw detail.
+ */
+export function fkConflictMessage(status: number, body: unknown): string | null {
+  if (status !== 409 || !body || typeof body !== 'object') return null;
+  const b = body as { code?: unknown; blocked_by?: unknown };
+  if (b.code !== 'fk_conflict') return null;
+  const what = typeof b.blocked_by === 'string' && b.blocked_by ? b.blocked_by : null;
+  const fallback = what
+    ? `Cannot delete: linked ${what} records still use it. Remove or relink them first.`
+    : 'Cannot delete: other records still use it. Remove or relink them first.';
+  try {
+    const translated = what
+      ? i18next.t('errors.fk_conflict_named', { what, defaultValue: fallback })
+      : i18next.t('errors.fk_conflict', { defaultValue: fallback });
+    return typeof translated === 'string' && translated.length > 0 ? translated : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 function demoRefusalMessage(): string {
   const fallback = 'This is a demonstration, so that change was not saved.';
   try {
@@ -458,7 +497,7 @@ export class ApiError extends Error {
       ? demoRefusalMessage()
       : isDemoUploadRefusal(status, body)
         ? demoUploadRefusalMessage()
-        : extractErrorMessageFromBody(body);
+        : (fkConflictMessage(status, body) ?? extractErrorMessageFromBody(body));
     super(fromBody ?? statusFallbackMessage(status));
     this.name = 'ApiError';
   }
@@ -759,6 +798,7 @@ async function request<TResponse>(
     // before, so every caller's own error handling - including whatever it
     // does to undo an optimistic update - runs unchanged.
     reportIfDemoReadOnly(response.status, errorBody);
+    reportIfServerStarting(response.status, errorBody);
     throw new ApiError(response.status, response.statusText, errorBody);
   }
 

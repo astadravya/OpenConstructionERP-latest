@@ -9,6 +9,7 @@ Tables:
     oe_subcontractors_certificate                - insurance / license / iso / etc.
     oe_subcontractors_agreement                  - master contract per project
     oe_subcontractors_work_package               - scope of work under an agreement
+    oe_subcontractors_change                     - change to an agreement, linked to the owner change
     oe_subcontractors_payment_application        - periodic payment claim
     oe_subcontractors_payment_application_line   - line under a payment application
     oe_subcontractors_retention_ledger           - retention accrual / release entries
@@ -281,6 +282,11 @@ class SubcontractAgreement(Base):
     # is set the agreement carries the commitment and the contract does not.
     # Plain GUID with no ORM foreign key, like ``prime_contract_id``.
     contract_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True, index=True)
+    # The cost-control budget line (cost code x cost type) this subcontract
+    # commits against. A live agreement without a contract twin commits its
+    # value there; with a twin the contract's lines carry the commitment. Plain
+    # GUID, no FK, per the cross-module convention.
+    budget_line_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True, index=True)
     status: Mapped[str] = mapped_column(
         String(32),
         nullable=False,
@@ -340,6 +346,72 @@ class WorkPackage(Base):
 
     def __repr__(self) -> str:
         return f"<WorkPackage {self.name!r} ({self.status})>"
+
+
+class SubcontractChange(Base):
+    """A change to a subcontract agreement, usually passed down from an owner change.
+
+    ``owner_change_type``/``owner_change_id`` name the owner-side record
+    (``variation_order`` in variations, ``change_order`` in changeorders) as a
+    plain GUID with no FK. Approval adds ``amount`` to the agreement value
+    once (``applied_amount`` records what was added) and the commitment
+    follows through the finance budget sync.
+
+    Pass-through economics: ``owner_amount`` is the owner-granted value this
+    change mirrors, ``markup_pct`` the GC fee kept on a back-to-back pass-through,
+    ``time_impact_days`` the signed schedule effect and ``owner_time_days`` the
+    days the owner granted.
+    """
+
+    __tablename__ = "oe_subcontractors_change"
+    __table_args__ = (UniqueConstraint("agreement_id", "code", name="uq_oe_subcontractors_change_code"),)
+
+    agreement_id: Mapped[uuid.UUID] = mapped_column(
+        GUID(),
+        ForeignKey("oe_subcontractors_agreement.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        GUID(),
+        ForeignKey("oe_projects_project.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    code: Mapped[str] = mapped_column(String(50), nullable=False)
+    title: Mapped[str] = mapped_column(String(500), nullable=False, default="")
+    description: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    # Signed: an omission passed down to the subcontractor is negative.
+    amount: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False, default=Decimal("0"), server_default="0")
+    currency: Mapped[str] = mapped_column(String(3), nullable=False, default="", server_default="")
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="draft", server_default="draft", index=True)
+    # Back-to-back: the subcontractor gets exactly what the owner granted, so the
+    # change must name the owner change it mirrors.
+    back_to_back: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default="1")
+    owner_change_type: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    owner_change_id: Mapped[uuid.UUID | None] = mapped_column(GUID(), nullable=True, index=True)
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    decided_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    decision_note: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
+    # What approval added to the agreement value; NULL until approved, so a
+    # replayed approval never adds it twice.
+    applied_amount: Mapped[Decimal | None] = mapped_column(Numeric(18, 2), nullable=True)
+    owner_amount: Mapped[Decimal | None] = mapped_column(Numeric(18, 2), nullable=True)
+    markup_pct: Mapped[Decimal] = mapped_column(Numeric(7, 3), nullable=False, default=Decimal("0"), server_default="0")
+    time_impact_days: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    owner_time_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    metadata_: Mapped[dict] = mapped_column(  # type: ignore[assignment]
+        "metadata",
+        JSON,
+        nullable=False,
+        default=dict,
+        server_default="{}",
+    )
+
+    def __repr__(self) -> str:
+        return f"<SubcontractChange {self.code} {self.amount} ({self.status})>"
 
 
 class PaymentApplication(Base):
@@ -666,6 +738,81 @@ class LienWaiver(Base):
         return f"<LienWaiver sub={self.subcontractor_id} type={self.waiver_type} amount={self.amount}>"
 
 
+class SubcontractDocument(Base):
+    """A file attached to a subcontract agreement under a document role.
+
+    The role says what the paper is (terms and conditions, safety agreement,
+    safety plan, insurance, method statement, or ``other``), which is what the
+    required-documents rule reads. The file goes in through the same
+    magic-byte-gated upload as a lien waiver; ``document_url`` is only ever
+    written by that endpoint, never taken from a request body.
+    """
+
+    __tablename__ = "oe_subcontractors_agreement_document"
+
+    agreement_id: Mapped[uuid.UUID] = mapped_column(
+        GUID(),
+        ForeignKey("oe_subcontractors_agreement.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    # A short slug. The listed roles are the platform's own; ``other`` or any
+    # other slug is a free role a tenant may name in its required list.
+    doc_role: Mapped[str] = mapped_column(
+        String(40), nullable=False, default="other", server_default="other", index=True
+    )
+    title: Mapped[str] = mapped_column(String(500), nullable=False, default="", server_default="")
+    filename: Mapped[str] = mapped_column(String(500), nullable=False, default="", server_default="")
+    document_url: Mapped[str] = mapped_column(String(1000), nullable=False)
+    mime_type: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    file_size: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # When the paper was signed by both sides; empty for an unsigned draft.
+    signed_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # The last day the paper is valid; empty for one that does not expire.
+    valid_until: Mapped[date | None] = mapped_column(Date, nullable=True, index=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    uploaded_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+    metadata_: Mapped[dict] = mapped_column(  # type: ignore[assignment]
+        "metadata",
+        JSON,
+        nullable=False,
+        default=dict,
+        server_default="{}",
+    )
+
+    def __repr__(self) -> str:
+        return f"<SubcontractDocument agreement={self.agreement_id} role={self.doc_role}>"
+
+
+class SubcontractDocumentPolicy(Base):
+    """Which documents every subcontract needs on file, and whether a gap blocks.
+
+    One row for the installation (``scope`` is always ``installation``: the
+    platform has no tenant entity, the owner of the install is the tenant). No
+    row means the built-in default list applies, in warn mode.
+    """
+
+    __tablename__ = "oe_subcontractors_document_policy"
+    __table_args__ = (UniqueConstraint("scope", name="uq_oe_subcontractors_document_policy_scope"),)
+
+    scope: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="installation", server_default="installation"
+    )
+    # ``[{"role": str, "signed": bool}]``.
+    required: Mapped[list] = mapped_column(  # type: ignore[assignment]
+        JSON,
+        nullable=False,
+        default=list,
+        server_default="[]",
+    )
+    # ``warn`` reports a gap; ``block`` refuses activation and approval.
+    enforcement: Mapped[str] = mapped_column(String(10), nullable=False, default="warn", server_default="warn")
+    updated_by: Mapped[str | None] = mapped_column(String(36), nullable=True)
+
+    def __repr__(self) -> str:
+        return f"<SubcontractDocumentPolicy {self.enforcement} required={len(self.required or [])}>"
+
+
 # OCR auto-extraction hook stub: deferred per Module 4 backend scope.
 # When implemented, parse certificate PDFs and populate Certificate fields.
 async def ocr_extract_certificate_hook(  # pragma: no cover - stub
@@ -712,3 +859,12 @@ class PaymentComplianceOverride(Base):
 
     def __repr__(self) -> str:
         return f"<PaymentComplianceOverride pay_app={self.payment_application_id}>"
+
+
+from app.modules.subcontractors.terms_models import (  # noqa: E402,F401
+    FirmLocation,
+    LevyCatalogueItem,
+    SubcontractLevy,
+    SubcontractorFavourite,
+    SubcontractTerms,
+)

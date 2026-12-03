@@ -67,6 +67,7 @@ import { useToastStore } from '@/stores/useToastStore';
 import { useModuleStore } from '@/stores/useModuleStore';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { getModulesByCategory } from '@/modules/_registry';
+import { moduleNames } from './moduleNames';
 import { translateManifestText } from '@/modules/_i18n';
 import { fmtList, fmtFixed } from '@/shared/lib/formatters';
 import { invalidateProjectLists } from '@/features/projects/invalidateProjectLists';
@@ -572,7 +573,7 @@ export function ModuleTogglesSection({
           message: t('modules.required_by', {
             defaultValue: '{{name}} is required by: {{deps}}',
             name,
-            deps: fmtList(blockedBy),
+            deps: fmtList(moduleNames(t, blockedBy)),
           }),
         });
         return;
@@ -623,7 +624,7 @@ export function ModuleTogglesSection({
           return (
             <div key={cat}>
               <div className="flex items-center gap-2 mb-2.5">
-                <h3 className="text-xs font-semibold text-content-primary">
+                <h3 className="oe-card-title">
                   {t(catMeta.labelKey, { defaultValue: catMeta.defaultLabel })}
                 </h3>
                 <div className="flex-1 h-px bg-border-light" />
@@ -1046,7 +1047,7 @@ function DataPackagesTab() {
       {modules && modules.filter((m) => m.installed).length > 0 && (
         <div className="mb-6">
           <div className="flex items-center justify-between mb-2">
-            <h3 className="text-xs font-semibold text-content-tertiary uppercase tracking-wider">
+            <h3 className="oe-overline">
               {t('marketplace.my_modules', { defaultValue: 'Installed Packages' })}
             </h3>
             {demoStatus && Object.values(demoStatus).some(Boolean) && (
@@ -1064,8 +1065,8 @@ function DataPackagesTab() {
                   key={mod.id}
                   className="flex items-center gap-3 rounded-lg border border-border-light bg-surface-elevated px-3 py-2.5 transition-all hover:border-border"
                 >
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-semantic-success-bg text-semantic-success dark:text-emerald-400">
-                    <Icon size={15} />
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-semantic-success-bg text-semantic-success">
+                    <Icon size={16} />
                   </div>
                   <div className="min-w-0 flex-1">
                     <span className="text-xs font-medium text-content-primary truncate block">{mod.name}</span>
@@ -1231,7 +1232,7 @@ function DataPackagesTab() {
             <div className="relative p-6">
               <div className="flex items-center gap-2 mb-3">
                 <Plug size={20} className="text-purple-500" />
-                <h2 className="text-lg font-semibold text-content-primary">
+                <h2 className="oe-section-title">
                   {t('modules.community_title', { defaultValue: 'Build Your Own Module' })}
                 </h2>
               </div>
@@ -1444,7 +1445,7 @@ function SystemModulesTab({ query, onClearQuery }: SystemModulesTabProps) {
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {Array.from({ length: 9 }).map((_, i) => (
             <Card key={i} className="animate-pulse" padding="sm">
-              <div className="flex items-center gap-2.5">
+              <div className="flex items-center gap-2">
                 <div className="h-8 w-8 shrink-0 rounded-lg bg-surface-secondary" />
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="h-3 w-2/3 rounded bg-surface-secondary" />
@@ -1567,16 +1568,16 @@ function SystemModulesTab({ query, onClearQuery }: SystemModulesTabProps) {
             style={{ animationDelay: `${80 + i * 30}ms` }}
             padding="sm"
           >
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2">
               <div
                 className={clsx(
                   'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors',
                   mod.enabled
-                    ? 'bg-semantic-success-bg text-semantic-success dark:text-emerald-400'
+                    ? 'bg-semantic-success-bg text-semantic-success'
                     : 'bg-surface-tertiary text-content-quaternary',
                 )}
               >
-                {mod.is_core ? <ShieldCheck size={15} /> : <Package size={15} />}
+                {mod.is_core ? <ShieldCheck size={16} /> : <Package size={16} />}
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5">
@@ -1710,7 +1711,7 @@ function ModuleToggleCard({
           enabled ? 'bg-oe-blue-subtle text-oe-blue-text' : 'bg-surface-tertiary text-content-quaternary',
         )}
       >
-        <Icon size={15} />
+        <Icon size={16} />
       </div>
       <div className="min-w-0 flex-1">
         <span
@@ -1735,11 +1736,11 @@ function ModuleToggleCard({
         </span>
         {hasBlockers && enabled && (
           <div className="flex items-center gap-1 mt-0.5">
-            <AlertTriangle size={9} className="text-amber-500 shrink-0" />
-            <span className="text-2xs text-amber-600 dark:text-amber-400 truncate">
+            <AlertTriangle size={9} className="text-semantic-warning shrink-0" />
+            <span className="text-2xs text-semantic-warning truncate">
               {t('modules.required_by_short', {
                 defaultValue: 'Required by {{deps}}',
-                deps: fmtList((dependents ?? [])),
+                deps: fmtList(moduleNames(t, dependents ?? [])),
               })}
             </span>
           </div>
@@ -1812,11 +1813,11 @@ function MarketplaceCard({ module: mod, index, isInstalling, onInstall, isDemoIn
                 : mod.category === 'vector_index'
                   ? 'bg-purple-100 text-purple-600 dark:bg-purple-900/30 dark:text-purple-400'
                   : mod.category === 'language'
-                    ? 'bg-semantic-success-bg text-semantic-success dark:text-emerald-400'
+                    ? 'bg-semantic-success-bg text-semantic-success'
                     : mod.category === 'converter'
                       ? 'bg-semantic-warning-bg text-semantic-warning'
                       : mod.category === 'analytics'
-                        ? 'bg-sky-100 text-sky-700 dark:bg-sky-900/30 dark:text-sky-400'
+                        ? 'bg-semantic-info-bg text-semantic-info'
                         : 'bg-surface-secondary text-content-secondary',
           )}
         >
@@ -1840,9 +1841,9 @@ function MarketplaceCard({ module: mod, index, isInstalling, onInstall, isDemoIn
               <Info size={12} className="text-purple-500 shrink-0 mt-0.5" />
               <div className="text-2xs text-purple-700 dark:text-purple-300 leading-relaxed">
                 <strong>{t('marketplace.vector_option_a', { defaultValue: 'Option A' })}:</strong> Qdrant + Snapshot (3072d):<br />
-                <code className="font-mono bg-purple-100 dark:bg-purple-800/40 px-1 rounded text-[10px]">docker run -p 6333:6333 qdrant/qdrant</code><br />
+                <code className="font-mono bg-purple-100 dark:bg-purple-800/40 px-1 rounded text-2xs">docker run -p 6333:6333 qdrant/qdrant</code><br />
                 <strong>{t('marketplace.vector_option_b', { defaultValue: 'Option B' })}:</strong> LanceDB (384d):<br />
-                <code className="font-mono bg-purple-100 dark:bg-purple-800/40 px-1 rounded text-[10px]">pip install lancedb sentence-transformers</code>
+                <code className="font-mono bg-purple-100 dark:bg-purple-800/40 px-1 rounded text-2xs">pip install lancedb sentence-transformers</code>
               </div>
             </div>
           )}
@@ -1901,7 +1902,7 @@ function MarketplaceCard({ module: mod, index, isInstalling, onInstall, isDemoIn
                     icon={isInstalling ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
                     onClick={onUninstallDemo}
                     disabled={isInstalling}
-                    className="text-red-600 hover:text-red-700 hover:bg-red-50 dark:text-red-400 dark:hover:text-red-300 dark:hover:bg-red-900/20"
+                    className="text-semantic-error hover:text-semantic-error hover:bg-semantic-error-bg"
                   >
                     {t('marketplace.uninstall', { defaultValue: 'Uninstall' })}
                   </Button>
