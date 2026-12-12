@@ -51,6 +51,40 @@
 # extras here, not in a RUN line.
 ARG OE_EXTRAS=server,semantic-clients
 
+# --- Stage: LibreDWG dwg2dxf (second DWG reader) ---------------------------
+# The DWG Takeoff pipeline hands a drawing to GNU LibreDWG's dwg2dxf when the
+# DDC converter refuses it or is not installed (app/modules/dwg_takeoff/
+# libredwg_fallback.py). LibreDWG is GPL-3.0 and runs as a separate program;
+# it is built here from the pinned upstream release, statically linked so the
+# runtime image only needs the one executable. A failed build must not stop
+# the server image: /out then stays empty and the app simply has no fallback.
+FROM python:3.12-slim AS libredwg-build
+
+ARG LIBREDWG_VERSION=0.14
+ARG LIBREDWG_SHA256=62ebb73b984f865960f20ed26619ea5f8789d5e3fd088fa40a2598384da81275
+
+RUN mkdir -p /out \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends build-essential curl ca-certificates xz-utils \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /src
+RUN set -e; \
+    if curl -fsSL -o libredwg.tar.xz \
+         "https://github.com/LibreDWG/libredwg/releases/download/${LIBREDWG_VERSION}/libredwg-${LIBREDWG_VERSION}.tar.xz" \
+       && echo "${LIBREDWG_SHA256}  libredwg.tar.xz" | sha256sum -c - \
+       && tar xf libredwg.tar.xz \
+       && cd "libredwg-${LIBREDWG_VERSION}" \
+       && ./configure --disable-shared --enable-static --disable-bindings --disable-docs \
+            --disable-werror --enable-release \
+       && make -C src -j"$(nproc)" \
+       && make -C programs -j"$(nproc)" dwg2dxf \
+       && strip programs/dwg2dxf \
+       && ./programs/dwg2dxf --version \
+       && cp programs/dwg2dxf COPYING /out/; \
+    then echo "LibreDWG ${LIBREDWG_VERSION} dwg2dxf built"; \
+    else echo "WARNING: LibreDWG build failed; the DWG fallback will be unavailable"; rm -rf /out/*; fi
+
 # --- Stage: shared backend base --------------------------------------------
 # Everything both images need that does not depend on whether a frontend is
 # present: system packages, the service user, the source tree and the data
@@ -68,6 +102,11 @@ FROM python:3.12-slim AS backend-base
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libpq-dev \
     && rm -rf /var/lib/apt/lists/*
+
+# LibreDWG dwg2dxf, when its build stage produced one (see above). Its licence
+# goes beside it, as the GPL asks.
+COPY --from=libredwg-build /out/ /opt/libredwg/
+RUN if [ -x /opt/libredwg/dwg2dxf ]; then ln -s /opt/libredwg/dwg2dxf /usr/local/bin/dwg2dxf; fi
 
 # Non-root service user.
 RUN groupadd -r oe && useradd -r -g oe -d /app -s /sbin/nologin oe

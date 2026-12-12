@@ -1586,6 +1586,65 @@ class DwgTakeoffService:
         await self.drawing_repo.update_fields(drawing_id, status="error", error_message=message[:500])
         await self._set_error_code(drawing_id, code)
 
+    async def _convert_with_libredwg(self, drawing_id: uuid.UUID, file_path: str, *, reason: str) -> bool:
+        """Read the DWG with LibreDWG's ``dwg2dxf`` and process the DXF it writes.
+
+        The fallback for a drawing the DDC converter refused or could not run
+        on (see ``libredwg_fallback``). Answers ``True`` when the drawing went
+        through, whatever the DXF stage then concluded about it, and ``False``
+        when the fallback is unavailable or could not read the file either, so
+        the caller reports its own failure exactly as before.
+        """
+        from pathlib import Path as _Path
+
+        from app.modules.dwg_takeoff.libredwg_fallback import convert_dwg_to_dxf, find_dwg2dxf
+
+        exe = find_dwg2dxf()
+        if exe is None:
+            return False
+        if not await self._drawing_exists(drawing_id):
+            raise DrawingRemovedDuringConversion(str(drawing_id))
+
+        logger.info("DWG %s: trying LibreDWG fallback (%s)", drawing_id, reason)
+        await self.drawing_repo.update_fields(
+            drawing_id,
+            status="processing",
+            conversion_heartbeat_at=datetime.now(UTC),
+        )
+        await self._set_conversion_stage(drawing_id, "converting", begin=True)
+        # Same reason as the DDC path: the row lock must not be held for the
+        # minutes the conversion can take.
+        await self.session.commit()
+
+        work_dir = _Path(file_path).resolve().with_name(_Path(file_path).stem + "_libredwg_work")
+        try:
+            result = await asyncio.to_thread(
+                convert_dwg_to_dxf,
+                _Path(file_path),
+                work_dir,
+                timeout=_dwg_convert_timeout_s(),
+                exe=exe,
+            )
+            if not result.ok:
+                logger.warning(
+                    "LibreDWG fallback failed for %s (exit %s, timed out %s): %s",
+                    drawing_id,
+                    result.returncode,
+                    result.timed_out,
+                    result.output,
+                )
+                return False
+            if not await self._drawing_exists(drawing_id):
+                raise DrawingRemovedDuringConversion(str(drawing_id))
+            logger.info("DWG converted via LibreDWG: %s", drawing_id)
+            await self._set_conversion_stage(drawing_id, "reading_entities")
+            await self._process_drawing(drawing_id, str(result.dxf))
+            return True
+        finally:
+            import shutil
+
+            shutil.rmtree(work_dir, ignore_errors=True)
+
     async def _handle_dwg(self, drawing_id: uuid.UUID, file_path: str) -> None:
         """Process DWG via DDC DwgExporter → Excel → parse entities.
 
@@ -1630,6 +1689,10 @@ class DwgTakeoffService:
             converter = None
 
         if converter is None:
+            # No DDC converter on this server: the LibreDWG fallback, when the
+            # image carries it, reads the drawing instead.
+            if await self._convert_with_libredwg(drawing_id, file_path, reason="ddc converter not installed"):
+                return
             # Actionable install path - the previous message ("Please upload
             # DXF format") hid the fact that DWG conversion is supported and
             # just needs a one-time install. Surfacing the Quantities-page
@@ -1723,6 +1786,8 @@ class DwgTakeoffService:
                 return
             except Exception as exc:
                 logger.exception("DWG conversion error for %s: %s", drawing_id, exc)
+                if await self._convert_with_libredwg(drawing_id, file_path, reason="ddc converter raised"):
+                    return
                 await self._mark_failed(drawing_id, "convert_failed", _CONVERT_FAILED_MESSAGE)
                 return
 
@@ -1737,6 +1802,10 @@ class DwgTakeoffService:
                     run.status,
                     (run.stderr or run.stdout or "").strip()[:2000],
                 )
+                if not run.cancelled and await self._convert_with_libredwg(
+                    drawing_id, file_path, reason=f"ddc converter failed ({run.status})"
+                ):
+                    return
                 await self._set_converter_error(drawing_id, run.failure)
                 if run.cancelled:
                     await self._mark_failed(
