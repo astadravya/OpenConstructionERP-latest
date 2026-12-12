@@ -119343,6 +119343,7 @@
         "events.py",
         "extents.py",
         "intl.py",
+        "libredwg_fallback.py",
         "manifest.py",
         "models.py",
         "permissions.py",
@@ -359703,10 +359704,10 @@
   "frontend_features": [
     {
       "name": "about",
-      "ts_files": 4,
+      "ts_files": 5,
       "css_files": 0,
       "test_files": 0,
-      "total_files": 4
+      "total_files": 5
     },
     {
       "name": "accommodation",
@@ -359794,10 +359795,10 @@
     },
     {
       "name": "auth",
-      "ts_files": 25,
+      "ts_files": 26,
       "css_files": 0,
       "test_files": 8,
-      "total_files": 25
+      "total_files": 26
     },
     {
       "name": "authority-submission",
@@ -360277,10 +360278,10 @@
     },
     {
       "name": "dwg-takeoff",
-      "ts_files": 60,
+      "ts_files": 61,
       "css_files": 0,
-      "test_files": 23,
-      "total_files": 60
+      "test_files": 24,
+      "total_files": 61
     },
     {
       "name": "eac",
@@ -363806,9 +363807,9 @@
     "total_relationships": 266,
     "total_routes": 5817,
     "total_schemas": 5481,
-    "total_python_files": 4242,
+    "total_python_files": 4243,
     "frontend_features": 261,
-    "frontend_ts_files": 4706,
+    "frontend_ts_files": 4709,
     "frontend_backend_mapped": 232
   },
   "frontend_backend_mapping": {
