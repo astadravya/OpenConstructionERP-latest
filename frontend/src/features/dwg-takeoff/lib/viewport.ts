@@ -94,6 +94,84 @@ export function ellipsePoint(
   return { x: c.x + x * ca - y * sa, y: c.y + x * sa + y * ca };
 }
 
+/** Feed the geometric extremes of one non-text entity to `expand`. */
+function entityGeometryBox(e: DxfEntity, expand: (x: number, y: number) => void): void {
+  if (e.type === 'ARC' && e.start && e.radius && e.start_angle != null && e.end_angle != null) {
+    // An ARC's `start` is its centre. A flat arc (radius 50 km, sweep 0.1 deg)
+    // is drawn as a short curve; its centre and full circle are nowhere near it.
+    arcExtents(e.start, e.radius, e.start_angle, e.end_angle, expand);
+    return;
+  }
+  if (e.start) expand(e.start.x, e.start.y);
+  if (e.end) expand(e.end.x, e.end.y);
+  if (e.vertices) {
+    for (const v of e.vertices) expand(v.x, v.y);
+  }
+  if (e.start && e.radius) {
+    expand(e.start.x - e.radius, e.start.y - e.radius);
+    expand(e.start.x + e.radius, e.start.y + e.radius);
+  }
+  if (e.type === 'ELLIPSE' && e.start) {
+    const r = Math.max(e.major_radius ?? 0, e.minor_radius ?? 0, e.radius ?? 0);
+    const { start, sweep } = ellipseSweep(e);
+    if (r > 0 && e.major_radius != null && e.minor_radius != null && sweep < Math.PI * 2) {
+      // An elliptical arc spans its curve, not the whole ellipse.
+      for (let k = 0; k <= 32; k++) {
+        const p = ellipsePoint(e.start, e.major_radius, e.minor_radius, e.rotation ?? 0, start + (sweep * k) / 32);
+        expand(p.x, p.y);
+      }
+    } else if (r > 0) {
+      expand(e.start.x - r, e.start.y - r);
+      expand(e.start.x + r, e.start.y + r);
+    }
+  }
+}
+
+/** Below this many entities every one counts: a small sketch has no "stray" objects. */
+export const OUTLIER_MIN_ENTITIES = 50;
+/** Share of entities, from each end of each axis, that may be dropped as strays. */
+const OUTLIER_TAIL = 0.01;
+/** How far past the dense core, in core widths, an entity may sit and still count. */
+const OUTLIER_REACH = 1;
+
+function quantile(sorted: number[], q: number): number {
+  const i = Math.min(sorted.length - 1, Math.max(0, Math.round(q * (sorted.length - 1))));
+  return sorted[i]!;
+}
+
+/**
+ * Drop the few entities that sit far away from the rest of the drawing.
+ *
+ * Real DWGs often carry a handful of stray objects kilometres away from the
+ * plan (a leftover point, a block inserted at the wrong origin). Fitting to
+ * them shrinks the whole building to a speck. The dense core is the middle 98%
+ * of entity centres on each axis; an entity counts when its centre lies within
+ * one core width beyond that core on both axes. Two plans side by side, or a
+ * title block next to the plan, sit inside that reach and still frame together.
+ * The entities themselves are untouched, only the fitted view changes.
+ */
+export function withoutFarOutliers(boxes: Extents[]): Extents[] {
+  if (boxes.length < OUTLIER_MIN_ENTITIES) return boxes;
+  const cx = boxes.map((b) => (b.minX + b.maxX) / 2).sort((a, b) => a - b);
+  const cy = boxes.map((b) => (b.minY + b.maxY) / 2).sort((a, b) => a - b);
+  const loX = quantile(cx, OUTLIER_TAIL);
+  const hiX = quantile(cx, 1 - OUTLIER_TAIL);
+  const loY = quantile(cy, OUTLIER_TAIL);
+  const hiY = quantile(cy, 1 - OUTLIER_TAIL);
+  // A core collapsed to a line on one axis (a single long wall drawn as many
+  // segments) borrows the other axis' width, so it does not reject everything.
+  const span = Math.max(hiX - loX, hiY - loY);
+  if (!(span > 0)) return boxes;
+  const reachX = Math.max(hiX - loX, span * 0.1) * OUTLIER_REACH;
+  const reachY = Math.max(hiY - loY, span * 0.1) * OUTLIER_REACH;
+  const kept = boxes.filter((b) => {
+    const x = (b.minX + b.maxX) / 2;
+    const y = (b.minY + b.maxY) / 2;
+    return x >= loX - reachX && x <= hiX + reachX && y >= loY - reachY && y <= hiY + reachY;
+  });
+  return kept.length > 0 ? kept : boxes;
+}
+
 export function computeExtents(entities: DxfEntity[]): Extents {
   let minX = Infinity;
   let minY = Infinity;
@@ -107,37 +185,24 @@ export function computeExtents(entities: DxfEntity[]): Extents {
     if (y > maxY) maxY = y;
   };
 
+  // One box per entity, so stray objects far from the drawing can be left out
+  // of the fit below. `entityGeometryBox` reports through `expand` into these locals.
+  const boxes: Extents[] = [];
   for (const e of entities) {
     if (e.type === 'TEXT' || e.block) continue;
-    if (e.type === 'ARC' && e.start && e.radius && e.start_angle != null && e.end_angle != null) {
-      // An ARC's `start` is its centre. A flat arc (radius 50 km, sweep 0.1 deg)
-      // is drawn as a short curve; its centre and full circle are nowhere near it.
-      arcExtents(e.start, e.radius, e.start_angle, e.end_angle, expand);
-      continue;
+    minX = minY = Infinity;
+    maxX = maxY = -Infinity;
+    entityGeometryBox(e, expand);
+    if (isFinite(minX) && isFinite(minY) && isFinite(maxX) && isFinite(maxY)) {
+      boxes.push({ minX, minY, maxX, maxY });
     }
-    if (e.start) expand(e.start.x, e.start.y);
-    if (e.end) expand(e.end.x, e.end.y);
-    if (e.vertices) {
-      for (const v of e.vertices) expand(v.x, v.y);
-    }
-    if (e.start && e.radius) {
-      expand(e.start.x - e.radius, e.start.y - e.radius);
-      expand(e.start.x + e.radius, e.start.y + e.radius);
-    }
-    if (e.type === 'ELLIPSE' && e.start) {
-      const r = Math.max(e.major_radius ?? 0, e.minor_radius ?? 0, e.radius ?? 0);
-      const { start, sweep } = ellipseSweep(e);
-      if (r > 0 && e.major_radius != null && e.minor_radius != null && sweep < Math.PI * 2) {
-        // An elliptical arc spans its curve, not the whole ellipse.
-        for (let k = 0; k <= 32; k++) {
-          const p = ellipsePoint(e.start, e.major_radius, e.minor_radius, e.rotation ?? 0, start + (sweep * k) / 32);
-          expand(p.x, p.y);
-        }
-      } else if (r > 0) {
-        expand(e.start.x - r, e.start.y - r);
-        expand(e.start.x + r, e.start.y + r);
-      }
-    }
+  }
+
+  minX = minY = Infinity;
+  maxX = maxY = -Infinity;
+  for (const b of withoutFarOutliers(boxes)) {
+    expand(b.minX, b.minY);
+    expand(b.maxX, b.maxY);
   }
 
   if (isFinite(minX)) return { minX, minY, maxX, maxY };
