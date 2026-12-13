@@ -649,6 +649,39 @@ def _dwg_existing_path(base_subdir: str, key: str) -> str | None:
     return None
 
 
+def _max_drawing_bytes() -> int | None:
+    """Largest DWG/DXF the takeoff viewer accepts, from ``OE_DWG_MAX_UPLOAD_MB``.
+
+    Unset or ``0`` means no limit, which is the product default. A small
+    server sets it (deploy/demo derives it from the droplet's memory): opening
+    a drawing loads every entity into memory, and a 136 MB site plan on a
+    4 GB box exhausted it and froze the whole server rather than failing
+    the one upload.
+    """
+    raw = os.getenv("OE_DWG_MAX_UPLOAD_MB", "").strip()
+    try:
+        mb = float(raw) if raw else 0.0
+    except ValueError:
+        return None
+    return int(mb * 1024 * 1024) if mb > 0 else None
+
+
+def _reject_oversized_drawing(size_bytes: int | None) -> None:
+    """Answer 413 for a drawing over :func:`_max_drawing_bytes`, before anything heavy runs."""
+    cap = _max_drawing_bytes()
+    if cap is None or size_bytes is None or size_bytes <= cap:
+        return
+    raise HTTPException(
+        status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+        detail=(
+            f"This drawing is {size_bytes / 1048576:.0f} MB; this server opens drawings up to "
+            f"{cap / 1048576:.0f} MB in DWG Takeoff. Store it in Documents, or in your CAD "
+            "application PURGE it, remove unused xrefs and layouts or split it into smaller "
+            "drawings, then upload again. A server with more memory can open larger drawings."
+        ),
+    )
+
+
 def _get_upload_dir() -> str:
     """Get the upload directory for DWG files."""
     upload_dir = os.path.join(_dwg_data_base(), "dwg_uploads")
@@ -1021,8 +1054,11 @@ class DwgTakeoffService:
             )
 
         file_format = ext.lstrip(".")
+        # Refuse an oversized drawing before reading it into memory.
+        _reject_oversized_drawing(file.size)
         content = await file.read()
         size_bytes = len(content)
+        _reject_oversized_drawing(size_bytes)
 
         # Magic-byte validation - reject renamed PDFs/ZIPs/images BEFORE
         # writing them to disk or burning a DB row. The extension check
@@ -1174,8 +1210,11 @@ class DwgTakeoffService:
             )
 
         file_format = ext.lstrip(".")
+        # Refuse an oversized drawing before reading it into memory.
+        _reject_oversized_drawing(file.size)
         content = await file.read()
         size_bytes = len(content)
+        _reject_oversized_drawing(size_bytes)
 
         # Same magic-byte gate as the direct upload path - reject a renamed
         # PDF/ZIP/image before it reaches disk or the DDC subprocess.
@@ -1343,6 +1382,7 @@ class DwgTakeoffService:
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="The document's file is no longer available on disk.",
             )
+        _reject_oversized_drawing(os.path.getsize(src_path))
         try:
             with open(src_path, "rb") as f:
                 content = f.read()
