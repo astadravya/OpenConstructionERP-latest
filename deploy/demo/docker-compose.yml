@@ -33,6 +33,12 @@ services:
   backend:
     image: ${IMAGE_PREFIX:-ghcr.io/astadravya/opencon}-backend:${IMAGE_TAG:-latest}
     restart: unless-stopped
+    # Memory cap, set per droplet size by do-demo.sh. A job that outgrows it
+    # (a huge drawing, say) gets the app restarted instead of pushing the
+    # whole droplet into swap until SSH and the stop workflow time out.
+    # memswap_limit equal to mem_limit keeps this container out of swap.
+    mem_limit: ${BACKEND_MEM_LIMIT:-3g}
+    memswap_limit: ${BACKEND_MEM_LIMIT:-3g}
     depends_on:
       postgres:
         condition: service_healthy
@@ -52,6 +58,8 @@ services:
       SEED_DEMO: ${SEED_DEMO:-true}
       # true = visitors can look but not change anything (shared public demo).
       OE_DEMO_READ_ONLY: ${OE_DEMO_READ_ONLY:-false}
+      # Largest DWG/DXF DWG Takeoff opens, set per droplet size by do-demo.sh.
+      OE_DWG_MAX_UPLOAD_MB: ${OE_DWG_MAX_UPLOAD_MB:-60}
       # New sign-ups wait for an admin to approve them.
       OE_REGISTRATION_MODE: ${OE_REGISTRATION_MODE:-admin-approve}
       # No vector database on the free box; AI matching stays off.
