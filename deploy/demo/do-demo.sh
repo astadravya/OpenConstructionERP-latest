@@ -99,7 +99,20 @@ deploy() {
   echo "$GHCR_TOKEN" | ssh_run "docker login ghcr.io -u '$GHCR_USER' --password-stdin >/dev/null"
   ssh_run "cd /opt/opencon && sed -i '/^IMAGE_PREFIX=/d;/^IMAGE_TAG=/d;/^DEMO_DOMAIN=/d' .env \
     && printf 'IMAGE_PREFIX=%s\nIMAGE_TAG=%s\nDEMO_DOMAIN=%s\n' '$IMAGE_PREFIX' '$IMAGE_TAG' '$DOMAIN' >> .env \
-    && docker compose pull -q && docker compose up -d --remove-orphans && docker image prune -f >/dev/null"
+    && docker compose pull -q && docker image prune -f >/dev/null"
+
+  # Fresh containers on every start. Docker's own data lives on the volume and
+  # outlives the droplet, so a droplet destroyed mid-write (after a freeze, or
+  # a stop that could not reach it) leaves containers Docker can no longer
+  # start ("RWLayer ... is unexpectedly nil"), and compose reuses them as long
+  # as their settings are unchanged. Removing them first is cheap and keeps
+  # every named volume, so the database and uploads are untouched. A container
+  # too damaged even to remove is cleared from Docker's state directory.
+  ssh_run "cd /opt/opencon && if ! docker compose down --remove-orphans; then \
+      ids=\$(docker ps -aq --no-trunc --filter label=com.docker.compose.project=opencon); \
+      root=\$(docker info -f '{{.DockerRootDir}}'); systemctl stop docker docker.socket; \
+      for id in \$ids; do rm -rf \"\$root/containers/\$id\"; done; systemctl start docker; fi \
+    && docker compose up -d --remove-orphans"
   ssh_run "docker logout ghcr.io >/dev/null" || true
 
   log "Waiting for the app and its HTTPS certificate"
