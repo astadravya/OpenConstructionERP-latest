@@ -97,8 +97,14 @@ deploy() {
 
   log "Pulling $IMAGE_TAG images and starting the app on https://$DOMAIN"
   echo "$GHCR_TOKEN" | ssh_run "docker login ghcr.io -u '$GHCR_USER' --password-stdin >/dev/null"
-  ssh_run "cd /opt/opencon && sed -i '/^IMAGE_PREFIX=/d;/^IMAGE_TAG=/d;/^DEMO_DOMAIN=/d' .env \
+  # Memory limits follow the droplet size: the app may use all but 1 GB
+  # (left for PostgreSQL, Caddy and the system), and DWG Takeoff opens
+  # drawings up to 15 MB per GB of memory (60 MB on 4 GB, 120 MB on 8 GB).
+  ssh_run "cd /opt/opencon && mem=\$(free -m | awk '/^Mem:/{print \$2}') \
+    && app=\$(( mem > 2560 ? mem - 1024 : 1536 )) && dwg=\$(( mem * 15 / 1024 )) \
+    && sed -i '/^IMAGE_PREFIX=/d;/^IMAGE_TAG=/d;/^DEMO_DOMAIN=/d;/^BACKEND_MEM_LIMIT=/d;/^OE_DWG_MAX_UPLOAD_MB=/d' .env \
     && printf 'IMAGE_PREFIX=%s\nIMAGE_TAG=%s\nDEMO_DOMAIN=%s\n' '$IMAGE_PREFIX' '$IMAGE_TAG' '$DOMAIN' >> .env \
+    && printf 'BACKEND_MEM_LIMIT=%sm\nOE_DWG_MAX_UPLOAD_MB=%s\n' \"\$app\" \"\$dwg\" >> .env \
     && docker compose pull -q && docker image prune -f >/dev/null"
 
   # Fresh containers on every start. Docker's own data lives on the volume and
