@@ -32,6 +32,8 @@ TAG="$NAME"
 AUTOSTOP_TAG=opencon-autostop
 REGION="${DO_REGION:-blr1}"
 SIZE="${DO_SIZE:-s-2vcpu-4gb}"
+# Tried in order if $SIZE is sold out in the region (same 4 GB memory first).
+SIZE_FALLBACKS="${DO_SIZE_FALLBACKS:-s-2vcpu-4gb-amd s-2vcpu-4gb-intel s-4vcpu-8gb}"
 VOLUME_SIZE="${VOLUME_SIZE_GB:-10}"
 MAX_HOURS="${MAX_HOURS:-8}"
 IMAGE_TAG="${IMAGE_TAG:-latest}"
@@ -141,9 +143,24 @@ cmd_up() {
   DROPLET_ID="$(droplet_field ID)"
   if [ -z "$DROPLET_ID" ]; then
     ensure_volume
-    log "Creating droplet $NAME ($SIZE) in $REGION"
-    doctl compute droplet create "$NAME" --region "$REGION" --size "$SIZE" --image ubuntu-24-04-x64 \
-      --ssh-keys "$FP" --volumes "$VOL_ID" --tag-names "$TAG,$AUTOSTOP_TAG" --wait >/dev/null
+    # DigitalOcean sometimes runs out of a size in a region ("Size is not
+    # available in this region"). The data volume can only attach in $REGION,
+    # so instead of moving region, try sizes with the same or more memory.
+    local created="" try
+    for try in $SIZE $SIZE_FALLBACKS; do
+      log "Creating droplet $NAME ($try) in $REGION"
+      if doctl compute droplet create "$NAME" --region "$REGION" --size "$try" --image ubuntu-24-04-x64 \
+          --ssh-keys "$FP" --volumes "$VOL_ID" --tag-names "$TAG,$AUTOSTOP_TAG" --wait >/dev/null; then
+        created="$try"; break
+      fi
+      # Stop if the droplet exists after all, so we never create two.
+      [ -n "$(droplet_field ID)" ] && { created="$try"; break; }
+      log "Size $try could not be created in $REGION, trying the next one"
+    done
+    if [ -z "$created" ]; then
+      echo "No server size could be created in $REGION right now (tried: $SIZE $SIZE_FALLBACKS). Try again later." >&2
+      exit 1
+    fi
   else
     log "Droplet already running, redeploying onto it"
   fi
