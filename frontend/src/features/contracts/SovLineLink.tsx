@@ -218,6 +218,10 @@ export function SovLineLinkEditor({
               emptyLabel={t('contracts.sov_link_none', { defaultValue: 'Not linked' })}
               placeholder={t('contracts.sov_link_pick', { defaultValue: 'Pick the position this line measures' })}
               data-testid="sov-link-position"
+              // The schedule-of-values table scrolls sideways, which clips an
+              // absolutely placed list and lets the rows below show through it.
+              // Lay the list out in the row instead, so it pushes them down.
+              popoverClassName="!static"
             />
           </div>
           {standard && (
