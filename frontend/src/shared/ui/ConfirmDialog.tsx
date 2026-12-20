@@ -1,6 +1,7 @@
 // DDC-CWICR-OE: DataDrivenConstruction · OpenConstructionERP​‌‍⁠​‌‍⁠​‌‍⁠​‌‍⁠
 // Copyright (c) 2026 Artem Boiko / DataDrivenConstruction
 import { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle, Trash2, Loader2 } from 'lucide-react';
 import clsx from 'clsx';
@@ -87,7 +88,10 @@ export function ConfirmDialog({
 
   const Icon = isDanger ? Trash2 : AlertTriangle;
 
-  return (
+  // Rendered on document.body: opened from inside a slide-in drawer (whose
+  // transform makes `fixed` relative to the drawer) or a scrolling table, the
+  // dialog was boxed in and drawn over the rows instead of over the page.
+  return createPortal(
     <div className="fixed inset-0 z-modal flex items-end sm:items-center justify-center">
       {/* Backdrop */}
       <div className="absolute inset-0 bg-black/50 backdrop-blur-[2px] animate-fade-in" />
@@ -174,6 +178,7 @@ export function ConfirmDialog({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
