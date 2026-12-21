@@ -438,6 +438,45 @@ def _converter_saw_no_meshes(run: Any) -> bool:
         return False
 
 
+def _retry_after_repair(run: Any, converter: Path, ifc_path: Path, output_dir: Path) -> Any:
+    """Convert a repaired copy when the IFC converter failed while building geometry.
+
+    The converter fails the whole file when cutting an opening out of a wall
+    leaves it an empty shape (see :mod:`app.modules.bim_hub.ifc_repair`). The
+    copy has those openings cut in advance. Returns the run on the copy when it
+    worked, else the original failed run, so the failure is reported as before.
+    """
+    import subprocess
+
+    from app.modules.bim_hub import ifc_repair
+    from app.modules.boq import ddc_runner
+
+    if not ifc_repair.failed_in_geometry(run.outputs.get("report")):
+        return run
+    if not ifc_repair.repair_available():
+        logger.info("IFC converter failed in its geometry phase; IfcOpenShell is not installed, no repair")
+        return run
+    repair_dir = output_dir / "repaired"
+    repair_dir.mkdir(parents=True, exist_ok=True)
+    repaired = repair_dir / ifc_path.name
+    timeout = ddc_runner.convert_timeout_s("ifc")
+    counts = ifc_repair.repair_in_subprocess(ifc_path, repaired, timeout=timeout)
+    if counts is None:
+        return run
+    logger.info(
+        "IFC converter failed in its geometry phase; retrying %s with openings pre-cut: %s", ifc_path.name, counts
+    )
+    try:
+        retry = ddc_runner.run_converter("ifc", converter, repaired, repair_dir / "out")
+    except subprocess.TimeoutExpired:
+        logger.warning("Repaired copy of %s timed out in the converter", ifc_path.name)
+        return run
+    if not retry.ok:
+        logger.warning("Repaired copy of %s failed too (status %s)", ifc_path.name, retry.status)
+        return run
+    return retry
+
+
 def _try_cad2data(ifc_path: Path, output_dir: Path, *, conversion_depth: str = "standard") -> dict[str, Any] | None:
     """Try to convert CAD files using DDC converters.
 
@@ -490,6 +529,9 @@ def _try_cad2data(ifc_path: Path, output_dir: Path, *, conversion_depth: str = "
                 logger.error("DDC conversion timed out for %s", ifc_path.name)
                 _record_ddc_failure(ext, "timeout", ifc_path=ifc_path)
                 return None
+
+            if not run.ok and fmt == "ifc":
+                run = _retry_after_repair(run, converter, ifc_path, output_dir)
 
             if not run.ok:
                 logger.warning(
