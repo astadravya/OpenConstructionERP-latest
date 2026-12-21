@@ -104,6 +104,11 @@ ACCEPTED: dict[str, str] = {
         "links it statically, which carries an LGPL section 4 relinking duty; that is "
         "tracked separately and is not what this gate measures."
     ),
+    "ifcopenshell": (
+        "LGPL-3.0-or-later. Optional [ifc-repair] extra, installed in the server image; "
+        "used unmodified through its published Python API, in a separate process, to "
+        "repair IFC files the DDC converter fails on (app/modules/bim_hub/ifc_repair.py)."
+    ),
     "python-bidi": "LGPL, reached only through paddleocr in the optional [cv] extra. Unmodified library.",
     "crc32c": "LGPL-2.0-or-later, reached only through paddleocr in the optional [cv] extra. Unmodified library.",
     "pyinstaller": (
