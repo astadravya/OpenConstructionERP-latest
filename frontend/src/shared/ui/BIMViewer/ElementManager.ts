@@ -20,6 +20,7 @@ import type { SceneManager } from './SceneManager';
 import type { BIMQualityMode } from '@/stores/useBIMViewerStore';
 import { modelIdFromGeometryUrl, streamModelTiles } from './streaming/tileStreamer';
 import { installBVH, ensureBoundsTree, disposeBounds } from './bvh';
+import { FAR_FROM_ORIGIN, medianPoint } from './robustBounds';
 
 // Module-level in-flight buffer fetches, shared across ElementManager
 // instances. React StrictMode's dev double-mount creates two managers
@@ -290,6 +291,16 @@ export interface BIMModelData {
 }
 
 /* ── Discipline Colors ─────────────────────────────────────────────────── */
+
+/**
+ * Local origin for a BatchedMesh: the median world position of its meshes when
+ * the model sits far from the origin (survey coordinates), else the origin
+ * itself so ordinary models batch exactly as before.
+ */
+export function batchOrigin(meshes: THREE.Object3D[]): THREE.Vector3 {
+  const centre = medianPoint(meshes.map((m) => new THREE.Vector3().setFromMatrixPosition(m.matrixWorld)));
+  return centre.length() > FAR_FROM_ORIGIN ? centre : new THREE.Vector3();
+}
 
 const DISCIPLINE_COLORS: Record<string, number> = {
   architectural: 0x64b5f6, // light blue
@@ -1884,13 +1895,27 @@ export class ElementManager {
       batched.castShadow = false;
       batched.receiveShadow = false;
       batched.name = `bim_batched_${group.material.uuid.slice(0, 8)}`;
+      // Instance matrices live in a float32 texture on the GPU. At survey
+      // coordinates (hundreds of km from the origin) float32 keeps only a few
+      // centimetres, so walls shimmer and edges break up. Give the batch a
+      // local origin at the group's median position instead: the large offset
+      // stays in the batch's own (float64, CPU-side) matrix, and each instance
+      // matrix only carries the small distance from that origin.
+      const origin = batchOrigin(group.meshes);
+      batched.position.copy(origin);
+      batched.updateMatrixWorld(true);
+      const local = new THREE.Matrix4();
 
       let added = 0;
       for (const mesh of group.meshes) {
         try {
           const geomId = batched.addGeometry(mesh.geometry);
           const instId = batched.addInstance(geomId);
-          batched.setMatrixAt(instId, mesh.matrixWorld);
+          local.copy(mesh.matrixWorld);
+          local.elements[12] -= origin.x;
+          local.elements[13] -= origin.y;
+          local.elements[14] -= origin.z;
+          batched.setMatrixAt(instId, local);
           (mesh.userData as { batchHandle?: { batched: THREE.BatchedMesh; instanceId: number } }).batchHandle = {
             batched,
             instanceId: instId,
@@ -1909,8 +1934,8 @@ export class ElementManager {
 
       if (added > 0) {
         // Add the BatchedMesh to the SCENE ROOT, not to daeGroup, so the
-        // per-instance world matrices we set via setMatrixAt aren't double-
-        // transformed by the daeGroup's parent chain.  daeGroup keeps the
+        // per-instance matrices (world matrices less the batch origin above)
+        // aren't transformed again by the daeGroup's parent chain.  daeGroup keeps the
         // un-batched leftover meshes; the BatchedMesh sits beside it.
         this.sceneManager.scene.add(batched);
         this.batchedMeshes.push(batched);

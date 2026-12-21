@@ -191,3 +191,41 @@ def test_manifest_bounds_enclose_the_model() -> None:
         tmax = np.array(tile["bbox"][3:])
         assert np.all(tmin >= bmin - 1e-3)
         assert np.all(tmax <= bmax + 1e-3)
+
+
+def test_far_tiles_keep_millimetre_precision() -> None:
+    """A model at survey coordinates keeps exact geometry once tiled.
+
+    GLB vertices are float32; baked at ~1,545 km from the origin they would
+    round to 0.125 m steps. The tiler writes far tiles relative to a local
+    origin carried on the node transform instead.
+    """
+    offset = np.array([787_760.0, 700.0, -1_544_940.0])
+    scene = trimesh.Scene()
+    k = 0
+    for x in range(12):
+        for y in range(12):
+            for z in range(4):
+                # Like the IFC converter: local vertices, survey position on
+                # the node transform (full precision in the glTF JSON).
+                box = trimesh.creation.box(extents=(0.8, 0.8, 0.8))
+                place = np.eye(4)
+                place[:3, 3] = offset + (x * 1.0, y * 1.0, z * 1.0)
+                name = f"elem_{k:04d}"
+                scene.add_geometry(box, node_name=name, geom_name=name, transform=place)
+                k += 1
+    glb = bytes(scene.export(file_type="glb"))
+    result = tiler.build_tileset(glb)
+    assert result is not None
+    manifest, tiles = result
+    assert manifest["tile_count"] >= 2
+    for entry in manifest["tiles"]:
+        loaded = trimesh.load(io.BytesIO(tiles[entry["hash"]]), file_type="glb", process=False)
+        for node in loaded.graph.nodes_geometry:
+            transform, geom_name = loaded.graph[node]
+            mesh = loaded.geometry[geom_name].copy()
+            mesh.apply_transform(transform)
+            extents = mesh.bounds[1] - mesh.bounds[0]
+            assert np.allclose(extents, 0.8, atol=1e-3), (node, extents)
+            # Still in world space: the node sits at the survey position.
+            assert np.linalg.norm(mesh.bounds[0] - offset) < 20
