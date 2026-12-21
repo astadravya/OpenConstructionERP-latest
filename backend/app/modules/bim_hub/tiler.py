@@ -56,7 +56,7 @@ logger = logging.getLogger(__name__)
 
 # Bumping this invalidates every previously baked tileset (the service keys
 # stored manifests by version, so old tiles are simply re-baked on demand).
-TILER_VERSION = "1.1"
+TILER_VERSION = "1.2"
 
 # Below this mesh count the monolithic GLB already loads fast; tiling would
 # only add manifest + per-tile request overhead, so we skip it and let the
@@ -94,6 +94,10 @@ DEFAULT_MAX_DEPTH = 7
 # the per-tile mesh threshold and repartition; the octree runs on centroids
 # only and is cheap, and the expensive GLB export happens once, afterwards.
 MAX_TILES_PER_MODEL = 256
+
+#: Distance (model units, metres for converter output) past which a tile is
+#: written relative to its own origin; see :func:`_tile_origin`.
+FAR_FROM_ORIGIN_M = 1000.0
 
 
 def build_tileset(
@@ -159,7 +163,7 @@ def build_tileset(
     for tile_index, leaf in enumerate(leaves):
         if not leaf:
             continue
-        data = _export_tile(trimesh, meshes, leaf)
+        data = _export_tile(trimesh, meshes, leaf, _tile_origin(centres, leaf))
         if data is None:
             continue
         content_hash = hashlib.sha256(data).hexdigest()[:32]
@@ -352,14 +356,45 @@ def _octree(
     return leaves
 
 
-def _export_tile(trimesh_mod: Any, meshes: list[tuple[str, Any]], leaf: list[int]) -> bytes | None:
-    """Build a sub-scene from ``leaf`` meshes and export it as GLB bytes."""
+def _tile_origin(centres: np.ndarray, leaf: list[int]) -> np.ndarray | None:
+    """Local origin for a tile far from the model origin, else ``None``.
+
+    GLB vertices are float32: at survey coordinates (hundreds of km from the
+    origin) that keeps only a few centimetres, so baked world-space vertices
+    come out jagged. A far tile is therefore written relative to the median
+    centre of its meshes, and that offset goes on the glTF node transform,
+    which is JSON and keeps full precision.
+    """
+    origin = np.median(centres[leaf], axis=0)
+    if float(np.linalg.norm(origin)) <= FAR_FROM_ORIGIN_M:
+        return None
+    return origin
+
+
+def _export_tile(
+    trimesh_mod: Any,
+    meshes: list[tuple[str, Any]],
+    leaf: list[int],
+    origin: np.ndarray | None = None,
+) -> bytes | None:
+    """Build a sub-scene from ``leaf`` meshes and export it as GLB bytes.
+
+    With ``origin`` the vertices are written relative to it and each node
+    carries the translation back, so the tile still sits in world space.
+    """
     scene = trimesh_mod.Scene()
+    transform = None
+    if origin is not None:
+        transform = np.eye(4)
+        transform[:3, 3] = origin
     for i in leaf:
         name, mesh = meshes[i]
+        if origin is not None:
+            mesh = mesh.copy()
+            mesh.vertices = mesh.vertices - origin
         # node_name carries element identity; geom_name kept in step so the
         # exported glTF node names match what the viewer matches against.
-        scene.add_geometry(mesh, node_name=name, geom_name=name)
+        scene.add_geometry(mesh, node_name=name, geom_name=name, transform=transform)
     try:
         data = scene.export(file_type="glb")
     except Exception as exc:  # noqa: BLE001 - one bad tile must not kill the bake
