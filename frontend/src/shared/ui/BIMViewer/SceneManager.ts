@@ -12,6 +12,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CameraTween, type CameraState } from './CameraTween';
 import { AdaptiveResolution } from './adaptiveResolution';
 import { cappedDevicePixelRatio } from './pixelRatio';
+import { robustUnion } from './robustBounds';
 import type { BIMQualityMode } from '@/stores/useBIMViewerStore';
 
 export interface Viewpoint {
@@ -581,35 +582,9 @@ export class SceneManager {
     // 1000× too far away.
     this.scene.updateMatrixWorld(true);
 
-    let box: THREE.Box3;
-    if (bbox) {
-      box = bbox;
-    } else {
-      box = new THREE.Box3();
-      const tmp = new THREE.Box3();
-      this.scene.traverse((obj) => {
-        // Skip helpers, grids, lights, cameras — anything that is not
-        // real BIM content. Walk INSIDE Groups so we still pick up
-        // every mesh nested under the COLLADA scene root.
-        if (
-          obj instanceof THREE.GridHelper ||
-          obj instanceof THREE.AxesHelper ||
-          obj instanceof THREE.Light ||
-          obj instanceof THREE.Camera
-        ) {
-          return;
-        }
-        if (obj instanceof THREE.Mesh && obj.geometry) {
-          // Make sure the geometry has a bbox computed; otherwise
-          // setFromObject silently returns an empty box.
-          if (!obj.geometry.boundingBox) obj.geometry.computeBoundingBox();
-          tmp.setFromObject(obj);
-          if (!tmp.isEmpty() && Number.isFinite(tmp.min.x)) {
-            box.union(tmp);
-          }
-        }
-      });
-    }
+    // Content only (grid, axes, lights and cameras excluded), and robust to a
+    // stray far-away object: see `_computeContentBoundingBox`.
+    const box = bbox ?? this._computeContentBoundingBox();
     if (box.isEmpty()) return;
 
     const center = box.getCenter(new THREE.Vector3());
@@ -1194,8 +1169,7 @@ export class SceneManager {
    */
   private _computeContentBoundingBox(): THREE.Box3 {
     this.scene.updateMatrixWorld(true);
-    const box = new THREE.Box3();
-    const tmp = new THREE.Box3();
+    const boxes: THREE.Box3[] = [];
     this.scene.traverse((obj) => {
       if (
         obj instanceof THREE.GridHelper ||
@@ -1205,15 +1179,19 @@ export class SceneManager {
       ) {
         return;
       }
+      // A BatchedMesh draws meshes that stay in the scene graph (hidden), and
+      // those are measured one by one below. Its own box would be one union of
+      // all of them, which the outlier check could not see into.
+      if ((obj as { isBatchedMesh?: boolean }).isBatchedMesh) return;
       if (obj instanceof THREE.Mesh && obj.geometry) {
         if (!obj.geometry.boundingBox) obj.geometry.computeBoundingBox();
-        tmp.setFromObject(obj);
-        if (!tmp.isEmpty() && Number.isFinite(tmp.min.x)) {
-          box.union(tmp);
-        }
+        const b = new THREE.Box3().setFromObject(obj);
+        if (!b.isEmpty() && Number.isFinite(b.min.x)) boxes.push(b);
       }
     });
-    return box;
+    // Models at survey coordinates often carry one stray object near the
+    // origin; a plain union would frame both and show nothing.
+    return robustUnion(boxes);
   }
 
   /** Public union bounding box of all loaded content meshes (grid / axes /
