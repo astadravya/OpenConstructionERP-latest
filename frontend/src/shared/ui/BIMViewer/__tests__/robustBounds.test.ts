@@ -26,6 +26,16 @@ describe('robustUnion', () => {
     expect(u.getSize(new THREE.Vector3()).length()).toBeLessThan(100);
   });
 
+  it('ignores a few objects modelled on the wrong level, hundreds of metres away', () => {
+    // A real structural model: a 150 m building and three steel parts left
+    // ~690 m below it. Framing all of them pushed the building off screen.
+    const boxes: THREE.Box3[] = [];
+    for (let i = 0; i < 400; i++) boxes.push(box((i % 20) * 7, 700 + Math.floor(i / 100) * 4, Math.floor(i / 20) * 7, 3));
+    boxes.push(box(10, 12, 60), box(11, 12, 60), box(12, 12, 60));
+    const u = robustUnion(boxes);
+    expect(u.min.y).toBeGreaterThan(690);
+  });
+
   it('keeps every box of an ordinary model', () => {
     const boxes = building(0, 0);
     const plain = new THREE.Box3();
