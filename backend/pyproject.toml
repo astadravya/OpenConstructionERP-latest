@@ -298,6 +298,13 @@ semantic-clients = [
     "qdrant-client>=1.12.0,<2",
     "lancedb>=0.17.0,<0.40",
 ]
+# IfcOpenShell (LGPL-3.0), used only to repair an IFC file the DDC converter
+# fails on in its geometry phase (app/modules/bim_hub/ifc_repair.py). Without
+# it such a file still ends as "Nothing to import", exactly as before. About
+# 55 MB; wheels exist for Linux x64 and arm64, Windows and macOS.
+ifc-repair = [
+    "ifcopenshell>=0.8.0,<0.10",
+]
 # The vector-store client plus a local encoder, and nothing else. This is what
 # the desktop build installs, and it exists because the encoder download became
 # default-on for desktop_mode while the library that loads the weights was not

@@ -19,7 +19,7 @@
 import * as THREE from 'three';
 
 /** How far outside the model's own extent a box must sit to be ignored. */
-export const OUTLIER_FACTOR = 10;
+export const OUTLIER_FACTOR = 3;
 
 /** Below this many boxes there is no cluster to judge against: union them all. */
 const MIN_BOXES_FOR_OUTLIERS = 3;

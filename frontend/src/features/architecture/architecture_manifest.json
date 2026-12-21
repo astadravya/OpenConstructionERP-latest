@@ -24597,6 +24597,7 @@
         "file_storage.py",
         "glb_cache.py",
         "ifc_processor.py",
+        "ifc_repair.py",
         "link_quantity.py",
         "manifest.py",
         "mesh_formats.py",
@@ -363807,7 +363808,7 @@
     "total_relationships": 266,
     "total_routes": 5817,
     "total_schemas": 5481,
-    "total_python_files": 4243,
+    "total_python_files": 4244,
     "frontend_features": 261,
     "frontend_ts_files": 4709,
     "frontend_backend_mapped": 232
