@@ -9,6 +9,7 @@
  * (greeting + primary CTAs + meta strip) is intentionally NOT a widget:
  * it's page chrome and always stays pinned at the top.
  */
+import { CLIENT_FEATURES } from '@/config/clientFeatures';
 import type { LucideIcon } from 'lucide-react';
 import {
   Leaf,
@@ -70,7 +71,7 @@ export interface DashboardWidgetMeta {
   defaultSpan?: number;
 }
 
-export const DASHBOARD_WIDGETS: readonly DashboardWidgetMeta[] = [
+const ALL_DASHBOARD_WIDGETS: readonly DashboardWidgetMeta[] = [
   // "Start here - learn by example" cases gallery. Folded into the registry so
   // it can be hidden or narrowed like any other widget (it used to be pinned
   // full-width and could not be removed). Defaults to full width at the top.
@@ -433,6 +434,15 @@ export const DASHBOARD_WIDGETS: readonly DashboardWidgetMeta[] = [
     defaultSpan: 4,
   },
 ] as const;
+
+/** The widgets this build offers (`config/clientFeatures.ts`): the "Watch and
+ *  share" videos card goes when videos are off, and "Cases for your market"
+ *  (other countries one click away) when the build is held to one country. */
+export const DASHBOARD_WIDGETS: readonly DashboardWidgetMeta[] = ALL_DASHBOARD_WIDGETS.filter(
+  (w) =>
+    (CLIENT_FEATURES.videos || w.id !== 'watch_share') &&
+    (!CLIENT_FEATURES.singleCountry || w.id !== 'cases_market'),
+);
 
 export const DASHBOARD_WIDGET_IDS: readonly string[] =
   DASHBOARD_WIDGETS.map((w) => w.id);

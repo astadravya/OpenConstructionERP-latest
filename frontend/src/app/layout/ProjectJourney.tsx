@@ -1,5 +1,6 @@
 // DDC-CWICR-OE: DataDrivenConstruction · OpenConstructionERP
 // Copyright (c) 2026 Artem Boiko / DataDrivenConstruction
+import { CLIENT_FEATURES } from '@/config/clientFeatures';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -46,6 +47,7 @@ const JourneyStepVideo = lazy(() => import('@/features/videos/JourneyStepVideo')
 
 /** True when the academy catalogue has a video walking any of the step's module routes. */
 function phaseHasVideo(phase: JourneyPhase): boolean {
+  if (!CLIENT_FEATURES.videos) return false;
   return phase.modules.some((m) => {
     const route = videoRouteFor(m.to.split('?')[0]!);
     return route !== null && videoCountForRoute(route) > 0;

@@ -6,6 +6,7 @@
 // section back and the cap leaves. It shows at every width, a phone included,
 // because it is the only way back.
 
+import { CLIENT_FEATURES } from '@/config/clientFeatures';
 import { useTranslation } from 'react-i18next';
 import { GraduationCap } from 'lucide-react';
 import { useModuleStore } from '@/stores/useModuleStore';
@@ -16,7 +17,7 @@ export function LearnTopBarButton() {
   const { t } = useTranslation();
   const hidden = useModuleStore((s) => s.hiddenGroups.includes(LEARN_GROUP_ID));
   const setGroupHidden = useModuleStore((s) => s.setGroupHidden);
-  if (!hidden) return null;
+  if (!hidden || CLIENT_FEATURES.hiddenNavGroups.includes(LEARN_GROUP_ID)) return null;
 
   const label = t('sidebar.learn.show', { defaultValue: 'Show video guides & use cases' });
   const hint = t('sidebar.learn.show_hint', { defaultValue: 'Put Video guides and Use cases back at the top of the menu' });

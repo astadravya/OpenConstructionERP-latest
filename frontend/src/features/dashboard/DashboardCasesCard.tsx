@@ -25,6 +25,7 @@
 // the column count, the preview count and the type scale all have to come from
 // the same number. They do, in GALLERY_BY_SPAN below.
 
+import { CLIENT_FEATURES } from '@/config/clientFeatures';
 import { Suspense, lazy, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -478,9 +479,11 @@ export function DashboardCasesCard() {
           card is for, and a row of bright thumbnails at its top pulled the eye
           away from them. The fallback holds the row's height so nothing
           jumps. */}
-      <Suspense fallback={<div className="mt-3 h-24" aria-hidden="true" />}>
-        <DashboardVideosStrip count={shape.count} columns={shape.columns} tileVisibility={shape.tileVisibility} />
-      </Suspense>
+      {CLIENT_FEATURES.videos && (
+        <Suspense fallback={<div className="mt-3 h-24" aria-hidden="true" />}>
+          <DashboardVideosStrip count={shape.count} columns={shape.columns} tileVisibility={shape.tileVisibility} />
+        </Suspense>
+      )}
     </div>
   );
 }

@@ -27,6 +27,8 @@ import { NlRuleBuilderPanel } from '@/features/compliance';
 import { useModuleRouteElements } from '@/modules/ModuleRoutes';
 import { DatabaseSetupPage } from '@/features/setup';
 import { ModuleVideosSlot } from '@/features/videos/ModuleVideosSlot';
+import { CLIENT_FEATURES } from '@/config/clientFeatures';
+import { isBlockedRoute } from '@/app/layout/navCatalog';
 import { BrandLockup, SkeletonTable, ShortcutsDialog, CommandPalette, ToastContainer, GlobalTitleTooltip, DemoReadOnlyDialog, BackgroundInstallBanner, ErrorBoundary, NotFoundPage, ProductTour, OfflineBanner, DesktopPortBanner, PWAInstallPrompt } from '@/shared/ui';
 import { TableEnhancerHost } from '@/shared/ui/TableEnhancerHost';
 import { ChecksPanel } from '@/shared/ui/ChecksPanel';
@@ -1078,12 +1080,15 @@ function AppShell() {
           <Suspense fallback={<PageLoadingInline />}>
             {/* "Videos for this step": renders nothing on a screen with no
                 videos, and a failure in it must never take the page down. */}
-            <ErrorBoundary key={`videos:${location.pathname}`} fallback={null}>
-              <ModuleVideosSlot />
-            </ErrorBoundary>
+            {CLIENT_FEATURES.videos && (
+              <ErrorBoundary key={`videos:${location.pathname}`} fallback={null}>
+                <ModuleVideosSlot />
+              </ErrorBoundary>
+            )}
             <ErrorBoundary key={location.pathname}>
               <PageTitleContext.Provider value={setTitle}>
-                <Outlet />
+                {/* Screens this client build leaves out go back to the dashboard. */}
+                {isBlockedRoute(location.pathname) ? <Navigate to="/" replace /> : <Outlet />}
               </PageTitleContext.Provider>
             </ErrorBoundary>
           </Suspense>

@@ -140,9 +140,16 @@ def main() -> None:
     if purged is not None:
         step("Removed the built-in sample projects")
 
+    # India only: the company market profile hides other countries' modules,
+    # country packs and rule sets for every user. Saving it changes no data.
+    market = api.call("PUT", "/market/", json={"primary": {"country": "IN", "subdivision": ""}, "extra_markets": []}, ok_missing=True)
+    if market is not None:
+        step("Set the company market to India only")
+
     for p in items(api.call("GET", "/projects/", params={"limit": 200})):
         if p.get("project_code") == PROJECT_CODE:
-            raise SystemExit(f"Project {PROJECT_CODE} already exists; nothing loaded. Delete it first to reload.")
+            step(f"Project {PROJECT_CODE} is already loaded; left as it is. Delete it first to reload it.")
+            return
 
     # 1. Organisations
     orgs = {}

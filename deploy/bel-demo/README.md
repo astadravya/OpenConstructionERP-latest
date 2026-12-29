@@ -31,8 +31,10 @@ In GitHub: Settings > Secrets and variables > Actions > New repository secret.
 2. Actions > "Load BEL demo data" > Run workflow.
 3. Open the BEL server link from step 1 and log in.
 
-Run the loader once per fresh database. If the project already exists it
-stops without changing anything.
+Run the loader once per fresh database. Every run also removes the built-in
+sample projects (other countries) and sets the company market to India only,
+so it is safe to run again on a server that already has BEL: then it does
+just that clean-up and leaves the BEL project as it is.
 
 ## Changing the data
 

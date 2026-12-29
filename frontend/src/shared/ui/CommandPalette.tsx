@@ -1,5 +1,6 @@
 // DDC-CWICR-OE: DataDrivenConstruction · OpenConstructionERP​‌‍⁠​‌‍⁠​‌‍⁠​‌‍⁠
 // Copyright (c) 2026 Artem Boiko / DataDrivenConstruction
+import { CLIENT_FEATURES } from '@/config/clientFeatures';
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -178,7 +179,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
     if (marketChoice !== 'auto') return { language, market: marketChoice };
     return { language, market: projects.find((p) => p.id === activeProjectId)?.country_code?.toUpperCase() ?? null };
   }, [i18n.language, marketChoice, projects, activeProjectId]);
-  const wantsAcademy = open && !academy && query.trim().length >= 2;
+  const wantsAcademy = CLIENT_FEATURES.videos && open && !academy && query.trim().length >= 2;
   useEffect(() => {
     if (!wantsAcademy) return;
     let cancelled = false;

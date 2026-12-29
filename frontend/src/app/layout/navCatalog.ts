@@ -14,6 +14,7 @@
 // Adding a screen: add it to exactly one group. Every consumer picks it up.
 
 import type { LucideIcon } from 'lucide-react';
+import { CLIENT_FEATURES, MENU_ONLY_HIDDEN_GROUPS, VIDEO_ROUTES } from '@/config/clientFeatures';
 
 import {
   Bookmark,
@@ -226,7 +227,7 @@ export const LEARN_GROUP_ID = 'grp_learn';
 // Group labels use `t('sidebar.group.<slug>', { defaultValue: '<EN>' })`.
 // The locale keys are added by a later pass; until then the English
 // default renders. Item labelKeys reuse the existing locale strings.
-export const navGroups: NavGroup[] = [
+const allNavGroups: NavGroup[] = [
   // ── 0. LEARN (videos and cases) ────────────────────────────────────
   // The two ways into the product for somebody new: watch it, or walk a
   // guided case in the app. The sidebar does not render this group in the
@@ -1081,6 +1082,28 @@ export const navGroups: NavGroup[] = [
     ],
   },
 ];
+
+/** The menu this build shows: the catalogue minus the groups this client's
+ *  build leaves out (`config/clientFeatures.ts`). */
+export const navGroups: NavGroup[] = allNavGroups.filter(
+  (group) => !CLIENT_FEATURES.hiddenNavGroups.includes(group.id),
+);
+
+/** Screens this build blocks: every row of a hidden group (Learn excepted,
+ *  see `MENU_ONLY_HIDDEN_GROUPS`), plus the video pages when videos are off. */
+export const BLOCKED_ROUTES: readonly string[] = [
+  ...allNavGroups
+    .filter((group) => CLIENT_FEATURES.hiddenNavGroups.includes(group.id) && !MENU_ONLY_HIDDEN_GROUPS.has(group.id))
+    .flatMap((group) => [...group.items, ...(group.emptyItem ? [group.emptyItem] : [])])
+    .map((item) => item.to.split('?')[0]!),
+  ...(CLIENT_FEATURES.videos ? [] : VIDEO_ROUTES),
+];
+
+/** Whether this build blocks the screen at `pathname` (project-scoped forms included). */
+export function isBlockedRoute(pathname: string): boolean {
+  const path = pathname.replace(/^\/projects\/(?!new(?:\/|$))[^/]+(?=\/)/, '').replace(/\/+$/, '') || '/';
+  return BLOCKED_ROUTES.some((route) => path === route || path.startsWith(`${route}/`));
+}
 
 /** Group ids that are not in the catalogue, and the group that holds their
  *  rows. Stored state, tour steps and ZIP module manifests may still name them:

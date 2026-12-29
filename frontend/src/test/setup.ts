@@ -149,6 +149,15 @@ configure({ asyncUtilTimeout: 5000 });
 // `initReactI18next` (because they live downstream of `app/i18n.ts`) get
 // a no-op plugin so the import side-effect doesn't crash.
 const noopPlugin = { type: '3rdParty', init: () => {} };
+// The shared tests describe the whole product, so they run with every client
+// build switch on (nothing hidden). What one client build leaves out is
+// checked on its own in `src/config/clientFeatures.test.ts`.
+vi.mock('@/config/clientFeatures', () => ({
+  CLIENT_FEATURES: { videos: true, singleCountry: false, hiddenNavGroups: [] },
+  MENU_ONLY_HIDDEN_GROUPS: new Set(['grp_learn']),
+  VIDEO_ROUTES: ['/videos', '/courses'],
+}));
+
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
     t: (key: string, opts?: Record<string, unknown>) => {
