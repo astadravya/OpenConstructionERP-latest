@@ -5,6 +5,7 @@
 // catalogue lazily and renders nothing until it has a video that fits the
 // reader, or at all when video tips are turned off.
 
+import { CLIENT_FEATURES } from '@/config/clientFeatures';
 import { lazy, Suspense } from 'react';
 import type { VideoHintTopic } from './videoHints';
 import { useVideoHintsStore } from './videoRoutes';
@@ -13,7 +14,7 @@ const VideoHintButton = lazy(() => import('./VideoHintButton'));
 
 export function VideoHint({ topic, className }: { topic: VideoHintTopic; className?: string }) {
   const off = useVideoHintsStore((s) => s.off);
-  if (off) return null;
+  if (off || !CLIENT_FEATURES.videos) return null;
   return (
     <Suspense fallback={null}>
       <VideoHintButton topic={topic} className={className} />

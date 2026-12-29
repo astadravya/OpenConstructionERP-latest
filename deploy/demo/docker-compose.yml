@@ -54,8 +54,9 @@ services:
       LOG_LEVEL: INFO
       ALLOWED_ORIGINS: https://${DEMO_DOMAIN:?run bootstrap.sh first}
       OE_DATA_DIR: /data
-      # Example projects and the one-click demo logins on the sign-in page.
-      SEED_DEMO: ${SEED_DEMO:-true}
+      # Example projects (from many countries) and the one-click demo logins on
+      # the sign-in page. Off on the BEL server: only the BEL project shows.
+      SEED_DEMO: ${SEED_DEMO:-false}
       # true = visitors can look but not change anything (shared public demo).
       OE_DEMO_READ_ONLY: ${OE_DEMO_READ_ONLY:-false}
       # Largest DWG/DXF DWG Takeoff opens, set per droplet size by do-demo.sh.

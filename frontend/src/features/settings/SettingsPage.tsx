@@ -1,5 +1,6 @@
 // DDC-CWICR-OE: DataDrivenConstruction · OpenConstructionERP​‌‍⁠​‌‍⁠​‌‍⁠​‌‍⁠
 // Copyright (c) 2026 Artem Boiko / DataDrivenConstruction
+import { CLIENT_FEATURES } from '@/config/clientFeatures';
 import { BRAND } from '@/config/brand';
 import { PackagesSettings } from '@/features/solution_packages/PackagesSettings';
 import { ConverterReleaseNotice } from '@/shared/ui/ConverterReleaseNotice';
@@ -1908,7 +1909,7 @@ export function SettingsPage() {
               <TopBarCard />
               <SidebarFooterCard />
               <FloatingButtonsCard />
-              <LearningTipsCard />
+              {CLIENT_FEATURES.videos && <LearningTipsCard />}
               <NotificationChannelsCard />
               <ChordShortcutsCard />
             </>

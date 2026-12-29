@@ -19,6 +19,7 @@
 // reloads: marking a step done, or clicking a process card, writes that state,
 // and the cards, the highlight and the primary action all read back from it.
 
+import { CLIENT_FEATURES } from '@/config/clientFeatures';
 import {
   lazy,
   Suspense,
@@ -1222,7 +1223,7 @@ export function PlaybookRunner({ playbook, onBack }: PlaybookRunnerProps) {
         </div>
       </header>
 
-      {VIDEO_COUNT_BY_CASE[playbook.id] ? (
+      {CLIENT_FEATURES.videos && VIDEO_COUNT_BY_CASE[playbook.id] ? (
         <Suspense fallback={null}>
           <CaseVideos caseId={playbook.id} />
         </Suspense>
